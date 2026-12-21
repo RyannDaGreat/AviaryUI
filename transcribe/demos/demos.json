@@ -1,0 +1,92 @@
+[
+  {
+    "id": "moon-speech",
+    "file": "moon-speech.mp3",
+    "kind": "audio",
+    "title": "Kennedy's Moon Speech",
+    "speaker": "John F. Kennedy",
+    "year": 1962,
+    "language": "en",
+    "duration": 75.511,
+    "license": "Public domain (US federal government work)",
+    "source": "https://commons.wikimedia.org/wiki/File:Jfk_rice_university_we_choose_to_go_to_the_moon.ogg",
+    "credit": "John F. Kennedy Presidential Library and Museum",
+    "description": "Rice University address, Houston: \"We choose to go to the Moon\", ending in applause.",
+    "trim": {
+      "start": 481.5,
+      "end": 557.0
+    }
+  },
+  {
+    "id": "apollo-8-reading",
+    "file": "apollo-8-reading.mp3",
+    "kind": "audio",
+    "title": "Apollo 8 Christmas Broadcast",
+    "speaker": "Apollo 8 crew",
+    "year": 1968,
+    "language": "en",
+    "duration": 43.4,
+    "license": "Public domain (US federal government work)",
+    "source": "https://commons.wikimedia.org/wiki/File:Apollo_8_genesis_reading.ogg",
+    "credit": "NASA",
+    "description": "Air-to-ground radio from lunar orbit on Christmas Eve, opening the crew's reading from Genesis.",
+    "trim": {
+      "start": 0.0,
+      "end": 43.4
+    }
+  },
+  {
+    "id": "librivox-christmas-carol",
+    "file": "librivox-christmas-carol.mp3",
+    "kind": "audio",
+    "title": "A Christmas Carol, Stave One",
+    "speaker": "Kyle Munley",
+    "year": 2011,
+    "language": "en",
+    "duration": 62.9,
+    "license": "Public domain (LibriVox recording of a public-domain text)",
+    "source": "https://archive.org/details/christmascarol_km_librivox",
+    "credit": "LibriVox volunteer Kyle Munley",
+    "description": "Opening of Charles Dickens's 1843 novella: \"Marley was dead, to begin with.\"",
+    "trim": {
+      "start": 53.1,
+      "end": 116.0
+    }
+  },
+  {
+    "id": "librivox-fr-corbeau-renard",
+    "file": "librivox-fr-corbeau-renard.mp3",
+    "kind": "audio",
+    "title": "Le Corbeau et le Renard",
+    "speaker": "Jean Lambert",
+    "year": 2008,
+    "language": "fr",
+    "duration": 60.1,
+    "license": "Public domain (LibriVox recording of a public-domain text)",
+    "source": "https://archive.org/details/fables_de_la_fontaine_01_jl_0809_librivox",
+    "credit": "LibriVox volunteer Jean Lambert",
+    "description": "Jean de La Fontaine's fable of the crow and the fox, read in French.",
+    "trim": {
+      "start": 18.3,
+      "end": 78.4
+    }
+  },
+  {
+    "id": "nasa-video-zero-g-coffee",
+    "file": "nasa-video-zero-g-coffee.mp4",
+    "kind": "video",
+    "title": "Coffee in Zero Gravity",
+    "speaker": "Science@NASA narrator",
+    "year": 2013,
+    "language": "en",
+    "duration": 84.918,
+    "license": "Public domain (US federal government work)",
+    "source": "https://commons.wikimedia.org/wiki/File:ScienceCasts-_The_Zero_Gravity_Coffee_Cup.webm",
+    "credit": "NASA (Science@NASA)",
+    "description": "NASA ScienceCasts video on why drinking coffee aboard the space station is tricky.",
+    "trim": {
+      "start": 0.0,
+      "end": 84.9
+    }
+  }
+]

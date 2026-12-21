@@ -1,0 +1,209 @@
+{
+  "generated": "2026-12-21T23:19:45.170Z",
+  "apps": {
+    "beats": {
+      "built": false
+    },
+    "photo": {
+      "built": false
+    },
+    "motion": {
+      "preview": "motion.png",
+      "thumb": "motion.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T20:13:37.927Z",
+      "demo": "Demos \u2192 Channel intro",
+      "built": true
+    },
+    "weather": {
+      "built": false
+    },
+    "sprite": {
+      "built": false
+    },
+    "cad": {
+      "preview": "cad.png",
+      "thumb": "cad.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T23:19:45.170Z",
+      "demo": "",
+      "built": true
+    },
+    "sculpt": {
+      "built": false
+    },
+    "nodes": {
+      "built": false
+    },
+    "platform": {
+      "preview": "platform.png",
+      "thumb": "platform.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T23:01:54.438Z",
+      "demo": "Demos \u2192 1. First StepsGlacier",
+      "built": true
+    },
+    "slides": {
+      "preview": "slides.png",
+      "thumb": "slides.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T21:35:27.729Z",
+      "demo": "button.tile[aria-label=\"Open demo: Product launch\"]",
+      "built": true
+    },
+    "pdf": {
+      "built": false
+    },
+    "sheets": {
+      "built": false
+    },
+    "write": {
+      "built": false
+    },
+    "audio": {
+      "preview": "audio.png",
+      "thumb": "audio.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T21:56:42.736Z",
+      "demo": "Demos \u2192 Podcast intro",
+      "built": true
+    },
+    "vector": {
+      "preview": "vector.png",
+      "thumb": "vector.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T23:18:08.440Z",
+      "demo": "Demos \u2192 Logo exploration sheet",
+      "built": true
+    },
+    "code": {
+      "built": false
+    },
+    "store": {
+      "preview": "store.png",
+      "thumb": "store.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T20:13:37.927Z",
+      "demo": "Demos \u2192 Cairn & Crest",
+      "built": true
+    },
+    "graph3d": {
+      "preview": "graph3d.png",
+      "thumb": "graph3d.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T22:40:15.659Z",
+      "demo": "Demos \u2192 Saddle and contours",
+      "built": true
+    },
+    "graph2d": {
+      "preview": "graph2d.png",
+      "thumb": "graph2d.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T23:00:23.157Z",
+      "demo": "Demos \u2192 Penguin",
+      "built": true
+    },
+    "retro": {
+      "preview": "retro.png",
+      "thumb": "retro.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T20:14:52.093Z",
+      "demo": ".menu .dd-trigger[aria-label=\"Demos\"], [aria-label=\"Demos\"].dd-trigger \u2192 .dd-list[aria-label=\"Demos\"] [role=\"option\"]:nth-child(2)",
+      "built": true
+    },
+    "console": {
+      "preview": "console.png",
+      "thumb": "console.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T20:13:37.927Z",
+      "demo": "Demo carts \u2192 Comet Floe",
+      "built": true
+    },
+    "fluid": {
+      "preview": "fluid.png",
+      "thumb": "fluid.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T20:13:37.927Z",
+      "demo": "Demo scenes \u2192 Galaxy swirl",
+      "built": true
+    },
+    "modular": {
+      "preview": "modular.png",
+      "thumb": "modular.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T20:13:37.927Z",
+      "demo": "Demos \u2192 Ambient drone",
+      "built": true
+    },
+    "transcribe": {
+      "preview": "transcribe.png",
+      "thumb": "transcribe.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T21:29:32.337Z",
+      "demo": "Demos \u2192 Kennedy's Moon Speech",
+      "built": true
+    },
+    "tracer": {
+      "built": false
+    },
+    "arcade": {
+      "built": false
+    },
+    "slicer": {
+      "built": false
+    },
+    "micro": {
+      "built": false
+    },
+    "fonts": {
+      "built": false
+    },
+    "dominoes": {
+      "built": false
+    },
+    "voxel": {
+      "built": false
+    },
+    "pinball": {
+      "built": false
+    },
+    "maps": {
+      "built": false
+    },
+    "tanks": {
+      "built": false
+    },
+    "videochat": {
+      "built": false
+    },
+    "fractals": {
+      "built": false
+    },
+    "burrow": {
+      "built": false
+    },
+    "duel": {
+      "built": false
+    },
+    "summoner": {
+      "built": false
+    },
+    "pcb": {
+      "built": false
+    }
+  }
+}

@@ -1,0 +1,1 @@
+import{J as e}from"./index-client-CrAN92YC.js";e(),typeof window<`u`&&((globalThis.__svelte??={}).v??=new Set).add(`5`);
