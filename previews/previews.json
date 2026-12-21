@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-21T23:19:45.170Z",
+  "generated": "2026-12-21T23:28:55.825Z",
   "apps": {
     "beats": {
       "built": false
@@ -83,7 +83,13 @@
       "built": true
     },
     "code": {
-      "built": false
+      "preview": "code.png",
+      "thumb": "code.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T23:28:55.825Z",
+      "demo": "Demos \u2192 WelcomeTour",
+      "built": true
     },
     "store": {
       "preview": "store.png",
@@ -203,6 +209,9 @@
       "built": false
     },
     "pcb": {
+      "built": false
+    },
+    "score": {
       "built": false
     }
   }
