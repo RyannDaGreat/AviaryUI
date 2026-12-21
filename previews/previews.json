@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-21T23:28:55.825Z",
+  "generated": "2026-12-21T23:40:01.877Z",
   "apps": {
     "beats": {
       "built": false
@@ -59,7 +59,13 @@
       "built": false
     },
     "sheets": {
-      "built": false
+      "preview": "sheets.png",
+      "thumb": "sheets.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T22:57:02.471Z",
+      "demo": "Demos \u2192 Sales dashboard",
+      "built": true
     },
     "write": {
       "built": false
@@ -164,10 +170,22 @@
       "built": true
     },
     "tracer": {
-      "built": false
+      "preview": "tracer.png",
+      "thumb": "tracer.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T23:40:01.877Z",
+      "demo": "Demos \u2192 Cornell box Colour bleeding, soft shadows, a mirror block and a glass caustic",
+      "built": true
     },
     "arcade": {
-      "built": false
+      "preview": "arcade.png",
+      "thumb": "arcade.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T22:57:02.471Z",
+      "demo": "Demos \u2192 Tower defense hall of fame",
+      "built": true
     },
     "slicer": {
       "built": false
@@ -176,7 +194,13 @@
       "built": false
     },
     "fonts": {
-      "built": false
+      "preview": "fonts.png",
+      "thumb": "fonts.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-21T23:40:01.877Z",
+      "demo": "Demos \u2192 Magazine pairing board",
+      "built": true
     },
     "dominoes": {
       "built": false
