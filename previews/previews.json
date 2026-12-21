@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-21T23:40:01.877Z",
+  "generated": "2026-12-21T23:55:44.245Z",
   "apps": {
     "beats": {
       "built": false
@@ -63,7 +63,7 @@
       "thumb": "sheets.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-21T22:57:02.471Z",
+      "captured": "2026-12-21T23:55:44.245Z",
       "demo": "Demos \u2192 Sales dashboard",
       "built": true
     },
