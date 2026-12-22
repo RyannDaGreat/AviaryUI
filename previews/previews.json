@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T14:27:59.660Z",
+  "generated": "2026-12-22T15:30:46.634Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -249,7 +249,7 @@
       "thumb": "arcade.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T01:49:58.079Z",
+      "captured": "2026-12-22T15:30:46.634Z",
       "demo": "Demos \u2192 Tower defense hall of fame",
       "built": true
     },
@@ -285,7 +285,7 @@
       "thumb": "pinball.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T01:57:34.583Z",
+      "captured": "2026-12-22T15:19:45.075Z",
       "demo": "",
       "built": true
     },
