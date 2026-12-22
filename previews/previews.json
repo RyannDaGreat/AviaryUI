@@ -1,12 +1,12 @@
 {
-  "generated": "2026-12-22T07:52:00.194Z",
+  "generated": "2026-12-22T08:42:17.533Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
       "thumb": "beats.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T03:33:07.875Z",
+      "captured": "2026-12-22T08:42:17.533Z",
       "demo": "Demos \u2192 Floe Motion \u00b7 House",
       "built": true
     },
@@ -137,13 +137,7 @@
       "built": true
     },
     "code": {
-      "preview": "code.png",
-      "thumb": "code.thumb.webp",
-      "width": 1600,
-      "thumbWidth": 800,
-      "captured": "2026-12-21T23:28:55.825Z",
-      "demo": "Demos \u2192 WelcomeTour",
-      "built": true
+      "built": false
     },
     "store": {
       "preview": "store.png",
