@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T04:27:41.548Z",
+  "generated": "2026-12-22T04:34:47.818Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -33,7 +33,7 @@
       "thumb": "weather.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T03:29:14.113Z",
+      "captured": "2026-12-22T04:34:47.818Z",
       "demo": "Demos \u2192 Hurricane landfall",
       "built": true
     },
