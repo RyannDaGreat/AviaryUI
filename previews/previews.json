@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T02:39:39.738Z",
+  "generated": "2026-12-22T02:43:42.945Z",
   "apps": {
     "beats": {
       "built": false
@@ -276,7 +276,7 @@
       "thumb": "burrow.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T02:39:39.738Z",
+      "captured": "2026-12-22T02:43:42.945Z",
       "demo": "Demos \u2192 Fresh small world",
       "built": true
     },
