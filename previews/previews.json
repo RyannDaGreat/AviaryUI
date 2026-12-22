@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T04:51:20.661Z",
+  "generated": "2026-12-22T04:55:12.187Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -24,7 +24,7 @@
       "thumb": "motion.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T02:21:22.842Z",
+      "captured": "2026-12-22T04:55:12.187Z",
       "demo": "Demos \u2192 Channel intro",
       "built": true
     },
