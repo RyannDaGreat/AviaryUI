@@ -1,0 +1,1 @@
+import{$ as e}from"./index-BjwvdnI5.js";e(),typeof window<`u`&&((globalThis.__svelte??={}).v??=new Set).add(`5`);

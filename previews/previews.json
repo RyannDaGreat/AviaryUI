@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T03:38:51.043Z",
+  "generated": "2026-12-22T03:57:26.075Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -54,12 +54,18 @@
       "thumb": "sculpt.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T03:29:14.113Z",
+      "captured": "2026-12-22T03:57:04.248Z",
       "demo": "Demos \u2192 Old Sea Captain",
       "built": true
     },
     "nodes": {
-      "built": false
+      "preview": "nodes.png",
+      "thumb": "nodes.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T03:57:26.075Z",
+      "demo": "Demos menu \u2192 Brick wall",
+      "built": true
     },
     "platform": {
       "preview": "platform.png",
