@@ -95,13 +95,13 @@ ${n}
 </main>
 </body>
 </html>
-`}function ee(e){let t=new I({headingStyle:`atx`,bulletListMarker:`-`,codeBlockStyle:`fenced`});t.use(Z),t.addRule(`picture`,{filter:`img`,replacement:(e,t)=>`*[picture${t.alt?`: ${t.alt}`:``}]*`});let n=[];t.addRule(`footnote`,{filter:e=>e.nodeName===`SUP`&&e.hasAttribute(`data-footnote`),replacement:(e,t)=>(n.push(t.getAttribute(`data-text`)),`[^${n.length}]`)}),t.addRule(`tableOfContents`,{filter:e=>e.hasAttribute?.(`data-toc`),replacement:()=>``}),t.addRule(`pageBreak`,{filter:e=>e.hasAttribute?.(`data-page-break`),replacement:()=>`
+`}function ee(e){let t=new I({headingStyle:`atx`,bulletListMarker:`-`,codeBlockStyle:`fenced`});t.use(Z),t.addRule(`picture`,{filter:`img`,replacement:(e,t)=>`*[picture${t.alt?`: ${t.alt}`:``}]*`}),t.addRule(`tableOfContents`,{filter:e=>e.hasAttribute?.(`data-toc`),replacement:()=>``}),t.addRule(`pageBreak`,{filter:e=>e.hasAttribute?.(`data-page-break`),replacement:()=>`
 
 ---
 
-`});let r=t.turndown(e);return n.length?`${r}
+`});let n=new window.DOMParser().parseFromString(e,`text/html`),r=[];n.querySelectorAll(`sup[data-footnote]`).forEach(e=>{r.push(e.getAttribute(`data-text`)),e.replaceWith(`[^${r.length}]`)}),n.querySelectorAll(`colgroup`).forEach(e=>e.remove()),n.querySelectorAll(`td > p, th > p`).forEach(e=>e.replaceWith(...e.childNodes));let i=t.turndown(n.body);return r.length?`${i}
 
-${n.map((e,t)=>`[^${t+1}]: ${e}`).join(`
-`)}`:r}function te(e){return e.textBetween(0,e.content.size,`
+${r.map((e,t)=>`[^${t+1}]: ${e}`).join(`
+`)}`:i}function te(e){return e.textBetween(0,e.content.size,`
 
 `,` `)}export{$ as exportHtml,ee as exportMarkdown,te as exportText};
