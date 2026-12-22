@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T22:53:17.193Z",
+  "generated": "2026-12-22T23:19:59.837Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -348,7 +348,7 @@
       "thumb": "summoner.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T04:27:41.548Z",
+      "captured": "2026-12-22T23:19:59.837Z",
       "demo": "Demos \u2192 Quick duel",
       "built": true
     },
