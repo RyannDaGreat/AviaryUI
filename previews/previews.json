@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T10:02:11.720Z",
+  "generated": "2026-12-22T10:05:55.248Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -51,7 +51,7 @@
       "thumb": "cad.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T08:48:06.499Z",
+      "captured": "2026-12-22T10:05:55.248Z",
       "demo": "",
       "built": true
     },
