@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T05:13:57.704Z",
+  "generated": "2026-12-22T05:34:05.037Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -96,7 +96,7 @@
       "thumb": "pdf.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T04:24:30.562Z",
+      "captured": "2026-12-22T05:34:05.037Z",
       "demo": "Demos \u2192 Antarctic Field Report",
       "built": true
     },
