@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-21T23:55:44.245Z",
+  "generated": "2026-12-22T00:09:45.590Z",
   "apps": {
     "beats": {
       "built": false
@@ -191,7 +191,13 @@
       "built": false
     },
     "micro": {
-      "built": false
+      "preview": "micro.png",
+      "thumb": "micro.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T00:09:15.292Z",
+      "demo": "Demos \u2192 SCLSDAAREFGND1312~11~10~987~6~54~32TX 1RX 0IOREFRESET3V35VGNDGNDVINA0A1A2A3A4A5DIGITAL (~PWM)ANALOG INPOWERATMEGA328P16 MHzPENGUIN UNOUNO-COMPATIBLELTXRXONjihgfedcba151015202530+--+ Blink Turns an LED on and off every half second. LED \u00b7 220 ohm resistor",
+      "built": true
     },
     "fonts": {
       "preview": "fonts.png",
@@ -203,7 +209,13 @@
       "built": true
     },
     "dominoes": {
-      "built": false
+      "preview": "dominoes.png",
+      "thumb": "dominoes.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T00:09:45.590Z",
+      "demo": "Demos \u2192 Rainbow Spiral",
+      "built": true
     },
     "voxel": {
       "built": false
