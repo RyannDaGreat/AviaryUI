@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T20:01:08.886Z",
+  "generated": "2026-12-22T20:46:08.625Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -87,7 +87,7 @@
       "thumb": "sculpt.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T03:57:04.248Z",
+      "captured": "2026-12-22T20:46:08.625Z",
       "demo": "Demos \u2192 Old Sea Captain",
       "built": true
     },
