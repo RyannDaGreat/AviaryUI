@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T12:58:40.847Z",
+  "generated": "2026-12-22T14:27:59.660Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -267,7 +267,7 @@
       "thumb": "fonts.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T01:26:50.094Z",
+      "captured": "2026-12-22T14:27:59.660Z",
       "demo": "Demos \u2192 Magazine pairing board",
       "built": true
     },
