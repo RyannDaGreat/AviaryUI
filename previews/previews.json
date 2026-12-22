@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T01:49:58.079Z",
+  "generated": "2026-12-22T01:57:34.583Z",
   "apps": {
     "beats": {
       "built": false
@@ -237,7 +237,7 @@
       "thumb": "pinball.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T00:50:19.063Z",
+      "captured": "2026-12-22T01:57:34.583Z",
       "demo": "",
       "built": true
     },
