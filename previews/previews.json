@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T04:11:07.951Z",
+  "generated": "2026-12-22T04:24:30.562Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -92,7 +92,13 @@
       "built": true
     },
     "pdf": {
-      "built": false
+      "preview": "pdf.png",
+      "thumb": "pdf.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T04:24:30.562Z",
+      "demo": "Demos \u2192 Antarctic Field Report",
+      "built": true
     },
     "sheets": {
       "preview": "sheets.png",
@@ -104,7 +110,13 @@
       "built": true
     },
     "write": {
-      "built": false
+      "preview": "write.png",
+      "thumb": "write.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T04:24:30.562Z",
+      "demo": "Demos \u2192 Open demo: A tour of Penguin Write",
+      "built": true
     },
     "audio": {
       "preview": "audio.png",
@@ -323,7 +335,13 @@
       "built": true
     },
     "duel": {
-      "built": false
+      "preview": "duel.png",
+      "thumb": "duel.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T04:24:11.235Z",
+      "demo": "",
+      "built": true
     },
     "summoner": {
       "preview": "summoner.png",

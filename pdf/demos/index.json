@@ -1,0 +1,34 @@
+[
+  {
+    "id": "report",
+    "file": "report.pdf",
+    "title": "Antarctic Field Report",
+    "description": "A 14-page illustrated report with six chapters, charts, a map, photographs, tables, a nested outline, highlights and a sticky note.",
+    "pages": 14,
+    "bytes": 1482484
+  },
+  {
+    "id": "application",
+    "file": "application.pdf",
+    "title": "Station Volunteer Application",
+    "description": "A 2-page fillable form with text boxes, a multi-line box, a comb box, checkboxes, radio buttons, a dropdown, a list box, a read-only field and a signature line.",
+    "pages": 2,
+    "bytes": 777306
+  },
+  {
+    "id": "magazine",
+    "file": "magazine.pdf",
+    "title": "FIRN magazine, winter issue",
+    "description": "A 7-page magazine with a cover, large photographs, a full-bleed opener, three-column text with a drop cap, a sidebar, a pull quote, a table and a clickable contents page.",
+    "pages": 7,
+    "bytes": 1373372
+  },
+  {
+    "id": "review",
+    "file": "review.pdf",
+    "title": "The Edge of the Ice (draft with comments)",
+    "description": "A 3-page article draft with markup already on it: four highlight colours, an underline, a strike-out, three sticky notes, a text box, a scribble, a rectangle and an arrow.",
+    "pages": 3,
+    "bytes": 390666
+  }
+]
