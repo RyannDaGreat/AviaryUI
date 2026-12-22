@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T17:37:07.901Z",
+  "generated": "2026-12-22T18:26:11.097Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -69,7 +69,7 @@
       "thumb": "sprite.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T03:04:21.342Z",
+      "captured": "2026-12-22T18:26:11.097Z",
       "demo": "",
       "built": true
     },
@@ -330,7 +330,7 @@
       "thumb": "burrow.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T02:43:42.945Z",
+      "captured": "2026-12-22T18:14:14.975Z",
       "demo": "Demos \u2192 Fresh small world",
       "built": true
     },

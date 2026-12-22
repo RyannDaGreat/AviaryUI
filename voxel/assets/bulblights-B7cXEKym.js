@@ -1,0 +1,1 @@
+const n=new Map;let i=1;const l={version:0},a=()=>i++;function u(s,t){if(t===null){if(!n.delete(s))return}else n.set(s,t);l.version++}function c(){const s=[];for(const t of n.values())for(const o of t)s.push(o);return s}const e={version:0,list:[]};function f(s){e.list=s,e.version++}export{f as a,c as b,l as c,e as f,a as n,u as s};
