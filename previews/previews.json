@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T05:40:37.095Z",
+  "generated": "2026-12-22T05:59:25.233Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -168,7 +168,7 @@
       "thumb": "graph2d.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-21T23:00:23.157Z",
+      "captured": "2026-12-22T05:59:25.233Z",
       "demo": "Demos \u2192 Penguin",
       "built": true
     },
