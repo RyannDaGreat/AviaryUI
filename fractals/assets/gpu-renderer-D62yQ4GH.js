@@ -1,4 +1,4 @@
-import{F as g,f as _,S as m,P as y,a as z}from"./index-CfcZp0rI.js";function x(u){return u.replace(/\bu_(\w+)\b/g,(t,e)=>{if(!(e in g))throw new Error(`Unknown uniform field in WGSL source: ${t}`);return _(e)})}const P=`
+import{F as g,f as _,S as m,P as y,a as z}from"./index-B9kBHg6R.js";function x(u){return u.replace(/\bu_(\w+)\b/g,(t,e)=>{if(!(e in g))throw new Error(`Unknown uniform field in WGSL source: ${t}`);return _(e)})}const P=`
 // One triangle that covers the whole target.
 @vertex
 fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {

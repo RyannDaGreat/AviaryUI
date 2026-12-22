@@ -1,12 +1,12 @@
 {
-  "generated": "2026-12-22T18:26:11.097Z",
+  "generated": "2026-12-22T20:01:08.886Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
       "thumb": "beats.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T08:42:17.533Z",
+      "captured": "2026-12-22T20:01:08.886Z",
       "demo": "Demos \u2192 Floe Motion \u00b7 House",
       "built": true
     },
@@ -321,7 +321,7 @@
       "thumb": "fractals.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T03:08:49.680Z",
+      "captured": "2026-12-22T19:42:53.960Z",
       "demo": "Demos \u2192 Mandelbulb, power 8",
       "built": true
     },
