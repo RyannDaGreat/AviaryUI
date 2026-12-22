@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T11:42:41.911Z",
+  "generated": "2026-12-22T12:58:40.847Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -10,13 +10,22 @@
       "demo": "Demos \u2192 Floe Motion \u00b7 House",
       "built": true
     },
-    "photo": {
-      "preview": "photo.png",
-      "thumb": "photo.thumb.webp",
+    "voxel": {
+      "preview": "voxel.png",
+      "thumb": "voxel.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T05:40:37.095Z",
-      "demo": "Demos \u2192 Night Market poster",
+      "captured": "2026-12-22T08:58:03.969Z",
+      "demo": "",
+      "built": true
+    },
+    "slicer": {
+      "preview": "slicer.png",
+      "thumb": "slicer.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T12:58:40.847Z",
+      "demo": "Demos \u2192 Calibration cube",
       "built": true
     },
     "motion": {
@@ -26,6 +35,24 @@
       "thumbWidth": 800,
       "captured": "2026-12-22T04:55:12.187Z",
       "demo": "Demos \u2192 Channel intro",
+      "built": true
+    },
+    "graph3d": {
+      "preview": "graph3d.png",
+      "thumb": "graph3d.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T05:40:37.095Z",
+      "demo": "Demos \u2192 Saddle and contours",
+      "built": true
+    },
+    "photo": {
+      "preview": "photo.png",
+      "thumb": "photo.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T05:40:37.095Z",
+      "demo": "Demos \u2192 Night Market poster",
       "built": true
     },
     "weather": {
@@ -154,15 +181,6 @@
       "demo": "Demos \u2192 Cairn & Crest",
       "built": true
     },
-    "graph3d": {
-      "preview": "graph3d.png",
-      "thumb": "graph3d.thumb.webp",
-      "width": 1600,
-      "thumbWidth": 800,
-      "captured": "2026-12-22T05:40:37.095Z",
-      "demo": "Demos \u2192 Saddle and contours",
-      "built": true
-    },
     "graph2d": {
       "preview": "graph2d.png",
       "thumb": "graph2d.thumb.webp",
@@ -235,15 +253,6 @@
       "demo": "Demos \u2192 Tower defense hall of fame",
       "built": true
     },
-    "slicer": {
-      "preview": "slicer.png",
-      "thumb": "slicer.thumb.webp",
-      "width": 1600,
-      "thumbWidth": 800,
-      "captured": "2026-12-22T00:34:41.858Z",
-      "demo": "Demos \u2192 Calibration cube",
-      "built": true
-    },
     "micro": {
       "preview": "micro.png",
       "thumb": "micro.thumb.webp",
@@ -269,15 +278,6 @@
       "thumbWidth": 800,
       "captured": "2026-12-22T01:06:41.993Z",
       "demo": "Demos \u2192 Rainbow Spiral",
-      "built": true
-    },
-    "voxel": {
-      "preview": "voxel.png",
-      "thumb": "voxel.thumb.webp",
-      "width": 1600,
-      "thumbWidth": 800,
-      "captured": "2026-12-22T08:58:03.969Z",
-      "demo": "",
       "built": true
     },
     "pinball": {
