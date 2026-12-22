@@ -1,12 +1,12 @@
 {
-  "generated": "2026-12-22T03:29:14.113Z",
+  "generated": "2026-12-22T03:33:07.875Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
       "thumb": "beats.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T03:04:57.887Z",
+      "captured": "2026-12-22T03:33:07.875Z",
       "demo": "Demos \u2192 Floe Motion \u00b7 House",
       "built": true
     },
