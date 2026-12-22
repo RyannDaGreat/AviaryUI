@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T08:42:17.533Z",
+  "generated": "2026-12-22T08:58:03.969Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -51,7 +51,7 @@
       "thumb": "cad.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-21T23:19:45.170Z",
+      "captured": "2026-12-22T08:48:06.499Z",
       "demo": "",
       "built": true
     },
@@ -137,7 +137,13 @@
       "built": true
     },
     "code": {
-      "built": false
+      "preview": "code.png",
+      "thumb": "code.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T08:46:28.338Z",
+      "demo": "Demos \u2192 WelcomeTour",
+      "built": true
     },
     "store": {
       "preview": "store.png",
@@ -270,7 +276,7 @@
       "thumb": "voxel.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T01:45:16.540Z",
+      "captured": "2026-12-22T08:58:03.969Z",
       "demo": "",
       "built": true
     },
