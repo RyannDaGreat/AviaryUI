@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T01:01:01.833Z",
+  "generated": "2026-12-22T01:06:56.239Z",
   "apps": {
     "beats": {
       "built": false
@@ -219,7 +219,7 @@
       "thumb": "dominoes.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T00:09:45.590Z",
+      "captured": "2026-12-22T01:06:41.993Z",
       "demo": "Demos \u2192 Rainbow Spiral",
       "built": true
     },
@@ -251,7 +251,13 @@
       "built": true
     },
     "tanks": {
-      "built": false
+      "preview": "tanks.png",
+      "thumb": "tanks.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T01:06:56.239Z",
+      "demo": "Demos \u2192 Quick match",
+      "built": true
     },
     "videochat": {
       "built": false
