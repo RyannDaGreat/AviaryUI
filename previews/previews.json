@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T03:10:29.611Z",
+  "generated": "2026-12-22T03:29:14.113Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -23,7 +23,13 @@
       "built": true
     },
     "weather": {
-      "built": false
+      "preview": "weather.png",
+      "thumb": "weather.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T03:29:14.113Z",
+      "demo": "Demos \u2192 Hurricane landfall",
+      "built": true
     },
     "sprite": {
       "preview": "sprite.png",
@@ -44,7 +50,13 @@
       "built": true
     },
     "sculpt": {
-      "built": false
+      "preview": "sculpt.png",
+      "thumb": "sculpt.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T03:29:14.113Z",
+      "demo": "Demos \u2192 Old Sea Captain",
+      "built": true
     },
     "nodes": {
       "built": false
