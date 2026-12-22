@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T01:16:02.215Z",
+  "generated": "2026-12-22T01:22:22.488Z",
   "apps": {
     "beats": {
       "built": false
@@ -260,7 +260,13 @@
       "built": true
     },
     "videochat": {
-      "built": false
+      "preview": "videochat.png",
+      "thumb": "videochat.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T01:22:22.488Z",
+      "demo": "Demos \u2192 Solo preview",
+      "built": true
     },
     "fractals": {
       "built": false
