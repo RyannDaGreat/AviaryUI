@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T02:21:22.842Z",
+  "generated": "2026-12-22T02:39:39.738Z",
   "apps": {
     "beats": {
       "built": false
@@ -272,7 +272,13 @@
       "built": false
     },
     "burrow": {
-      "built": false
+      "preview": "burrow.png",
+      "thumb": "burrow.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T02:39:39.738Z",
+      "demo": "Demos \u2192 Fresh small world",
+      "built": true
     },
     "duel": {
       "built": false
