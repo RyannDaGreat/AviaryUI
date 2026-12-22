@@ -1,8 +1,14 @@
 {
-  "generated": "2026-12-22T02:43:42.945Z",
+  "generated": "2026-12-22T03:04:57.887Z",
   "apps": {
     "beats": {
-      "built": false
+      "preview": "beats.png",
+      "thumb": "beats.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T03:04:57.887Z",
+      "demo": "Demos \u2192 Floe Motion \u00b7 House",
+      "built": true
     },
     "photo": {
       "built": false
@@ -20,7 +26,13 @@
       "built": false
     },
     "sprite": {
-      "built": false
+      "preview": "sprite.png",
+      "thumb": "sprite.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T03:04:21.342Z",
+      "demo": "",
+      "built": true
     },
     "cad": {
       "preview": "cad.png",
@@ -269,7 +281,13 @@
       "built": true
     },
     "fractals": {
-      "built": false
+      "preview": "fractals.png",
+      "thumb": "fractals.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T03:04:57.887Z",
+      "demo": "Demos \u2192 Mandelbulb, power 8",
+      "built": true
     },
     "burrow": {
       "preview": "burrow.png",
@@ -284,10 +302,22 @@
       "built": false
     },
     "summoner": {
-      "built": false
+      "preview": "summoner.png",
+      "thumb": "summoner.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T03:04:57.887Z",
+      "demo": "Demos \u2192 Quick duel",
+      "built": true
     },
     "pcb": {
-      "built": false
+      "preview": "pcb.png",
+      "thumb": "pcb.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T03:04:57.887Z",
+      "demo": "Demos \u2192 Breadboard demo",
+      "built": true
     },
     "score": {
       "built": false

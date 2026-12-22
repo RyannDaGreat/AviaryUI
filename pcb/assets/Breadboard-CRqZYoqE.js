@@ -1,0 +1,1 @@
+import{gt as e,vt as t}from"./index-onMEq6mr.js";var n=t(`<div class="prose">Breadboard placeholder</div>`);function r(t){var r=n();e(t,r)}export{r as default};
