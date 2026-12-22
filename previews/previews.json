@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T10:05:55.248Z",
+  "generated": "2026-12-22T11:42:41.911Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -222,7 +222,7 @@
       "thumb": "tracer.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T01:01:01.833Z",
+      "captured": "2026-12-22T11:42:41.911Z",
       "demo": "Demos \u2192 Cornell box Colour bleeding, soft shadows, a mirror block and a glass caustic",
       "built": true
     },
