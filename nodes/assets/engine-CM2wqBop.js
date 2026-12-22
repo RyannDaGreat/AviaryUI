@@ -807,7 +807,7 @@ void main() {
   vec2 dx = dFdx(v_uv), dy = dFdy(v_uv);
   vec3 vt = normalize(transpose(tbn) * V);
   if (u_heightScale > 0.0) {  // steep parallax: march down through the height field; tangent y points to smaller v
-    vec2 total = vec2(vt.x, -vt.y) / max(vt.z, 0.25) * u_heightScale * u_tiling;
+    vec2 total = vec2(vt.x, -vt.y) / max(vt.z, 0.5) * u_heightScale * u_tiling;
     float layer = 1.0 / float(STEPS), depth = 0.0;
     float h = textureGrad(u_height, uv, dx, dy).r;
     for (int i = 0; i < STEPS; i++) {
