@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T03:04:57.887Z",
+  "generated": "2026-12-22T03:10:29.611Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -285,7 +285,7 @@
       "thumb": "fractals.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T03:04:57.887Z",
+      "captured": "2026-12-22T03:08:49.680Z",
       "demo": "Demos \u2192 Mandelbulb, power 8",
       "built": true
     },
@@ -320,7 +320,13 @@
       "built": true
     },
     "score": {
-      "built": false
+      "preview": "score.png",
+      "thumb": "score.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2026-12-22T03:10:29.611Z",
+      "demo": "Demos menu \u2192 O Haupt voll Blut und Wunden",
+      "built": true
     }
   }
 }
