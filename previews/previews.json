@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T01:26:50.094Z",
+  "generated": "2026-12-22T01:45:16.540Z",
   "apps": {
     "beats": {
       "built": false
@@ -228,8 +228,8 @@
       "thumb": "voxel.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T00:23:38.928Z",
-      "demo": "Demos menu \u2192 Gnome Crossing",
+      "captured": "2026-12-22T01:45:16.540Z",
+      "demo": "",
       "built": true
     },
     "pinball": {
