@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T20:46:08.625Z",
+  "generated": "2026-12-22T20:53:23.648Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -366,7 +366,7 @@
       "thumb": "score.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T03:38:51.043Z",
+      "captured": "2026-12-22T20:53:23.648Z",
       "demo": "Demos menu \u2192 O Haupt voll Blut und Wunden",
       "built": true
     }
