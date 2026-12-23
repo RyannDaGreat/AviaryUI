@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-22T23:48:23.928Z",
+  "generated": "2026-12-23T00:33:40.304Z",
   "apps": {
     "beats": {
       "preview": "beats.png",
@@ -141,7 +141,7 @@
       "thumb": "write.thumb.webp",
       "width": 1600,
       "thumbWidth": 800,
-      "captured": "2026-12-22T05:13:57.704Z",
+      "captured": "2026-12-23T00:33:40.304Z",
       "demo": "Demos \u2192 Open demo: A tour of Penguin Write",
       "built": true
     },
