@@ -1,16 +1,44 @@
 <!doctype html>
-<html lang="en" data-family="nocturne" data-theme="dark">
+<html lang="en" data-family="loam" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Penguin Voxel</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/index-BMbiY0WF.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/vendor-R-ObxCGt.js">
-    <link rel="modulepreload" crossorigin href="./assets/three-DIEJbLZZ.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-0Uj58EdD.css">
+    <script type="module" crossorigin src="./assets/index-BfOlFi6K.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/vendor-BWyKEt5k.js">
+    <link rel="modulepreload" crossorigin href="./assets/three-D2Qmzeph.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-DbrL6mAx.css">
   </head>
   <body>
+    <!-- The page's first loading bar, before the scripts run: the markup of ui/LoadBar.svelte (keep them alike). App.svelte removes it and goes on from here. -->
+    <div id="boot" class="overlay scrim"><section class="card" aria-label="Loading"><div class="card-body"><h2>Loading the game</h2><div class="progress" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div style="width: 0%"></div></div><p class="load-line"><span>Loading the game files</span><span class="load-percent">0%</span></p></div></section></div>
     <div id="app"></div>
+    <script>
+      // The files part of the first bar: each file the game needs before it runs counts by its size when it has downloaded (resource
+      // timing). The build puts in the file sizes and the phase times (vite.config.js bootFiles, ui/loadbar.js); the dev server does not.
+      (() => {
+        const boot = {"files":{"index-BfOlFi6K.js":2685525,"index-DbrL6mAx.css":88319,"vendor-BWyKEt5k.js":103405,"three-D2Qmzeph.js":485446},"seconds":{"files":1.6,"parts":0.6,"start":2.9,"helpers":8.6,"generate":3,"mesh":3.6,"ground":0.05,"feet":0.2},"phases":["files","parts","start"],"minShare":0.04,"key":"voxel.loadSeconds"}, el = document.getElementById("boot");
+        if (!boot) { el.remove(); return; }  // dev server: App.svelte shows the bar
+        let kept = {};
+        try { kept = JSON.parse(localStorage.getItem(boot.key) ?? "{}"); } catch (err) { console.warn("Loading bar: the measured times could not be read", err); }
+        // weights as ui/loadbar.js phaseWeights: measured seconds, each at least minShare of the sum
+        const seconds = boot.phases.map(id => kept[id] ?? boot.seconds[id]), sum = seconds.reduce((a, b) => a + b, 0);
+        const weights = seconds.map(s => Math.max(s, boot.minShare * sum)), share = weights[0] / weights.reduce((a, b) => a + b, 0);
+        const total = Object.values(boot.files).reduce((a, b) => a + b, 0), done = new Set();
+        const bar = el.querySelector(".progress"), percent = el.querySelector(".load-percent");
+        const see = list => {
+          for (const e of list) { const name = e.name.split("/").pop().split("?")[0]; if (name in boot.files) done.add(name); }
+          const bytes = [...done].reduce((a, name) => a + boot.files[name], 0), fraction = share * bytes / total;
+          bar.firstElementChild.style.width = `${fraction * 100}%`;
+          bar.setAttribute("aria-valuenow", String(Math.floor(fraction * 100)));
+          percent.textContent = `${Math.floor(fraction * 100)}%`;
+        };
+        const watch = new PerformanceObserver(list => see(list.getEntries()));
+        watch.observe({type: "resource", buffered: true});
+        see(performance.getEntriesByType("resource"));
+        addEventListener("load", () => watch.disconnect(), {once: true});
+      })();
+    </script>
   </body>
 </html>
