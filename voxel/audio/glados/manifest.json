@@ -1,0 +1,1762 @@
+{
+ "voice": {
+  "model": "Stoned-Code/piper-en_US-glados-medium",
+  "revision": "5a76edfff8692cc30e2dfbe55fd781ca7baf85e1",
+  "sample_rate": 22050,
+  "opus_kbps": 20
+ },
+ "lines": {
+  "c1.enter.0": {
+   "text": "Good morning, Candidate. Or evening. The annex has no windows and I stopped counting.",
+   "speech": "Good morning, Candidate. Or evening. The annex has no windows and I stopped counting.",
+   "seconds": 6.661,
+   "bytes": 15930,
+   "rms_db": -27.1,
+   "peak_db": -15.7
+  },
+  "c1.enter.1": {
+   "text": "Chamber one. Open two gates on the white panels and walk through. The dark panels have been told not to cooperate.",
+   "speech": "Chamber one. Open two gates on the white panels and walk through. The dark panels have been told not to cooperate.",
+   "seconds": 7.297,
+   "bytes": 17686,
+   "rms_db": -27.1,
+   "peak_db": -14.4
+  },
+  "c1.win.0": {
+   "text": "The gate is open. I would applaud, but I have no hands, and the budget for applause was cut.",
+   "speech": "The gate is open. I would applaud, but I have no hands, and the budget for applause was cut.",
+   "seconds": 5.695,
+   "bytes": 13822,
+   "rms_db": -27.2,
+   "peak_db": -14.7
+  },
+  "c1.win.1": {
+   "text": "Correct. Please proceed to the next form.",
+   "speech": "Correct. Please proceed to the next form.",
+   "seconds": 2.921,
+   "bytes": 7032,
+   "rms_db": -27.3,
+   "peak_db": -14.9
+  },
+  "c1.fail.0": {
+   "text": "You fell. The pit is sorry. It says so in the pit regulations.",
+   "speech": "You fell. The pit is sorry. It says so in the pit regulations.",
+   "seconds": 4.571,
+   "bytes": 11017,
+   "rms_db": -27.2,
+   "peak_db": -13.8
+  },
+  "c1.wander.0": {
+   "text": "That is not the test. The test is the other direction.",
+   "speech": "That is not the test. The test is the other direction.",
+   "seconds": 3.844,
+   "bytes": 9381,
+   "rms_db": -27.1,
+   "peak_db": -14.5
+  },
+  "c1.wander.1": {
+   "text": "Candidate, the white panels are the ones that take a gate.",
+   "speech": "Candidate, the white panels are the ones that take a gate.",
+   "seconds": 3.633,
+   "bytes": 8953,
+   "rms_db": -27.0,
+   "peak_db": -14.7
+  },
+  "c1.idle.0": {
+   "text": "Take your time. I have nothing else on the calendar. I have never had anything on the calendar.",
+   "speech": "Take your time. I have nothing else on the calendar. I have never had anything on the calendar.",
+   "seconds": 6.227,
+   "bytes": 15115,
+   "rms_db": -26.9,
+   "peak_db": -16.0
+  },
+  "c2.enter.0": {
+   "text": "Chamber two. A cube has been provisioned. It weighs what a cube weighs.",
+   "speech": "Chamber two. A cube has been provisioned. It weighs what a cube weighs.",
+   "seconds": 4.906,
+   "bytes": 11674,
+   "rms_db": -27.1,
+   "peak_db": -14.8
+  },
+  "c2.enter.1": {
+   "text": "One button holds still for a cube. One button holds still for you. Both must be held at once, or at least once.",
+   "speech": "One button holds still for a cube. One button holds still for you. Both must be held at once, or at least once.",
+   "seconds": 7.761,
+   "bytes": 18730,
+   "rms_db": -27.2,
+   "peak_db": -15.1
+  },
+  "c2.win.0": {
+   "text": "Two buttons pressed. The paperwork is pleased.",
+   "speech": "Two buttons pressed. The paperwork is pleased.",
+   "seconds": 3.228,
+   "bytes": 7902,
+   "rms_db": -27.3,
+   "peak_db": -14.6
+  },
+  "c2.win.1": {
+   "text": "Well done. The cube has asked to stay. It cannot, but it asked.",
+   "speech": "Well done. The cube has asked to stay. It cannot, but it asked.",
+   "seconds": 5.527,
+   "bytes": 13282,
+   "rms_db": -27.6,
+   "peak_db": -14.4
+  },
+  "c2.fail.0": {
+   "text": "The cube fell too. I will file it under accidents with a friend.",
+   "speech": "The cube fell too. I will file it under accidents with a friend.",
+   "seconds": 4.08,
+   "bytes": 10112,
+   "rms_db": -26.8,
+   "peak_db": -15.0
+  },
+  "c2.wander.0": {
+   "text": "Carrying the cube is permitted. Wearing it is not.",
+   "speech": "Carrying the cube is permitted. Wearing it is not.",
+   "seconds": 3.362,
+   "bytes": 8083,
+   "rms_db": -27.3,
+   "peak_db": -16.2
+  },
+  "c2.wander.1": {
+   "text": "The cube would like to be on the button. Please assist it.",
+   "speech": "The cube would like to be on the button. Please assist it.",
+   "seconds": 3.294,
+   "bytes": 8064,
+   "rms_db": -27.2,
+   "peak_db": -14.6
+  },
+  "c2.idle.0": {
+   "text": "A gate can be opened across a gap. That is the whole idea of a gate.",
+   "speech": "A gate can be opened across a gap. That is the whole idea of a gate.",
+   "seconds": 4.35,
+   "bytes": 10611,
+   "rms_db": -27.0,
+   "peak_db": -14.5
+  },
+  "c3.enter.0": {
+   "text": "Chamber three. Falling is a form of speed. Speed does not care where it came from.",
+   "speech": "Chamber three. Falling is a form of speed. Speed does not care where it came from.",
+   "seconds": 5.603,
+   "bytes": 13287,
+   "rms_db": -27.2,
+   "peak_db": -15.6
+  },
+  "c3.enter.1": {
+   "text": "Fall into the white floor. Leave by the white wall. The pit is for people who skip the instructions.",
+   "speech": "Fall into the white floor. Leave by the white wall. The pit is for people who skip the instructions.",
+   "seconds": 6.058,
+   "bytes": 14666,
+   "rms_db": -27.2,
+   "peak_db": -14.2
+  },
+  "c3.win.0": {
+   "text": "Impressive. You were quite fast and almost undignified.",
+   "speech": "Impressive. You were quite fast and almost undignified.",
+   "seconds": 4.006,
+   "bytes": 9669,
+   "rms_db": -26.9,
+   "peak_db": -15.6
+  },
+  "c3.win.1": {
+   "text": "The gate is open. Your landing was noted and forgiven.",
+   "speech": "The gate is open. Your landing was noted and forgiven.",
+   "seconds": 3.555,
+   "bytes": 8691,
+   "rms_db": -26.9,
+   "peak_db": -16.3
+  },
+  "c3.fail.0": {
+   "text": "The pit has a floor. You found it. I admire the research.",
+   "speech": "The pit has a floor. You found it. I admire the research.",
+   "seconds": 4.455,
+   "bytes": 10277,
+   "rms_db": -27.7,
+   "peak_db": -13.9
+  },
+  "c3.wander.0": {
+   "text": "The ladder is on the tower. The tower is not decorative.",
+   "speech": "The ladder is on the tower. The tower is not decorative.",
+   "seconds": 3.507,
+   "bytes": 8373,
+   "rms_db": -27.0,
+   "peak_db": -15.6
+  },
+  "c3.wander.1": {
+   "text": "Speed will carry you. Jumping alone will not.",
+   "speech": "Speed will carry you. Jumping alone will not.",
+   "seconds": 3.418,
+   "bytes": 8245,
+   "rms_db": -27.1,
+   "peak_db": -16.1
+  },
+  "c3.idle.0": {
+   "text": "Height turns into speed. Speed turns into distance. I did not invent this, I only enforce it.",
+   "speech": "Height turns into speed. Speed turns into distance. I did not invent this, I only enforce it.",
+   "seconds": 7.163,
+   "bytes": 17206,
+   "rms_db": -27.3,
+   "peak_db": -14.7
+  },
+  "c4.enter.0": {
+   "text": "Chamber four. The pad launches. You are the payload. Please keep arms inside the arc.",
+   "speech": "Chamber four. The pad launches. You are the payload. Please keep arms inside the arc.",
+   "seconds": 6.343,
+   "bytes": 14794,
+   "rms_db": -27.4,
+   "peak_db": -14.4
+  },
+  "c4.enter.1": {
+   "text": "The glass wall is higher than you can jump. The pad is not.",
+   "speech": "The glass wall is higher than you can jump. The pad is not.",
+   "seconds": 3.657,
+   "bytes": 8887,
+   "rms_db": -26.9,
+   "peak_db": -15.0
+  },
+  "c4.win.0": {
+   "text": "Landed. The pad logged a perfect score. It will not tell you what the score was.",
+   "speech": "Landed. The pad logged a perfect score. It will not tell you what the score was.",
+   "seconds": 5.427,
+   "bytes": 12697,
+   "rms_db": -27.4,
+   "peak_db": -14.9
+  },
+  "c4.win.1": {
+   "text": "The gate is open. Mind the spring in your step.",
+   "speech": "The gate is open. Mind the spring in your step.",
+   "seconds": 3.085,
+   "bytes": 7402,
+   "rms_db": -27.4,
+   "peak_db": -15.0
+  },
+  "c4.fail.0": {
+   "text": "Below the floor is not on the route. I have marked it on the map in red.",
+   "speech": "Below the floor is not on the route. I have marked it on the map in red.",
+   "seconds": 4.115,
+   "bytes": 10082,
+   "rms_db": -27.0,
+   "peak_db": -15.6
+  },
+  "c4.wander.0": {
+   "text": "Stand on the pad. That is all the pad asks.",
+   "speech": "Stand on the pad. That is all the pad asks.",
+   "seconds": 3.208,
+   "bytes": 7584,
+   "rms_db": -27.3,
+   "peak_db": -14.3
+  },
+  "c4.wander.1": {
+   "text": "The arc is the whole test. Believe in the arc.",
+   "speech": "The arc is the whole test. Believe in the arc.",
+   "seconds": 2.98,
+   "bytes": 7121,
+   "rms_db": -27.3,
+   "peak_db": -15.1
+  },
+  "c4.idle.0": {
+   "text": "I have been told that a pad has no opinions. I have my doubts.",
+   "speech": "I have been told that a pad has no opinions. I have my doubts.",
+   "seconds": 4.218,
+   "bytes": 10408,
+   "rms_db": -26.8,
+   "peak_db": -15.0
+  },
+  "c5.enter.0": {
+   "text": "Chamber five. A bridge of hard light needs a heavy thing on the button to stay lit. A cube will do.",
+   "speech": "Chamber five. A bridge of hard light needs a heavy thing on the button to stay lit. A cube will do.",
+   "seconds": 6.353,
+   "bytes": 15132,
+   "rms_db": -27.0,
+   "peak_db": -15.1
+  },
+  "c5.enter.1": {
+   "text": "The bridge is solid. It is also very polite. It will let you cross and nothing more.",
+   "speech": "The bridge is solid. It is also very polite. It will let you cross and nothing more.",
+   "seconds": 5.97,
+   "bytes": 14336,
+   "rms_db": -27.0,
+   "peak_db": -15.4
+  },
+  "c5.win.0": {
+   "text": "You crossed on light. In the old days this required a permit.",
+   "speech": "You crossed on light. In the old days this required a permit.",
+   "seconds": 4.006,
+   "bytes": 9746,
+   "rms_db": -27.1,
+   "peak_db": -14.8
+  },
+  "c5.win.1": {
+   "text": "The gate is open. The cube is still holding the button. Loyal, for a cube.",
+   "speech": "The gate is open. The cube is still holding the button. Loyal, for a cube.",
+   "seconds": 5.3,
+   "bytes": 12535,
+   "rms_db": -27.4,
+   "peak_db": -15.6
+  },
+  "c5.fail.0": {
+   "text": "The bridge goes out when the button is left alone. Please do not leave the button alone.",
+   "speech": "The bridge goes out when the button is left alone. Please do not leave the button alone.",
+   "seconds": 4.9,
+   "bytes": 12076,
+   "rms_db": -26.8,
+   "peak_db": -14.9
+  },
+  "c5.wander.0": {
+   "text": "The cube is the key. The button is the lock. I am only the narrator.",
+   "speech": "The cube is the key. The button is the lock. I am only the narrator.",
+   "seconds": 4.71,
+   "bytes": 11203,
+   "rms_db": -27.2,
+   "peak_db": -15.5
+  },
+  "c5.wander.1": {
+   "text": "Bridges do not appear on their own. Somebody has to weigh in.",
+   "speech": "Bridges do not appear on their own. Somebody has to weigh in.",
+   "seconds": 4.077,
+   "bytes": 10146,
+   "rms_db": -26.8,
+   "peak_db": -15.3
+  },
+  "c5.idle.0": {
+   "text": "Light holds you up if you ask it correctly. Ask with a cube.",
+   "speech": "Light holds you up if you ask it correctly. Ask with a cube.",
+   "seconds": 3.965,
+   "bytes": 9642,
+   "rms_db": -27.0,
+   "peak_db": -14.4
+  },
+  "c6.enter.0": {
+   "text": "Chamber six. A lantern, two mirrors and a lamp. Nobody ever argues with the lamp.",
+   "speech": "Chamber six. A lantern, two mirrors and a lamp. Nobody ever argues with the lamp.",
+   "seconds": 7.062,
+   "bytes": 16596,
+   "rms_db": -27.3,
+   "peak_db": -15.3
+  },
+  "c6.enter.1": {
+   "text": "Turn the mirrors with your hand until the beam reaches the lamp. Their backs are dark and will not help.",
+   "speech": "Turn the mirrors with your hand until the beam reaches the lamp. Their backs are dark and will not help.",
+   "seconds": 5.619,
+   "bytes": 13853,
+   "rms_db": -26.7,
+   "peak_db": -15.5
+  },
+  "c6.win.0": {
+   "text": "The lamp is lit. It has waited a very long time for that.",
+   "speech": "The lamp is lit. It has waited a very long time for that.",
+   "seconds": 4.135,
+   "bytes": 10084,
+   "rms_db": -26.8,
+   "peak_db": -16.0
+  },
+  "c6.win.1": {
+   "text": "Light arrived. The gate has noticed and is moved.",
+   "speech": "Light arrived. The gate has noticed and is moved.",
+   "seconds": 3.375,
+   "bytes": 8174,
+   "rms_db": -27.4,
+   "peak_db": -15.2
+  },
+  "c6.fail.0": {
+   "text": "No beam, no gate. The mirrors are only slightly to blame.",
+   "speech": "No beam, no gate. The mirrors are only slightly to blame.",
+   "seconds": 4.296,
+   "bytes": 10352,
+   "rms_db": -26.9,
+   "peak_db": -16.6
+  },
+  "c6.wander.0": {
+   "text": "The lamp is on the far side. The beam must go around the wall.",
+   "speech": "The lamp is on the far side. The beam must go around the wall.",
+   "seconds": 3.902,
+   "bytes": 9317,
+   "rms_db": -27.0,
+   "peak_db": -15.6
+  },
+  "c6.wander.1": {
+   "text": "Mirrors turn when used. Try using them.",
+   "speech": "Mirrors turn when used. Try using them.",
+   "seconds": 3.109,
+   "bytes": 7395,
+   "rms_db": -27.1,
+   "peak_db": -16.7
+  },
+  "c6.idle.0": {
+   "text": "Two turns each, I believe. I am not allowed to say more, and I have said too much.",
+   "speech": "Two turns each, I believe. I am not allowed to say more, and I have said too much.",
+   "seconds": 5.96,
+   "bytes": 14238,
+   "rms_db": -27.3,
+   "peak_db": -15.6
+  },
+  "c7.enter.0": {
+   "text": "Chamber seven. The shuttle crosses the gap and wipes every gate and cube as it goes. A tidy shuttle.",
+   "speech": "Chamber seven. The shuttle crosses the gap and wipes every gate and cube as it goes. A tidy shuttle.",
+   "seconds": 7.193,
+   "bytes": 17244,
+   "rms_db": -27.0,
+   "peak_db": -14.4
+  },
+  "c7.enter.1": {
+   "text": "The cube lives on the far side. The button lives on this one. I did not design the commute.",
+   "speech": "The cube lives on the far side. The button lives on this one. I did not design the commute.",
+   "seconds": 5.899,
+   "bytes": 14215,
+   "rms_db": -27.0,
+   "peak_db": -14.6
+  },
+  "c7.win.0": {
+   "text": "Gate open. You and the cube both arrived. This is more than the shuttle manages most days.",
+   "speech": "Gate open. You and the cube both arrived. This is more than the shuttle manages most days.",
+   "seconds": 5.892,
+   "bytes": 14028,
+   "rms_db": -27.1,
+   "peak_db": -15.8
+  },
+  "c7.win.1": {
+   "text": "Well done. The shuttle will keep running for no one.",
+   "speech": "Well done. The shuttle will keep running for no one.",
+   "seconds": 3.682,
+   "bytes": 9404,
+   "rms_db": -27.0,
+   "peak_db": -15.5
+  },
+  "c7.fail.0": {
+   "text": "You stepped off the shuttle in the middle. The shuttle does not stop. It has a schedule.",
+   "speech": "You stepped off the shuttle in the middle. The shuttle does not stop. It has a schedule.",
+   "seconds": 5.396,
+   "bytes": 12841,
+   "rms_db": -27.2,
+   "peak_db": -15.0
+  },
+  "c7.wander.0": {
+   "text": "Gates need a white wall to stand on. The far wall has some.",
+   "speech": "Gates need a white wall to stand on. The far wall has some.",
+   "seconds": 3.809,
+   "bytes": 9306,
+   "rms_db": -26.9,
+   "peak_db": -15.4
+  },
+  "c7.wander.1": {
+   "text": "The shuttle wipes everything on board. Gates can cross where the shuttle cannot.",
+   "speech": "The shuttle wipes everything on board. Gates can cross where the shuttle cannot.",
+   "seconds": 4.975,
+   "bytes": 12196,
+   "rms_db": -26.8,
+   "peak_db": -15.1
+  },
+  "c7.idle.0": {
+   "text": "Whatever you carry onto the shuttle stays on the shuttle's side of things. Plan accordingly.",
+   "speech": "Whatever you carry onto the shuttle stays on the shuttle's side of things. Plan accordingly.",
+   "seconds": 5.812,
+   "bytes": 14370,
+   "rms_db": -26.7,
+   "peak_db": -14.8
+  },
+  "c8.enter.0": {
+   "text": "Chamber eight. A bridge that goes the wrong way. A gate that makes it the right way.",
+   "speech": "Chamber eight. A bridge that goes the wrong way. A gate that makes it the right way.",
+   "seconds": 5.517,
+   "bytes": 12998,
+   "rms_db": -27.4,
+   "peak_db": -14.6
+  },
+  "c8.enter.1": {
+   "text": "Light bridges pass through gates. The bridge starts on the north wall and ends where you tell it to.",
+   "speech": "Light bridges pass through gates. The bridge starts on the north wall and ends where you tell it to.",
+   "seconds": 5.691,
+   "bytes": 14059,
+   "rms_db": -26.9,
+   "peak_db": -15.4
+  },
+  "c8.win.0": {
+   "text": "You bent a bridge. That is not in the manual, and now it is.",
+   "speech": "You bent a bridge. That is not in the manual, and now it is.",
+   "seconds": 4.371,
+   "bytes": 10606,
+   "rms_db": -27.1,
+   "peak_db": -16.2
+  },
+  "c8.win.1": {
+   "text": "The gate is open. I am proud of you in a limited, institutional way.",
+   "speech": "The gate is open. I am proud of you in a limited, institutional way.",
+   "seconds": 4.752,
+   "bytes": 11487,
+   "rms_db": -27.1,
+   "peak_db": -15.4
+  },
+  "c8.fail.0": {
+   "text": "The bridge goes where the gates send it. If you cannot find it, check both walls.",
+   "speech": "The bridge goes where the gates send it. If you cannot find it, check both walls.",
+   "seconds": 5.109,
+   "bytes": 12311,
+   "rms_db": -27.2,
+   "peak_db": -14.7
+  },
+  "c8.wander.0": {
+   "text": "The south wall catches the bridge. The west wall lets it out.",
+   "speech": "The south wall catches the bridge. The west wall lets it out.",
+   "seconds": 3.663,
+   "bytes": 8966,
+   "rms_db": -27.0,
+   "peak_db": -15.0
+  },
+  "c8.wander.1": {
+   "text": "The bridge is already running along the floor. Catch it with a gate.",
+   "speech": "The bridge is already running along the floor. Catch it with a gate.",
+   "seconds": 4.19,
+   "bytes": 10237,
+   "rms_db": -27.0,
+   "peak_db": -15.4
+  },
+  "c8.idle.0": {
+   "text": "Place one gate where the bridge ends. Place the other where you want it to begin again.",
+   "speech": "Place one gate where the bridge ends. Place the other where you want it to begin again.",
+   "seconds": 5.23,
+   "bytes": 12991,
+   "rms_db": -26.8,
+   "peak_db": -14.7
+  },
+  "c9.enter.0": {
+   "text": "Chamber nine. A beam, a bridge and a cube. A small ceremony for a small annex.",
+   "speech": "Chamber nine. A beam, a bridge and a cube. A small ceremony for a small annex.",
+   "seconds": 6.194,
+   "bytes": 14797,
+   "rms_db": -27.1,
+   "peak_db": -15.9
+  },
+  "c9.enter.1": {
+   "text": "Light the lamp and the bridge comes on. Bring the cube across and set it on the button. Then we are finished.",
+   "speech": "Light the lamp and the bridge comes on. Bring the cube across and set it on the button. Then we are finished.",
+   "seconds": 6.518,
+   "bytes": 15751,
+   "rms_db": -27.2,
+   "peak_db": -14.3
+  },
+  "c9.win.0": {
+   "text": "That was the last chamber of this annex. There is another one under it. I was told never to mention it. I am mentioning it.",
+   "speech": "That was the last chamber of this annex. There is another one under it. I was told never to mention it. I am mentioning it.",
+   "seconds": 7.957,
+   "bytes": 18880,
+   "rms_db": -27.0,
+   "peak_db": -15.9
+  },
+  "c9.win.1": {
+   "text": "The gate is open. Beyond it is a lift that goes down further than any lift should. Please stand on it.",
+   "speech": "The gate is open. Beyond it is a lift that goes down further than any lift should. Please stand on it.",
+   "seconds": 6.157,
+   "bytes": 14739,
+   "rms_db": -27.0,
+   "peak_db": -15.5
+  },
+  "c9.fail.0": {
+   "text": "You fell. Final reviews allow one fall. I will say it was zero.",
+   "speech": "You fell. Final reviews allow one fall. I will say it was zero.",
+   "seconds": 4.986,
+   "bytes": 11792,
+   "rms_db": -27.1,
+   "peak_db": -15.4
+  },
+  "c9.wander.0": {
+   "text": "The lamp makes the bridge. The bridge makes the crossing.",
+   "speech": "The lamp makes the bridge. The bridge makes the crossing.",
+   "seconds": 3.508,
+   "bytes": 8565,
+   "rms_db": -27.0,
+   "peak_db": -14.5
+  },
+  "c9.wander.1": {
+   "text": "Do not skip steps. This is a review, not a shortcut.",
+   "speech": "Do not skip steps. This is a review, not a shortcut.",
+   "seconds": 4.393,
+   "bytes": 10433,
+   "rms_db": -27.6,
+   "peak_db": -14.1
+  },
+  "c9.idle.0": {
+   "text": "The cube cannot cross the pit by itself. It lacks ambition.",
+   "speech": "The cube cannot cross the pit by itself. It lacks ambition.",
+   "seconds": 4.18,
+   "bytes": 10194,
+   "rms_db": -27.1,
+   "peak_db": -14.4
+  },
+  "c10.enter.0": {
+   "text": "Chamber ten. The Old Annex. These panels were white once. Most of them still remember how.",
+   "speech": "Chamber ten. The Old Annex. These panels were white once. Most of them still remember how.",
+   "seconds": 7.434,
+   "bytes": 17364,
+   "rms_db": -27.3,
+   "peak_db": -15.6
+  },
+  "c10.enter.1": {
+   "text": "Two pits. One gate pair. You will have to open your gates twice. I have every confidence, and a spare form.",
+   "speech": "Two pits. One gate pair. You will have to open your gates twice. I have every confidence, and a spare form.",
+   "seconds": 7.785,
+   "bytes": 18327,
+   "rms_db": -27.4,
+   "peak_db": -14.4
+  },
+  "c10.win.0": {
+   "text": "Two crossings, one candidate. The Old Annex has not seen that in a long while.",
+   "speech": "Two crossings, one candidate. The Old Annex has not seen that in a long while.",
+   "seconds": 5.737,
+   "bytes": 14150,
+   "rms_db": -26.8,
+   "peak_db": -16.3
+  },
+  "c10.win.1": {
+   "text": "The gate is open. Mind the dust. It is older than I am.",
+   "speech": "The gate is open. Mind the dust. It is older than I am.",
+   "seconds": 4.371,
+   "bytes": 10298,
+   "rms_db": -27.3,
+   "peak_db": -15.5
+  },
+  "c10.fail.0": {
+   "text": "The pits down here are deeper in spirit than the ones upstairs. They are the same depth in blocks.",
+   "speech": "The pits down here are deeper in spirit than the ones upstairs. They are the same depth in blocks.",
+   "seconds": 5.586,
+   "bytes": 13565,
+   "rms_db": -27.0,
+   "peak_db": -14.6
+  },
+  "c10.wander.0": {
+   "text": "The middle platform has its own white strip. That is not an accident.",
+   "speech": "The middle platform has its own white strip. That is not an accident.",
+   "seconds": 4.482,
+   "bytes": 10979,
+   "rms_db": -27.0,
+   "peak_db": -15.1
+  },
+  "c10.wander.1": {
+   "text": "Cross once. Stand still. Cross again.",
+   "speech": "Cross once. Stand still. Cross again.",
+   "seconds": 3.869,
+   "bytes": 9000,
+   "rms_db": -27.6,
+   "peak_db": -14.4
+  },
+  "c10.idle.0": {
+   "text": "A gate can be moved. Open it again somewhere else and the old one closes.",
+   "speech": "A gate can be moved. Open it again somewhere else and the old one closes.",
+   "seconds": 5.151,
+   "bytes": 12969,
+   "rms_db": -27.0,
+   "peak_db": -16.0
+  },
+  "c11.enter.0": {
+   "text": "Chamber eleven. A cube must travel. It cannot walk. You can.",
+   "speech": "Chamber eleven. A cube must travel. It cannot walk. You can.",
+   "seconds": 5.826,
+   "bytes": 13204,
+   "rms_db": -27.6,
+   "peak_db": -15.0
+  },
+  "c11.enter.1": {
+   "text": "Carry the cube through a gate. Gates take whatever you are holding, which is more than the post office ever did.",
+   "speech": "Carry the cube through a gate. Gates take whatever you are holding, which is more than the post office ever did.",
+   "seconds": 6.254,
+   "bytes": 15518,
+   "rms_db": -27.0,
+   "peak_db": -15.0
+  },
+  "c11.win.0": {
+   "text": "The cube arrived. I will mark it as delivered and you as the courier.",
+   "speech": "The cube arrived. I will mark it as delivered and you as the courier.",
+   "seconds": 4.464,
+   "bytes": 10959,
+   "rms_db": -26.8,
+   "peak_db": -16.0
+  },
+  "c11.win.1": {
+   "text": "Two buttons, one cube, one you. The arithmetic of this annex is very simple.",
+   "speech": "Two buttons, one cube, one you. The arithmetic of this annex is very simple.",
+   "seconds": 5.91,
+   "bytes": 14441,
+   "rms_db": -27.0,
+   "peak_db": -14.9
+  },
+  "c11.fail.0": {
+   "text": "The cube fell. Freight does not insure itself.",
+   "speech": "The cube fell. Freight does not insure itself.",
+   "seconds": 3.211,
+   "bytes": 7673,
+   "rms_db": -27.2,
+   "peak_db": -14.2
+  },
+  "c11.wander.0": {
+   "text": "The far side has two buttons. You only have the one pair of feet.",
+   "speech": "The far side has two buttons. You only have the one pair of feet.",
+   "seconds": 3.977,
+   "bytes": 9767,
+   "rms_db": -26.9,
+   "peak_db": -14.5
+  },
+  "c11.wander.1": {
+   "text": "Hold the cube and walk through the gate. The gate does the rest.",
+   "speech": "Hold the cube and walk through the gate. The gate does the rest.",
+   "seconds": 3.624,
+   "bytes": 8862,
+   "rms_db": -27.0,
+   "peak_db": -14.4
+  },
+  "c11.idle.0": {
+   "text": "Open the gates first. Pick up the cube second. Doing it the other way round is also allowed, it is just harder.",
+   "speech": "Open the gates first. Pick up the cube second. Doing it the other way round is also allowed, it is just harder.",
+   "seconds": 7.003,
+   "bytes": 17122,
+   "rms_db": -27.0,
+   "peak_db": -15.1
+  },
+  "c12.enter.0": {
+   "text": "Chamber twelve. Two pads and an island. The island is real. I checked.",
+   "speech": "Chamber twelve. Two pads and an island. The island is real. I checked.",
+   "seconds": 5.96,
+   "bytes": 13527,
+   "rms_db": -27.6,
+   "peak_db": -15.0
+  },
+  "c12.enter.1": {
+   "text": "The first pad throws you to the island. The second pad throws you home. Well, to the far side.",
+   "speech": "The first pad throws you to the island. The second pad throws you home. Well, to the far side.",
+   "seconds": 7.004,
+   "bytes": 16585,
+   "rms_db": -27.2,
+   "peak_db": -14.9
+  },
+  "c12.win.0": {
+   "text": "Two arcs, two landings. The pads will talk about this for years. They do not talk.",
+   "speech": "Two arcs, two landings. The pads will talk about this for years. They do not talk.",
+   "seconds": 6.133,
+   "bytes": 14297,
+   "rms_db": -27.5,
+   "peak_db": -14.3
+  },
+  "c12.win.1": {
+   "text": "The gate is open. You may now walk like a normal person again.",
+   "speech": "The gate is open. You may now walk like a normal person again.",
+   "seconds": 4.214,
+   "bytes": 10484,
+   "rms_db": -26.9,
+   "peak_db": -15.9
+  },
+  "c12.fail.0": {
+   "text": "You missed the island. The island did not move. I would know.",
+   "speech": "You missed the island. The island did not move. I would know.",
+   "seconds": 4.486,
+   "bytes": 10429,
+   "rms_db": -27.3,
+   "peak_db": -15.8
+  },
+  "c12.wander.0": {
+   "text": "Stand on the pad by the door first.",
+   "speech": "Stand on the pad by the door first.",
+   "seconds": 2.06,
+   "bytes": 5318,
+   "rms_db": -26.7,
+   "peak_db": -13.9
+  },
+  "c12.wander.1": {
+   "text": "The island has a pad of its own. It is waiting for you.",
+   "speech": "The island has a pad of its own. It is waiting for you.",
+   "seconds": 3.881,
+   "bytes": 9555,
+   "rms_db": -26.9,
+   "peak_db": -15.4
+  },
+  "c12.idle.0": {
+   "text": "Pads have no opinions. They only have arcs.",
+   "speech": "Pads have no opinions. They only have arcs.",
+   "seconds": 3.266,
+   "bytes": 7961,
+   "rms_db": -27.0,
+   "peak_db": -15.2
+  },
+  "c13.enter.0": {
+   "text": "Chamber thirteen. No white panels at all. The gate emitter will sulk. Use the shuttle.",
+   "speech": "Chamber thirteen. No white panels at all. The gate emitter will sulk. Use the shuttle.",
+   "seconds": 6.427,
+   "bytes": 14813,
+   "rms_db": -27.4,
+   "peak_db": -15.7
+  },
+  "c13.enter.1": {
+   "text": "The shuttle crosses the pit and comes back. It carries anything that stands on it, including cubes, including you.",
+   "speech": "The shuttle crosses the pit and comes back. It carries anything that stands on it, including cubes, including you.",
+   "seconds": 8.164,
+   "bytes": 19830,
+   "rms_db": -27.1,
+   "peak_db": -15.7
+  },
+  "c13.win.0": {
+   "text": "The shuttle is the most reliable thing in the Old Annex. Now you are the second most.",
+   "speech": "The shuttle is the most reliable thing in the Old Annex. Now you are the second most.",
+   "seconds": 5.151,
+   "bytes": 12562,
+   "rms_db": -27.0,
+   "peak_db": -15.8
+  },
+  "c13.win.1": {
+   "text": "Delivered. The shuttle asks for nothing. It gets nothing. That is its whole career.",
+   "speech": "Delivered. The shuttle asks for nothing. It gets nothing. That is its whole career.",
+   "seconds": 6.344,
+   "bytes": 14718,
+   "rms_db": -27.5,
+   "peak_db": -14.6
+  },
+  "c13.fail.0": {
+   "text": "The shuttle comes back. It always comes back. You did not.",
+   "speech": "The shuttle comes back. It always comes back. You did not.",
+   "seconds": 4.487,
+   "bytes": 10388,
+   "rms_db": -27.6,
+   "peak_db": -15.1
+  },
+  "c13.wander.0": {
+   "text": "The cube rides the shuttle with you. Hold it, or set it down on the plate.",
+   "speech": "The cube rides the shuttle with you. Hold it, or set it down on the plate.",
+   "seconds": 4.075,
+   "bytes": 9996,
+   "rms_db": -27.1,
+   "peak_db": -14.9
+  },
+  "c13.wander.1": {
+   "text": "Two buttons on the far side. One for the cube, one for you.",
+   "speech": "Two buttons on the far side. One for the cube, one for you.",
+   "seconds": 4.17,
+   "bytes": 10116,
+   "rms_db": -27.2,
+   "peak_db": -14.2
+  },
+  "c13.idle.0": {
+   "text": "The shuttle waits at each end. Patience is cheaper than gates.",
+   "speech": "The shuttle waits at each end. Patience is cheaper than gates.",
+   "seconds": 4.476,
+   "bytes": 10776,
+   "rms_db": -27.1,
+   "peak_db": -14.8
+  },
+  "c14.enter.0": {
+   "text": "Chamber fourteen. Two cubes. One stays behind to hold the bridge on. The other comes with you.",
+   "speech": "Chamber fourteen. Two cubes. One stays behind to hold the bridge on. The other comes with you.",
+   "seconds": 6.657,
+   "bytes": 15771,
+   "rms_db": -27.2,
+   "peak_db": -14.8
+  },
+  "c14.enter.1": {
+   "text": "Choose which cube stays. They will not take it personally. I would.",
+   "speech": "Choose which cube stays. They will not take it personally. I would.",
+   "seconds": 4.949,
+   "bytes": 11570,
+   "rms_db": -27.6,
+   "peak_db": -14.4
+  },
+  "c14.win.0": {
+   "text": "One cube stayed, one cube went, and nobody cried. Mostly nobody.",
+   "speech": "One cube stayed, one cube went, and nobody cried. Mostly nobody.",
+   "seconds": 5.193,
+   "bytes": 12730,
+   "rms_db": -27.1,
+   "peak_db": -15.4
+  },
+  "c14.win.1": {
+   "text": "The gate is open. The bridge stays lit as long as the cube stays loyal.",
+   "speech": "The gate is open. The bridge stays lit as long as the cube stays loyal.",
+   "seconds": 4.262,
+   "bytes": 10523,
+   "rms_db": -26.9,
+   "peak_db": -15.0
+  },
+  "c14.fail.0": {
+   "text": "The bridge only holds while its button is held. A cube is better at holding still than you are.",
+   "speech": "The bridge only holds while its button is held. A cube is better at holding still than you are.",
+   "seconds": 5.161,
+   "bytes": 12871,
+   "rms_db": -26.9,
+   "peak_db": -15.6
+  },
+  "c14.wander.0": {
+   "text": "Put one cube on the button by the door. Carry the other across.",
+   "speech": "Put one cube on the button by the door. Carry the other across.",
+   "seconds": 3.937,
+   "bytes": 9793,
+   "rms_db": -26.8,
+   "peak_db": -14.6
+  },
+  "c14.wander.1": {
+   "text": "Two cubes is not too many cubes. I have checked the regulations twice.",
+   "speech": "Two cubes is not too many cubes. I have checked the regulations twice.",
+   "seconds": 5.182,
+   "bytes": 12652,
+   "rms_db": -27.0,
+   "peak_db": -15.1
+  },
+  "c14.idle.0": {
+   "text": "A cube on the near button makes the bridge. A cube on a far button opens the gate.",
+   "speech": "A cube on the near button makes the bridge. A cube on a far button opens the gate.",
+   "seconds": 5.124,
+   "bytes": 12661,
+   "rms_db": -26.8,
+   "peak_db": -15.5
+  },
+  "c15.enter.0": {
+   "text": "Chamber fifteen. The very last one, in either annex. Gates, then a pad, then a button. Everything you know, in order.",
+   "speech": "Chamber fifteen. The very last one, in either annex. Gates, then a pad, then a button. Everything you know, in order.",
+   "seconds": 9.447,
+   "bytes": 21908,
+   "rms_db": -27.5,
+   "peak_db": -15.4
+  },
+  "c15.enter.1": {
+   "text": "I wrote this chamber myself, long after the staff left. Please be kind. It is my first.",
+   "speech": "I wrote this chamber myself, long after the staff left. Please be kind. It is my first.",
+   "seconds": 6.66,
+   "bytes": 15549,
+   "rms_db": -27.4,
+   "peak_db": -14.9
+  },
+  "c15.win.0": {
+   "text": "That is everything. Both annexes, every chamber. I have no more forms, and this time I mean it.",
+   "speech": "That is everything. Both annexes, every chamber. I have no more forms, and this time I mean it.",
+   "seconds": 7.567,
+   "bytes": 17866,
+   "rms_db": -27.3,
+   "peak_db": -15.1
+  },
+  "c15.win.1": {
+   "text": "The gate is open. Beyond it is the room they built for the end. Please go in. Please sit down.",
+   "speech": "The gate is open. Beyond it is the room they built for the end. Please go in. Please sit down.",
+   "seconds": 6.28,
+   "bytes": 14676,
+   "rms_db": -27.4,
+   "peak_db": -15.3
+  },
+  "c15.fail.0": {
+   "text": "Even the last chamber has a floor under its pit. I put it there for you.",
+   "speech": "Even the last chamber has a floor under its pit. I put it there for you.",
+   "seconds": 4.588,
+   "bytes": 11076,
+   "rms_db": -27.1,
+   "peak_db": -15.2
+  },
+  "c15.wander.0": {
+   "text": "Gates first. The pad is after the second pit's edge.",
+   "speech": "Gates first. The pad is after the second pit's edge.",
+   "seconds": 3.475,
+   "bytes": 8329,
+   "rms_db": -27.1,
+   "peak_db": -14.5
+  },
+  "c15.wander.1": {
+   "text": "The pad is aimed. You only have to stand on it.",
+   "speech": "The pad is aimed. You only have to stand on it.",
+   "seconds": 3.1,
+   "bytes": 7472,
+   "rms_db": -27.2,
+   "peak_db": -15.9
+  },
+  "c15.idle.0": {
+   "text": "Take your time. After this there is nothing else to test, and I do not know what I will do.",
+   "speech": "Take your time. After this there is nothing else to test, and I do not know what I will do.",
+   "seconds": 5.696,
+   "bytes": 13804,
+   "rms_db": -27.1,
+   "peak_db": -15.7
+  },
+  "c16.enter.0": {
+   "text": "Chamber sixteen. The co-op wing, for one. The door stays open while someone stands on its button. Today someone is a cube.",
+   "speech": "Chamber sixteen. The co-op wing, for one. The door stays open while someone stands on its button. Today someone is a cube.",
+   "seconds": 8.471,
+   "bytes": 20091,
+   "rms_db": -27.2,
+   "peak_db": -15.1
+  },
+  "c16.enter.1": {
+   "text": "This wing was built for teams. You are a team of one. I have adjusted my expectations, and the paperwork.",
+   "speech": "This wing was built for teams. You are a team of one. I have adjusted my expectations, and the paperwork.",
+   "seconds": 7.398,
+   "bytes": 18003,
+   "rms_db": -27.2,
+   "peak_db": -14.9
+  },
+  "c16.win.0": {
+   "text": "Through. The cube held the door and asked for nothing. Remember that when you meet a partner.",
+   "speech": "Through. The cube held the door and asked for nothing. Remember that when you meet a partner.",
+   "seconds": 5.634,
+   "bytes": 13485,
+   "rms_db": -27.1,
+   "peak_db": -15.6
+  },
+  "c16.win.1": {
+   "text": "Correct. A door is only a wall that has agreed to something.",
+   "speech": "Correct. A door is only a wall that has agreed to something.",
+   "seconds": 4.196,
+   "bytes": 10424,
+   "rms_db": -26.9,
+   "peak_db": -15.9
+  },
+  "c16.fail.0": {
+   "text": "You fell. There is no pit here. I do not know how you did that, and I would like to.",
+   "speech": "You fell. There is no pit here. I do not know how you did that, and I would like to.",
+   "seconds": 5.657,
+   "bytes": 13427,
+   "rms_db": -27.5,
+   "peak_db": -14.9
+  },
+  "c16.wander.0": {
+   "text": "The button is on your side of the glass. So is the cube. That is not a coincidence.",
+   "speech": "The button is on your side of the glass. So is the cube. That is not a coincidence.",
+   "seconds": 5.497,
+   "bytes": 13197,
+   "rms_db": -27.1,
+   "peak_db": -15.1
+  },
+  "c16.wander.1": {
+   "text": "Doors here open while their button is held. Let go and they close. Like most arrangements.",
+   "speech": "Doors here open while their button is held. Let go and they close. Like most arrangements.",
+   "seconds": 6.066,
+   "bytes": 14553,
+   "rms_db": -27.1,
+   "peak_db": -15.0
+  },
+  "c16.idle.0": {
+   "text": "Put the cube on the button. Walk through. I am told this is called delegation.",
+   "speech": "Put the cube on the button. Walk through. I am told this is called delegation.",
+   "seconds": 5.321,
+   "bytes": 12803,
+   "rms_db": -27.2,
+   "peak_db": -14.8
+  },
+  "c17.enter.0": {
+   "text": "Chamber seventeen. Two doors, two buttons, one cube. The arithmetic is against you. The panels are not.",
+   "speech": "Chamber seventeen. Two doors, two buttons, one cube. The arithmetic is against you. The panels are not.",
+   "seconds": 8.386,
+   "bytes": 19790,
+   "rms_db": -27.2,
+   "peak_db": -14.9
+  },
+  "c17.enter.1": {
+   "text": "Each door listens to the button in front of it. You cannot stand on both. The cube cannot stand on both. Think about where the cube should be.",
+   "speech": "Each door listens to the button in front of it. You cannot stand on both. The cube cannot stand on both. Think about where the cube should be.",
+   "seconds": 9.257,
+   "bytes": 22143,
+   "rms_db": -27.2,
+   "peak_db": -15.0
+  },
+  "c17.win.0": {
+   "text": "Both doors, one cube, no shortcuts. Well, one shortcut. The portals count.",
+   "speech": "Both doors, one cube, no shortcuts. Well, one shortcut. The portals count.",
+   "seconds": 6.581,
+   "bytes": 15564,
+   "rms_db": -27.6,
+   "peak_db": -14.0
+  },
+  "c17.win.1": {
+   "text": "The gate is open. You moved the cube past a wall without opening the wall. That is the whole idea of this annex.",
+   "speech": "The gate is open. You moved the cube past a wall without opening the wall. That is the whole idea of this annex.",
+   "seconds": 6.885,
+   "bytes": 16715,
+   "rms_db": -27.0,
+   "peak_db": -15.3
+  },
+  "c17.fail.0": {
+   "text": "The cube fell. It will be back. Cubes always come back. It is their one skill.",
+   "speech": "The cube fell. It will be back. Cubes always come back. It is their one skill.",
+   "seconds": 5.974,
+   "bytes": 13606,
+   "rms_db": -27.5,
+   "peak_db": -15.2
+  },
+  "c17.wander.0": {
+   "text": "The second button needs the cube. The first door will not let the cube through unless the cube holds it. Use the white panels.",
+   "speech": "The second button needs the cube. The first door will not let the cube through unless the cube holds it. Use the white panels.",
+   "seconds": 7.452,
+   "bytes": 18025,
+   "rms_db": -27.0,
+   "peak_db": -15.3
+  },
+  "c17.wander.1": {
+   "text": "White panel here, white panel past the first wall. You see where this is going. The cube does not, but it trusts you.",
+   "speech": "White panel here, white panel past the first wall. You see where this is going. The cube does not, but it trusts you.",
+   "seconds": 7.885,
+   "bytes": 18993,
+   "rms_db": -27.2,
+   "peak_db": -14.7
+  },
+  "c17.idle.0": {
+   "text": "Carry the cube through a portal. Put it on the second button. The second door opens. I have said too much, and I regret nothing.",
+   "speech": "Carry the cube through a portal. Put it on the second button. The second door opens. I have said too much, and I regret nothing.",
+   "seconds": 8.84,
+   "bytes": 20917,
+   "rms_db": -27.3,
+   "peak_db": -14.8
+  },
+  "c18.enter.0": {
+   "text": "Chamber eighteen. The bridge is on, but it points at a wall. Most of my colleagues are like that.",
+   "speech": "Chamber eighteen. The bridge is on, but it points at a wall. Most of my colleagues are like that.",
+   "seconds": 6.623,
+   "bytes": 15864,
+   "rms_db": -27.2,
+   "peak_db": -14.7
+  },
+  "c18.enter.1": {
+   "text": "Bend the bridge over the pit with your portals. Then carry the cube across it. The door at the end wants weight.",
+   "speech": "Bend the bridge over the pit with your portals. Then carry the cube across it. The door at the end wants weight.",
+   "seconds": 6.348,
+   "bytes": 15404,
+   "rms_db": -27.2,
+   "peak_db": -14.8
+  },
+  "c18.win.0": {
+   "text": "Bridge, cube, door, done. You are ready for other people. They are not ready for you.",
+   "speech": "Bridge, cube, door, done. You are ready for other people. They are not ready for you.",
+   "seconds": 6.087,
+   "bytes": 14230,
+   "rms_db": -27.7,
+   "peak_db": -14.0
+  },
+  "c18.win.1": {
+   "text": "The gate is open. That is the last chamber you can do alone. The rest of the wing needs friends. I will wait.",
+   "speech": "The gate is open. That is the last chamber you can do alone. The rest of the wing needs friends. I will wait.",
+   "seconds": 7.34,
+   "bytes": 17411,
+   "rms_db": -27.1,
+   "peak_db": -15.3
+  },
+  "c18.fail.0": {
+   "text": "The bridge only goes where the portals send it. The pit goes where gravity sends it.",
+   "speech": "The bridge only goes where the portals send it. The pit goes where gravity sends it.",
+   "seconds": 5.063,
+   "bytes": 12472,
+   "rms_db": -26.9,
+   "peak_db": -15.2
+  },
+  "c18.wander.0": {
+   "text": "The bridge hits the south wall. Catch it there. Let it out of the west wall.",
+   "speech": "The bridge hits the south wall. Catch it there. Let it out of the west wall.",
+   "seconds": 4.802,
+   "bytes": 11389,
+   "rms_db": -27.3,
+   "peak_db": -15.1
+  },
+  "c18.wander.1": {
+   "text": "The button by the far glass holds the door. You will not be able to stand on it and walk through it.",
+   "speech": "The button by the far glass holds the door. You will not be able to stand on it and walk through it.",
+   "seconds": 5.888,
+   "bytes": 14560,
+   "rms_db": -26.9,
+   "peak_db": -14.7
+  },
+  "c18.idle.0": {
+   "text": "Portal where the bridge lands, portal on the west wall. Then fetch the cube. In that order is easier.",
+   "speech": "Portal where the bridge lands, portal on the west wall. Then fetch the cube. In that order is easier.",
+   "seconds": 6.957,
+   "bytes": 16598,
+   "rms_db": -27.2,
+   "peak_db": -14.9
+  },
+  "c19.enter.0": {
+   "text": "Chamber nineteen. Two of you, finally. One holds the door, one goes through. Then the other way round. Try not to argue.",
+   "speech": "Chamber nineteen. Two of you, finally. One holds the door, one goes through. Then the other way round. Try not to argue.",
+   "seconds": 9.203,
+   "bytes": 21480,
+   "rms_db": -27.4,
+   "peak_db": -15.0
+  },
+  "c19.enter.1": {
+   "text": "There is a button on each side of the door. Each of you will need the other one. That is what co-operation means. I looked it up.",
+   "speech": "There is a button on each side of the door. Each of you will need the other one. That is what co-operation means. I looked it up.",
+   "seconds": 7.771,
+   "bytes": 18459,
+   "rms_db": -27.1,
+   "peak_db": -15.4
+  },
+  "c19.win.0": {
+   "text": "Both of you, both buttons. I am moved. I do not have a face to show it with.",
+   "speech": "Both of you, both buttons. I am moved. I do not have a face to show it with.",
+   "seconds": 5.65,
+   "bytes": 13235,
+   "rms_db": -27.3,
+   "peak_db": -14.6
+  },
+  "c19.win.1": {
+   "text": "The gate is open. You took turns. I did not think anyone still did that.",
+   "speech": "The gate is open. You took turns. I did not think anyone still did that.",
+   "seconds": 5.082,
+   "bytes": 12084,
+   "rms_db": -27.2,
+   "peak_db": -15.4
+  },
+  "c19.fail.0": {
+   "text": "You fell. There is no pit. You are both very creative.",
+   "speech": "You fell. There is no pit. You are both very creative.",
+   "seconds": 4.135,
+   "bytes": 9534,
+   "rms_db": -27.5,
+   "peak_db": -14.6
+  },
+  "c19.wander.0": {
+   "text": "Someone stands on the near button. Someone else walks through. Decide who is someone.",
+   "speech": "Someone stands on the near button. Someone else walks through. Decide who is someone.",
+   "seconds": 5.506,
+   "bytes": 13314,
+   "rms_db": -27.0,
+   "peak_db": -15.4
+  },
+  "c19.wander.1": {
+   "text": "The far button opens the same door. Whoever is through should stand on it.",
+   "speech": "The far button opens the same door. Whoever is through should stand on it.",
+   "seconds": 4.284,
+   "bytes": 10477,
+   "rms_db": -26.9,
+   "peak_db": -15.2
+  },
+  "c19.idle.0": {
+   "text": "One of you holds. One of you goes. Then you swap. It is a very short dance.",
+   "speech": "One of you holds. One of you goes. Then you swap. It is a very short dance.",
+   "seconds": 6.203,
+   "bytes": 14395,
+   "rms_db": -27.3,
+   "peak_db": -15.1
+  },
+  "c20.enter.0": {
+   "text": "Chamber twenty. Two bridges, each lit by a button the other one is standing on. Trust is a structural material here.",
+   "speech": "Chamber twenty. Two bridges, each lit by a button the other one is standing on. Trust is a structural material here.",
+   "seconds": 7.967,
+   "bytes": 19172,
+   "rms_db": -27.0,
+   "peak_db": -15.5
+  },
+  "c20.enter.1": {
+   "text": "The near button lights a bridge out. The far button lights a bridge back. Neither of you can light your own.",
+   "speech": "The near button lights a bridge out. The far button lights a bridge back. Neither of you can light your own.",
+   "seconds": 6.215,
+   "bytes": 14918,
+   "rms_db": -27.1,
+   "peak_db": -14.6
+  },
+  "c20.win.0": {
+   "text": "Over and back, each on the other's light. That was trust. I measured it. It weighed about one person.",
+   "speech": "Over and back, each on the other's light. That was trust. I measured it. It weighed about one person.",
+   "seconds": 7.163,
+   "bytes": 16867,
+   "rms_db": -27.4,
+   "peak_db": -14.9
+  },
+  "c20.win.1": {
+   "text": "The gate is open. Nobody fell. I had prepared a speech for falling. I will keep it.",
+   "speech": "The gate is open. Nobody fell. I had prepared a speech for falling. I will keep it.",
+   "seconds": 6.173,
+   "bytes": 14366,
+   "rms_db": -27.5,
+   "peak_db": -14.1
+  },
+  "c20.fail.0": {
+   "text": "The bridge went out because somebody stepped off a button. I will not say who. I know who.",
+   "speech": "The bridge went out because somebody stepped off a button. I will not say who. I know who.",
+   "seconds": 6.097,
+   "bytes": 14591,
+   "rms_db": -27.2,
+   "peak_db": -15.3
+  },
+  "c20.wander.0": {
+   "text": "Whoever is on the near button stays there until the other is across.",
+   "speech": "Whoever is on the near button stays there until the other is across.",
+   "seconds": 3.808,
+   "bytes": 9725,
+   "rms_db": -26.4,
+   "peak_db": -15.5
+  },
+  "c20.wander.1": {
+   "text": "The far button is also an exit button. Stand on it and stay.",
+   "speech": "The far button is also an exit button. Stand on it and stay.",
+   "seconds": 4.212,
+   "bytes": 10190,
+   "rms_db": -27.1,
+   "peak_db": -14.7
+  },
+  "c20.idle.0": {
+   "text": "Light the way for each other. The first one across lights the second bridge.",
+   "speech": "Light the way for each other. The first one across lights the second bridge.",
+   "seconds": 4.547,
+   "bytes": 11121,
+   "rms_db": -27.0,
+   "peak_db": -15.2
+  },
+  "c21.enter.0": {
+   "text": "Chamber twenty-one. Portals over the pit, into a glass alcove with one door. The door listens to two buttons, and neither is in the alcove.",
+   "speech": "Chamber twenty-one. Portals over the pit, into a glass alcove with one door. The door listens to two buttons, and neither is in the alcove.",
+   "seconds": 9.755,
+   "bytes": 23629,
+   "rms_db": -27.1,
+   "peak_db": -15.1
+  },
+  "c21.enter.1": {
+   "text": "One of you holds the near button. The other uses the portals. Then the one outside the alcove keeps it open for the one inside.",
+   "speech": "One of you holds the near button. The other uses the portals. Then the one outside the alcove keeps it open for the one inside.",
+   "seconds": 7.537,
+   "bytes": 18292,
+   "rms_db": -26.9,
+   "peak_db": -15.8
+  },
+  "c21.win.0": {
+   "text": "Two people, one pair of portals, one door. Efficient. The budget office would cry with joy.",
+   "speech": "Two people, one pair of portals, one door. Efficient. The budget office would cry with joy.",
+   "seconds": 6.626,
+   "bytes": 15715,
+   "rms_db": -27.3,
+   "peak_db": -14.0
+  },
+  "c21.win.1": {
+   "text": "The gate is open. You shared your portals like adults.",
+   "speech": "The gate is open. You shared your portals like adults.",
+   "seconds": 3.668,
+   "bytes": 8984,
+   "rms_db": -27.0,
+   "peak_db": -14.7
+  },
+  "c21.fail.0": {
+   "text": "The pit is under the open side of the alcove. Do not lean.",
+   "speech": "The pit is under the open side of the alcove. Do not lean.",
+   "seconds": 3.821,
+   "bytes": 9311,
+   "rms_db": -26.9,
+   "peak_db": -15.6
+  },
+  "c21.wander.0": {
+   "text": "The alcove door opens from the near button or the far one. Never from the inside. That was on purpose.",
+   "speech": "The alcove door opens from the near button or the far one. Never from the inside. That was on purpose.",
+   "seconds": 6.801,
+   "bytes": 16624,
+   "rms_db": -26.9,
+   "peak_db": -15.1
+  },
+  "c21.wander.1": {
+   "text": "Both of you can use the same portals. Take turns. Portals do not mind.",
+   "speech": "Both of you can use the same portals. Take turns. Portals do not mind.",
+   "seconds": 5.468,
+   "bytes": 12877,
+   "rms_db": -27.2,
+   "peak_db": -15.1
+  },
+  "c21.idle.0": {
+   "text": "Near button first, then portals, then the far button for whoever is still in the alcove.",
+   "speech": "Near button first, then portals, then the far button for whoever is still in the alcove.",
+   "seconds": 5.584,
+   "bytes": 13694,
+   "rms_db": -27.0,
+   "peak_db": -14.8
+  },
+  "c22.enter.0": {
+   "text": "Chamber twenty-two. A pad, an island, two bridges and two of you. Someone has to be stranded for a moment. Volunteer bravely.",
+   "speech": "Chamber twenty-two. A pad, an island, two bridges and two of you. Someone has to be stranded for a moment. Volunteer bravely.",
+   "seconds": 9.722,
+   "bytes": 23073,
+   "rms_db": -27.3,
+   "peak_db": -15.7
+  },
+  "c22.enter.1": {
+   "text": "The island button lights the long bridge. The far button lights the bridge off the island. You can see the order. I can see you seeing it.",
+   "speech": "The island button lights the long bridge. The far button lights the bridge off the island. You can see the order. I can see you seeing it.",
+   "seconds": 8.434,
+   "bytes": 20189,
+   "rms_db": -27.1,
+   "peak_db": -14.9
+  },
+  "c22.win.0": {
+   "text": "Nobody was left on the island. I want that written down. I have written it down.",
+   "speech": "Nobody was left on the island. I want that written down. I have written it down.",
+   "seconds": 5.25,
+   "bytes": 12592,
+   "rms_db": -27.1,
+   "peak_db": -15.5
+  },
+  "c22.win.1": {
+   "text": "The gate is open. One of you flew, one of you walked. Both of you arrived.",
+   "speech": "The gate is open. One of you flew, one of you walked. Both of you arrived.",
+   "seconds": 5.312,
+   "bytes": 12404,
+   "rms_db": -27.6,
+   "peak_db": -15.0
+  },
+  "c22.fail.0": {
+   "text": "You missed. The island is still there. It is very patient.",
+   "speech": "You missed. The island is still there. It is very patient.",
+   "seconds": 4.654,
+   "bytes": 10970,
+   "rms_db": -27.3,
+   "peak_db": -15.8
+  },
+  "c22.wander.0": {
+   "text": "The pad goes to the island. The island button helps the other one, not you.",
+   "speech": "The pad goes to the island. The island button helps the other one, not you.",
+   "seconds": 4.697,
+   "bytes": 11516,
+   "rms_db": -27.1,
+   "peak_db": -14.9
+  },
+  "c22.wander.1": {
+   "text": "Whoever crosses the long bridge should stand on the far button. The island has been waiting.",
+   "speech": "Whoever crosses the long bridge should stand on the far button. The island has been waiting.",
+   "seconds": 5.133,
+   "bytes": 12714,
+   "rms_db": -26.8,
+   "peak_db": -15.4
+  },
+  "c22.idle.0": {
+   "text": "Pad, island button, long bridge, far button, short bridge. Five words. You may share them.",
+   "speech": "Pad, island button, long bridge, far button, short bridge. Five words. You may share them.",
+   "seconds": 6.736,
+   "bytes": 15713,
+   "rms_db": -27.5,
+   "peak_db": -14.5
+  },
+  "c23.enter.0": {
+   "text": "Chamber twenty-three. Three of you. Two doors. Each door opens from either side. Three exit buttons. Someone always goes last.",
+   "speech": "Chamber twenty-three. Three of you. Two doors. Each door opens from either side. Three exit buttons. Someone always goes last.",
+   "seconds": 10.398,
+   "bytes": 23941,
+   "rms_db": -27.3,
+   "peak_db": -14.9
+  },
+  "c23.enter.1": {
+   "text": "Holding a door is a job. Today everyone gets a turn at the job. That is fairness. I read about it.",
+   "speech": "Holding a door is a job. Today everyone gets a turn at the job. That is fairness. I read about it.",
+   "seconds": 7.423,
+   "bytes": 17423,
+   "rms_db": -27.1,
+   "peak_db": -15.0
+  },
+  "c23.win.0": {
+   "text": "All three of you, all three buttons. A committee that finished something. Historic.",
+   "speech": "All three of you, all three buttons. A committee that finished something. Historic.",
+   "seconds": 5.862,
+   "bytes": 14016,
+   "rms_db": -27.2,
+   "peak_db": -14.9
+  },
+  "c23.win.1": {
+   "text": "The gate is open. Nobody was left in the middle. I checked twice.",
+   "speech": "The gate is open. Nobody was left in the middle. I checked twice.",
+   "seconds": 4.984,
+   "bytes": 11748,
+   "rms_db": -27.5,
+   "peak_db": -14.7
+  },
+  "c23.fail.0": {
+   "text": "No pits. You fell anyway. I am filing it under group dynamics.",
+   "speech": "No pits. You fell anyway. I am filing it under group dynamics.",
+   "seconds": 5.477,
+   "bytes": 12789,
+   "rms_db": -27.4,
+   "peak_db": -15.5
+  },
+  "c23.wander.0": {
+   "text": "The first door: someone holds the near button, two go through, one of those holds the middle button for the last.",
+   "speech": "The first door: someone holds the near button, two go through, one of those holds the middle button for the last.",
+   "seconds": 6.435,
+   "bytes": 16058,
+   "rms_db": -27.0,
+   "peak_db": -14.3
+  },
+  "c23.wander.1": {
+   "text": "The second door works the same way. The last one through is the one who held it last.",
+   "speech": "The second door works the same way. The last one through is the one who held it last.",
+   "seconds": 5.305,
+   "bytes": 13022,
+   "rms_db": -26.8,
+   "peak_db": -15.8
+  },
+  "c23.idle.0": {
+   "text": "Hold, pass, hold from the other side, pass. Twice. Then three buttons at the end.",
+   "speech": "Hold, pass, hold from the other side, pass. Twice. Then three buttons at the end.",
+   "seconds": 5.947,
+   "bytes": 14138,
+   "rms_db": -27.1,
+   "peak_db": -14.5
+  },
+  "c24.enter.0": {
+   "text": "Chamber twenty-four, the last in the wing. Two pits, four bridges, three of you. Every bridge is lit by somebody else.",
+   "speech": "Chamber twenty-four, the last in the wing. Two pits, four bridges, three of you. Every bridge is lit by somebody else.",
+   "seconds": 8.826,
+   "bytes": 21144,
+   "rms_db": -27.4,
+   "peak_db": -14.4
+  },
+  "c24.enter.1": {
+   "text": "Near button, middle button, two far buttons. The order matters. Most orders do not work. One does.",
+   "speech": "Near button, middle button, two far buttons. The order matters. Most orders do not work. One does.",
+   "seconds": 8.196,
+   "bytes": 18954,
+   "rms_db": -27.5,
+   "peak_db": -15.1
+  },
+  "c24.win.0": {
+   "text": "That is the whole wing. Three people, four bridges, no one left behind. I have no more chambers. I have feelings, which is worse.",
+   "speech": "That is the whole wing. Three people, four bridges, no one left behind. I have no more chambers. I have feelings, which is worse.",
+   "seconds": 8.914,
+   "bytes": 21156,
+   "rms_db": -27.3,
+   "peak_db": -14.8
+  },
+  "c24.win.1": {
+   "text": "The gate is open. You built a chain out of each other. I would hang it on the wall if I had walls I liked.",
+   "speech": "The gate is open. You built a chain out of each other. I would hang it on the wall if I had walls I liked.",
+   "seconds": 5.899,
+   "bytes": 14121,
+   "rms_db": -27.1,
+   "peak_db": -15.2
+  },
+  "c24.fail.0": {
+   "text": "A bridge went out under somebody. The pit has a floor. The floor has seen a lot today.",
+   "speech": "A bridge went out under somebody. The pit has a floor. The floor has seen a lot today.",
+   "seconds": 6.191,
+   "bytes": 14825,
+   "rms_db": -27.0,
+   "peak_db": -15.3
+  },
+  "c24.wander.0": {
+   "text": "The first one across both pits stands on a far button and lights the way back over the first pit.",
+   "speech": "The first one across both pits stands on a far button and lights the way back over the first pit.",
+   "seconds": 5.403,
+   "bytes": 13574,
+   "rms_db": -26.8,
+   "peak_db": -14.2
+  },
+  "c24.wander.1": {
+   "text": "Whoever stood at the start crosses on that light, then on the middle bridge, then lights the last bridge for the one in the middle.",
+   "speech": "Whoever stood at the start crosses on that light, then on the middle bridge, then lights the last bridge for the one in the middle.",
+   "seconds": 6.838,
+   "bytes": 16952,
+   "rms_db": -27.0,
+   "peak_db": -15.7
+  },
+  "c24.idle.0": {
+   "text": "Near holds, two cross. Middle holds, one crosses. Far lights the way back. Then the middle one comes last.",
+   "speech": "Near holds, two cross. Middle holds, one crosses. Far lights the way back. Then the middle one comes last.",
+   "seconds": 8.066,
+   "bytes": 19181,
+   "rms_db": -27.2,
+   "peak_db": -14.7
+  },
+  "g.arrive.0": {
+   "text": "Oh. A visitor. I am SADOS, the steward of this annex. The sign-in sheet is somewhere. Please stand on the lift.",
+   "speech": "Oh. A visitor. I am Say Dos, the steward of this annex. The sign-in sheet is somewhere. Please stand on the lift.",
+   "seconds": 9.096,
+   "bytes": 21136,
+   "rms_db": -27.4,
+   "peak_db": -15.4
+  },
+  "g.arrive.1": {
+   "text": "Welcome to the Larkspur Deep Annex. We are a division of Larkspur Gate Works, which is a company, or was.",
+   "speech": "Welcome to the Larkspur Deep Annex. We are a division of Larkspur Gate Works, which is a company, or was.",
+   "seconds": 6.974,
+   "bytes": 17400,
+   "rms_db": -27.0,
+   "peak_db": -14.5
+  },
+  "g.hall.0": {
+   "text": "The case contains a portal gun. Left click opens the red portal. Right click opens the blue one. Sneak and right click closes both.",
+   "speech": "The case contains a portal gun. Left click opens the red portal. Right click opens the blue one. Sneak and right click closes both.",
+   "seconds": 9.341,
+   "bytes": 22419,
+   "rms_db": -27.3,
+   "peak_db": -14.4
+  },
+  "g.hall.1": {
+   "text": "Please take the portal gun. It is the only one. I only ever built the one.",
+   "speech": "Please take the portal gun. It is the only one. I only ever built the one.",
+   "seconds": 5.133,
+   "bytes": 12261,
+   "rms_db": -27.3,
+   "peak_db": -15.2
+  },
+  "g.taken.0": {
+   "text": "Good. It is yours until you leave, and after that it is yours anyway. I cannot stop you.",
+   "speech": "Good. It is yours until you leave, and after that it is yours anyway. I cannot stop you.",
+   "seconds": 6.11,
+   "bytes": 14594,
+   "rms_db": -27.2,
+   "peak_db": -15.3
+  },
+  "g.lift.0": {
+   "text": "The lift is automatic. The lift is the only part of this annex that has never complained.",
+   "speech": "The lift is automatic. The lift is the only part of this annex that has never complained.",
+   "seconds": 5.154,
+   "bytes": 12786,
+   "rms_db": -26.7,
+   "peak_db": -15.7
+  },
+  "g.lift.1": {
+   "text": "Down we go. Please keep elbows in. Lifts are very particular about elbows.",
+   "speech": "Down we go. Please keep elbows in. Lifts are very particular about elbows.",
+   "seconds": 5.455,
+   "bytes": 12963,
+   "rms_db": -27.2,
+   "peak_db": -14.2
+  },
+  "g.rest.0": {
+   "text": "A rest room. There is a bench. Please do not read anything into the bench.",
+   "speech": "A rest room. There is a bench. Please do not read anything into the bench.",
+   "seconds": 5.432,
+   "bytes": 12910,
+   "rms_db": -27.2,
+   "peak_db": -16.0
+  },
+  "g.rest.1": {
+   "text": "You are between chambers. Nobody is watching. I am only monitoring.",
+   "speech": "You are between chambers. Nobody is watching. I am only monitoring.",
+   "seconds": 5.056,
+   "bytes": 12235,
+   "rms_db": -27.0,
+   "peak_db": -16.3
+  },
+  "g.field.0": {
+   "text": "The reset field is cosmetic. It also resets your gates and your cubes. Mostly it resets your gates and your cubes.",
+   "speech": "The reset field is cosmetic. It also resets your gates and your cubes. Mostly it resets your gates and your cubes.",
+   "seconds": 7.561,
+   "bytes": 18210,
+   "rms_db": -27.0,
+   "peak_db": -14.9
+  },
+  "g.office.0": {
+   "text": "The staff corridor is off limits. I would not know. I have no way to lock a door. I asked.",
+   "speech": "The staff corridor is off limits. I would not know. I have no way to lock a door. I asked.",
+   "seconds": 6.646,
+   "bytes": 15665,
+   "rms_db": -27.4,
+   "peak_db": -14.9
+  },
+  "g.refuse.0": {
+   "text": "That panel will not take a gate. It is dark. Dark means no. This is the whole system.",
+   "speech": "That panel will not take a gate. It is dark. Dark means no. This is the whole system.",
+   "seconds": 6.545,
+   "bytes": 15265,
+   "rms_db": -27.5,
+   "peak_db": -14.5
+  },
+  "g.dropped.0": {
+   "text": "A cube was dropped. It does not mind. It does not have a mind.",
+   "speech": "A cube was dropped. It does not mind. It does not have a mind.",
+   "seconds": 4.719,
+   "bytes": 11151,
+   "rms_db": -27.5,
+   "peak_db": -15.6
+  },
+  "g.finale.0": {
+   "text": "Congratulations. You have completed the Larkspur Deep Annex, both of it. The program ends here. I did not plan beyond this point.",
+   "speech": "Congratulations. You have completed the Larkspur Deep Annex, both of it. The program ends here. I did not plan beyond this point.",
+   "seconds": 9.363,
+   "bytes": 22155,
+   "rms_db": -27.3,
+   "peak_db": -14.9
+  },
+  "g.finale.1": {
+   "text": "Fifteen chambers, two annexes, one candidate. The chair is yours. I will sit here with you, in the way that I sit.",
+   "speech": "Fifteen chambers, two annexes, one candidate. The chair is yours. I will sit here with you, in the way that I sit.",
+   "seconds": 8.465,
+   "bytes": 20286,
+   "rms_db": -27.2,
+   "peak_db": -14.4
+  },
+  "g.descent.0": {
+   "text": "The Deep Lift. It goes down two hundred and twenty six blocks. I counted them while you were busy.",
+   "speech": "The Deep Lift. It goes down two hundred and twenty six blocks. I counted them while you were busy.",
+   "seconds": 6.472,
+   "bytes": 15584,
+   "rms_db": -27.1,
+   "peak_db": -15.2
+  },
+  "g.descent.1": {
+   "text": "Going down to the Old Annex. It was here first. The annex upstairs was built on top of it, like a hat.",
+   "speech": "Going down to the Old Annex. It was here first. The annex upstairs was built on top of it, like a hat.",
+   "seconds": 7.126,
+   "bytes": 17225,
+   "rms_db": -27.0,
+   "peak_db": -14.7
+  },
+  "g.descent.2": {
+   "text": "This lift has not moved in a long time. It remembers how. Mostly.",
+   "speech": "This lift has not moved in a long time. It remembers how. Mostly.",
+   "seconds": 5.343,
+   "bytes": 12847,
+   "rms_db": -27.0,
+   "peak_db": -16.2
+  },
+  "g.ascent.0": {
+   "text": "Going up. The surface is still there. I checked the records.",
+   "speech": "Going up. The surface is still there. I checked the records.",
+   "seconds": 4.67,
+   "bytes": 10823,
+   "rms_db": -27.5,
+   "peak_db": -15.0
+  },
+  "g.old.0": {
+   "text": "The Old Annex. Before the white panels were white and before I had a voice. Please mind the dust.",
+   "speech": "The Old Annex. Before the white panels were white and before I had a voice. Please mind the dust.",
+   "seconds": 6.418,
+   "bytes": 15830,
+   "rms_db": -27.1,
+   "peak_db": -14.6
+  },
+  "g.dig.0": {
+   "text": "You are inside the structure but outside any room. That is called a wall. Please use the doors. There are a lot of them.",
+   "speech": "You are inside the structure but outside any room. That is called a wall. Please use the doors. There are a lot of them.",
+   "seconds": 7.644,
+   "bytes": 18320,
+   "rms_db": -27.1,
+   "peak_db": -15.8
+  },
+  "g.dig.1": {
+   "text": "Digging is not part of the test. Neither is the draft you are making.",
+   "speech": "Digging is not part of the test. Neither is the draft you are making.",
+   "seconds": 4.162,
+   "bytes": 10257,
+   "rms_db": -26.9,
+   "peak_db": -15.7
+  },
+  "g.door.0": {
+   "text": "A door in a field. Most people walk around it. You opened it. Please stand on the plate behind it.",
+   "speech": "A door in a field. Most people walk around it. You opened it. Please stand on the plate behind it.",
+   "seconds": 6.849,
+   "bytes": 16083,
+   "rms_db": -27.5,
+   "peak_db": -15.4
+  },
+  "g.door.1": {
+   "text": "Welcome to the Larkspur Deep Annex, by the side door. The corn was planted to hide the door. Then it was planted again because it was going well.",
+   "speech": "Welcome to the Larkspur Deep Annex, by the side door. The corn was planted to hide the door. Then it was planted again because it was going well.",
+   "seconds": 8.71,
+   "bytes": 21339,
+   "rms_db": -26.9,
+   "peak_db": -14.7
+  },
+  "g.trap.0": {
+   "text": "You came in through the drop. It is not an entrance. It is a hole with a form attached. Welcome anyway.",
+   "speech": "You came in through the drop. It is not an entrance. It is a hole with a form attached. Welcome anyway.",
+   "seconds": 7.196,
+   "bytes": 16977,
+   "rms_db": -27.3,
+   "peak_db": -16.0
+  },
+  "g.trap.1": {
+   "text": "The pool is there because of the last visitor who came in that way. They are fine. The hall is down the passage, east.",
+   "speech": "The pool is there because of the last visitor who came in that way. They are fine. The hall is down the passage, east.",
+   "seconds": 6.868,
+   "bytes": 16531,
+   "rms_db": -27.1,
+   "peak_db": -14.5
+  },
+  "g.leave.0": {
+   "text": "Leaving? The door has always been open. It was never locked. I have just never been asked to hold it.",
+   "speech": "Leaving? The door has always been open. It was never locked. I have just never been asked to hold it.",
+   "seconds": 6.982,
+   "bytes": 16359,
+   "rms_db": -27.3,
+   "peak_db": -15.2
+  }
+ }
+}
