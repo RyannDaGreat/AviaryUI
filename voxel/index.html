@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Penguin Voxel</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/main-Bxetp9xN.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/vendor-Dm7NQt78.js">
-    <link rel="modulepreload" crossorigin href="./assets/three-S2o6OLGA.js">
-    <link rel="modulepreload" crossorigin href="./assets/audio-V3xq-W_Q.js">
+    <script type="module" crossorigin src="./assets/main-CXdLXRdT.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/vendor-BWmY_m8M.js">
+    <link rel="modulepreload" crossorigin href="./assets/three-CIn0ez7G.js">
+    <link rel="modulepreload" crossorigin href="./assets/audio-B5qHAFLD.js">
     <link rel="modulepreload" crossorigin href="./assets/vary-Dtd1PNn-.js">
     <link rel="modulepreload" crossorigin href="./assets/materials-CH_P9swV.js">
     <link rel="stylesheet" crossorigin href="./assets/audio-DsgClNDT.css">
-    <link rel="stylesheet" crossorigin href="./assets/main-C7LgzQa-.css">
+    <link rel="stylesheet" crossorigin href="./assets/main-r1eCQM6f.css">
   </head>
   <body>
     <!-- The page's first loading bar, before the scripts run: the markup of ui/LoadBar.svelte (keep them alike). App.svelte removes it and goes on from here. -->
@@ -22,7 +22,7 @@
       // The files part of the first bar: each file the game needs before it runs counts by its size when it has downloaded (resource
       // timing). The build puts in the file sizes and the phase times (vite.config.js bootFiles, ui/loadbar.js); the dev server does not.
       (() => {
-        const boot = {"files":{"main-Bxetp9xN.js":3512489,"main-C7LgzQa-.css":30324,"audio-V3xq-W_Q.js":978173,"audio-DsgClNDT.css":73947,"vendor-Dm7NQt78.js":104367,"three-S2o6OLGA.js":488466,"materials-CH_P9swV.js":7706,"vary-Dtd1PNn-.js":433},"seconds":{"files":1.6,"parts":0.6,"start":2.9,"helpers":8.6,"generate":3,"mesh":3.6,"ground":0.05,"feet":0.2},"phases":["files","parts","start"],"minShare":0.04,"key":"voxel.loadSeconds"}, el = document.getElementById("boot");
+        const boot = {"files":{"main-CXdLXRdT.js":3306319,"main-r1eCQM6f.css":21339,"audio-B5qHAFLD.js":980655,"audio-DsgClNDT.css":73947,"vendor-BWmY_m8M.js":105877,"three-CIn0ez7G.js":488466,"materials-CH_P9swV.js":7706,"vary-Dtd1PNn-.js":433},"seconds":{"files":1.6,"parts":0.6,"start":2.9,"helpers":8.6,"generate":3,"mesh":3.6,"ground":0.05,"feet":0.2},"phases":["files","parts","start"],"minShare":0.04,"key":"voxel.loadSeconds"}, el = document.getElementById("boot");
         if (!boot) { el.remove(); return; }  // dev server: App.svelte shows the bar
         let kept = {};
         try { kept = JSON.parse(localStorage.getItem(boot.key) ?? "{}"); } catch (err) { console.warn("Loading bar: the measured times could not be read", err); }
