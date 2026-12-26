@@ -1,0 +1,16 @@
+import{B,b as w,v as M,n as y,ae as R,a as D}from"./three-Cn300vrs.js";import{nh as H}from"./audio-xkTxkm4c.js";const C=6,F=.2,L=.62,N=3,E=[.25,.8],T=.28,_=.5,G=.35,O=.008,P=.45,W=.3,I=.65,$=.25,x=[[0,.07,.8],[.07,.13,.12],[.13,.26,1],[.26,.55,.35]],k=.55,U=4,j=`
+attribute float side;
+varying float vSide;
+void main() { vSide = side; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,z=`
+uniform float uAlpha;
+varying float vSide;
+void main() {
+  // three hard steps across the ribbon (white core, blue glow, faint halo): pixel style, no smooth falloff
+  float edge = abs(vSide);
+  float core = step(edge, ${W.toFixed(2)});
+  float glow = step(edge, ${I.toFixed(2)});
+  vec3 c = mix(vec3(0.45, 0.6, 1.0), vec3(1.0), core) * 3.2;
+  gl_FragColor = vec4(c, uAlpha * mix(${$.toFixed(2)}, mix(0.6, 1.0, core), glow));
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`;function S(l,t,r,e=C){let n=[t,r],c=F;for(let s=0;s<e;s++){const h=[];for(let f=0;f<n.length-1;f++){const a=n[f],o=n[f+1],i=Math.hypot(o[0]-a[0],o[1]-a[1],o[2]-a[2]),m=[(a[0]+o[0])/2+(l()-.5)*2*c*i,(a[1]+o[1])/2,(a[2]+o[2])/2+(l()-.5)*2*c*i];h.push(a,m)}h.push(n[n.length-1]),n=h,c*=L}return n}function K(l,t,r){const e=[];for(let n=0;n<r;n++){const c=Math.floor((E[0]+l()*(E[1]-E[0]))*(t.length-1)),s=t[c],h=(t[0][1]-t[t.length-1][1])*T*(.5+l()*.5),f=l()*Math.PI*2,a=[s[0]+Math.cos(f)*h*_,s[1]-h,s[2]+Math.sin(f)*h*_];e.push(S(l,s,a,4))}return e}function V(l){for(const[t,r,e]of x)if(l>=t&&l<r)return l>=x[3][0]?e*(1-(l-t)/(r-t)):e;return 0}function X(l,t){const r=l.reduce((h,f)=>h+f.length-1,0),e=new Float32Array(r*12),n=new Float32Array(r*4),c=new Uint32Array(r*6);let s=0;return l.forEach((h,f)=>{for(let a=0;a<h.length-1;a++,s++){const o=h[a],i=h[a+1],m=[i[0]-o[0],i[1]-o[1],i[2]-o[2]],d=[(o[0]+i[0])/2-t[0],(o[1]+i[1])/2-t[1],(o[2]+i[2])/2-t[2]],v=Math.hypot(...d)||1,p=(G+O*v)*(f===0?1:P)/2;let u=m[1]*d[2]-m[2]*d[1],g=m[2]*d[0]-m[0]*d[2],A=m[0]*d[1]-m[1]*d[0];const b=Math.hypot(u,g,A)||1;u=u/b*p,g=g/b*p,A=A/b*p,e.set([o[0]-u,o[1]-g,o[2]-A,o[0]+u,o[1]+g,o[2]+A,i[0]-u,i[1]-g,i[2]-A,i[0]+u,i[1]+g,i[2]+A],s*12),n.set([-1,1,-1,1],s*4),c.set([s*4,s*4+1,s*4+2,s*4+1,s*4+3,s*4+2],s*6)}}),{position:e,side:n,index:c}}class J{constructor(t){this.scene=t,this.bolts=[],this.flash=0,this.flashDir=[0,1,0]}strike(t,r,e,n,c=Math.random){const s=[t[0]+(c()-.5)*30,r,t[2]+(c()-.5)*30],h=S(c,s,t),{position:f,side:a,index:o}=X([h,...K(c,h,N)],e),i=new B;i.setAttribute("position",new w(f,3)),i.setAttribute("side",new w(a,1)),i.setIndex(new w(o,1));const m=H(new M({vertexShader:j,fragmentShader:z,transparent:!0,depthWrite:!1,blending:R,side:y,uniforms:{uAlpha:{value:1}}})),d=new D(i,m);d.frustumCulled=!1,d.renderOrder=5,this.scene.add(d),this.bolts.length>=U&&this.remove(this.bolts[0]);const v=[t[0]-e[0],t[1]-e[1],t[2]-e[2]],p=Math.hypot(...v)||1;this.bolts.push({mesh:d,age:0,strength:n,center:t,dir:v.map(u=>u/p)})}update(t){let r=0;for(const e of[...this.bolts]){if(e.age+=t,e.age>=k){this.remove(e);continue}const n=V(e.age);e.mesh.material.uniforms.uAlpha.value=n,n*e.strength>r&&(r=n*e.strength,this.flashDir=e.dir)}this.flash=r}remove(t){t.mesh.removeFromParent(),t.mesh.geometry.dispose(),t.mesh.material.dispose(),this.bolts=this.bolts.filter(r=>r!==t)}clear(){for(const t of[...this.bolts])this.remove(t);this.flash=0}}export{J as L};
