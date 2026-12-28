@@ -1,0 +1,12 @@
+{
+  "retro": {"demo": false, "click": [".menu .dd-trigger[aria-label=\"Demos\"], [aria-label=\"Demos\"].dd-trigger", ".dd-list[aria-label=\"Demos\"] [role=\"option\"]:nth-child(2)"], "wait": 12000},
+  "slides": {"demo": false, "click": ["button.tile[aria-label=\"Open demo: Product launch\"]"], "wait": 3000},
+  "cad": {"demo": false, "wait": 6000},
+  "tracer": {"wait": 8000},
+  "voxel": {"hash": "?demo=crossing&scripted=1", "demo": false, "wait": 10000},
+  "arcade": {"wait": 30000},
+  "tanks": {"hash": "?demo=quick", "demo": false, "wait": 4000},
+  "sprite": {"hash": "?demo=penguin_hero", "demo": false, "wait": 3000},
+  "pcb": {"hash": "?demo=blinker&view=breadboard", "demo": false, "wait": 6000},
+  "duel": {"hash": "?demo=puzzle", "demo": false, "wait": 4000}
+}

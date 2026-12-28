@@ -1,0 +1,173 @@
+
+/* frames.js paints each hook element's own SVG; a child must not inherit its parent's. */
+@property --theme-frame { syntax: '*'; inherits: false; }
+@property --theme-mask { syntax: '*'; inherits: false; }
+
+:root { --zero: 0; --full: 100%; --line-width: 1px; --sp-handle-color: var(--line); --sp-handle-hover: var(--accent); --screenshot-max-height: 75vh; }  /* base tokens both apps and the shared components read; the screenshot leaves room for its dialog's footer */
+* { box-sizing: border-box; }
+:root { --editor-help-font-size: 12px; --modal-scrim: #00000033; --markup-blend: 50%; }
+:root { --disabled-ink: 0.6; }  /* a disabled control's text and icons: still at least 3:1 on its own fill */
+/* Code editor scroll bars, read by Monaco when an editor is made and on every theme change; a family may set them.
+   Monaco's own sizes; --editor-scrollbar-arrow is each arrow button's length, 0px for none. --editor-padding is the
+   space above the first line and below the last, read when an editor is made. */
+:root { --editor-scrollbar-width: 14px; --editor-scrollbar-height: 12px; --editor-scrollbar-arrow: 0px; --editor-padding: 12px; }
+/* Monaco centres an 11 px arrow glyph in each arrow cell; here the glyph (which takes the clicks) fills its cell and
+   its font icon is hidden, so a family with arrows paints its own button art on .scra. */
+.monaco-scrollable-element > .scrollbar > .scra { color: transparent; }
+.monaco-scrollable-element > .scrollbar.vertical > .scra { left: 0 !important; width: 100% !important; height: var(--editor-scrollbar-arrow) !important; }
+.monaco-scrollable-element > .scrollbar.horizontal > .scra { top: 0 !important; height: 100% !important; width: var(--editor-scrollbar-arrow) !important; }
+.monaco-scrollable-element > .scrollbar > .scra.codicon-scrollbar-button-up { top: 0 !important; }
+.monaco-scrollable-element > .scrollbar > .scra.codicon-scrollbar-button-down { bottom: 0 !important; }
+.monaco-scrollable-element > .scrollbar > .scra.codicon-scrollbar-button-left { left: 0 !important; }
+.monaco-scrollable-element > .scrollbar > .scra.codicon-scrollbar-button-right { right: 0 !important; }
+.theme-dialog::backdrop { background: var(--modal-scrim); }  /* every modal dims the page the same way; a family may set --modal-scrim */
+.monaco-editor :is(.parameter-hints-widget, .parameter-hints-widget .code, .monaco-hover-content) { font-size: var(--editor-help-font-size) !important; }
+
+/* --editor-string is the code editors' string colour, read by applyEditorTheme; --color-query marks the query names SQL reads */
+:root[data-theme='dark'] { color-scheme: dark; accent-color: var(--accent); --editor-string: #B4D29E; --color-query: #f0a45d; }
+:root[data-theme='light'] { color-scheme: light; accent-color: var(--accent); --editor-string: #286847; --color-query: #b3500a; }
+
+/* markup inside a SQL string: italic, each token's colour (currentColor) mixed with the string colour */
+.markup-string { font-style: italic; -webkit-text-fill-color: color-mix(in srgb, currentColor var(--markup-blend), var(--editor-string)); }
+.monaco-editor .reusable-query { color: var(--color-query); font-style: italic; font-weight: bold; }
+.environ-setting { color: var(--accent); font-weight: bold; text-decoration: underline dotted; }
+
+:root body .theme-toolbar { position: relative; box-shadow: inset var(--zero) var(--line-width) var(--line), inset var(--zero) calc(-1 * var(--line-width)) var(--line); }  /* every bar's top and bottom line; stacked bars overlap by one pixel, so they share it */
+/* A bar holding a hovered or focused control, or an open menu, is a layer above the bars and content around it (a code editor's
+   sticky header and scroll bars share its line), so the raised control's whole frame shows; an open menu's bar stays above a hovered one.
+   At rest no bar is a layer, so an open tab's mark (one below --sticky-layer) paints over the resting controls of the bar below. */
+:root body .theme-toolbar:has(:is(button.theme-control, input.theme-control, .joined-control):is(:hover, :focus):not(:disabled)) { z-index: var(--raised-bar-layer); }
+:root body .theme-toolbar:has(.dd-open) { z-index: calc(var(--raised-bar-layer) + 1); }
+[tabindex="-1"]:focus-visible { outline: none; }  /* only script focuses these (a canvas, a pane): no browser focus ring */
+/* Joined toolbar controls: full borders overlap by one pixel; a hovered, focused or open control is raised to paint every shared edge.
+   Focus is not :focus-visible, which any key press (Shift too) turns on; it rests while another control of its bar is hovered. */
+:root body :is(.theme-toolbar, .joined-controls) :is(button.theme-control, input.theme-control, .joined-control) {
+  position: relative; border: var(--line-width) solid var(--line); border-radius: var(--zero); box-shadow: none; outline: none;
+  margin-left: calc(-1 * var(--line-width)); min-height: var(--zero);
+}
+:root body :is(.theme-toolbar, .joined-controls) :is(button.theme-control, input.theme-control, .joined-control):is(:hover, .dd-open):not(:disabled),
+:root body :is(.theme-toolbar, .joined-controls):not(:has(:is(button.theme-control, input.theme-control, .joined-control):hover)) :is(button.theme-control, input.theme-control, .joined-control):focus:not(:disabled) { z-index: var(--sticky-layer); border-color: var(--strong-line); }
+:root body :is(.theme-toolbar, .joined-controls) :is(button.theme-control, input.theme-control):disabled { opacity: 1; -webkit-text-fill-color: color-mix(in srgb, currentColor calc(var(--disabled-ink) * 100%), transparent); }
+:root body :is(.theme-toolbar, .joined-controls) button.theme-control:disabled :is(svg, iconify-icon) { opacity: var(--disabled-ink); }
+:root body .theme-toolbar .dd-trigger { width: calc(var(--full) + var(--line-width)); }
+:root body .theme-toolbar button.active::before { content: ""; position: absolute; bottom: calc(-1 * var(--line-width)); left: var(--zero); right: var(--zero); height: var(--line-width); background: var(--accent); pointer-events: none; z-index: calc(var(--sticky-layer) - 1); }  /* between the side borders, so both ends stop alike at the seams; the open tab's mark layer: over resting controls and open tabs of the bar below, under a raised control */
+:root body .theme-toolbar .dd:has(.dd-open) { --dd-border: var(--strong-line); }
+:root body .theme-toolbar .dd-menu { left: calc(-1 * var(--line-width)); }
+
+/* Tab strips: .tab holds a tab button, an inline name input while renaming, and .tab-tools shown on hover;
+   .new-tab shows while the pointer is over its toolbar. */
+/* The strip, not its first tab, overlaps the left neighbour: the scroller would clip that tab's left edge. The strip is no
+   layer of its own: its open tab's underline and its hovered tab must paint over the bar above or below. */
+:root body .theme-toolbar .tab-strip:not(:first-child) { margin-left: calc(-1 * var(--line-width)); }  /* at the bar's start, the first tab keeps its left edge in the window */
+:root body .theme-toolbar .strip > .tab:first-child > :is(button, input) { margin-left: var(--zero); }
+.tab { position: relative; flex: 0 1 auto; min-width: var(--toolbar-height); display: flex; }  /* a tab narrows to one square, its name ending in an ellipsis */
+.tab:has(> :is(.active, input)) { min-width: calc(var(--toolbar-height) + var(--tab-tools-width)); }  /* the open tab keeps its tools, the rename field room to type */
+.tab > button.theme-tab { display: flex; align-items: center; gap: var(--zero); min-width: var(--zero); flex: auto; white-space: nowrap; padding-right: var(--zero); }
+.tab > button > span:first-child { min-width: var(--zero); overflow: hidden; text-overflow: ellipsis; }
+.tab-room { flex-shrink: 1000; width: var(--tab-tools-width); }  /* room for the hover tools, so opening a tab never moves its neighbours; a narrowing tab gives it up first, the open tab never */
+.tab > button.active > .tab-room { flex-shrink: 0; }
+.tab > input { width: auto; min-width: var(--zero); border: 0; border-right: var(--line-width) solid var(--line); border-bottom: var(--line-width) solid var(--accent); background: var(--panel); color: inherit; font: inherit; }
+.tab-tools { position: absolute; inset: 0 var(--space-small) var(--line-width) auto; z-index: var(--sticky-layer); display: none; align-items: center; }  /* the hovered tab rises to this layer; later in order, the tools stay on top */
+.tab:hover .tab-tools { display: flex; }
+.tab-tools button { min-height: 0; padding: 0; border: 0; background: none; color: var(--muted); }
+.tab-tools button:hover { color: var(--accent); }
+.theme-toolbar:not(:hover) .new-tab { visibility: hidden; }
+/* A row that scrolls sideways (use:scrollEdges) casts a shadow over an edge with more past it; it never shows a bar, even where a theme restores every element's bar.
+   The shadow is one square wide and falls off like a cast shadow (dense at the edge, a long faint tail), so what scrolls under it reads as going under, not blotted out.
+   A shadow is dark in light mode too; a theme overrides --edge-shadow only with a reason. */
+:root { --edge-shadow: rgb(0 0 0 / 35%); --edge-shadow-width: var(--toolbar-height);
+  --edge-shadow-falloff: var(--edge-shadow), color-mix(in srgb, var(--edge-shadow) 60%, transparent) 12%, color-mix(in srgb, var(--edge-shadow) 32%, transparent) 30%,
+    color-mix(in srgb, var(--edge-shadow) 14%, transparent) 52%, color-mix(in srgb, var(--edge-shadow) 4%, transparent) 78%, transparent; }
+.scroll-edges { overflow: auto hidden; scrollbar-width: none !important; padding-inline: var(--zero); }  /* a sticky shadow stops at the padding, so content in it would show past the shadow */
+.scroll-shadow { position: sticky; left: var(--zero); order: -1; flex: 0 0 var(--zero); width: var(--zero); align-self: stretch; z-index: calc(var(--sticky-layer) + 1); pointer-events: none;
+  margin-right: calc(-1 * var(--scroll-edges-gap)); visibility: hidden; }  /* takes no room, so it never makes the row overflow */
+.scroll-shadow.right { left: auto; right: var(--zero); order: 0; margin: var(--zero) var(--zero) var(--zero) calc(-1 * var(--scroll-edges-gap)); }
+.scroll-shadow::before { content: ''; position: absolute; top: var(--zero); bottom: var(--zero); left: var(--zero); width: min(var(--edge-shadow-width), var(--scroll-edges-room)); background: linear-gradient(to right, var(--edge-shadow-falloff)); }
+.scroll-shadow.right::before { left: auto; right: var(--zero); background: linear-gradient(to left, var(--edge-shadow-falloff)); }
+.scrolled-left > .scroll-shadow.left, .scrolled-right > .scroll-shadow.right { visibility: visible; }
+.theme-toolbar .scroll-shadow::before { top: var(--line-width); bottom: var(--line-width); }  /* the bar's top and bottom lines are shared with the bars above and below, whose open tab's underline or raised control stays unshaded */
+.grab, .grab:disabled { cursor: grab; touch-action: none; }  /* every draggable control; .grabbing shows the closed hand while one drags */
+.grabbing, .grabbing *, .reordering { cursor: grabbing !important; }
+.reordering * { pointer-events: none; }  /* a reorder drag holds the pointer down: nothing under it hovers, lights up or shows a tooltip */
+:where(.reorder-dragged) { position: relative; }  /* so a lifted item rises over its neighbours, unless it is already positioned */
+/* Shared dividers draw an item's end line (right, bottom) inside it; its start line is the previous item's end line. So the lifted item and the item after
+   its open slot each draw a start line just outside themselves, where that line is at rest: the lifted item and its slot both show full frames, and no line
+   doubles. An outline clipped to that one side passes the items' own overflow clipping. A tab has its own full frame. */
+[data-reorder-edge]:not(:has(> .theme-tab)) { outline: var(--line-width) solid var(--line); outline-offset: var(--zero); }
+[data-reorder-edge=x]:not(:has(> .theme-tab)) { clip-path: inset(var(--zero) var(--zero) var(--zero) calc(-1 * var(--line-width))); }
+[data-reorder-edge=y]:not(:has(> .theme-tab)) { clip-path: inset(calc(-1 * var(--line-width)) var(--zero) var(--zero)); }
+/* Brand variants: how an app's logo and name in the header (.theme-brand) look. themes.js names each family's variant
+   (its `brand`, else wordmark) and sets it as data-brand on the root; each variant sets the tokens below, which the apps'
+   brands read. They are set again on every .theme-brand, so var(--text) and var(--panel) take the colours a family gives
+   its brand (frigate, ink, cathedral, leaded). wordmark: no plate, the app draws its wordmark image in the text colour.
+   plate: a --text plate with a bold --panel name. ink: no plate, a Futura PT Medium name in the text colour. accent: no
+   plate, accent birds and name. tint: a quiet plate of the accent mixed into the bar, accent ink, Futura PT Book.
+   two-tone: accent birds, a Futura PT Condensed Medium name in the text colour. light: a small, widely spaced Book name. */
+@font-face { font-family: "Futura PT Medium"; src: url("./brand/FuturaPT-Medium-preview.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Futura PT Book"; src: url("./brand/FuturaPT-Book-preview.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Futura PT Light"; src: url("./brand/FuturaPT-Light-preview.ttf") format("truetype"); font-weight: 300; font-display: block; }
+@font-face { font-family: "Futura PT Cond Medium"; src: url("./brand/FuturaPTCond-Medium-preview.ttf") format("truetype"); font-display: block; }
+:root, .theme-brand {
+  --brand-plate: transparent; --brand-ink: var(--text); --brand-word-ink: var(--brand-ink);
+  --brand-system-font: Futura, "Avenir Next", "Century Gothic", sans-serif; --brand-family: var(--brand-system-font);
+  --brand-weight: 500; --brand-size: 13px; --brand-tracking: 0.16em;
+  --brand-wordmark-width: 98px;  /* both wordmarks fill it: the brand keeps one width in both apps */
+  --brand-wordmark-lift: 13%;  /* the A tips rise above the capitals (the top 30% of both SVGs): this lift centres the capitals, not the SVG (measured on 4x screenshots of both apps) */
+}
+:root[data-brand='plate'], :root[data-brand='plate'] .theme-brand { --brand-plate: var(--text); --brand-ink: var(--panel); --brand-weight: 700; --brand-size: var(--font-size-normal); --brand-tracking: var(--letter-spacing); }
+:root[data-brand='ink'], :root[data-brand='ink'] .theme-brand { --brand-family: "Futura PT Medium", var(--brand-system-font); --brand-weight: 400; --brand-tracking: 0.14em; }
+:root[data-brand='accent'], :root[data-brand='accent'] .theme-brand { --brand-ink: var(--accent); }
+:root[data-brand='tint'], :root[data-brand='tint'] .theme-brand { --brand-plate: color-mix(in srgb, var(--accent) 14%, var(--background)); --brand-ink: var(--accent); --brand-family: "Futura PT Book", var(--brand-system-font); --brand-weight: 400; }
+:root[data-brand='two-tone'], :root[data-brand='two-tone'] .theme-brand { --brand-ink: var(--accent); --brand-word-ink: var(--text); --brand-family: "Futura PT Cond Medium", var(--brand-system-font); --brand-weight: 400; --brand-size: 16px; --brand-tracking: 0.1em; }
+:root[data-brand='light'], :root[data-brand='light'] .theme-brand { --brand-family: "Futura PT Book", var(--brand-system-font); --brand-weight: 400; --brand-size: 11.5px; --brand-tracking: 0.3em; }
+/* One chrome scale for every app: bars, square buttons and menus. */
+:root {
+  --toolbar-height: 40px;  /* every bar, and every control in one */
+  --toolbar-step: calc(var(--toolbar-height) - var(--line-width));  /* joined squares share their one-pixel edges */
+  --preset-control-width: calc(8 * var(--toolbar-step));  /* a bar's dropdown spans eight squares */
+  --preset-search-height: var(--toolbar-step);  /* a bar dropdown's search row: one bar, sharing the menu's top line as stacked bars share theirs */
+  --font-size-small: 0.68rem;
+  --font-size-normal: 0.78rem;
+  --letter-spacing: 0.08em;
+  --space-small: 0.42rem;
+  --space-medium: 0.72rem;
+  --space-large: 1rem;
+  --text-inset: calc(var(--space-small) + var(--line-width));  /* a value's text sits one border plus small padding inside its control; labels match it */
+  --icon-size: 1.15rem;
+  --tab-tools-width: calc(2 * var(--icon-size) + var(--space-medium));  /* an open tab's Rename and Close */
+  --tab-readable: calc(3 * var(--toolbar-height));  /* a tab narrows to this (about eight letters) before the bar's dropdowns and SHOW give way, then on to one square */
+  --button-icon-scale: 1.6;
+  --overlay-z-index: 20;
+  --raised-bar-layer: calc(var(--overlay-z-index) - 2);  /* a bar holding a raised control: above content, below overlays and menus */
+  --sticky-layer: 2;  /* a hovered toolbar control paints over its neighbours' shared edges */
+  --menu-row-height: 18px;  /* every dropdown row */
+  --menu-padding: var(--zero) var(--space-small);
+}
+/* The tooltip (shared/javascript/tooltips.js); a family may restyle it through these tokens. --tooltip-gap is its
+   distance from its control and from the window's edges, read when it shows. --tooltip-fade is both the wait after hover and
+   the fade-in after it; hiding has no transition, so it is instant. */
+:root { --tooltip-background: var(--raised); --tooltip-text: var(--text); --tooltip-border: var(--line-width) solid var(--strong-line); --tooltip-radius: 0;
+  --tooltip-shadow: none; --tooltip-padding: 3px 6px; --tooltip-font-size: 10px; --tooltip-font-weight: 500; --tooltip-max-width: 30rem; --tooltip-gap: 6px;
+  --tooltip-fade: 0.25s; }
+.immediate-tooltip { inset: auto; margin: 0; max-width: var(--tooltip-max-width); padding: var(--tooltip-padding); white-space: pre-line; pointer-events: none;
+  font-size: var(--tooltip-font-size); font-weight: var(--tooltip-font-weight); letter-spacing: normal; color: var(--tooltip-text); background: var(--tooltip-background);
+  border: var(--tooltip-border); border-radius: var(--tooltip-radius); box-shadow: var(--tooltip-shadow);
+  transition: opacity var(--tooltip-fade) var(--tooltip-fade); }
+@starting-style { .immediate-tooltip:popover-open { opacity: 0; } }
+.immediate-tooltip[data-instant] { transition: none; }
+iconify-icon { display: inline-flex; width: var(--icon-size); height: var(--icon-size); font-size: var(--font-size-normal); }  /* the glyph is 1em: same size in every app, whatever text surrounds it */
+button iconify-icon { transform: scale(var(--button-icon-scale)); }
+.icon-button { width: var(--toolbar-height); min-width: var(--toolbar-height); padding: var(--zero); display: grid; place-items: center; }
+.theme-toolbar :is(.icon-button, .searchable-dropdown, .dd, .dd-trigger) { height: var(--full); min-height: var(--zero); }  /* a bar's controls fill it: squares and full-height dropdowns */
+.bar-dropdown { flex: 1000 1 calc(2 * var(--toolbar-step)); min-width: calc(2 * var(--toolbar-step)); max-width: var(--preset-control-width); }  /* a bar's dropdown: its full eight squares once the bar's tabs are whole (TabStrip); narrows to two, its icon and caret, before a button moves */
+
+/* A family with a glass scene (its frames.js exports `scene`) gets data-underlay: the page is clear over the scene, and
+   bars and panes are tinted glass with a lit top edge. The family sets --glass-pane, --glass-blur, --glass-light,
+   --glass-shade and --glass-radius. */
+:root[data-underlay] :is(body, .theme-layout, .theme-canvas) { background: transparent; }
+:root[data-underlay] :is(.theme-toolbar, .theme-surface, .theme-pane:not(.theme-canvas), .theme-status) {
+  background: var(--glass-pane); backdrop-filter: blur(var(--glass-blur));
+  box-shadow: inset 0 1px 0 var(--glass-light), inset 0 -1px 0 var(--glass-shade);
+}
+:root[data-underlay] .theme-control { border-radius: var(--glass-radius); }
+:root[data-underlay] .theme-dialog { background: var(--glass-surface); border-radius: var(--glass-radius); }

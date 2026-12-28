@@ -1,0 +1,34 @@
+/* Try changing --sky-top and --sky-bottom, and watch the preview. */
+:root {
+  --sky-top: #0b1d3a;
+  --sky-bottom: #3d6c9e;
+  --text: #e8f1fb;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: linear-gradient(var(--sky-top), var(--sky-bottom));
+  font-family: system-ui, sans-serif;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.hint {
+  position: fixed;
+  top: 12px;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  color: var(--text);
+  opacity: 0.85;
+  pointer-events: none;
+}

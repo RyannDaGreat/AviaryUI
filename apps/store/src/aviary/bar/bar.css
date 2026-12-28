@@ -1,0 +1,71 @@
+/* Aviary bar layout (template). Applies to every .theme-toolbar: one line at every seam, whole-square widths, slots that
+   fill the bar, framed and attached bars, bar text, fields and the main action. Pages then write no overlap, height or
+   z-index rules for bars. `:root body` matches the specificity of the theme's own toolbar rules (themes-base.css). */
+
+/* Stacked bars share one line. */
+.theme-toolbar { display: flex; align-items: stretch; height: var(--toolbar-height); flex: none; background: var(--panel); }
+.theme-toolbar + .theme-toolbar { margin-top: calc(-1 * var(--line-width)); }
+
+/* Seams. The theme overlaps bordered controls by one line. The first control starts at the bar's edge and keeps its left
+   border in view (the overlap would hide it and leave a horseshoe hover outline). A dropdown's wrapper overlaps like a
+   button, and its trigger fills the wrapper exactly, so a dropdown of N squares is as wide as a button of N squares. */
+.theme-toolbar > :first-child { margin-left: var(--zero); }
+:root body .theme-toolbar > :is(button.theme-control, input.theme-control, .joined-control):first-child,
+:root body .theme-toolbar > :first-child > :is(button.theme-control, input.theme-control):first-child { margin-left: var(--zero); }  /* outranks the theme's join rule */
+:root body .theme-toolbar > :is(.dd, :has(.dd-trigger):not(:has(> :is(button, input).theme-control))):not(:first-child) { margin-left: calc(-1 * var(--line-width)); }
+:root body .theme-toolbar .dd button.dd-trigger.theme-control { width: var(--full); margin-left: var(--zero); }
+:root body .theme-toolbar .dd-menu { left: var(--zero); }
+
+/* Whole squares: N squares = N steps + the one shared line. For text of varying length, use squares.js. */
+.sq-1 { width: var(--toolbar-height); min-width: var(--toolbar-height); }
+.sq-2 { width: calc(2 * var(--toolbar-step) + var(--line-width)); }
+.sq-3 { width: calc(3 * var(--toolbar-step) + var(--line-width)); }
+.sq-4 { width: calc(4 * var(--toolbar-step) + var(--line-width)); }
+.sq-5 { width: calc(5 * var(--toolbar-step) + var(--line-width)); }
+.sq-6 { width: calc(6 * var(--toolbar-step) + var(--line-width)); }
+.sq-7 { width: calc(7 * var(--toolbar-step) + var(--line-width)); }
+.sq-8 { width: calc(8 * var(--toolbar-step) + var(--line-width)); }
+.theme-toolbar :is(.sq-1, .sq-2, .sq-3, .sq-4, .sq-5, .sq-6, .sq-7, .sq-8) { flex: none; justify-content: center; }
+
+/* A slot holds a dropdown or a control group and fills the bar's height. */
+.bar-slot { display: flex; height: var(--full); }
+:root body .bar-slot :is(.dd, .searchable-dropdown, .dd-trigger) { width: var(--full); height: var(--full); }
+
+/* A bar inside a dialog or panel also draws its side lines, inset like the theme's top and bottom lines, so a bordered
+   first or last control lies on the same pixel (a border would make two). An attached bar's bottom line is the top line of
+   what follows. */
+:root body .theme-toolbar.framed { box-shadow: inset var(--zero) var(--line-width) var(--line), inset var(--zero) calc(-1 * var(--line-width)) var(--line), inset var(--line-width) var(--zero) var(--line), inset calc(-1 * var(--line-width)) var(--zero) var(--line); }
+.theme-toolbar.attached { margin-bottom: calc(-1 * var(--line-width)); }
+
+/* Text in a bar: a label (what the next control is), plain text, a status readout, and the free space between groups. */
+.bar-label { display: flex; align-items: center; gap: var(--space-small); padding: var(--zero) var(--text-inset); color: var(--muted); font-size: var(--font-size-small); letter-spacing: var(--letter-spacing); text-transform: uppercase; white-space: nowrap; }
+.joined-control.bar-label { justify-content: center; }  /* a boxed label reads like a button: centred in its squares */
+.bar-text { display: flex; align-items: center; padding: var(--zero) var(--text-inset); color: var(--muted); font-size: var(--font-size-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: var(--zero); }
+.bar-readout { display: flex; align-items: center; justify-content: center; padding: var(--zero) var(--text-inset); font-family: var(--font-code); font-size: var(--font-size-small); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-fill { flex: 1; min-width: var(--zero); }
+
+/* A field: a joined control (label) holding a short label and an input. It raises like a button while its input has focus
+   (the theme raises controls on :focus; a label only gets :focus-within). */
+.bar-input { display: flex; align-items: center; gap: var(--space-small); padding: var(--zero) var(--text-inset); color: var(--muted); font-size: var(--font-size-small); text-transform: uppercase; white-space: nowrap; }
+.bar-input input { flex: 1; width: var(--zero); min-width: var(--zero); height: var(--full); border: var(--zero); background: transparent; color: var(--text); font-family: var(--font-code); text-align: right; outline: none; }
+:root body .theme-toolbar .bar-input:focus-within { z-index: var(--sticky-layer); border-color: var(--strong-line); }
+:root body .theme-toolbar:has(.bar-input:focus-within) { z-index: var(--raised-bar-layer); }
+
+/* A whole-bar text field: borderless, the bar's lines are its frame. */
+.bar-field { flex: 1; display: flex; align-items: center; min-width: var(--zero); }
+.bar-field input { flex: 1; min-width: var(--zero); height: var(--full); border: var(--zero); outline: none; background: transparent; padding: var(--zero) var(--text-inset); color: var(--text); }
+.bar-field:focus-within { box-shadow: inset var(--zero) calc(-1 * var(--line-width)) var(--accent); }
+
+/* The bar's main action (Run, Search): accent fill, also while hovered; the hover frame still shows on all four edges. */
+/* Penguin Store change: .theme-control added so a family that clears toolbar control fills (tide: transparent, (0,4,0)) cannot win over the main action at rest. */
+:root body .theme-toolbar .theme-control.bar-primary, :root body .theme-toolbar .theme-control.bar-primary:hover:not(:disabled) { background: var(--accent); color: var(--accent-contrast); }
+
+/* Penguin Store change: a group of controls inside a bar (a stepper, a tab row) stays square. Tide rounds the ends of any
+   [role=group] (0,5,0), which in a bar gave the first and last control of a group rounded corners and broke their seams. */
+:root body .theme-toolbar [role='group'] > .theme-control:is(:first-child, :last-child, :only-child) { border-radius: var(--zero); }
+
+/* Penguin Store change: bar labels are not text to select; a quick double click on a button selected its count or label. */
+.theme-toolbar { user-select: none; }
+/* Penguin Store change: a bar control's focus looks like its hover (the base's strong four-edge border), by mouse or keyboard.
+   Tide and sandstone add a :focus-visible ring (2 px accent), which any key press turns on: a second, different focus look. */
+:root body .theme-toolbar .theme-control:focus-visible { outline: none; }

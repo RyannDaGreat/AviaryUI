@@ -1,0 +1,64 @@
+{
+  "id": "run",
+  "title": "Run",
+  "series": "Run",
+  "authors": [
+    "Player_03"
+  ],
+  "publisher": "Kongregate",
+  "year": 2008,
+  "portal": "Kongregate",
+  "genre": "Platformer",
+  "tags": [
+    "runner",
+    "space",
+    "3D",
+    "tunnel",
+    "level editor"
+  ],
+  "quick": true,
+  "description": "A grey alien sprints through a tunnel of floating tiles in space. Jump the gaps, and tilt the tunnel by touching the walls. Adventure mode, endless mode and a level editor.",
+  "history": "Made by Player_03 and released on Kongregate in October 2008. It was followed by Run 2 (2011) and Run 3 (2014).",
+  "controls": [
+    [
+      "Left / Right",
+      "Move"
+    ],
+    [
+      "Space",
+      "Jump"
+    ],
+    [
+      "P",
+      "Pause"
+    ],
+    [
+      "Touch a tunnel wall",
+      "Rotate the tunnel"
+    ]
+  ],
+  "swf": "htdocs/game26069.konggames.com/gamez/0002/6069/live/Run.swf",
+  "hosts": [],
+  "params": "",
+  "width": 550,
+  "height": 400,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://game26069.konggames.com/gamez/0002/6069/live/Run.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.kongregate.com/games/player_03/run"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Player_03; preserved for history; removed on request.",
+  "flashpointId": "f74effdd-39d2-413d-93ff-68c912f6dd77",
+  "ruffle": "works",
+  "ruffleNotes": "Adventure mode plays. A sponsor-logo image on photobucket is not loaded (harmless).",
+  "cover": "covers/run.jpg"
+}

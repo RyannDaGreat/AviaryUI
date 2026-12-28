@@ -1,0 +1,59 @@
+{
+  "id": "thing-thing",
+  "title": "Thing Thing",
+  "series": "Thing Thing",
+  "authors": [
+    "Diseased Productions"
+  ],
+  "publisher": "CrazyMonkeyGames.com",
+  "year": 2005,
+  "portal": "Crazy Monkey Games",
+  "genre": "Action",
+  "tags": [
+    "shooter",
+    "run and gun",
+    "stickman",
+    "side view"
+  ],
+  "quick": false,
+  "description": "A grey run-and-gun side-scroller. Break out of your cell, take weapons, open doors and shoot your way through rooms with mouse aiming and keyboard movement.",
+  "history": "Thing Thing was made by Diseased Productions and released in August 2005 (Flashpoint lists CrazyMonkeyGames.com as publisher). It started a series of Thing-Thing sequels by the same studio.",
+  "controls": [
+    [
+      "A / D",
+      "Move left and right"
+    ],
+    [
+      "W",
+      "Jump"
+    ],
+    [
+      "F",
+      "Change weapon"
+    ],
+    [
+      "Mouse",
+      "Aim and shoot"
+    ],
+    [
+      "Space",
+      "Open or close doors"
+    ]
+  ],
+  "swf": "htdocs/localflash/thing-thing.swf",
+  "hosts": [],
+  "params": "",
+  "width": 800,
+  "height": 400,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Diseased Productions; preserved for history; removed on request.",
+  "flashpointId": "1bec2d8d-5db3-4b7e-8d07-5b091c03dadc",
+  "ruffle": "works",
+  "ruffleNotes": "Click the PLAY button on the intro animation, then PLAY in the menu; the opening scene and HUD were played. Violence is cartoon stick-figure style. The game suggests lowering quality on slow machines.",
+  "cover": "covers/thing-thing.jpg"
+}

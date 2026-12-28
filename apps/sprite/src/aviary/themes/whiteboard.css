@@ -1,0 +1,8 @@
+:root[data-family='whiteboard'] { --wb-cursor-ink: 20%; }
+:root[data-family='whiteboard'] .theme-dialog [role='option'][aria-selected='true']:not(:disabled) { background: color-mix(in srgb, var(--accent) var(--wb-cursor-ink), var(--panel)); }  /* the hover grey alone is too faint to find the cursor */
+:root[data-family='whiteboard'][data-theme='dark'] {
+  --background: #111111; --panel: #191919; --raised: #252525; --canvas: #0b0b0b; --text: #eeeeee; --muted: #a5a5a5; --accent: #eeeeee; --accent-contrast: #171717; --line: #303030; --strong-line: #626262; --hover: #303030; --selection: #343434; --glass-surface: #191919db;
+}
+:root[data-family='whiteboard'][data-theme='light'] {
+  --background: #f7f7f7; --panel: #ffffff; --raised: #f0f0f0; --canvas: #ffffff; --text: #171717; --muted: #5d5d5d; --accent: #242424; --accent-contrast: #ffffff; --line: #d9d9d9; --strong-line: #8a8a8a; --hover: #ececec; --selection: #e2e2e2; --glass-surface: #ffffffd9;
+}

@@ -1,0 +1,100 @@
+/* Level 2, "Floe Hopper" (glacier): islands in deep water, hopper hares, spikes, ride-able platforms and a lift.
+   Optional: a floating frost shrine (frost charm and a star gem), a gem above a spring, a gem above the lift. */
+
+import {buildLevel} from "./builder.js";
+
+export const floeHopper = buildLevel({
+  name: "Floe Hopper", theme: "glacier", music: "theme", timeLimit: 300, height: 17,
+  legend: {
+    1: {type: "sign", text: "Hopper hares leap at you. Stomp them from above!"},
+    2: {type: "sign", text: "Hold run and jump to cross wide gaps."},
+    3: {type: "sign", text: "Gauntlet ahead. A lift waits at the end."},
+    p: {type: "platform", width: 3, axis: "x", range: 10, speed: 1},
+    q: {type: "platform", width: 3, axis: "x", range: 10, speed: 1},
+    b: {type: "platform", width: 3, axis: "y", range: 6, speed: 0.75},
+  },
+  decor: {seed: 22, surface: [["t", 0.06], ["k", 0.05], ["r", 0.06], ["g", 0.2]]},
+  segments: {
+    shore: [
+      ".*16ooooo.*5",
+      "..@..1.*12J.*7",
+      "#*26",
+      "#*26",
+    ],
+    floes: [
+      ".*4ooo.*5oooo.*4ooo.*5",
+      ".*28",
+      "#*4~*3#*5~*4#*4~*3#*5",
+      "#*4~*3#*5~*4#*4~*3#*5",
+    ],
+    hares: [
+      ".*12oooo.*14",
+      ".*30",
+      ".*8J.*4^^.*5H.*6C.*2",
+      "#*30",
+      "#*30",
+    ],
+    bridge: [
+      ".*17ooo.*20",
+      ".*4p.*16q.*18",
+      "#*4~*12#*5~*12#*7",
+      "#*4~*12#*5~*12#*7",
+    ],
+    rest: [
+      "..2....C........",
+      "################",
+      "################",
+    ],
+    shrine: [
+      ".*23m.*6",
+      ".*21F.*8",
+      ".*18I*7.*5",
+      ".*30",
+      ".*13===.*14",
+      ".*30", ".*30",
+      ".*8===.*19",
+      ".*30", ".*30",
+      ".*3===.*24",
+      ".*30",
+      ".*10J.*9^^.*8",
+      "#*30",
+      "#*30",
+    ],
+    field: [
+      ".*30m.*13",
+      ".*29===.*12",
+      ".*44", ".*44", ".*44",
+      ".*5o.*6o.*5oo.*3J.*3o.*5o.*10",
+      ".*21#*5.*18",
+      ".*7#*4.*4^.*5#*5.*4Q.*13",
+      "#*4~*3#*4~*3#*3~*4#*5~*3#*3~*3#*9",
+      "#*4~*3#*4~*3#*3~*4#*5~*3#*3~*3#*9",
+    ],
+    rest2: [
+      ".3.C.*8",
+      "#*12",
+      "#*12",
+    ],
+    gauntlet: [
+      ".*37m.*12",
+      ".*50", ".*50",
+      ".*40ooooooo.*3",
+      ".*39#*11", ".*39#*11", ".*39#*11", ".*39#*11", ".*39#*11",
+      ".*6H.*5^^.*4J.*3H.*4^^^.*6b..#*11",
+      "#*36~*3#*11",
+      "#*36~*3#*11",
+    ],
+    finale: [
+      ".*6oooo.*34",
+      ".*44",
+      "#*6.*38",
+      "#*6.*4.^..oooo.*26",
+      "#*6.*4#*4.*30",
+      "#*6.*4#*4.*4.*2J.*2oooo.*17",
+      "#*6.*4#*4.*4#*5.*21",
+      "#*6.*4#*4.*4#*5.*4.*2^.*2.*7G.*4",
+      "#*6~*4#*4~*4#*5~*4#*5~*3#*9",
+      "#*6~*4#*4~*4#*5~*4#*5~*3#*9",
+    ],
+  },
+});

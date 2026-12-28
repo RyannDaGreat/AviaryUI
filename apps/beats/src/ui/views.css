@@ -1,0 +1,17 @@
+/* Tokens of the Playlist, Mixer and Inspector. Every size derives from the Aviary unit (--toolbar-height); fractions of a
+   square are named so a reader can see why each one is there. */
+:root {
+  --playlist-header-width: calc(6 * var(--toolbar-step) + var(--line-width));  /* a track header: colour, name (3), mute, solo: six squares */
+  --ruler-height: calc(var(--toolbar-height) / 2);  /* the time ruler: half a square, bar numbers only */
+  --scroll-size: calc(var(--toolbar-height) / 4);  /* a scroll bar's thickness: a quarter square */
+  --automation-body-height: calc(3 * var(--toolbar-step));  /* the automation editor plot: three squares under its bar, so the playlist keeps its rows */
+  --strip-width: calc(3 * var(--toolbar-step) + var(--line-width));  /* a mixer strip: three squares */
+  --strip-fader-min: calc(3 * var(--toolbar-height));  /* the fader area never gets shorter than three squares; the strips scroll instead */
+  --insert-rows: 4;  /* rows in a strip's insert list (the add row sits under it); more inserts scroll */
+  --swatch-height: calc(var(--toolbar-height) / 4);  /* the colour stripe on top of a strip */
+  --knob-cell-width: calc(2 * var(--toolbar-step) + var(--line-width));  /* a parameter cell: two squares wide ... */
+  --knob-cell-height: calc(3 * var(--toolbar-height) / 2);  /* ... and a square and a half tall: the knob, then its label */
+  --plot-height: calc(3 * var(--toolbar-height));  /* the EQ and compressor plots: three squares tall */
+  --wave-height: calc(2 * var(--toolbar-height));  /* the sampler's waveform: two squares tall */
+  --meter-clip: var(--color-error);  /* the meter above 0 dB */
+}

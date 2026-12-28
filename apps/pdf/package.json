@@ -1,0 +1,35 @@
+{
+  "name": "penguin-pdf",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "assets": "node scripts/copy-pdfjs.mjs && node scripts/gen-icons.mjs",
+    "demos": "node scripts/make-demos.mjs",
+    "dev": "node scripts/copy-pdfjs.mjs && node scripts/gen-icons.mjs && node scripts/make-demos.mjs && vite --host 0.0.0.0 --port 49110 --strictPort",
+    "build": "node scripts/copy-pdfjs.mjs && node scripts/gen-icons.mjs && node scripts/make-demos.mjs && vite build"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@iconify-json/mdi": "1.2.3",
+    "@pdf-lib/fontkit": "1.1.1",
+    "fflate": "0.8.2",
+    "fzf": "0.5.2",
+    "iconify-icon": "3.0.5",
+    "lucide-svelte": "1.0.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "svelte": "5.61.0"
+  },
+  "devDependencies": {
+    "@expo-google-fonts/inter": "0.4.3",
+    "@expo-google-fonts/playfair-display": "0.4.2",
+    "@expo-google-fonts/source-serif-4": "0.4.2",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "jpeg-js": "0.4.4",
+    "pngjs": "7.0.0",
+    "puppeteer": "26.3.0",
+    "vite": "8.4.5"
+  }
+}

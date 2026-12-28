@@ -1,0 +1,49 @@
+/* Penguin Sculpt layout. The model fills the window; the chrome is docked groups of squares. Sizes come from the unit
+   tokens only (--toolbar-height, --toolbar-step, --line-width); nothing here is a bare pixel value. */
+:root { --busy-spin: 1s; --status-max-width: calc(20 * var(--toolbar-step)); --stage-edge: calc(var(--toolbar-height) - var(--line-width)); }  /* the stage ends where the dock's top line lies */
+
+html, body { overflow: hidden; }
+.app { position: fixed; inset: var(--zero); background: var(--canvas); }
+
+/* The viewport: full bleed, behind everything. Its bottom edge is the dock's top line. */
+.stage { position: absolute; inset: var(--zero) var(--zero) var(--stage-edge) var(--zero); overflow: hidden;
+  background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--canvas) 60%, var(--panel)), var(--canvas) 78%); }
+
+/* A cluster is a group of bars docked to an edge. It is exactly as wide as its squares. */
+.cluster { position: absolute; width: max-content; max-width: var(--full); }  /* no z-index: a cluster is no stacking layer of its own, so a hovered control rises above the bars beside it */
+.top-left { top: var(--zero); left: var(--zero); }
+.top-right { top: var(--zero); right: var(--zero); }
+.left-edge { top: calc(var(--toolbar-height) - var(--line-width)); left: var(--zero); }
+.right-edge { top: calc(var(--toolbar-height) - var(--line-width)); right: var(--zero); bottom: var(--stage-edge); display: flex; flex-direction: column; pointer-events: none; }
+.right-edge > * { pointer-events: auto; }
+
+/* The dock: a full-width bar on the bottom edge. */
+:root body .app > .dock { position: absolute; left: var(--zero); right: var(--zero); bottom: var(--zero); margin: var(--zero); }
+
+/* The hub link is a joined control, not a button: give it the button's hover. */
+a.hub { color: var(--text); text-decoration: none; background: var(--panel); }
+a.hub:hover { background: var(--hover); }
+
+/* Status line: a one-bar strip on the dock's top line. Errors use the error colour. */
+:root body .status { position: absolute; left: var(--zero); bottom: var(--stage-edge); max-width: var(--status-max-width); margin: var(--zero) var(--zero) calc(-1 * var(--line-width)); }
+.status.error .bar-text { color: var(--color-error); }
+
+/* Three short bars stacked in the middle, when the browser has no WebGL. */
+.notice { display: flex; flex-direction: column; max-width: var(--full); }
+
+/* Long jobs: a small bar centred over the model. */
+.busy { position: absolute; inset: var(--zero); display: grid; place-items: center; pointer-events: none; }
+.spin { animation: spin var(--busy-spin) linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+/* Narrow windows drop the controls that also live on keys, in the inspector or in the command palette (the palette button always stays,
+   so every command is still reachable). A media query cannot read a token, so each breakpoint is px, with what it clears.
+   `:root body` outranks the theme's own display rule on buttons. */
+@media (max-width: 1300px) { :root body .hide-1300 { display: none; } }  /* the dock's full width: about 32 squares */
+@media (max-width: 1100px) { :root body .hide-1100 { display: none; } }  /* the two top clusters side by side, and the dock's four view toggles */
+@media (max-width: 860px) { :root body .hide-860 { display: none; } }  /* the app name: hub and four menus still fit beside the short right cluster */
+@media (max-width: 820px) { :root body .hide-820 { display: none; } }  /* the dock's camera view menu (Alt+1 to Alt+6 and the palette have it) */
+@media (max-width: 760px) {  /* too narrow for the two top clusters in one row: the right one drops to a second row, and the inspector below it */
+  :root body .top-right { top: calc(var(--toolbar-height) - var(--line-width)); }
+  :root body .right-edge { top: calc(2 * (var(--toolbar-height) - var(--line-width))); }
+}

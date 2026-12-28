@@ -1,0 +1,61 @@
+{
+  "id": "n-way-of-the-ninja",
+  "title": "N: The Way of the Ninja",
+  "series": "N",
+  "authors": [
+    "Raigan Burns",
+    "Mare Sheppard (Metanet Software)"
+  ],
+  "publisher": "Metanet Software",
+  "year": 2004,
+  "portal": "Metanet Software",
+  "genre": "Platformer",
+  "tags": [
+    "ninja",
+    "physics",
+    "momentum",
+    "level editor",
+    "minimalist"
+  ],
+  "quick": false,
+  "description": "A tiny ninja runs, jumps and wall-slides through hand-built single-screen levels to reach the exit door, grabbing gold on the way while avoiding mines, turrets and drones. Hundreds of levels.",
+  "history": "N was made by Raigan Burns and Mare Sheppard of Metanet Software and first released as a Flash game in 2004. It was later remade as the console game N+ (2008). This is the v2.0 web version.",
+  "controls": [
+    [
+      "Left / Right",
+      "Run"
+    ],
+    [
+      "Z or Up",
+      "Jump (press to start a level)"
+    ],
+    [
+      "Mouse",
+      "Menus"
+    ]
+  ],
+  "swf": "htdocs/www.thewayoftheninja.org/Nv2.swf",
+  "hosts": [],
+  "params": "",
+  "width": 792,
+  "height": 600,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://www.thewayoftheninja.org/Nv2.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.thewayoftheninja.org/n.html"
+    }
+  ],
+  "licence": "Copyright Metanet Software (Raigan Burns and Mare Sheppard). The licence text shipped with N v1.4 (in the Flashpoint archive) lets individuals share N free of charge and without advertising; no separate licence text was found for this v2.0 web version. Removed on request.",
+  "flashpointId": "b3bd2f73-848b-4ced-9f22-d5475184b35d",
+  "ruffle": "works",
+  "ruffleNotes": "Menu, episode select and play work (the ninja runs and jumps). The news ticker, user-level server and score upload are offline.",
+  "cover": "covers/n-way-of-the-ninja.jpg"
+}

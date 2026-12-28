@@ -1,0 +1,55 @@
+{
+  "id": "bloons-td-2",
+  "title": "Bloons Tower Defense 2",
+  "series": "Bloons Tower Defense",
+  "authors": [
+    "Ninja Kiwi"
+  ],
+  "publisher": "Ninja Kiwi",
+  "year": 2008,
+  "portal": "Ninja Kiwi",
+  "genre": "Tower defense",
+  "tags": [
+    "bloons",
+    "monkeys",
+    "tower defense",
+    "50 rounds"
+  ],
+  "quick": false,
+  "description": "The second Bloons tower defence: easy, medium and hard maps, a new tower, new upgrades, and track items like road spikes and monkey glue against 50 rounds of bloons.",
+  "history": "Bloons Tower Defense 2 is by Ninja Kiwi (2008). The Flashpoint description lists three new maps, one new tower type, more upgrades, placeable monkey glue and road spikes, and two new bloon types over the first game.",
+  "controls": [
+    [
+      "Mouse",
+      "Click a tower, then click the map to place it; click a placed monkey to upgrade it"
+    ],
+    [
+      "Start Round",
+      "Send the next round of bloons"
+    ]
+  ],
+  "swf": "htdocs/ninjakiwifiles.com/Games/gameswfs/bloonstd2.swf",
+  "hosts": [],
+  "params": "",
+  "width": 640,
+  "height": 480,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://ninjakiwifiles.com/Games/gameswfs/bloonstd2.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "http://ninjakiwi.com/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "4b2c8ed5-4232-41e7-afb0-3c1f9bfe8ce8",
+  "ruffle": "works",
+  "ruffleNotes": "The More Games and Bloonsworld buttons link to the web and do nothing offline.",
+  "cover": "covers/bloons-td-2.jpg"
+}

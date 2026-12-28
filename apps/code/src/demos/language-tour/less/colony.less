@@ -1,0 +1,44 @@
+// Penguin colony census: a table with a color per status, built with mixins.
+@ink: #12263a;
+@thriving: #1f9d55;
+@stable: #d99a1c;
+@fragile: #cf3b3b;
+
+.cell(@pad: 0.5rem) {
+  padding: @pad (@pad * 1.5);
+  border-bottom: 1px solid fade(@ink, 15%);
+}
+
+.dot(@color) {
+  color: @color;
+  &::before {
+    content: "";
+    display: inline-block;
+    width: 0.6em;
+    height: 0.6em;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+
+.census {
+  width: 100%;
+  max-width: 32rem;
+  border-collapse: collapse;
+  color: @ink;
+  background: #eaf4fb;
+
+  th,
+  td {
+    .cell();
+    text-align: left;
+  }
+
+  .birds { text-align: right; }
+
+  .status {
+    &.thriving { .dot(@thriving); }
+    &.stable   { .dot(@stable); }
+    &.fragile  { .dot(@fragile); }
+  }
+}

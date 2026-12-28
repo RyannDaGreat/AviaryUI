@@ -1,0 +1,55 @@
+{
+  "id": "vector-td-2",
+  "title": "Vector TD 2",
+  "series": "Vector TD",
+  "authors": [
+    "David Scott",
+    "The WDDG"
+  ],
+  "publisher": "Candystand",
+  "year": 2009,
+  "portal": "Candystand",
+  "genre": "Tower defense",
+  "tags": [
+    "vector",
+    "neon",
+    "tower defense",
+    "maps"
+  ],
+  "quick": false,
+  "description": "The neon sequel: more towers, six maps and four modes (normal, time attack, lightning, puzzle/sandbox) across fifty levels of Vectoids.",
+  "history": "Vector TD 2 is the second game of David Scott's Vector TD series, made with The WDDG and published on Candystand. It was followed by Vector TDx. The release year is approximate: the Flashpoint database has no date.",
+  "controls": [
+    [
+      "Mouse",
+      "Pick a tower, click the grid to build, click a tower to upgrade"
+    ],
+    [
+      "Send the Vectoids",
+      "Call the next wave early for bonus cash"
+    ]
+  ],
+  "swf": "htdocs/www.candystand.com/games/vector_td2/vectortd2.swf",
+  "hosts": [
+    "candystand.com",
+    "www.candystand.com"
+  ],
+  "params": "",
+  "width": 750,
+  "height": 560,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://candystand.com/games/vector_td2/vectortd2.swf"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "c0f929c1-f301-40e1-98a7-1a73e5f4ed92",
+  "ruffle": "works",
+  "ruffleNotes": "Score submission to Candystand does not work offline. The game also loads a small Candystand intro (games/stinger.swf), which is bundled.",
+  "cover": "covers/vector-td-2.jpg"
+}

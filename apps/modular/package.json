@@ -1,0 +1,22 @@
+{
+  "name": "penguin-modular",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "icons": "node scripts/icons.mjs",
+    "dev": "node scripts/icons.mjs && vite --host 0.0.0.0 --port 49230 --strictPort",
+    "build": "node scripts/icons.mjs && vite build"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@iconify-json/mdi": "1.2.3",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "fzf": "0.5.2",
+    "iconify-icon": "3.0.5",
+    "lucide-svelte": "1.0.1",
+    "svelte": "5.61.0",
+    "vite": "8.4.5"
+  }
+}

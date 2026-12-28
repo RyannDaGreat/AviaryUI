@@ -1,0 +1,55 @@
+{
+  "id": "gemcraft",
+  "title": "GemCraft",
+  "series": "GemCraft",
+  "authors": [
+    "Game in a Bottle"
+  ],
+  "publisher": "Armor Games",
+  "year": 2008,
+  "portal": "Armor Games",
+  "genre": "Tower defense",
+  "tags": [
+    "gems",
+    "magic",
+    "tower defense",
+    "campaign"
+  ],
+  "quick": false,
+  "description": "Create magic gems, combine them into stronger ones and drop them into your towers to banish monsters back to hell. Chapter One, The Forgotten, is a campaign across a map of battlefields.",
+  "history": "GemCraft was made by Game in a Bottle and published on Armor Games on 11 June 2008 (version 1.11 here). It launched a series that continued with GemCraft Chapter 0, Labyrinth and Chasing Shadows.",
+  "controls": [
+    [
+      "Mouse",
+      "Click a gem in the inventory, then a tower, to load it; click the arrows to speed up waves"
+    ],
+    [
+      "Space / Enter",
+      "Close tutorial pop-ups"
+    ]
+  ],
+  "swf": "htdocs/armorgames.com/files/games/gemcraft-1716.swf",
+  "hosts": [],
+  "params": "",
+  "width": 640,
+  "height": 480,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://armorgames.com/files/games/gemcraft-1716.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://armorgames.com/play/1716/gemcraft"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "22dbcb0d-7c9d-4b5c-8133-681be739ba04",
+  "ruffle": "works",
+  "ruffleNotes": "Click Play and wait through the Armor Games logo and the GemCraft intro (about 15 seconds). The sponsor advert box on the loading screen stays empty (offline). Tutorial pop-ups close with a click or the Space bar. Save games use the browser's Flash storage.",
+  "cover": "covers/gemcraft.jpg"
+}

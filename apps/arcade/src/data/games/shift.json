@@ -1,0 +1,67 @@
+{
+  "id": "shift",
+  "title": "Shift",
+  "series": "",
+  "authors": [
+    "Antony Lavelle (The-EXP)",
+    "Chris Kiko Ignatov",
+    "Dan Paladin",
+    "Anthony Kakanskas",
+    "Joel Atkinson"
+  ],
+  "publisher": "Armor Games",
+  "year": 2008,
+  "portal": "Armor Games",
+  "genre": "Puzzle",
+  "tags": [
+    "black and white",
+    "silhouette",
+    "puzzle platformer",
+    "timer"
+  ],
+  "quick": false,
+  "description": "A black-and-white puzzle platformer. Run to the door on each level, but the floor and the roof can swap places, so every room is a small puzzle about which side of the world you stand on.",
+  "history": "Shift was published by Armor Games in 2008 (the title screen reads 'Copyright 2008: Armor Games'). The Flashpoint database credits Armor Games, Antony Lavelle (The-EXP), Chris Kiko Ignatov, Dan Paladin, Anthony Kakanskas and Joel Atkinson. It was followed by sequels.",
+  "controls": [
+    [
+      "Arrow keys",
+      "Run left and right"
+    ],
+    [
+      "Space",
+      "Jump"
+    ],
+    [
+      "Shift",
+      "Flip the world"
+    ],
+    [
+      "P",
+      "Menu"
+    ]
+  ],
+  "swf": "htdocs/cache.armorgames.com/files/games/shift-751.swf",
+  "hosts": [],
+  "params": "",
+  "width": 500,
+  "height": 500,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://cache.armorgames.com/files/games/shift-751.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://armorgames.com/play/751/shift"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the authors and Armor Games; preserved for history; removed on request.",
+  "flashpointId": "4abcd7b9-d22b-4abe-9e8e-b8576aa0e0e0",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the menu into the tutorial levels. Hi-scores, blog and the Armor Games links need the original website and do not work offline.",
+  "cover": "covers/shift.jpg"
+}

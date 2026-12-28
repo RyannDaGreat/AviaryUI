@@ -1,0 +1,105 @@
+/* Level 1, "First Steps" (glacier): teaches run, jump, stomp, blocks, springs and checkpoints on one long, gentle walk.
+   Every idea is shown safely first (a sign, a coin trail) and tested a few screens later. Three star gems sit off the path. */
+
+import {buildLevel} from "./builder.js";
+
+export const firstSteps = buildLevel({
+  name: "First Steps", theme: "glacier", music: "theme", timeLimit: 300, height: 16,
+  legend: {
+    1: {type: "sign", text: "Run right to reach the igloo!"},
+    2: {type: "sign", text: "Hold jump longer to jump higher."},
+    3: {type: "sign", text: "Land on enemies to stomp them."},
+    4: {type: "sign", text: "Bump ? blocks from below. Grab the herring!"},
+    5: {type: "sign", text: "Checkpoints save your place."},
+    6: {type: "sign", text: "Springs launch you. Hold jump for more!"},
+    7: {type: "sign", text: "Spikes hurt. Jump over them!"},
+    8: {type: "sign", text: "Hold run to jump farther."},
+  },
+  decor: {seed: 11, surface: [["t", 0.07], ["k", 0.06], ["r", 0.05], ["g", 0.22]]},
+  segments: {
+    start: [
+      "......................",
+      ".......o.o.o.o.o......",
+      "..@..1................",
+      "######################",
+      "######################",
+    ],
+    hill: [
+      "........oooo........",
+      "........####........",
+      ".2..############....",
+      "####################",
+      "####################",
+    ],
+    gaps: [
+      "......oo......ooo.......",
+      ".....o..o....o...o......",
+      "........................",
+      "######..######...#######",
+      "######..######...#######",
+    ],
+    seals: [
+      "..................ooo...",
+      "........................",
+      ".3..........W.......W.C.",
+      "########################",
+      "########################",
+    ],
+    blocks: [
+      ".*24m.*5",
+      ".*21=*7.*2",
+      "........?B!B?......S..........",
+      ".................S............",
+      "...............S..............",
+      "..4...........................",
+      "#*30",
+      "#*30",
+    ],
+    rest: [
+      "................",
+      "..5.....C.......",
+      "################",
+      "################",
+    ],
+    springWall: [
+      ".*20m.*7",
+      ".*17=*6.*5",
+      ".*28", ".*28", ".*28", ".*28",
+      ".*11ooooQo.*11",
+      ".*11#*6.*11", ".*11#*6.*11", ".*11#*6.*11", ".*11#*6.*11", ".*11#*6.*11",
+      "..6..Q.....######...........",
+      "#*28",
+      "#*28",
+    ],
+    spikes: [
+      ".*12oo.*12oooo.*10",
+      ".*11o..o.*10o....o.*9",
+      "..7.*9^^......8.*15C.*3",
+      "#*26.*4#*10",
+      "#*26.*4#*10",
+    ],
+    plateau: [
+      ".*7oooo.*13",
+      ".*14L.*9",
+      "......############......",
+      "......############......",
+      "......############......",
+      "#*24",
+      "#*24",
+    ],
+    bridge: [
+      ".*15m.*14",
+      ".*9ooo.*2ooo.*2ooo.*8",
+      ".*9===.*2===.*2===.*8",
+      ".*3C.*26",
+      "#*8.*14#*8",
+      "#*8.*14#*8",
+    ],
+    finale: [
+      ".*17oooo.*11",
+      ".....W.*7W.*10G.*7",
+      "#*32",
+      "#*32",
+    ],
+  },
+});

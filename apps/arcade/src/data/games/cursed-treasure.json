@@ -1,0 +1,60 @@
+{
+  "id": "cursed-treasure",
+  "title": "Cursed Treasure: Don't Touch My Gems!",
+  "series": "Cursed Treasure",
+  "authors": [
+    "IriySoft"
+  ],
+  "publisher": "Kongregate",
+  "year": 2010,
+  "portal": "Kongregate",
+  "genre": "Tower defense",
+  "tags": [
+    "fantasy",
+    "towers",
+    "gems",
+    "orcs",
+    "spells"
+  ],
+  "quick": false,
+  "description": "You are the overlord of a gem cave. Build Dens, Crypts and Temples on grass, snow and rock tiles and cast spells to kill the heroes before they carry your gems out of the cave.",
+  "history": "Cursed Treasure was made by IriySoft and put on Kongregate on 6 May 2010 according to the Flashpoint database; this build is sponsored by notDoppler. IriySoft later made Cursed Treasure 2.",
+  "controls": [
+    [
+      "Mouse",
+      "Pick a tower or spell, then click a tile to place it"
+    ],
+    [
+      "Shift",
+      "Hold to build or cast several times in a row"
+    ],
+    [
+      "Space",
+      "Call the next wave early"
+    ]
+  ],
+  "swf": "htdocs/chat.kongregate.com/gamez/0007/9299/live/Cursed_Treasure.swf",
+  "hosts": [],
+  "params": "",
+  "width": 800,
+  "height": 600,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://chat.kongregate.com/gamez/0007/9299/live/Cursed_Treasure.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.kongregate.com/games/iriysoft/cursed-treasure-dont-touch-my-gems"
+    }
+  ],
+  "licence": "No licence found; copyright remains with IriySoft; preserved for history; removed on request.",
+  "flashpointId": "a8a05b29-9953-19d8-254c-b9e6b4d6e448",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen. Click Play, click again on the cave picture, then New Game and type a name in the box. Level 1 starts with a short tutorial. Ad and stats loaders fail offline; the game plays without them.",
+  "cover": "covers/cursed-treasure.jpg"
+}

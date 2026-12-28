@@ -1,0 +1,26 @@
+/* Penguin Beats app tokens: sizes derive from the Aviary unit; editor colours derive from the theme tokens. */
+:root {
+  --rack-name-width: calc(4 * var(--toolbar-step) + var(--line-width));  /* a channel's name button: four squares */
+  --browser-min: calc(5 * var(--toolbar-step));
+  --demo-box-rows: 8;  /* rows a demo box in the browser shows before its own scroll bar (the box scrolls, so every song is reachable) */
+  --knob-size: calc(var(--toolbar-height) - 2 * var(--space-small));  /* a knob inside one square, off its edges */
+  --knob-track: 3px;  /* the knob's arc stroke: visible at one square, thin like the lines */
+  --meter-width: calc(var(--toolbar-height) / 4);
+  --grid-line: color-mix(in srgb, var(--line) 55%, transparent);  /* editor grid: quieter than the chrome lines */
+  --grid-beat: var(--line);
+  --grid-bar: var(--strong-line);
+  --key-white: color-mix(in srgb, white 72%, var(--panel));  /* a piano roll white key: light on both modes, like the instrument */
+  --key-black: color-mix(in srgb, black 75%, var(--panel));
+  --playhead: var(--accent);
+  --led-size: calc(var(--toolbar-height) / 4);  /* a channel's on/off light */
+  --stripe-width: calc(var(--toolbar-height) / 10);  /* a channel's colour stripe at the left of its name */
+  --key-label: color-mix(in srgb, black 60%, var(--key-white));
+  --roll-row-white: var(--background);
+  --roll-row-black: color-mix(in srgb, var(--canvas) 45%, var(--background));
+  --roll-scale: color-mix(in srgb, var(--accent) 9%, transparent);  /* rows of the highlighted scale */
+  --roll-beyond: color-mix(in srgb, var(--canvas) 55%, transparent);  /* past the pattern's end */
+  --roll-marquee: color-mix(in srgb, var(--accent) 16%, transparent);
+  --roll-note-base: var(--panel);  /* under a note's colour, so a quiet note fades toward the panel */
+  --roll-note-edge: color-mix(in srgb, black 50%, transparent);
+  --roll-note-text: color-mix(in srgb, black 75%, transparent);  /* note colours are mid-tone in every mode: dark text reads on all of them */
+}

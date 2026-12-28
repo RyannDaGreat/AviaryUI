@@ -1,0 +1,29 @@
+/* Penguin Nodes app tokens. Every app-specific size and colour lives here; components read only var(--...). */
+:root {
+  --port-gray: #b9bec8;      /* cables and ports carrying a gray map */
+  --port-color: #f0a45d;     /* cables and ports carrying a colour map */
+  --port-size: calc(var(--toolbar-height) / 4);   /* a port is a square a quarter of the unit */
+  --port-hit: calc(var(--toolbar-height) / 8);    /* extra grab area around a port */
+  --cable-width: 2px;        /* cables stay this thick at any zoom (non-scaling stroke) */
+  --cable-width-selected: 3px;
+  --cable-hit: 12px;         /* grab width of a cable */
+  --cable-dash: 6 4;
+  --grid-line: color-mix(in srgb, var(--line) 55%, transparent);  /* the square grid of the canvas: one line per unit */
+  --frame-tint: 7%;          /* a group frame's fill: this much of its colour */
+  --frame-0: #7aa2f7; --frame-1: #f0a45d; --frame-2: #7bc98f; --frame-3: #d98cd0; --frame-4: #e5c95c; --frame-5: #6fc9d6;
+  --checker-a: #3a404c; --checker-b: #2a2f39;   /* behind transparent texels in thumbnails and viewers */
+  --drawer-width: calc(10 * var(--toolbar-step) + var(--line-width));  /* the right slide-over: ten squares */
+  --drawer-slide: 0.18s;     /* the slide-over's motion */
+  --field-label-width: calc(3 * var(--toolbar-step) + var(--line-width));   /* the label column of an inspector row: three squares */
+}
+:root[data-theme='light'] { --port-gray: #6c7280; --port-color: #c2620e; --checker-a: #cfd4dc; --checker-b: #b9bfc9; --frame-0: #2f5fb8; --frame-1: #c2620e; --frame-2: #2f8a4c; --frame-3: #a8489e; --frame-4: #a98a0a; --frame-5: #1f8a99; }
+
+html, body, #app { height: 100%; overflow: hidden; }
+#app { position: relative; }
+
+/* The hub link is the first control of the corner bar: it looks like an icon button. */
+a.joined-control.icon-button { color: var(--text); background: var(--panel); text-decoration: none; cursor: pointer; }
+a.joined-control.icon-button:hover { background: var(--hover); }
+
+/* Text fields in a bar read left to right; the kit's number fields align right. */
+.bar-input input[type='text'] { text-align: left; }

@@ -1,0 +1,56 @@
+{
+  "id": "learn-to-fly-idle",
+  "title": "Learn to Fly Idle",
+  "series": "Learn to Fly",
+  "authors": [
+    "Light Bringer Games"
+  ],
+  "publisher": "Kongregate",
+  "year": 2014,
+  "portal": "Kongregate",
+  "genre": "Idle",
+  "tags": [
+    "idle",
+    "clicker",
+    "cannon",
+    "penguin",
+    "achievements"
+  ],
+  "quick": false,
+  "description": "An idle spin-off of Learn to Fly: click to aim and fire a cannon at icy monsters, spend your cash on launching power, damage, shots and auto-fire, then research perks with points you earn over time.",
+  "history": "Learn to Fly Idle is by Light Bringer Games and was posted to Kongregate on 17 March 2014. It is an idle game inspired by Light Bringer's Learn to Fly penguin series; this is the Kongregate build labelled 1.1.074.",
+  "controls": [
+    [
+      "Mouse",
+      "Click to aim and fire the cannon; click the arrows to buy upgrades and the Research button for perks"
+    ],
+    [
+      "Auto-Fire",
+      "Fires for you once upgraded"
+    ]
+  ],
+  "swf": "htdocs/chat.kongregate.com/gamez/0020/3284/live/secure_LearnToFlyIdle.swf",
+  "hosts": [],
+  "params": "",
+  "width": 720,
+  "height": 540,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://chat.kongregate.com/gamez/0020/3284/live/secure_LearnToFlyIdle.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.kongregate.com/games/light_bringer777/learn-to-fly-idle"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "e0d64190-c0d2-6b98-84df-2d09f0abe574",
+  "ruffle": "works",
+  "ruffleNotes": "Click Start Game, then Skip on the Light Bringer logo. Kongregate buttons (More Games, Play Learn to Fly) do nothing offline. Save uses the browser's Flash storage.",
+  "cover": "covers/learn-to-fly-idle.jpg"
+}

@@ -1,0 +1,77 @@
+/* Penguin PDF: app tokens and the global rules pdf.js layers need. Component styles live in their components. */
+:root {
+  --menu-row-height: calc(var(--toolbar-height) / 2);  /* the skill says a menu row is half a square; the kit default is 18px */
+  --paper: #fff;  /* a sheet of paper is white in every theme, light or dark */
+  --page-shadow: 0 1px 3px rgb(0 0 0 / 22%), 0 6px 18px rgb(0 0 0 / 12%);  /* a sheet of paper lifts off the desk */
+  --desk: var(--canvas);  /* the area behind the pages */
+  --selection-ink: color-mix(in srgb, var(--accent) 35%, transparent);  /* selected text: the theme's accent, see-through so the text stays readable */
+  --search-hit: rgb(255 214 0 / 40%);  /* find matches are yellow (themes/requirements.md: "Find matches are bold black on yellow") */
+  --search-current: rgb(255 140 0 / 55%);  /* the current match: a warmer, stronger yellow */
+  --annot-select: var(--accent);  /* the selected annotation's frame and handles */
+  --handle-size: 8px;  /* a resize handle's screen size at any zoom */
+  --sidebar-thumb: calc(4 * var(--toolbar-height));  /* a page thumbnail's width in the side pane */
+  --organize-thumb: calc(5 * var(--toolbar-height));  /* a page tile's width in Organize */
+  --rail-width: calc(var(--toolbar-height) / 2);  /* the page rail at the viewer's right edge: half a square */
+  --tile-gap: var(--space-large);  /* gap between page tiles, and around them */
+  --lifted-opacity: 0.4;  /* a tile being dragged fades, so its place and the drop line read */
+  --rail-mark: 5px;  /* the rail's marks for annotated pages and find hits */
+  --rail-mark-inset: 3px;  /* a mark keeps off the rail's edges */
+  --rail-thumb-min: 6px;  /* the view's position on the rail is at least this tall, so a long file still shows it */
+  --organize-clear: calc(2 * var(--toolbar-height));  /* the last row of Organize scrolls above the dock */
+  --card-width: calc(9 * var(--toolbar-step) + var(--line-width));  /* the comment card: nine squares */
+  --card-text-height: calc(4 * var(--toolbar-step));  /* its text area: four squares tall */
+  --start-tile: calc(8 * var(--toolbar-step) + var(--line-width));  /* a tile on the start screen */
+  --start-art: calc(5 * var(--toolbar-step));  /* a tile's picture area */
+  --start-icon: calc(2 * var(--toolbar-height));  /* the open tile's folder icon */
+  --keys-column: calc(10 * var(--toolbar-step));  /* a column of the shortcuts list */
+  --drop-border: 3px;  /* the frame that shows while files are dragged over the window */
+  --hairline: 1px;  /* an optical nudge of one pixel */
+  --drop-line-size: 3px;  /* the line that shows where dragged pages will land */
+  --form-ink: #14181c;  /* form text: dark ink on the white sheet, in every theme */
+  --form-tint: rgb(60 120 220 / 11%);  /* form fields tint the paper a pale blue, as readers do */
+  --form-focus: rgb(60 120 220 / 20%);
+  --form-readonly: rgb(120 120 120 / 12%);
+  --form-line: rgb(60 120 220 / 45%);
+  --form-edge: 1px;
+  --form-pad: 2px;
+  --select-dash: 4 3;  /* dash pattern of an annotation's selection frame */
+}
+
+/* A drop line for dragged pages (lib/dragOrder.js appends it to the body). */
+.drop-line { position: fixed; z-index: var(--overlay-z-index); pointer-events: none; background: var(--accent); }
+.drop-line[data-axis="x"] { width: var(--drop-line-size); margin-left: calc(var(--drop-line-size) / -2); }
+.drop-line[data-axis="y"] { height: var(--drop-line-size); margin-top: calc(var(--drop-line-size) / -2); }
+
+/* The pdf.js text layer (from pdfjs-dist/web/pdf_viewer.css, trimmed): transparent text runs over the canvas, selectable. */
+.textLayer {
+  position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial; letter-spacing: normal; word-spacing: normal;
+  text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 0;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent { display: contents; }
+.textLayer span[role="img"] { user-select: none; cursor: default; }
+.textLayer ::selection { background: var(--selection-ink); color: transparent; }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+.textLayer.selecting .endOfContent { top: 0; }
+
+/* Page space: a page's unrotated box, turned to the page's displayed rotation (as pdf.js turns its layers). */
+.pagespace { position: absolute; left: var(--zero); top: var(--zero); transform-origin: 0 0; }
+.pagespace[data-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.pagespace[data-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.pagespace[data-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+
+/* Printing: only the print sheet shows. The sheet sits inside #app next to the app, so hide #app's other children (hiding #app itself printed a blank page). */
+#print-sheet { display: none; }
+@media print {
+  #app > :not(#print-sheet) { display: none !important; }
+  html, body { height: auto; background: var(--paper); }
+  #print-sheet { display: block; }
+  #print-sheet img { display: block; width: 100%; height: auto; break-after: page; }
+  #print-sheet img:last-child { break-after: auto; }
+}

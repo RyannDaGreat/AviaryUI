@@ -1,0 +1,52 @@
+{
+  "id": "gemcraft-chapter-0",
+  "title": "GemCraft Chapter 0: Gem of Eternity",
+  "series": "GemCraft",
+  "authors": [
+    "Game in a Bottle"
+  ],
+  "publisher": "Armor Games",
+  "year": 2009,
+  "portal": "Armor Games",
+  "genre": "Tower defense",
+  "tags": [
+    "gems",
+    "magic",
+    "tower defense",
+    "campaign",
+    "prequel"
+  ],
+  "quick": false,
+  "description": "The prequel to GemCraft: a wizard hunts the Gem of Eternity across a map of battlefields, loading gems into towers and traps and casting spells, with story panels between the fights.",
+  "history": "GemCraft Chapter Zero: Gem of Eternity was made by Game in a Bottle and released with Armor Games on 16 April 2009 (version 1.21 here). The Flashpoint database notes that the two archived versions of the game have different content.",
+  "controls": [
+    [
+      "Mouse",
+      "Drag gems from the inventory onto towers; drag one gem onto another to combine them"
+    ],
+    [
+      "Space",
+      "Close pop-ups and story panels"
+    ]
+  ],
+  "swf": "htdocs/localflash/gemcraft0.swf",
+  "hosts": [],
+  "params": "",
+  "width": 690,
+  "height": 540,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "http://www.gameinabottle.com/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "21e6fbfe-a02c-456b-ad5e-71105b7a827e",
+  "ruffle": "works",
+  "ruffleNotes": "Click Play on the loading screen. The first battle opens with several tutorial pop-ups (click or press any key). Save games use the browser's Flash storage.",
+  "cover": "covers/gemcraft-chapter-0.jpg"
+}

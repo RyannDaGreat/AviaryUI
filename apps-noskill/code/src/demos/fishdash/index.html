@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fish Dash</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <div class="hud">
+        <span>Score <b id="score">0</b></span>
+        <span>Best <b id="best">0</b></span>
+        <span id="lives" aria-label="Lives">♥♥♥</span>
+        <span>Level <b id="level">1</b></span>
+      </div>
+      <div class="frame">
+        <canvas id="game" width="480" height="560" tabindex="0" aria-label="Fish Dash game"></canvas>
+        <div id="overlay" class="overlay">
+          <h1>Fish Dash</h1>
+          <p>Slide across the ice and catch the fish.<br />Dodge the spiky icicles!</p>
+          <p class="keys"><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to move · <kbd>P</kbd> pause</p>
+          <button id="start">Start game</button>
+        </div>
+      </div>
+      <div class="touch">
+        <button id="left" aria-label="Move left">◀</button>
+        <button id="right" aria-label="Move right">▶</button>
+      </div>
+    </main>
+    <script src="script.js"></script>
+  </body>
+</html>

@@ -1,0 +1,152 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="icon" href="data:,"><style>body{margin:0;background:#222;} canvas{display:block;image-rendering:pixelated}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+import { T, TILE_DEFS, ENT_DEFS, SPRITES, THEME_LIST, BACKDROPS } from '../src/lib/defs.js';
+import * as art from '../src/lib/art.js';
+let bd = null;
+try { bd = await import('../src/lib/backdrops.js'); } catch (e) { console.error('backdrops import failed', e.message); }
+const params = new URLSearchParams(location.search);
+const sheet = params.get('sheet') || 'tiles';
+const S = 4;
+const cv = document.getElementById('c');
+const errs = [];
+window.addEventListener('error', (e) => errs.push(String(e.message)));
+window.__errs = errs;
+function label(g, txt, x, y, col = '#fff') { g.fillStyle = col; g.font = '10px monospace'; g.fillText(txt, x, y); }
+function blit(g, src, x, y, s = S, bg) {
+  if (bg) { g.fillStyle = bg; g.fillRect(x, y, src.width * s, src.height * s); }
+  g.imageSmoothingEnabled = false; g.drawImage(src, x, y, src.width * s, src.height * s);
+}
+const BG = { ice: '#9ac8ee', forest: '#7ec0e0', cave: '#17122a', volcano: '#4a2024' };
+const themes = THEME_LIST;
+
+async function tiles(part) {
+  const ids = Object.keys(TILE_DEFS).map(Number);
+  const solids = ids.filter((i) => i < 32), decor = ids.filter((i) => i >= 32);
+  const list = part === 'decor' ? decor : solids;
+  const cell = 16 * S + 8;
+  cv.width = 80 + themes.length * (cell * 4 + 12 );
+  // layout: rows = tile ids; columns = theme x frames (4)
+  const rows = list.length;
+  cv.height = rows * cell + 20;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#222'; g.fillRect(0, 0, cv.width, cv.height);
+  list.forEach((id, r) => {
+    label(g, TILE_DEFS[id].name.slice(0, 11), 2, r * cell + 20 + cell / 2);
+    themes.forEach((th, ti) => {
+      for (let f = 0; f < 4; f++) {
+        const x = 80 + ti * (cell * 4 + 12) + f * cell, y = r * cell + 14;
+        g.fillStyle = BG[th]; g.fillRect(x, y, 16 * S + 4, 16 * S + 4);
+        blit(g, art.getTile(th, id, 15, f), x + 2, y + 2);
+      }
+    });
+  });
+  for (let ti = 0; ti < themes.length; ti++) label(g, themes[ti], 80 + ti * (cell * 4 + 12), 10);
+}
+async function autos() {
+  // autotile clusters + ladders + lava per theme
+  const cell = 16 * S;
+  const gw = 8 * 16, gh = 7 * 16;
+  cv.width = themes.length * (gw * S + 20) + 10; cv.height = gh * S + 20;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#222'; g.fillRect(0, 0, cv.width, cv.height);
+  themes.forEach((th, ti) => {
+    const [c, cg] = (() => { const c = document.createElement('canvas'); c.width = gw; c.height = gh; return [c, c.getContext('2d')]; })();
+    cg.fillStyle = BG[th]; cg.fillRect(0, 0, gw, gh);
+    const map = Array.from({ length: 7 }, () => new Array(8).fill(0));
+    // layout
+    const set = (x, y, v) => { map[y][x] = v; };
+    for (let x = 0; x < 8; x++) set(x, 6, T.GROUND);
+    for (let x = 0; x < 8; x++) set(x, 5, T.GROUND);
+    for (let x = 1; x < 5; x++) set(x, 4, T.GROUND);
+    for (let x = 1; x < 4; x++) set(x, 3, T.STONE);
+    set(2, 2, T.STONE);
+    for (let x = 5; x < 8; x++) set(x, 4, T.ICE);
+    set(6, 3, T.ICE);
+    set(5, 5, T.LAVA); set(6, 5, T.LAVA); set(7, 5, T.LAVA); set(7, 6, T.LAVA); set(6, 6, T.LAVA); set(5, 6, T.LAVA);
+    for (let y = 0; y < 4; y++) set(0, y, T.LADDER);
+    set(4, 3, T.PILLAR); set(4, 2, T.PILLAR); set(4, 1, T.PILLAR); set(4, 0, T.PILLAR);
+    set(7, 0, T.CHAIN); set(7, 1, T.CHAIN); set(7, 2, T.CHAIN); set(7, 3, T.CHAIN);
+    set(5, 0, T.WALL); set(6, 0, T.WALL); set(5, 1, T.WALL); set(6, 1, T.WALL); set(5, 2, T.WALL); set(6, 2, T.WALL);
+    const at = (x, y) => (x < 0 || y < 0 || x >= 8 || y >= 7) ? 99 : map[y][x];
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 8; x++) {
+      const id = map[y][x]; if (!id) continue;
+      const def = TILE_DEFS[id];
+      const same = (a, b) => (b === 99) ? true : (a === b) || (def.solid && TILE_DEFS[b] && TILE_DEFS[b].solid && id !== T.ICE && b !== T.ICE && id !== T.LAVA);
+      let m = 0;
+      if (same(id, at(x, y - 1))) m |= 1; if (same(id, at(x + 1, y))) m |= 2; if (same(id, at(x, y + 1))) m |= 4; if (same(id, at(x - 1, y))) m |= 8;
+      cg.drawImage(art.getTile(th, id, m, 0), x * 16, y * 16);
+    }
+    g.drawImage(c, 0, 0, gw, gh, 10 + ti * (gw * S + 20), 10, gw * S, gh * S);
+  });
+}
+async function sprites(part) {
+  const names = Object.keys(SPRITES);
+  const pf = params.get('names');
+  const sc = Number(params.get('scale') || 4);
+  let list;
+  if (pf) { const ps = pf.split('-'); list = names.filter((n) => ps.some((p) => n.startsWith(p))); }
+  else list = part === 'a' ? names.filter((n, i) => i < 30) : names.filter((n, i) => i >= 30);
+  const colW = Number(params.get('colw') || 700);
+  const ncol = Number(params.get('cols') || 3);
+  const th = params.get('theme') || 'ice';
+  const hs = list.map((n) => SPRITES[n].h * sc + 18);
+  const colH = new Array(ncol).fill(8);
+  const place = list.map((n, i) => { let k = 0; for (let j = 1; j < ncol; j++) if (colH[j] < colH[k]) k = j; const p = [k, colH[k]]; colH[k] += hs[i]; return p; });
+  cv.width = ncol * colW; cv.height = Math.max(...colH) + 10;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#222'; g.fillRect(0, 0, cv.width, cv.height);
+  list.forEach((n, i) => {
+    const s = SPRITES[n]; const [k, y0] = place[i]; const x0 = k * colW + 4;
+    label(g, n + ' n=' + s.n, x0, y0 + 9);
+    for (let f = 0; f < s.n; f++) {
+      const cv2 = art.getSprite(n, f, th);
+      if (cv2.width !== s.w || cv2.height !== s.h) errs.push('size mismatch ' + n);
+      const x = x0 + f * (s.w * sc + 4);
+      g.fillStyle = BG[th]; g.fillRect(x, y0 + 12, s.w * sc, s.h * sc);
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x, y0 + 12 + s.h * sc - sc, s.w * sc, sc);
+      blit(g, cv2, x, y0 + 12, sc);
+    }
+  });
+}
+async function backdrops() {
+  const ids = Object.keys(BACKDROPS).concat(['bogus']);
+  const W = 400, H = 225;
+  cv.width = 2 * W + 30; cv.height = ids.length * (H + 10) + 10;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#222'; g.fillRect(0, 0, cv.width, cv.height);
+  const lw = 3200, lh = 450;
+  ids.forEach((id, i) => {
+    const [c, cg] = (() => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')]; })();
+    const pos = [[0, 0, 1.0], [800, 225, 5.3]];
+    pos.forEach(([cx, cy, t], k) => {
+      cg.clearRect(0, 0, W, H);
+      bd.drawBackdrop(cg, id, cx, cy, W, H, lw, lh, t);
+      g.drawImage(c, 10 + k * (W + 10), 10 + i * (H + 10));
+    });
+    label(g, id + ' sky=' + bd.backdropSkyColor(id), 14, 22 + i * (H + 10), '#fff');
+  });
+}
+const kind = params.get('kind') || 'solid';
+if (sheet === 'tiles') await tiles(kind);
+else if (sheet === 'autos') await autos();
+else if (sheet === 'sprites') await sprites(kind);
+else if (sheet === 'backdrops') await backdrops();
+else if (sheet === 'icons') {
+  const kinds = []; 
+  const size = 32; const cols = 12;
+  const items = [];
+  Object.keys(TILE_DEFS).forEach((id) => items.push(['tile', Number(id)]));
+  Object.keys(ENT_DEFS).forEach((id) => items.push(['ent', id]));
+  cv.width = cols * (size * 2 + 6) * 1 + 10; cv.height = Math.ceil(items.length / cols) * (size * 2 + 6) + 10;
+  const g = cv.getContext('2d'); g.fillStyle = '#334'; g.fillRect(0, 0, cv.width, cv.height);
+  const th = params.get('theme') || 'forest';
+  items.forEach(([k, id], i) => {
+    let ic; try { ic = art.iconCanvas(k, id, th, size); } catch (e) { errs.push('icon ' + k + id + ' ' + e.message); return; }
+    g.imageSmoothingEnabled = false;
+    g.drawImage(ic, 5 + (i % cols) * (size * 2 + 6), 5 + Math.floor(i / cols) * (size * 2 + 6), ic.width * 2, ic.height * 2);
+  });
+}
+window.__done = true;
+</script></body></html>

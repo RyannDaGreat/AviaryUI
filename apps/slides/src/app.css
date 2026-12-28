@@ -1,0 +1,82 @@
+/* Penguin Slides app-wide rules (beyond the kit). */
+.fill-pane { position: absolute; inset: var(--zero); overflow: hidden; }  /* every pane's root fills the pane SplitPane gives it */
+.pane-title .bar-label { color: var(--text); }  /* a pane section's heading bar */
+.ribbon-gap { flex: none; width: var(--toolbar-height); margin-left: calc(-1 * var(--line-width)); }  /* (agent-text) one empty square between ribbon groups, on the grid: it overlaps its neighbours by their shared lines */
+
+/* (agent-canvas) The editing canvas's overlay: selection, handles, guides, crop marks. Drawn over slides of any colour, so
+   handles are white with an accent border and guides use a magenta that differs from every theme accent. */
+:root {
+  --guide: #e5399a;  /* smart guide lines and equal-spacing marks */
+  --handle-fill: #ffffff;
+  --marquee-fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  --canvas-grid: color-mix(in srgb, var(--accent) 22%, transparent);  /* faint enough to read slide content through */
+  --hover-outline-ink: 0.65;  /* opacity of the hover outline: lighter than a selection */
+  --dash-short: 4 3;  /* px dash pattern: the bounds of a multi-selection, a box being typed into */
+  --dash-long: 6 4;  /* px dash pattern: the frame of an entered group */
+  --crop-shade: rgb(0 0 0 / 0.5);  /* dims the cropped-away part of an image */
+  --crop-mark: #111111;
+  --crop-mark-width: 4px;  /* thick enough to read as a crop mark against any image */
+  --crop-mark-outline: 6px;  /* a white rim around the mark, so it shows on dark images */
+}
+:root {  /* (agent-canvas) an image element whose picture is missing (slide units: the slide plane scales as a whole) */
+  --missing-stripe: color-mix(in srgb, var(--muted) 25%, transparent);
+  --missing-stripe-width: 10px;
+  --missing-font-size: 20px;
+}
+:root {  /* (agent-canvas) canvas rulers */
+  --ruler-size: calc(var(--toolbar-height) / 2);  /* half a square: room for a small number above the ticks */
+  --ruler-font-size: var(--tooltip-font-size);
+}
+:root {  /* (agent-text) speaker notes */
+  --notes-font-size: calc(var(--font-size-normal) * 1.25);  /* notes are read aloud from a glance: a step above chrome text */
+}
+:root {  /* (agent-show) slideshow, presenter view and animation marks. The show's black and white are the projected screen, not
+   chrome, so they ignore the theme; ink and laser are red to read on any slide. */
+  --show-black: #000000;
+  --show-white: #ffffff;
+  --show-end-ink: #8a8a8a;  /* "End of slide show" on black: quiet, like a projector's idle text */
+  --show-end-size: 1.25rem;  /* readable from across a room, still quiet */
+  --show-ink: #e8323c;
+  --show-ink-width: 5px;  /* slide units: a marker line, visible from the back of a room */
+  --show-laser: #ff2a2a;
+  --show-laser-radius: 9px;  /* slide units */
+  --show-laser-glow: 26px;  /* slide units: the soft halo that makes the dot findable */
+  --show-number-size: 18;  /* slide units (unitless: multiplies the stage's one-unit em): the slide number in the corner */
+  --show-number-ink: rgb(255 255 255 / 0.85);
+  --show-number-plate: rgb(0 0 0 / 0.45);
+  --anim-entrance: #2e9e52;  /* animation kinds, as presentation programs colour them: green in, gold emphasis, red out */
+  --anim-emphasis: #c9971a;
+  --anim-exit: #d1443c;
+  --anim-badge-size: calc(var(--toolbar-height) * 0.45);  /* the step number badge on an animated element: under half a square */
+  --presenter-notes-step: 0.125rem;  /* each A+/A- step of the notes text */
+  --timing-bar-height: calc(var(--toolbar-height) / 5);  /* the delay+duration bar in an animation pane row */
+}
+:root {  /* (agent-elements) element handles on the canvas: the shape adjustment diamond is yellow, as in presentation programs, so it reads apart from the white resize handles */
+  --adjust-handle: #ffd21f;
+  --adjust-handle-line: #6b5200;
+  --table-grab: color-mix(in srgb, var(--accent) 35%, transparent);  /* a hovered table border's grab strip */
+}
+:root {  /* (agent-elements) galleries and pickers in menus and dialogs */
+  --gallery-pad-y: 6px;  /* the kit Dropdown header's padding (Dropdown.svelte .dd-header): a gallery's search row runs past it, edge to edge */
+  --gallery-pad-x: 8px;
+  --gallery-height: calc(10 * var(--toolbar-height));  /* ten rows of tiles show before the list scrolls: fits under the ribbon on a laptop screen */
+  --picker-cell: calc(var(--toolbar-height) / 2);  /* one cell of the table size picker: half a square */
+  --data-cell-width: calc(3 * var(--toolbar-step) + var(--line-width));  /* a chart data grid column: three squares fit a category name or a number */
+  --preview-width: calc(12 * var(--toolbar-step));  /* the chart data dialog's live preview */
+  --icon-tile: calc(var(--toolbar-height) * 1.5);  /* an icon picker tile: a square and a half, big enough to tell icons apart */
+  --icon-glyph: calc(var(--icon-size) * 1.6);
+  --quick-radius: calc(var(--toolbar-height) / 10);  /* a quick-style swatch is a small rounded shape, like the shapes it styles */
+  --preview-line-width: calc(var(--toolbar-height) * 1.2);  /* a dash or line-end preview in a menu row */
+  --preview-line-height: calc(var(--toolbar-height) * 0.3);
+  --dialog-tall: 60vh;  /* the large dialogs (icons, chart data): about 60% of the window, as the style asks */
+}
+:root {  /* (agent-design) Design tab, master rail and slide background controls */
+  --swatch-size: calc(var(--toolbar-height) / 4);  /* a colour chip in the variant trigger: four fit beside its name */
+  --rail-indent: calc(var(--toolbar-height) * 0.6);  /* layouts sit indented under their master in the master rail, as presentation programs show them */
+  --layout-tile-label: var(--font-size-small);
+}
+:root { --rename-width: calc(8 * var(--toolbar-step) + var(--line-width)); }  /* (agent-design) the rename field: eight squares hold a long layout name */
+
+/* (agent-audit) A menu named by a word (File, Demos, Shapes, Table, Chart, Quick styles) is a control label, like a button
+   label; other dropdowns show a value and keep the value treatment. */
+:root body .dd-trigger.menu-label { font-family: var(--font-label); font-size: var(--font-size-small); }

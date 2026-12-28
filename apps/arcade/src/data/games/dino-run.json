@@ -1,0 +1,59 @@
+{
+  "id": "dino-run",
+  "title": "Dino Run",
+  "series": "",
+  "authors": [
+    "PixelJam Games"
+  ],
+  "publisher": "XGen Studios",
+  "year": 2008,
+  "portal": "Newgrounds",
+  "genre": "Platformer",
+  "tags": [
+    "dinosaur",
+    "pixel art",
+    "runner",
+    "survival"
+  ],
+  "quick": false,
+  "description": "Play a raptor fleeing a wall of doom: run, jump, duck and eat critters to collect DNA and bones, then upgrade your dino and escape extinction to reach the sanctuary.",
+  "history": "Dino Run was made by PixelJam Games and released in June 2008 (Flashpoint lists XGen Studios as publisher). The author notes say it has a Challenge mode of 7 levels, Speedruns you earn, three save slots and a separate multiplayer mode on xgenstudios.com.",
+  "controls": [
+    [
+      "Arrow keys / WASD",
+      "Run, jump, duck"
+    ],
+    [
+      "Shift",
+      "Speed boost"
+    ],
+    [
+      "Down while jumping",
+      "Air attack"
+    ],
+    [
+      "Mouse",
+      "Menus"
+    ]
+  ],
+  "swf": "htdocs/localflash/dinorun.swf",
+  "hosts": [],
+  "params": "",
+  "width": 801,
+  "height": 450,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "http://www.pixeljam.com/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with PixelJam Games; preserved for history; removed on request.",
+  "flashpointId": "982d3b8e-1a40-4f55-8f08-2ee169ea19f4",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen (Start Running). Multiplayer, donation hats and online stats need the original servers and do not work offline.",
+  "cover": "covers/dino-run.jpg"
+}

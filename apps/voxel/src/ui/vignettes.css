@@ -1,0 +1,23 @@
+/* Quiet scenes, notes, talks and the Places menu. Every size and colour is a token here or an Aviary token. */
+:root {
+  --note-paper: #efe2bf;           /* the paper of a note a person left behind */
+  --note-ink: #3b2d1c;
+  --note-edge: #b79d6a;
+  --places-height: calc(8 * var(--toolbar-height));  /* the scrolling list of kinds */
+  --places-blurb-width: calc(10 * var(--toolbar-height));
+  --talk-choice-gap: var(--space-small);
+}
+.note-paper { background: var(--note-paper); color: var(--note-ink); border: var(--line-width) solid var(--note-edge); padding: var(--space-large); }
+.note-paper .note { color: var(--note-ink); }
+.note-title { font-size: var(--font-size-normal); color: var(--note-ink); }
+.note-line { margin: var(--zero); white-space: pre-wrap; }
+.note-pointer { display: flex; align-items: center; gap: var(--space-medium); border-top: var(--line-width) solid var(--note-edge); padding-top: var(--space-medium); }
+.note-pointer iconify-icon { font-size: var(--toolbar-height); }
+.talk-line { margin: var(--zero); }
+.talk-choices { display: flex; flex-direction: column; gap: var(--talk-choice-gap); align-items: flex-start; }
+.places-body .places-list { height: var(--places-height); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-small); }
+.places-group { padding-top: var(--space-medium); border-bottom: var(--line-width) solid var(--line); }
+.places-row { display: flex; align-items: center; gap: var(--space-large); }
+.places-blurb { flex: 1; min-width: var(--zero); }
+.places-time { display: flex; align-items: center; gap: var(--space-medium); }
+.vg-pill { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(5 * var(--toolbar-height)); pointer-events: none; }

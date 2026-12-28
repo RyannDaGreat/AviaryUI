@@ -1,0 +1,6 @@
+:root[data-family='nocturne'][data-theme='dark'] {
+  --background: #0e1117; --panel: #151a23; --raised: #1c222d; --canvas: #080a0e; --text: #e4e8f0; --muted: #98a3b8; --accent: #7aa2f7; --accent-contrast: #101722; --line: #2b3443; --strong-line: #45536a; --hover: #26334c; --selection: #283651; --glass-surface: #0e1117b8;
+}
+:root[data-family='nocturne'][data-theme='light'] {
+  --background: #dce3ec; --panel: #eef2f7; --raised: #cdd6e3; --canvas: #b9c4d4; --text: #1a2230; --muted: #55617a; --accent: #2f5fb8; --accent-contrast: #ffffff; --line: #b2bed0; --strong-line: #8294ae; --hover: #d5e0f1; --selection: #cedcf2; --glass-surface: #f8fbffb8;
+}

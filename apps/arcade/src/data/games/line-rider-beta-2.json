@@ -1,0 +1,56 @@
+{
+  "id": "line-rider-beta-2",
+  "title": "Line Rider Beta 2",
+  "series": "Line Rider",
+  "authors": [
+    "Boštjan Čadež"
+  ],
+  "publisher": "inXile Entertainment",
+  "year": 2006,
+  "portal": "linerider.com",
+  "genre": "Physics",
+  "tags": [
+    "toy",
+    "sandbox",
+    "drawing",
+    "sled",
+    "creative"
+  ],
+  "quick": true,
+  "description": "Draw lines and hills with the pencil, press play, and watch a little rider on a sled slide down your track. A drawing toy that started a worldwide craze for building elaborate courses.",
+  "history": "Line Rider was created by Boštjan Čadež; this Beta 2 build (revision 6.2) is dated 5 December 2006 in the Flashpoint database. inXile Entertainment later published and commercialised the series, which sparked a craze for building long, elaborate tracks.",
+  "controls": [
+    [
+      "Mouse",
+      "Drag with the pencil or line tool to draw; use the toolbar to play, stop, erase, zoom and move"
+    ],
+    [
+      "H",
+      "Show help in the track editor"
+    ]
+  ],
+  "swf": "htdocs/www.linerider.com/Game/engin2.162.swf",
+  "hosts": [],
+  "params": "",
+  "width": 800,
+  "height": 600,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://www.linerider.com/Game/engin2.162.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://web.archive.org/web/20090903224426/http://www.linerider.com/default.aspx"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "d0c61766-fb52-48ed-851c-98b3e2361f16",
+  "ruffle": "works",
+  "ruffleNotes": "Click Play on the title screen and Continue on the Quick Start page, then draw a line and press the play triangle. Saving tracks to the website does not work offline.",
+  "cover": "covers/line-rider-beta-2.jpg"
+}

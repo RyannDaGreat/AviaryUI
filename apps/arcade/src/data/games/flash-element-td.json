@@ -1,0 +1,55 @@
+{
+  "id": "flash-element-td",
+  "title": "Flash Element TD",
+  "series": "Flash Element TD",
+  "authors": [
+    "critters2"
+  ],
+  "publisher": "Newgrounds",
+  "year": 2007,
+  "portal": "Newgrounds",
+  "genre": "Tower defense",
+  "tags": [
+    "tower defense",
+    "elements",
+    "warcraft",
+    "maze"
+  ],
+  "quick": false,
+  "description": "Kill the creeps before they leave the maze by building basic and elemental towers on the grass around it, then combine and upgrade them. Keep gold in the bank for interest to raise your score.",
+  "history": "Flash Element TD was posted to Newgrounds by critters2 on 2 February 2007 (the game itself is stamped v2007-02-01). It is a Flash take on the Element TD maps for Warcraft III, and a sequel, Flash Element TD 2, followed.",
+  "controls": [
+    [
+      "Mouse",
+      "Click a tower on the right, then click the grass to build; click a built tower to upgrade or sell"
+    ],
+    [
+      "Start / Next Level",
+      "Start the waves and call the next one"
+    ]
+  ],
+  "swf": "htdocs/uploads.ungrounded.net/362000/362047_FlashElementTD.swf",
+  "hosts": [],
+  "params": "",
+  "width": 650,
+  "height": 450,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://uploads.ungrounded.net/362000/362047_FlashElementTD.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.newgrounds.com/portal/view/362047"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "e0c2f2c2-b2b7-493c-ad08-19bcbb74db7f",
+  "ruffle": "works",
+  "ruffleNotes": "Ruffle logs one unsupported ActionScript instruction at start; the game still plays. High scores do not submit offline.",
+  "cover": "covers/flash-element-td.jpg"
+}

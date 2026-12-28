@@ -1,0 +1,80 @@
+/* The parameter grid shared by the inspector and the colour page. One CSS grid per section: a label column, a value
+   column, then the key column (ease, previous key, diamond, next key), straight down through every row. Cells are
+   bordered and overlap their left and upper neighbours by one line, like joined bar controls, so every seam is one
+   line and a hovered cell draws all four edges. The first column keeps its left edge on the pane's own (split) line.
+   Rows are three quarters of a square (--row-height): dense, still easy to hit. */
+.pgrid {
+  --pg-cell: var(--row-height);
+  --pg-label: calc(4 * var(--pg-cell));  /* fits the longest registry label ("Show matte", "Temperature") in the small caps */
+  --pg-diamond: calc(var(--pg-cell) * 2 / 5);
+  --pg-glyph: calc(var(--pg-cell) * 3 / 5);
+  display: grid;
+  grid-template-columns: var(--pg-label) minmax(var(--zero), 1fr) repeat(4, var(--pg-cell));
+  grid-auto-rows: var(--pg-cell);
+}
+.pgrid .pcell {
+  position: relative; display: flex; align-items: center; min-width: var(--zero); margin: calc(-1 * var(--line-width)) var(--zero) var(--zero) calc(-1 * var(--line-width));
+  border: var(--line-width) solid var(--line); border-radius: var(--zero); background: var(--panel); color: var(--text); padding: var(--zero); font: inherit; outline: none;
+}
+.pgrid .pcell.lead { grid-column: 1; margin-left: var(--zero); }
+.pgrid .pcell.wide { grid-column: 2 / -1; }  /* a value with no key column (not animatable) runs to the edge */
+.pgrid .pcell.full { grid-column: 1 / -1; margin-left: var(--zero); }
+.pgrid .pcell.hot { cursor: pointer; }
+.pgrid .pcell.hot:hover:not(:disabled), .pgrid .pcell.hot:focus-within, .pgrid .pcell.hot:focus, .pgrid .pcell.open { z-index: var(--sticky-layer); border-color: var(--strong-line); }
+.pgrid button.pcell.hot:hover:not(:disabled), .pgrid .pcell.open { background: var(--hover); }
+.pgrid button.pcell { justify-content: center; }
+.pgrid button.pcell:disabled { cursor: default; color: var(--muted); }
+.pgrid button.pcell:disabled :is(svg, iconify-icon) { opacity: var(--disabled-ink); }
+.pgrid .pcell iconify-icon { font-size: var(--icon-size); }
+
+/* The label: what the row is. Small caps like a bar label; pressing it scrubs a number like its field does. */
+.pgrid .plabel { padding: var(--zero) var(--text-inset); color: var(--muted); font-family: var(--font-label); font-size: var(--font-size-small); letter-spacing: var(--letter-spacing); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: none; }
+.pgrid .plabel.scrubbable { cursor: ew-resize; }
+.pgrid .plabel.tall { align-items: flex-start; padding-top: var(--space-small); }  /* a label beside a text area reads with its first line */
+.pgrid .plabel.selected { color: var(--accent); }
+.pgrid .plabel.selected::after { content: ""; position: absolute; left: var(--zero); top: var(--zero); bottom: var(--zero); width: var(--line-width); background: var(--accent); }  /* the row the graph editor shows: an accent edge inside the cell's own line */
+
+/* A value: code face, right-aligned so digits line up down the column; its unit muted after it. */
+.pgrid .pvalue { justify-content: flex-end; gap: var(--space-small); padding: var(--zero) var(--text-inset); font-family: var(--font-code); font-size: var(--font-size-normal); letter-spacing: normal; white-space: nowrap; cursor: ew-resize; user-select: none; }
+.pgrid .pvalue .prefix { margin-right: auto; color: var(--muted); font-family: var(--font-label); font-size: var(--font-size-small); letter-spacing: var(--letter-spacing); }  /* a component's letter (R, G, B) on the left */
+.pgrid .pvalue .unit { color: var(--muted); font-size: var(--font-size-small); }
+.pgrid .pvalue input, .pgrid .ptext input, .pgrid .ptext textarea { flex: 1; width: var(--zero); min-width: var(--zero); height: var(--full); border: var(--zero); outline: none; background: transparent; color: var(--text); font: inherit; letter-spacing: inherit; text-align: right; padding: var(--zero); }
+.pgrid .pvalue.editing { cursor: text; background: var(--raised); }
+.pgrid .pvalue.invalid { color: var(--color-error); }
+.pgrid .ptext { padding: var(--zero) var(--text-inset); cursor: text; }
+.pgrid .ptext input, .pgrid .ptext textarea { text-align: left; font-family: var(--font-interface); font-size: var(--font-size-normal); letter-spacing: var(--letter-spacing); }
+.pgrid .ptext textarea { resize: none; padding: var(--space-small) var(--zero); line-height: 1.35; }
+.pgrid .preadout { justify-content: flex-end; padding: var(--zero) var(--text-inset); font-family: var(--font-code); font-size: var(--font-size-normal); letter-spacing: normal; color: var(--muted); }
+
+/* A value split into components (r, g, b; segmented choices): sub-cells joined like any others. */
+.pgrid .psplit { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--zero), 1fr); min-width: var(--zero); }
+.pgrid .psplit.wide { grid-column: 2 / -1; }
+.pgrid .psplit > .pcell { margin-left: calc(-1 * var(--line-width)); }
+.pgrid button.pcell.active { color: var(--accent); }
+.pgrid button.pcell.active::after { content: ""; position: absolute; left: var(--zero); right: var(--zero); bottom: var(--zero); height: var(--line-width); background: var(--accent); }  /* the chosen segment: an accent line inside its own frame */
+
+/* The diamond: hollow = static, filled = a key here, half = animated without a key here. */
+.pgrid .diamond { width: var(--pg-diamond); height: var(--pg-diamond); overflow: visible; }
+.pgrid .diamond path { stroke: var(--muted); stroke-width: var(--line-width); fill: none; vector-effect: non-scaling-stroke; }
+.pgrid .diamond .fill { stroke: none; fill: var(--keyframe); }
+.pgrid .diamond.key path.edge, .pgrid .diamond.animated path.edge { stroke: var(--text); }
+.pgrid .ease-glyph { width: var(--pg-glyph); height: var(--pg-glyph); overflow: visible; }
+.pgrid .ease-glyph path { fill: none; stroke: currentColor; stroke-width: var(--line-width); vector-effect: non-scaling-stroke; }
+
+/* Dropdowns in the grid: the kit Dropdown's trigger is the cell (its own border overlaps like any cell). */
+.pgrid .pselect.wide { grid-column: 2 / -1; }  /* a choice with no key column runs to the edge, like .pcell.wide */
+.pgrid .pselect > .float-select { flex: 1; }  /* the dropdown fills its cell, also when its trigger is empty (no key: no ease glyph) */
+.pgrid .pselect { display: flex; margin: calc(-1 * var(--line-width)) var(--zero) var(--zero) calc(-1 * var(--line-width)); min-width: var(--zero); }
+.pgrid .pselect .dd-trigger { border: var(--line-width) solid var(--line); background: var(--panel); padding: var(--zero) var(--text-inset); font-size: var(--font-size-normal); text-transform: none; font-family: var(--font-interface); letter-spacing: var(--letter-spacing); }
+.pgrid .pselect .dd-trigger:hover, .pgrid .pselect .dd-trigger.dd-open, .pgrid .pselect .dd-trigger:focus { position: relative; z-index: var(--sticky-layer); border-color: var(--strong-line); background: var(--hover); }
+.pgrid .pselect:has(.dd-trigger:is(:hover, :focus, .dd-open)) { position: relative; z-index: var(--sticky-layer); }
+.pgrid .pselect:has(.dd-trigger.dd-open) { z-index: var(--overlay-z-index); }  /* an open menu hangs below its cell: it must paint over the split handle (z-index 10) it can reach, which a hovered cell's layer 2 does not */
+.pgrid .pselect.glyph .dd-trigger { justify-content: center; padding: var(--zero); }
+.pgrid .pselect.glyph .dd-trigger:disabled { cursor: default; }
+
+/* Body cursor while any field scrubs, so it stays ew-resize when the pointer leaves the field. */
+body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: none; }  /* !important: must beat every element's own cursor for the length of the drag */
+
+/* A slider-like value (NumberField meter): the span from zero to the value, shaded behind the number. */
+.pgrid .pvalue .meter { position: absolute; top: var(--zero); bottom: var(--zero); background: var(--selection); pointer-events: none; }
+.pgrid .pvalue > :not(.meter) { position: relative; }

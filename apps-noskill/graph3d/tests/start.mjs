@@ -1,0 +1,13 @@
+import { launch, BASE, sleep } from './helpers.mjs';
+const b = await launch();
+const page = await b.newPage();
+await page.goto(BASE, { waitUntil: 'load' });
+await sleep(3000);
+await page.screenshot({ path: 'shots/start.png' });
+await page.setViewport({ width: 420, height: 820 });
+await sleep(1200);
+await page.screenshot({ path: 'shots/start-narrow.png' });
+await page.keyboard.press('Escape');
+await sleep(800);
+await page.screenshot({ path: 'shots/narrow-after.png' });
+await b.close();

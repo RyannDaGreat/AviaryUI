@@ -1,0 +1,21 @@
+{
+  "name": "penguin-store",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Penguin Store: a demo storefront with fictional brands, 3D product views and an admin mode.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 49570 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 49570 --strictPort"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "puppeteer": "^26.3.0",
+    "svelte": "^5.63.0",
+    "vite": "^8.4.5"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  }
+}

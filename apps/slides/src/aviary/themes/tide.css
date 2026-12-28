@@ -1,0 +1,66 @@
+:root[data-family='tide'] {
+  --tide-edge: 1px; --tide-focus: 2px; --tide-focus-gap: -3px;
+  --tide-radius: 9px; --tide-dialog-radius: 16px; --tide-flat: 0;
+  --tide-blur: 18px; --tide-shine-depth: 1px;
+  --tide-float-shadow: 0 16px 48px;
+  --tide-ambient: radial-gradient(ellipse at 12% 0%, var(--tide-light), transparent 62%);
+  --tide-sheen: linear-gradient(125deg, var(--tide-light), transparent 65%);
+  --tide-bevel: inset 0 var(--tide-shine-depth) 0 var(--tide-rim);
+}
+:root[data-family='tide'][data-theme='dark'] {
+  --background: #101c23; --panel: #15272e; --raised: #243c45; --canvas: #0d1b22;
+  --text: #e8f4f4; --muted: #b6ccd1; --accent: #9cdedc; --accent-contrast: #14353b;
+  --line: #314950; --strong-line: #65858e; --hover: #1e3c46;  --selection: #2e535d; --glass-surface: #20353df2;  /* (slides audit) --hover stays clearly apart from --line, so an open toggle keeps its side seams */
+  --tide-light: #62c8cb1e; --tide-rim: #d7ffff2a; --tide-shadow: #000b;
+  --tide-chrome-top: #304852ed; --tide-chrome-bottom: #1a3039f5;
+  --tide-primary-top: #c2ebea; --tide-primary-bottom: #83c6c7; --modal-scrim: #05151d38;
+}
+:root[data-family='tide'][data-theme='light'] {
+  --background: #dcebea; --panel: #f4faf9; --raised: #e1efed; --canvas: #d4e8e7;
+  --text: #193b43; --muted: #3b5960; --accent: #08636c; --accent-contrast: #f3ffff;
+  --line: #b2cecf; --strong-line: #6e939a; --hover: #d2e8e7; --selection: #bedddc; --glass-surface: #f1fbf9f5;
+  --tide-light: #ffffffa6; --tide-rim: #ffffffd9; --tide-shadow: #173d4833;
+  --tide-chrome-top: #faffffeb; --tide-chrome-bottom: #d9ecebec;
+  --tide-primary-top: #267b83; --tide-primary-bottom: #0e5864; --modal-scrim: #163f4712;
+}
+:root[data-family='tide'] .theme-layout { background: var(--tide-ambient), var(--background); }
+:root[data-family='tide'] .theme-surface { background: var(--panel); box-shadow: var(--tide-bevel); }
+:root[data-family='tide'] .theme-toolbar {
+  background: linear-gradient(180deg, var(--tide-chrome-top), var(--tide-chrome-bottom));
+  border-color: var(--line); box-shadow: var(--tide-bevel); color: var(--muted);
+}
+:root[data-family='tide'] .theme-control { border-radius: var(--tide-radius); border-color: var(--line); }
+:root[data-family='tide'] .theme-control::placeholder { color: var(--muted); opacity: 1; }
+:root[data-family='tide'] [role='group'] > .theme-control { border-radius: var(--tide-flat); }
+:root[data-family='tide'] [role='group'] > .theme-control:first-child { border-start-start-radius: var(--tide-radius); border-end-start-radius: var(--tide-radius); }
+:root[data-family='tide'] [role='group'] > .theme-control:last-child { border-start-end-radius: var(--tide-radius); border-end-end-radius: var(--tide-radius); }
+:root[data-family='tide'] .theme-control:is(button, select) {
+  background: linear-gradient(180deg, var(--tide-chrome-top), var(--tide-chrome-bottom)); color: var(--text); box-shadow: var(--tide-bevel);
+}
+:root[data-family='tide'] .theme-toolbar .theme-control {
+  border-radius: var(--tide-flat); background: transparent; color: var(--muted); box-shadow: none;
+}
+:root[data-family='tide'] .theme-control:is(:hover, [aria-pressed='true'], [aria-selected='true'], .active):not(:disabled) {
+  background: var(--hover); color: var(--accent);
+}
+:root[data-family='tide'] .theme-control:focus-visible {
+  outline: var(--tide-focus) solid var(--accent); outline-offset: var(--tide-focus-gap);
+}
+:root[data-family='tide'] .theme-primary:not(:disabled):not(.loading) {
+  background: linear-gradient(160deg, var(--tide-primary-top), var(--tide-primary-bottom)); color: var(--accent-contrast); box-shadow: var(--tide-bevel);
+}
+:root[data-family='tide'] .theme-primary:not(:disabled):hover:not(.loading) { background: var(--accent); color: var(--accent-contrast); }
+:root[data-family='tide'] .theme-primary:focus-visible { outline-color: var(--accent-contrast); }
+:root[data-family='tide'] .theme-dialog {
+  border: var(--tide-edge) solid var(--strong-line); border-radius: var(--tide-dialog-radius);
+  background: var(--tide-sheen), var(--glass-surface); color: var(--text);
+  backdrop-filter: blur(var(--tide-blur)); -webkit-backdrop-filter: blur(var(--tide-blur));
+  box-shadow: var(--tide-bevel), var(--tide-float-shadow) var(--tide-shadow);
+}
+:root[data-family='tide'] .theme-dialog:has(> .theme-control) { border-radius: var(--tide-radius); }
+:root[data-family='tide'] .theme-dialog > .theme-control {
+  border-radius: var(--tide-flat); background: transparent; box-shadow: none;
+}
+:root[data-family='tide'] .theme-dialog > .theme-control:first-child { border-start-start-radius: inherit; border-end-start-radius: inherit; }
+:root[data-family='tide'] .theme-dialog > .theme-control:last-child { border-start-end-radius: inherit; border-end-end-radius: inherit; }
+:root[data-family='tide'] .theme-canvas { background: var(--tide-ambient), var(--canvas); }

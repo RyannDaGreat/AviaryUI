@@ -1,0 +1,11 @@
+node_modules
+agents/.scratchpad/
+.publish/
+scripts/browser/.slots/
+build/
+
+# Public source repo only (appended by scripts/public_export.sh):
+# docs/ is build output here (./scripts/build.sh all writes it; CI builds and deploys it). The Whisper weights are fetched by scripts/fetch_models.sh.
+/docs/
+apps/transcribe/public/models/*/onnx/
+apps-noskill/transcribe/public/models/*/onnx/

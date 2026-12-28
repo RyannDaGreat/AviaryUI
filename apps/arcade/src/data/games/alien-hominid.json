@@ -1,0 +1,62 @@
+{
+  "id": "alien-hominid",
+  "title": "Alien Hominid",
+  "series": "Alien Hominid",
+  "authors": [
+    "The Behemoth",
+    "Tom Fulp (programming)",
+    "Dan Paladin (art)"
+  ],
+  "publisher": "Newgrounds",
+  "year": 2002,
+  "portal": "Newgrounds",
+  "genre": "Action",
+  "tags": [
+    "run and gun",
+    "beat em up",
+    "alien",
+    "cartoon",
+    "violence"
+  ],
+  "quick": false,
+  "description": "A yellow alien whose UFO has crashed runs, jumps and shoots through city streets full of FBI agents, even riding enemy heads past roadblocks. A frantic side-scrolling run-and-gun.",
+  "history": "Alien Hominid was programmed by Tom Fulp (founder of Newgrounds) with art by Dan Paladin, and posted on Newgrounds in August 2002. It was remade for consoles by The Behemoth. This is a later Newgrounds build that opens with a notice about the console release.",
+  "controls": [
+    [
+      "Arrow keys",
+      "Run and aim"
+    ],
+    [
+      "A",
+      "Shoot"
+    ],
+    [
+      "S",
+      "Jump"
+    ],
+    [
+      "Down + S (over an enemy)",
+      "Freak attack"
+    ]
+  ],
+  "swf": "htdocs/uploads.ungrounded.net/59000/59593_alien_booya202c.swf",
+  "hosts": [],
+  "params": "",
+  "width": 550,
+  "height": 400,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.newgrounds.com/portal/view/59593"
+    }
+  ],
+  "licence": "No licence found; copyright remains with The Behemoth; preserved for history; removed on request.",
+  "flashpointId": "08143aa7-f3ae-45b0-a1d4-afa4ac44c845",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the opening notice (click GO) into the first level. The opening notice advertises the old PS2 release and its store link, which no longer exists. Contains cartoon violence.",
+  "cover": "covers/alien-hominid.jpg"
+}

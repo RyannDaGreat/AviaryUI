@@ -1,0 +1,1 @@
+{"name":"penguin-browser-tools","private":true,"description":"Pins puppeteer (and with it the Chrome it downloads) for previews, smoke and probe runs.","dependencies":{"puppeteer":"26.3.0"}}

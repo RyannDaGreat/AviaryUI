@@ -1,0 +1,55 @@
+/* Penguin Duel tokens and shared rules, on top of the Aviary kit. Every size is a multiple of the square unit; every colour comes from the family tokens
+   or from the semantic colours below (their light and dark values are the one place colours are written). Card art colours come from the art module. */
+
+:root {
+  --u: var(--toolbar-step);  /* the square unit, short */
+  --tile-w: calc(3 * var(--u));
+  --tile-h: calc(4 * var(--u));
+  --tile-art-h: calc(var(--tile-h) - 2 * var(--strip-h));
+  --full-w: calc(7 * var(--u));
+  --full-h: calc(10 * var(--u));
+  --full-art-h: calc(4 * var(--u));
+  --strip-h: calc(var(--u) / 2);  /* a card's name strip and type strip: half a square */
+  --card-radius: calc(var(--u) / 10);
+  --card-tint: 12%;
+  --card-strip-tint: 26%;
+  --type-icon-size: calc(var(--u) / 3);
+  --rarity-size: calc(var(--u) / 5);
+  --rules-line: 1.25;
+  --weight-strong: 700;
+  --back-icon: calc(var(--u) * 1.2);
+  --tapped-saturation: 0.45;
+  --tapped-opacity: 0.55;
+  --dim-opacity: 0.5;
+  --symbol-size: 1.25em;
+  --symbol-gap: 0.05em;
+  --symbol-lift: -0.28em;
+  --symbol-digit-scale: 0.82em;
+  --strip-row-h: var(--toolbar-height);  /* the chip strip under a battlefield: one bar high */
+  --side-w: calc(8 * var(--u));
+  --stack-chip-w: calc(4 * var(--u));
+  --life-size: calc(var(--u) * 0.6);
+  --overlay-fade: 0.15s;
+  --demo-columns: 3;  /* demo tiles per row on the home view: six demos make two even rows */
+  --demo-tile-icon: calc(var(--u) * 0.6);
+}
+
+:root[data-theme='dark'] { --good: #6cc38a; --bad: #ec7b86; --warn: #e5b85c; --rarity-common: #8c93a3; --rarity-uncommon: #7fd0c4; --rarity-rare: #e5c15a; --rarity-mythic: #f08a4f; }
+:root[data-theme='light'] { --good: #1d7843; --bad: #b02c38; --warn: #94650a; --rarity-common: #6d7484; --rarity-uncommon: #2a8d82; --rarity-rare: #a67c00; --rarity-mythic: #c45a1c; }
+
+html, body, #app { height: var(--full); margin: var(--zero); overflow: hidden; }
+
+/* Media queries cannot read custom properties, so the breakpoints below are literals. The board is seven bars, two chip strips
+   and three rows of cards (about 410px + 3 card heights at the normal unit). Each step down in window height first shrinks
+   the cards, then the square unit itself (every bar and control follows the token), so the whole board still fits. */
+@media (max-height: 880px) {
+  :root { --tile-w: calc(2.5 * var(--u)); --tile-h: calc(3.5 * var(--u)); --full-w: calc(6 * var(--u)); --full-h: calc(8.5 * var(--u)); --full-art-h: calc(3 * var(--u)); }
+}
+
+@media (max-height: 816px) {
+  :root { --tile-w: calc(2.25 * var(--u)); --tile-h: calc(3 * var(--u)); }
+}
+
+@media (max-height: 760px) {
+  :root { --toolbar-height: 32px; }
+}

@@ -1,0 +1,32 @@
+/* Penguin Arcade: tokens the app adds to the Aviary kit, and the few rules the kit has no class for. */
+:root {
+  --font-size-heading: 1.1rem;  /* the heading role: a game's name on its plaque, an archive lead */
+  --font-size-title: 1.7rem;  /* the archive's headline (the only page headline) */
+  --card-min-width: calc(7 * var(--toolbar-step));  /* a library card is at least seven squares wide */
+  --article-width: 52rem;  /* the archive's reading column */
+  --col-author: calc(5 * var(--toolbar-step));  /* list layout columns: whole squares, so each reads straight down */
+  --col-year: calc(1.5 * var(--toolbar-step));
+  --col-portal: calc(4 * var(--toolbar-step));
+  --col-genre: calc(3 * var(--toolbar-step));
+  --scrim: #00000099;  /* the drop-a-file veil */
+  --slider-thumb: calc(var(--toolbar-height) / 4);
+}
+html, body, #app { height: 100%; overflow: hidden; }
+
+/* A link that looks and joins like a bar button (the Penguin Suite link). */
+a.joined-control { display: inline-grid; place-items: center; color: var(--text); text-decoration: none; background: var(--panel); cursor: pointer; }
+a.joined-control:hover { background: var(--hover); }
+.brand { color: var(--text); font-family: var(--font-label); }
+
+/* A volume slider that fills its squares: a one-pixel track, an accent fill, a thumb as wide as a quarter square. */
+.bar-slider { display: flex; align-items: center; padding: var(--zero) var(--text-inset); }
+.bar-slider input { appearance: none; flex: 1; width: var(--full); min-width: var(--zero); height: var(--full); margin: var(--zero); background: transparent; cursor: pointer; outline: none; }
+.bar-slider input::-webkit-slider-runnable-track { height: var(--line-width); background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--strong-line) var(--fill, 50%)); }
+.bar-slider input::-moz-range-track { height: var(--line-width); background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--strong-line) var(--fill, 50%)); }
+.bar-slider input::-webkit-slider-thumb { appearance: none; width: var(--slider-thumb); height: calc(var(--toolbar-height) / 2); margin-top: calc((var(--line-width) - var(--toolbar-height) / 2) / 2); background: var(--text); border: var(--zero); }
+.bar-slider input::-moz-range-thumb { width: var(--slider-thumb); height: calc(var(--toolbar-height) / 2); background: var(--text); border: var(--zero); border-radius: var(--zero); }
+:root body .theme-toolbar .bar-slider:focus-within { z-index: var(--sticky-layer); border-color: var(--strong-line); }
+
+kbd { font-family: var(--font-code); }
+a iconify-icon { transform: scale(var(--button-icon-scale)); }
+:root { --menu-row-height: calc(var(--toolbar-height) / 2); }  /* the skill: menu rows are half a square */

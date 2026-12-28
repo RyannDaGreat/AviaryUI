@@ -1,0 +1,74 @@
+# UNVERIFIED: written on a machine without GitHub Actions and never run. Check the first run by hand.
+# Builds the whole site (hub, every app including Penguin Voxel, the control group) from source into docs/, captures the hub's preview
+# thumbnails in headless Chrome, and deploys docs/ to GitHub Pages. docs/ is never committed in this repo: this workflow is the only way it is made for the web.
+# Repo setting needed once: Settings > Pages > Source: "GitHub Actions". No secrets: deployment uses the workflow's own token permissions below.
+# Measured locally (64 cores): Voxel builds in 1.5-3 min with a peak of about 6 GB of memory (heap 8192 MB, the scripts/build.sh default);
+# a standard runner (4 cores, 16 GB) is expected to take longer. GitHub Pages refuses a site over 1 GB.
+name: site
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      BUILD_JOBS: "3"  # Voxel (about 6 GB) plus two small builds (up to 1.3 GB each) fit in 16 GB
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v5  # a Python whose pip may install (setup.sh installs fire); Ubuntu 24.04's system Python refuses (PEP 668)
+        with:
+          python-version: "3.12"
+      - run: ./setup.sh
+      - run: ./scripts/build.sh all
+      - name: Preview thumbnails for the hub (headless Chrome, software WebGL)
+        run: RUN_TIMEOUT=5400 ./scripts/previews.sh
+      - name: Keep one copy of fonts that many apps ship (size)
+        run: python3 scripts/dedupe_shared.py docs
+      - name: Site size (Pages refuses over 1 GB)
+        run: du -sh docs && tar -cf - -C docs . | gzip -6 | wc -c
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SKIP_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v5  # a Python whose pip may install (setup.sh installs fire); Ubuntu 24.04's system Python refuses (PEP 668)
+        with:
+          python-version: "3.12"
+      - run: ./setup.sh voxel
+      - run: ./scripts/test.sh voxel
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: [build, test]
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

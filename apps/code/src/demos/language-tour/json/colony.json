@@ -1,0 +1,19 @@
+{
+  "census": {
+    "year": 2026,
+    "thresholds": { "thriving": 1000, "stable": 200 },
+    "colonies": [
+      { "name": "Ross Point", "birds": 1240, "status": "thriving" },
+      { "name": "Cape Ardent", "birds": 860, "status": "stable" },
+      { "name": "Shelf Rock", "birds": 2310, "status": "thriving" },
+      { "name": "Little Floe", "birds": 95, "status": "fragile" }
+    ],
+    "summary": {
+      "total": 4505,
+      "largest": "Shelf Rock",
+      "averageBirds": 1126.25,
+      "reviewed": false,
+      "reviewer": null
+    }
+  }
+}

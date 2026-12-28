@@ -1,0 +1,26 @@
+{
+  "name": "penguin-tracer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 49250 --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@iconify-json/mdi": "1.2.3",
+    "fzf": "0.5.2",
+    "iconify-icon": "3.0.5",
+    "lucide-svelte": "1.0.1",
+    "svelte": "5.61.0",
+    "three": "0.187.0",
+    "three-mesh-bvh": "0.9.18",
+    "three-gpu-pathtracer": "0.0.28"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "vite": "8.4.5"
+  }
+}

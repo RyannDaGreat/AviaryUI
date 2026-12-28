@@ -1,0 +1,54 @@
+/* Penguin Sprite: tokens for the drawing surface and the shared panel pieces. Sizes come from the Aviary unit tokens. */
+:root {
+  --swatch-size: calc(var(--toolbar-height) / 2);  /* a palette cell: half a square */
+  --thumb-size: calc(var(--toolbar-step) * 3 / 4);  /* a frame or layer thumbnail */
+  --panel-pad: var(--space-small);
+  --tool-column-width: calc(2 * var(--toolbar-step) + var(--line-width));
+  --inset-width: 2px;  /* a selected swatch's frame: the one place where two lines are wanted, to read on any colour */
+  --menu-width: calc(8 * var(--toolbar-step) + var(--line-width));
+}
+:root[data-theme="dark"] {
+  --checker-a: color-mix(in srgb, var(--text) 9%, var(--canvas));
+  --checker-b: color-mix(in srgb, var(--text) 16%, var(--canvas));
+  --pixel-grid: color-mix(in srgb, var(--text) 14%, transparent);
+  --tile-grid: color-mix(in srgb, var(--accent) 55%, transparent);
+  --onion-before: #ff5a5a;  /* the past leans red and the future blue-green on both modes: the convention animators know */
+  --onion-after: #4fd6c0;
+  --mirror-axis: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+:root[data-theme="light"] {
+  --checker-a: color-mix(in srgb, var(--text) 4%, var(--canvas));
+  --checker-b: color-mix(in srgb, var(--text) 11%, var(--canvas));
+  --pixel-grid: color-mix(in srgb, var(--text) 18%, transparent);
+  --tile-grid: color-mix(in srgb, var(--accent) 65%, transparent);
+  --onion-before: #d43838;
+  --onion-after: #0e9c88;
+  --mirror-axis: color-mix(in srgb, var(--accent) 85%, transparent);
+}
+
+.app { position: fixed; inset: var(--zero); display: flex; flex-direction: column; background: var(--background); min-width: 0; }
+.app :is(h2, p, ul) { margin: var(--zero); }
+
+/* Joined links look like buttons (the home link is a real link, so it opens in a new tab on middle click). */
+a.joined-control { color: var(--text); text-decoration: none; cursor: pointer; background: var(--panel); }
+a.joined-control:hover { background: var(--hover); }
+
+/* Panels: a pane with its own bars on top. */
+.panel { position: absolute; inset: var(--zero); display: flex; flex-direction: column; background: var(--panel); overflow: hidden; min-width: 0; }
+.panel-body { flex: 1; min-height: var(--zero); position: relative; overflow: auto; margin-top: calc(-1 * var(--line-width)); }
+.panel-body.pad { padding: var(--panel-pad); }
+
+/* A quiet line of muted text inside a panel: empty states and hints. */
+.hint { color: var(--muted); font-size: var(--font-size-small); padding: var(--panel-pad); }
+
+/* Number and text fields inside bars and dialogs use the kit's bar-input; this narrows a field's text box. */
+.bar-input input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.bar-input input[type="number"]::-webkit-inner-spin-button, .bar-input input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: var(--zero); }
+.bar-input input[type="text"] { text-align: left; }
+
+/* Toggles in a bar: pressed ones read as active (accent underline from the theme). */
+button.theme-control[aria-pressed="true"] { color: var(--accent); }
+
+kbd { font-family: var(--font-code); font-size: var(--font-size-small); color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

@@ -1,0 +1,76 @@
+/*
+  Floe 95 and Floe 98: the shell (desktop icons, taskbar, Begin menu) and the 98 differences. Window frames,
+  title bars and controls use the 95-style defaults of os/ui/retro.css; 98 changes only tokens and a few details.
+*/
+
+.os:is([data-skin="floe95"], [data-skin="floe98"]) {
+  --taskbar-h: 28px; --taskbar-pad: 2px; --task-w: 160px; --task-h: 22px; --task-gap: 3px; --task-pad: 3px;
+  --begin-btn-w: 54px; --begin-x: 2px; --banner-w: 21px; --banner-pad: 4px; --banner-size: 18px;
+  --begin-row-h: 32px; --begin-row-w: 134px; --begin-icon-gap: 4px; --begin-label-gap: 8px;
+  --tray-pad: 6px; --tray-gap: 3px; --grip-w: 3px; --grip-h: 20px; --quick-size: 22px;
+  --label-pad: 1px; --label-gap: 3px; --label-lines: 2;
+}
+.os[data-skin="floe98"] {
+  --r-title-a: #000080; --r-title-b: #1084d0; --r-inactive-a: #808080; --r-inactive-b: #b5b5b5;
+}
+
+/* ---- desktop icons ---- */
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .d-label {
+  margin-top: var(--label-gap); padding: 0 var(--label-pad); color: #fff;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--label-lines); line-clamp: var(--label-lines); overflow: hidden;
+}
+/* labels stay readable on any picture: 95-style labels sit on the desktop colour, 98-style ones get a dark edge */
+.os[data-skin="floe95"] .d-label { background: var(--r-desktop); }
+.os[data-skin="floe98"] .d-label { text-shadow: 1px 1px #000; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .d-icon.selected .d-label { text-shadow: none; background: var(--r-select); color: var(--r-select-text); -webkit-line-clamp: none; line-clamp: none; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .desktop:focus .d-icon.caret .d-label { outline: 1px dotted #ffff80; outline-offset: -1px; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) :is(.d-icon.selected, .d-icon.drop) .d-art::after {
+  content: ""; position: absolute; inset: 0; mask: var(--icon-url) center / 32px 32px no-repeat; -webkit-mask: var(--icon-url) center / 32px 32px no-repeat;
+  background: repeating-conic-gradient(var(--r-select) 0 25%, transparent 0 50%) 0 0 / 2px 2px;
+}
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .d-icon.dragging { opacity: 0.6; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .d-alias { position: absolute; left: 0; bottom: 0; width: 10px; height: 10px; background: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2710%27 height=%2710%27 shape-rendering=%27crispEdges%27%3E%3Cpath fill=%27%23000000%27 d=%27M0 0h10v1h-10zM0 1h1v1h-1zM9 1h1v1h-1zM0 2h1v1h-1zM3 2h5v1h-5zM9 2h1v1h-1zM0 3h1v1h-1zM5 3h3v1h-3zM9 3h1v1h-1zM0 4h1v1h-1zM4 4h1v1h-1zM6 4h2v1h-2zM9 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM7 5h1v1h-1zM9 5h1v1h-1zM0 6h1v1h-1zM2 6h1v1h-1zM9 6h1v1h-1zM0 7h1v1h-1zM2 7h1v1h-1zM9 7h1v1h-1zM0 8h1v1h-1zM9 8h1v1h-1zM0 9h10v1h-10z%27/%3E%3Cpath fill=%27%23ffffff%27 d=%27M1 1h8v1h-8zM1 2h2v1h-2zM8 2h1v1h-1zM1 3h4v1h-4zM8 3h1v1h-1zM1 4h3v1h-3zM5 4h1v1h-1zM8 4h1v1h-1zM1 5h2v1h-2zM4 5h3v1h-3zM8 5h1v1h-1zM1 6h1v1h-1zM3 6h6v1h-6zM1 7h1v1h-1zM3 7h6v1h-6zM1 8h8v1h-8z%27/%3E%3C/svg%3E"); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .d-thumb { box-shadow: 0 0 0 1px #000; background: #fff; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .d-rename { margin-top: var(--label-gap); padding: 0 1px; border: 1px solid #000; background: #fff; color: #000; font: inherit; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .d-band { border: 1px dotted #fff; mix-blend-mode: difference; }
+
+/* ---- taskbar ---- */
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .taskbar {
+  height: var(--taskbar-h); padding: var(--taskbar-pad) var(--taskbar-pad) 0; gap: var(--task-gap);
+  background: var(--r-face); box-shadow: inset 0 1px var(--r-hilight), inset 0 2px var(--r-light);
+}
+.os:is([data-skin="floe95"], [data-skin="floe98"]) :is(.begin-button, .task) {
+  height: var(--task-h); padding: 0 var(--task-pad); gap: var(--task-pad); border: 0; background: var(--r-face); color: var(--r-text); box-shadow: var(--r-bevel-out);
+}
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-button { min-width: var(--begin-btn-w); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) :is(.begin-button.on, .task.on, .begin-button:active, .task:active) { box-shadow: var(--r-bevel-in); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) :is(.begin-button.on, .task.on, .begin-button:active, .task:active) > * { transform: translate(1px, 1px); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-button.on { outline: 1px dotted var(--r-text); outline-offset: -4px; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .task.on { background: repeating-conic-gradient(var(--r-light) 0 25%, var(--r-face) 0 50%) 0 0 / 2px 2px; font-weight: var(--r-font-bold); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .task-buttons { gap: var(--task-gap); --task-w: 160px; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .tray {
+  height: var(--task-h); padding: 0 var(--tray-pad); gap: var(--tray-gap); box-shadow: var(--r-bevel-thin-in);
+}
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .tray-clock { padding-left: var(--tray-gap); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .tray-icon.muted img { opacity: 0.5; }
+
+/* 98: Quick Launch between etched grips */
+.os[data-skin="floe98"] .grip { width: var(--grip-w); height: var(--grip-h); flex: none; box-shadow: var(--r-bevel-thin-out); }
+.os[data-skin="floe98"] .quick { width: var(--quick-size); height: var(--quick-size); justify-content: center; padding: 0; border: 0; background: none; }
+.os[data-skin="floe98"] .quick:hover { box-shadow: var(--r-bevel-thin-out); }
+.os[data-skin="floe98"] .quick:active { box-shadow: var(--r-bevel-thin-in); }
+.os[data-skin="floe98"] .quick:active img { transform: translate(1px, 1px); }
+
+/* ---- Begin menu ---- */
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-menu { padding: 3px; background: var(--r-face); box-shadow: var(--r-bevel-out); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-banner { background: var(--r-shadow); color: var(--r-face); }
+.os[data-skin="floe98"] .begin-banner { background: linear-gradient(to top, #000080, #1084d0); color: #fff; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-banner span { font: var(--banner-size) / 1 "Arial Black", "Floe Sans", sans-serif; letter-spacing: 0.5px; color: #fff; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-banner b { color: var(--r-face); font-weight: 900; }
+.os[data-skin="floe98"] .begin-banner b { color: #fff; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-rows { min-width: var(--begin-row-w); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-row { height: var(--begin-row-h); padding-left: var(--begin-icon-gap); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-label { padding-left: var(--begin-label-gap); }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-arrow { padding: 0 6px 0 12px; }
+.os:is([data-skin="floe95"], [data-skin="floe98"]) .begin-row.active { background: var(--r-select); color: var(--r-select-text); }
+.os[data-skin="floe98"] .begin-row.active { background: linear-gradient(to right, var(--r-title-a), var(--r-title-b)); }

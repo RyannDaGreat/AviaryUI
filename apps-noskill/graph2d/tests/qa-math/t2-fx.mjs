@@ -1,0 +1,54 @@
+import { run } from './h.mjs';
+let fails = 0;
+// Evaluate body as f(x)=body and call f(arg). pre are extra lines.
+const F = (body, arg, exp, pre = [], params = 'x') => {
+  const { rows } = run([...pre, `f(${params})=${body}`, `f(${arg})`], undefined, false);
+  const d = rows[rows.length - 2], r = rows[rows.length - 1];
+  let got = d.error ? 'DEFERR:' + d.error : r.error ? 'ERR:' + r.error : r.value;
+  const norm = (v) => (Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ? [v.x, v.y] : (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v));
+  got = norm(got);
+  const e = norm(exp);
+  let ok;
+  if (e === 'ANY') { console.log('INFO', body, 'at', arg, '=>', JSON.stringify(got)); return; }
+  if (typeof e === 'number' && typeof got === 'number') ok = Math.abs(got - e) <= 1e-6 * Math.max(1, Math.abs(e));
+  else ok = JSON.stringify(got) === JSON.stringify(e);
+  if (!ok) { fails++; console.log('FAIL f(x)=' + body, 'f(' + arg + ') got', JSON.stringify(got), 'exp', JSON.stringify(e)); }
+};
+F('1/2x', 3, 1.5); F('1/2 x', 3, 1.5); F('2x', 3, 6); F('x²', 3, 9); F('x³', 3, 27); F('2x²', 3, 18); F('x^{2}', 3, 9); F('x^{1+1}', 3, 9); F('x^2x', 3, 27);
+F('-x^2', 3, -9); F('(-x)^2', 3, 9); F('2^-x', 3, 0.125); F('e^-x^2', 1, Math.exp(-1)); F('e^-x^2', 2, Math.exp(-4)); F('e^(-x)^2', 2, Math.exp(4)); F('-x^-2', 2, -0.25);
+F('x^-1', 2, 0.5); F('x^-x', 2, 0.25); F('2^x^2', 2, 16); F('x^2^3', 2, 256); F('2^3x', 2, 64); F('3x^2', 2, 12); F('3x^2y', 2, 'ANY', [], 'x');
+F('sin 2x', 3, Math.sin(6)); F('sin2x', 3, Math.sin(6)); F('sin(x)cos(x)', 1, Math.sin(1) * Math.cos(1)); F('sinxcosx', 1, 'ANY'); F('sinx', 1, 'ANY'); F('sin x', 1, Math.sin(1));
+F('sin x cos x', 1, 'ANY'); F('sin x^2', 2, Math.sin(4)); F('sin^2 x', 2, Math.sin(2) ** 2); F('sin x + 1', 1, Math.sin(1) + 1); F('sin 2x + 1', 1, Math.sin(2) + 1); F('2sin x', 1, 2 * Math.sin(1));
+F('tan x/2', 1, 'ANY'); F('cos x!', 3, 'ANY'); F('sin -x', 1, -Math.sin(1)); F('sin(-x)', 1, -Math.sin(1)); F('ln x^2', 2, 'ANY'); F('ln(x)^2', 2, Math.log(2) ** 2); F('ln^2(x)', 2, Math.log(2) ** 2);
+F('sqrt x+1', 4, 'ANY'); F('√x', 4, 2); F('√x+1', 4, 3); F('√(x+1)', 3, 2); F('√x²', 3, 'ANY'); F('2√x', 4, 4); F('x√x', 4, 8); F('√x√x', 4, 4);
+F('|x|', -3, 3); F('2|x|', -3, 6); F('3|x|', 2, 6); F('(x)|x|', 2, 4); F('||x|-5|', 3, 2); F('|x||x|', -2, 4); F('|x|+|x|', -2, 4); F('|x-|x||', -2, 4); F('|x|x', -2, -4); F('x|x|', -2, -4);
+F('|x|^2', -2, 4); F('-|x|', 2, -2); F('|-x|', 2, 2); F('|x|!', 3, 6); F('|x+1|(x+1)', 2, 9); F('|x|(x)', 2, 4); F('|x|2', 2, 'ANY');
+F('abs(x)abs(x)', -2, 4); F('abs x', -2, 2); F('abs -x', 2, 2);
+F('x y', 3, 'ANY'); F('xy', 3, 'ANY', [], 'x,y'); F('xy', '3,4', 12, [], 'x,y'); F('x y', '3,4', 12, [], 'x,y'); F('2xy', '3,4', 24, [], 'x,y'); F('x(y)', '3,4', 12, [], 'x,y'); F('xy^2', '3,4', 48, [], 'x,y'); F('x^2y', '3,4', 36, [], 'x,y');
+F('(x)(y)', '3,4', 12, [], 'x,y'); F('x(y+1)', '3,4', 15, [], 'x,y'); F('xyz', '1,2,3', 6, [], 'x,y,z'); F('ax', '2,3', 6, [], 'a,x'); F('ax+b', '2,3,4', 10, [], 'a,x,b');
+F('x_1+1', 2, 'ANY'); F('2^x', 3, 8); F('x!', 3, 6); F('(x+1)!', 3, 24); F('x^2!', 3, 'ANY'); F('x°', 90, Math.PI / 2); F('sin(x°)', 90, 1); F('sin x°', 90, 1);
+F('x%2', 1, 'ANY');
+F('d/dx x^3', 2, 12); F('d/dx sin(x)', 1, Math.cos(1)); F('d/dx(x^2)', 3, 6); F('d/dx x^2+1', 3, 'ANY'); F('d/dx |x|', 2, 1); F('d/dx|x|', -2, -1); F('d/dx 5', 3, 0); F('d/dx e^x', 2, Math.E ** 2);
+F('d/dx ln(x)', 2, 0.5); F('d/dx x^x', 2, 4 * (Math.log(2) + 1)); F('2d/dx x^2', 2, 8); F('d/dx x^2 x', 2, 'ANY'); F('d/dx (x^2)(x)', 2, 12); F('d/dx d/dx x^3', 2, 12);
+F('d/dx sin(2x)', 0, 2); F('d/dx x^2', '[1,2]', 'ANY'); F('d/dy x^2', 2, 'ANY'); F('d/dx x^3', 1e6, 3e12, []); F('d/dx x^2', 1e-8, 2e-8, []); F('d/dx 1/x', 1e-5, -1e10, []); F('d/dx sqrt(x)', 0, 'ANY');
+F('d/dx floor(x)', 0.5, 0); F('d/dx floor(x)', 1, 'ANY'); F('d/dx x^2', 'nan', 'ANY');
+F('int(0,x,t^2,t)', 3, 9); F('int(0,x,t)', 2, 2); F('int(0,x,x)', 2, 'ANY'); F('int(0,1,x)', 5, 0.5); F('int(0,x,sin(t))', Math.PI, 2); F('int(0,x,1/(1+t^2))', 1e9, Math.PI / 2);
+F('sum(k,1,x,k)', 10, 55); F('sum(k,1,x,k x)', 3, 18); F('sum(x,1,3,x)', 5, 6); F('sum(k,1,x,k/x)', 4, 2.5); F('prod(k,1,x,k)', 5, 120); F('sum(k,0,x,x^k)', 3, 40);
+F('sum(k,1,x,sin(kx)/k)', 1, 'ANY'); F('sum(k,1,x,k)', 1e5, 5000050000); F('sum(k,1,x,k)', 1e6, 'ANY'); F('sum(k,1,x,k)', 2e6, 'ANY'); F('sum(k,1,x,k)', 'inf', 'ANY'); F('sum(k,1,x,k)', 'nan', 'ANY');
+F('{x<0:-x,x}', -3, 3); F('{x<0:-x,x}', 3, 3); F('{x<0:-1,x=0:0,1}', 0, 0); F('{x<0:-1,x>0:1}', 0, 'NaN'); F('{x<0:{x<-1:1,2},3}', -0.5, 2); F('{x<0:{x<-1:1,2},3}', -5, 1); F('{x<0:{x<-1:1,2},3}', 5, 3);
+F('{0<x<2:1,2<x<4:2,3}', 3, 2); F('{x<0:1,2}+1', 1, 3); F('{x<0:1,2}x', 1, 'ANY'); F('2{x<0:1,2}', 1, 'ANY'); F('{x>=1:1,0}', 1, 1); F('{x≥1:1,0}', 1, 1); F('{x≤1:1,0}', 1, 1); F('{x==1:1,0}', 1, 1);
+F('{x≠1:1,0}', 1, 'ANY'); F('{1<x<3:x}', 2, 2); F('{1<x<3:x}', 4, 'NaN'); F('{x<1,x>3:1,0}', 0, 'ANY'); F('{x<1:1,x<2:2,x<3:3,4}', 1.5, 2); F('{x<1:1,x<2:2,x<3:3,4}', 10, 4);
+F('{x=2:5,0}', 2, 5); F('{x=2:5,0}', 2 + 1e-14, 'ANY'); F('{0<x<1<2:1,0}', 0.5, 'ANY'); F('{1>x>0:1,0}', 0.5, 1); F('{x<1<2:1,0}', 0.5, 'ANY'); F('{x>1>0:1,0}', 2, 'ANY');
+F('{x<0:-x}', 1, 'NaN'); F('{x<0}', -1, 1); F('{x<0}', 1, 'NaN'); F('{x}', 5, 5); F('{}', 5, 'ANY'); F('{x<0:1,2,3}', 5, 'ANY'); F('{x<0:1,x>5:2,x>1:3}', 3, 3);
+F('x<1', 0, 'ANY'); F('x=1', 1, 'ANY');
+F('x[1]', 3, 'ANY'); F('[x,x^2]', 3, [3, 9]); F('[x...5]', 3, [3, 4, 5]); F('(x,x)', 3, [3, 3]); F('(x,x)+(1,1)', 3, [4, 4]); F('[x,2x][2]', 3, 6);
+F('L[x]', 2, 20, ['L=[10,20,30]']); F('L[x]', 4, 'NaN', ['L=[10,20,30]']); F('L[L>x]', 15, [20, 30], ['L=[10,20,30]']); F('sum(L[L>x])', 15, 50, ['L=[10,20,30]']); F('L*x', 2, [20, 40, 60], ['L=[10,20,30]']);
+F('x+L', 2, [12, 22, 32], ['L=[10,20,30]']); F('sum(k,1,length(L),L[k]x)', 2, 120, ['L=[10,20,30]']); F('mean(L)x', 2, 40, ['L=[10,20,30]']); F('L[2]x', 2, 40, ['L=[10,20,30]']); F('L[x]', '[1,3]', [10, 30], ['L=[10,20,30]']);
+F('g(x)+g(x+1)', 2, 13, ['g(x)=x^2']); F('g(g(x))', 2, 16, ['g(x)=x^2']); F('g(x)g(x)', 2, 16, ['g(x)=x^2']); F('g(2x)', 2, 16, ['g(x)=x^2']); F('g(x)(x)', 2, 8, ['g(x)=x^2']); F('g x', 2, 'ANY', ['g(x)=x^2']);
+F('g(L)', 1, [10, 40], ['L=[1,2]', 'g(x)=10x^2/x']); F('g(x,L)', 2, [3, 4], ['L=[1,2]', 'g(a,b)=a+b']); F('g(L,L)', 2, [2, 4], ['L=[1,2]', 'g(a,b)=a+b']);
+F('g(x)', 2, 'ANY', ['g(x)=x']); F('h(x)', 2, 'ANY'); F('x+a', 2, 'ANY'); F('x+a', 2, 5, ['a=3']); F('x+a', 2, 'ANY', ['a=b', 'b=3']);
+F('x', 2, 2, ['x=5']); F('x+t', 2, 'ANY'); F('x+theta', 2, 'ANY'); F('r', 2, 'ANY'); F('t', 2, 'ANY', [], 't'); F('t^2', 2, 4, [], 't'); F('theta^2', 2, 4, [], 'theta'); F('r+1', 2, 3, [], 'r'); F('y', 2, 'ANY');
+F('x+y', 2, 'ANY');
+F('(x,2)', 3, [3, 2]); F('(x,2).x', 3, 3); F('(x,2).y', 3, 2);
+F('x', 1e308, 1e308); F('x*x', 1e200, 'Infinity'); F('x', '-inf', '-Infinity');
+console.log(fails ? fails + ' FAILS' : 'done');

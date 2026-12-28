@@ -1,0 +1,23 @@
+import { run, TB } from './h.mjs';
+const go = (name, xs, ys, model) => {
+  const t0 = performance.now();
+  const { rows } = run([TB([['x_1', xs], ['y_1', ys]]), model], undefined, true);
+  const dt = performance.now() - t0;
+  const r = rows[1];
+  console.log(name.padEnd(28), 'err=' + (r.error || ''), JSON.stringify(r.inf.reg && r.inf.reg.params.map((p) => +p.value.toPrecision(6))), 'r2=' + (r.inf.reg && r.inf.reg.r2), dt.toFixed(0) + 'ms');
+};
+const X = [1, 2, 3, 4, 5, 6, 7, 8];
+go('NaN cell in y (zzz)', X, ['3', '5', '', '9', 'zzz', '13', '15', '17'], 'y_1~m x_1+b');
+go('NaN cell y div0', X, ['3', '5', '1/0', '9', '0/0', '13', '15', '17'], 'y_1~m x_1+b');
+go('inf in y', X, ['3', '5', 'inf', '9', '11', '13', '15', '17'], 'y_1~m x_1+b');
+const big = Array.from({ length: 2000 }, (_, i) => i * 0.01);
+go('2000pt sin fit', big, big.map((x) => 2 * Math.sin(3 * x + 0.5) + 1), 'y_1~a sin(b x_1+c)+d');
+go('2000pt exp fit', big, big.map((x) => 2 * Math.exp(0.2 * x)), 'y_1~a e^(b x_1)');
+const sx = Array.from({ length: 20 }, (_, i) => i);
+go('sin step 1, true b=0.5', sx, sx.map((x) => 3 * Math.sin(0.5 * x)), 'y_1~a sin(b x_1)');
+go('sin step 1, true b=2.0', sx, sx.map((x) => 3 * Math.sin(2.0 * x)), 'y_1~a sin(b x_1)');
+go('sin step 0.1, true b=5', sx.map((x) => x / 10), sx.map((x) => 3 * Math.sin(5 * x / 10)), 'y_1~a sin(b x_1)');
+const sx2 = Array.from({ length: 40 }, (_, i) => i * 0.25);
+for (const b of [0.3, 1, 1.5, 2.1, 3, 5]) go('sin step .25 b=' + b, sx2, sx2.map((x) => 1.5 * Math.sin(b * x + 0.4) - 1), 'y_1~a sin(b x_1+c)+d');
+go('quad w/ NaN x', ['1', '', '3', '4', '5'], ['1', '4', '9', '16', '25'], 'y_1~a x_1^2');
+go('param named list', X, X.map((x) => String(2 * x)), 'y_1~m x_1');

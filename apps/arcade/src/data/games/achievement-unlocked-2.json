@@ -1,0 +1,52 @@
+{
+  "id": "achievement-unlocked-2",
+  "title": "Achievement Unlocked 2",
+  "series": "Achievement Unlocked",
+  "authors": [
+    "jmtb02 (John Cooney)",
+    "Armor Games"
+  ],
+  "publisher": "Armor Games",
+  "year": 2010,
+  "portal": "Armor Games",
+  "genre": "Platformer",
+  "tags": [
+    "achievements",
+    "parody",
+    "metagame",
+    "elephant"
+  ],
+  "quick": false,
+  "description": "The sequel adds coins, launchers, floors of rooms and a time trial. You still guide an elephant through absurd rooms to collect 250 achievements.",
+  "history": "Released by Armor Games in August 2010, programmed by jmtb02 with music by Kevin MacLeod (incompetech.com). The Flashpoint notes say the co-op multiplayer cannot be run in the archive.",
+  "controls": [
+    [
+      "Arrow keys / WASD",
+      "Move and jump"
+    ],
+    [
+      "Mouse",
+      "Menus"
+    ]
+  ],
+  "swf": "htdocs/cache.armorgames.com/files/games/achievement-unlocked-6561.swf",
+  "hosts": [],
+  "params": "",
+  "width": 800,
+  "height": 500,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://cache.armorgames.com/files/games/achievement-unlocked-6561.swf"
+    }
+  ],
+  "licence": "No licence found; copyright remains with John Cooney (jmtb02) and Armor Games; preserved for history; removed on request.",
+  "flashpointId": "b0d5a215-c9f3-41f4-9e3d-871d1281190c",
+  "ruffle": "works",
+  "ruffleNotes": "Single player (Free Play) works. Co-op multiplayer and online features need servers that are gone.",
+  "cover": "covers/achievement-unlocked-2.jpg"
+}

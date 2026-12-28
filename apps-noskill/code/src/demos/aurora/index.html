@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aurora Flow</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="sky" aria-label="Animated aurora flow field"></canvas>
+    <aside class="panel">
+      <h1>Aurora Flow</h1>
+      <p class="hint">Thousands of particles ride an invisible noise field. Move the mouse to stir it.</p>
+
+      <label>Particles <output id="o-count">1500</output>
+        <input id="count" type="range" min="100" max="4000" step="100" value="1500" />
+      </label>
+      <label>Speed <output id="o-speed">1.2</output>
+        <input id="speed" type="range" min="0.2" max="4" step="0.1" value="1.2" />
+      </label>
+      <label>Turbulence <output id="o-turb">1.0</output>
+        <input id="turb" type="range" min="0.2" max="3" step="0.1" value="1" />
+      </label>
+      <label>Hue <output id="o-hue">150</output>
+        <input id="hue" type="range" min="0" max="360" step="1" value="150" />
+      </label>
+      <label>Trail fade <output id="o-fade">0.06</output>
+        <input id="fade" type="range" min="0.01" max="0.3" step="0.01" value="0.06" />
+      </label>
+
+      <div class="buttons">
+        <button id="pause">Pause</button>
+        <button id="clear">Clear sky</button>
+        <button id="reseed">New field</button>
+      </div>
+      <p class="stats" id="stats"></p>
+    </aside>
+    <script src="script.js"></script>
+  </body>
+</html>

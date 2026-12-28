@@ -1,0 +1,56 @@
+{
+  "id": "boxhead",
+  "title": "Boxhead: A Halloween Special",
+  "series": "Boxhead",
+  "authors": [
+    "Sean Cooper"
+  ],
+  "publisher": "CrazyMonkeyGames",
+  "year": 2006,
+  "portal": "CrazyMonkeyGames",
+  "genre": "Action",
+  "tags": [
+    "zombies",
+    "top-down",
+    "shooter",
+    "evacuation",
+    "blood"
+  ],
+  "quick": false,
+  "description": "A Halloween Boxhead shooter: guide the box-headed hero through zombie-filled streets, evacuate as many blue civilians as you can before the timer runs out, and earn bigger weapons over the first levels.",
+  "history": "Made by Sean Cooper and released on 27 October 2006 as a Halloween game, hosted by CrazyMonkeyGames and listed on Newgrounds. Flashpoint catalogues it simply as Boxhead. It is part of Sean Cooper's Boxhead series.",
+  "controls": [
+    [
+      "Arrow keys",
+      "Move"
+    ],
+    [
+      "Space",
+      "Shoot / throw"
+    ],
+    [
+      "1 to 4",
+      "Select weapons"
+    ]
+  ],
+  "swf": "htdocs/localflash/boxhead.swf",
+  "hosts": [],
+  "params": "",
+  "width": 640,
+  "height": 480,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.newgrounds.com/portal/view/346287"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Sean Cooper; preserved for history; removed on request.",
+  "flashpointId": "30db52af-09e5-4782-b4e2-41cceb70bba2",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen (PLAY), through the instruction page (press Space) into level 1. Contains blood and zombie violence.",
+  "cover": "covers/boxhead.jpg"
+}

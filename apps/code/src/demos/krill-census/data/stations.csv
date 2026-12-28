@@ -1,0 +1,31 @@
+station_id,name,region,lat,lon
+BS-01,Deception Approach,Bransfield Strait,-62.95,-60.45
+BS-02,Admiralty Bay Mouth,Bransfield Strait,-62.20,-58.30
+BS-03,Nelson Strait,Bransfield Strait,-62.35,-59.10
+BS-04,Hope Bay Shelf,Bransfield Strait,-63.30,-56.90
+BS-05,Trinity Peninsula Edge,Bransfield Strait,-63.45,-58.20
+BS-06,Bransfield Trough West,Bransfield Strait,-62.85,-59.40
+BS-07,Bransfield Trough East,Bransfield Strait,-62.60,-57.70
+BS-08,Livingston Shelf,Bransfield Strait,-62.75,-60.95
+WS-01,Larsen Edge,Weddell Sea,-66.10,-59.20
+WS-02,Joinville Shelf,Weddell Sea,-63.40,-55.30
+WS-03,Erebus and Terror Gulf,Weddell Sea,-63.95,-56.60
+WS-04,Powell Basin,Weddell Sea,-62.10,-49.30
+WS-05,Weddell Front North,Weddell Sea,-64.80,-47.50
+WS-06,Snow Hill Approach,Weddell Sea,-64.40,-56.70
+WS-07,Dundee Sound,Weddell Sea,-63.55,-55.90
+SA-01,Cumberland Bay Outer,Scotia Arc,-54.20,-36.30
+SA-02,Bird Island Shelf,Scotia Arc,-53.95,-38.10
+SA-03,Shag Rocks,Scotia Arc,-53.55,-42.00
+SA-04,Signy Shelf,Scotia Arc,-60.75,-45.55
+SA-05,Coronation Edge,Scotia Arc,-60.45,-45.20
+SA-06,Laurie Island,Scotia Arc,-60.70,-44.55
+SA-07,Saunders Approach,Scotia Arc,-57.80,-26.50
+SA-08,Montagu Shelf,Scotia Arc,-58.45,-26.30
+SA-09,Scotia Ridge Central,Scotia Arc,-56.90,-40.10
+RS-01,McMurdo Sound,Ross Shelf,-77.55,166.20
+RS-02,Cape Adare Shelf,Ross Shelf,-71.30,170.40
+RS-03,Terra Nova Bay,Ross Shelf,-74.75,164.30
+RS-04,Ross Bank,Ross Shelf,-76.40,-179.10
+RS-05,Pennell Bank,Ross Shelf,-74.60,-179.70
+RS-06,Coulman Approach,Ross Shelf,-73.45,170.10

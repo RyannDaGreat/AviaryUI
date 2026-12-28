@@ -1,0 +1,19 @@
+/* App-wide tokens for Penguin Fluid, on top of the Aviary kit. */
+:root {
+  --swatch-inset: calc(var(--toolbar-height) / 4);  /* a colour chip inside a square button: half the square, centred */
+  --tile-size: calc(2 * var(--toolbar-step) + var(--line-width));  /* a dialog choice tile: two squares, room for an icon over a word */
+  --tile-gap: var(--space-large);  /* between tiles, equal to the dialog's own padding (one token for both) */
+}
+
+/* Settings rows (ParamRow, preset and source rows): full-width rows that stack with one shared line (each has a full
+   frame and overlaps the one below by a line: margin-bottom, because a scroller clips a first row's negative top margin). The hovered or focused row rises above its neighbours and above the
+   pane divider (a layer of its own), so all four of its edges show. A row's edges lie on its pane's edges. */
+:root body :is(.param, .param-choice .dd-trigger.theme-control, .param.color.theme-control) {
+  position: relative; display: flex; align-items: center; gap: var(--space-small); width: var(--full); height: var(--row-height); min-height: var(--row-height); flex: none;
+  margin: var(--zero) var(--zero) calc(-1 * var(--line-width)); padding: var(--zero) var(--text-inset); border: var(--line-width) solid var(--line); border-radius: var(--zero);
+  background: var(--panel); color: var(--text); font-family: var(--font-interface); font-size: var(--font-size-normal); text-transform: none; letter-spacing: var(--letter-spacing);
+  cursor: pointer; outline: none; box-shadow: none; user-select: none; text-align: left;
+}
+:root body :is(.param:is(:hover, :focus, :focus-within), .param-choice .dd-trigger.theme-control:is(:hover, :focus, .dd-open), .param.color.theme-control:is(:hover, :focus, .dd-open)) {
+  z-index: var(--raised-bar-layer); border-color: var(--strong-line); background: var(--hover);
+}

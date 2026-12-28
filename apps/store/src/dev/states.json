@@ -1,0 +1,5 @@
+[
+  {"id": "light", "url": "/?theme=light"},
+  {"id": "dark", "url": "/?theme=dark&family=graphite"},
+  {"id": "dialog", "url": "/?theme=light&dialog=1", "scope": "dialog[open]"}
+]

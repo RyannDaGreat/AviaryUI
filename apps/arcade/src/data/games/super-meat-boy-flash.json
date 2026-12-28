@@ -1,0 +1,55 @@
+{
+  "id": "super-meat-boy-flash",
+  "title": "Super Meat Boy (Flash prototype)",
+  "series": "",
+  "authors": [
+    "Terry Cavanagh"
+  ],
+  "publisher": "Distractionware",
+  "year": 2010,
+  "portal": "Distractionware",
+  "genre": "Platformer",
+  "tags": [
+    "pixel art",
+    "prototype",
+    "VVVVVV",
+    "Super Meat Boy"
+  ],
+  "quick": true,
+  "description": "A tiny pixel-art platformer starring Meat Boy in a VVVVVV look. Run and jump across short rooms; each room has a title, like Cliff Hopper.",
+  "history": "Terry Cavanagh (creator of VVVVVV) made this quick prototype for the VVVVVV-themed world in Super Meat Boy. The Flashpoint note says that when Edmund McMillen contacted him, he built a prototype to take screenshots from rather than only illustrate a title slide. The year is approximate.",
+  "controls": [
+    [
+      "Left / Right",
+      "Move"
+    ],
+    [
+      "Space",
+      "Jump"
+    ]
+  ],
+  "swf": "htdocs/www.distractionware.com/games/flash/meatboy/meatboy.swf",
+  "hosts": [],
+  "params": "",
+  "width": 640,
+  "height": 480,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://www.distractionware.com/games/flash/meatboy/meatboy.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "http://distractionware.com/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Terry Cavanagh (Super Meat Boy characters belong to Team Meat); preserved for history; removed on request.",
+  "flashpointId": "50973541-156c-fe10-9f05-c9e17dd1516f",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen into a room (Cliff Hopper). Only a few rooms were tried.",
+  "cover": "covers/super-meat-boy-flash.jpg"
+}

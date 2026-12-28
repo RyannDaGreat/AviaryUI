@@ -1,0 +1,37 @@
+[
+  {
+    "slug": "arrival",
+    "title": "Arrival at Halvorsen Station",
+    "date": "2025-11-04",
+    "tag": "Station life",
+    "summary": "Four flights, one cancelled, and a first look at the place that will be home until March."
+  },
+  {
+    "slug": "counting-from-the-hill",
+    "title": "Counting Penguins from a Hill",
+    "date": "2025-11-21",
+    "tag": "Fieldwork",
+    "summary": "How you count eleven thousand nesting birds without disturbing a single one: a hill, a grid, and a lot of patience."
+  },
+  {
+    "slug": "the-weather-is-the-boss",
+    "title": "The Weather Is the Boss",
+    "date": "2025-12-12",
+    "tag": "Weather",
+    "summary": "Three days inside during a blizzard, and what the condition codes on the board by the door really mean."
+  },
+  {
+    "slug": "the-sound-of-ice",
+    "title": "Midnight Sun and the Sound of Ice",
+    "date": "2026-01-09",
+    "tag": "Notes",
+    "summary": "In January the sun never sets, the chicks are loud, and the sea ice starts to talk."
+  },
+  {
+    "slug": "packing-up",
+    "title": "Packing Up",
+    "date": "2026-02-26",
+    "tag": "Fieldwork",
+    "summary": "The last count, the numbers we are taking home, and closing the station for winter."
+  }
+]

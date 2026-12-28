@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- Penguin colony census: the table, with a status label per colony. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Penguin Colony Census</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #12263a; }
+    table { border-collapse: collapse; min-width: 20rem; }
+    th, td { padding: 0.4rem 0.8rem; border-bottom: 1px solid #ccd8e2; text-align: left; }
+    td.birds { text-align: right; }
+    .thriving { color: #1f9d55; }
+    .stable { color: #d99a1c; }
+    .fragile { color: #cf3b3b; }
+  </style>
+</head>
+<body>
+  <h1>Penguin Colony Census</h1>
+  <table id="census">
+    <caption>Head counts by colony, 2026</caption>
+    <thead>
+      <tr><th scope="col">Colony</th><th scope="col">Birds</th><th scope="col">Status</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Ross Point</td><td class="birds">1,240</td><td class="thriving">thriving</td></tr>
+      <tr><td>Cape Ardent</td><td class="birds">860</td><td class="stable">stable</td></tr>
+      <tr><td>Shelf Rock</td><td class="birds">2,310</td><td class="thriving">thriving</td></tr>
+      <tr><td>Little Floe</td><td class="birds">95</td><td class="fragile">fragile</td></tr>
+    </tbody>
+    <tfoot>
+      <tr><th scope="row">Total</th><td class="birds">4,505</td><td>Largest: Shelf Rock</td></tr>
+    </tfoot>
+  </table>
+  <script>
+    const rows = document.querySelectorAll("#census tbody tr");
+    console.log(`${rows.length} colonies listed`);
+  </script>
+</body>
+</html>

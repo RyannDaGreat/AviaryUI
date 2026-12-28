@@ -1,0 +1,104 @@
+/* Penguin Fractals: the app's own layout and the few controls the kit does not have (slider, swatch, timeline, view).
+   Everything is sized from the kit's unit tokens; the tokens below only name the fractions this app needs. */
+:root {
+  --key-size: calc(var(--toolbar-height) / 3);                 /* a keyframe diamond on the timeline */
+  --ruler-height: calc(var(--toolbar-height) / 2);             /* the time ruler: half a square */
+  --playhead-cap: calc(var(--toolbar-height) / 4);             /* the square at the top of the playhead */
+  --crosshair-length: calc(var(--toolbar-height) / 2);         /* fly-mode centre mark */
+  --strip-height: calc(var(--toolbar-height) / 4);             /* a palette colour strip in a menu row or trigger */
+  --strip-width: calc(3 * var(--toolbar-step));                /* ... and its length in a menu row */
+  --bookmark-height: calc(3 * var(--toolbar-step) + var(--line-width));  /* a bookmark row: three squares tall */
+  --progress-fill: color-mix(in srgb, var(--accent) 35%, var(--panel));
+  --scroll-thumb: color-mix(in srgb, var(--muted) 45%, transparent);
+  --scrollbar-size: thin;
+}
+
+/* Page: one column of bars and the work area; the page never scrolls. */
+.fractals { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--background); }
+.work { flex: 1; min-height: var(--zero); position: relative; }
+
+/* Controls that are links or boxed text fill like buttons. */
+:root body .theme-toolbar .joined-control { background: var(--panel); color: var(--text); }
+:root body .theme-toolbar a.joined-control { text-decoration: none; cursor: pointer; }
+:root body .theme-toolbar a.joined-control:hover { background: var(--hover); }
+:root body .theme-toolbar .bar-label.joined-control, :root body .theme-toolbar .bar-readout.joined-control { color: var(--muted); }
+.theme-toolbar .bar-input.invalid { color: var(--color-error); border-color: var(--color-error); }
+
+/* Status bar notice: plain text at the end; errors in the error colour. */
+.notice.error { color: var(--color-error); }
+
+/* View */
+.viewport { position: relative; width: var(--full); height: var(--full); background: var(--canvas); overflow: hidden; }
+.canvas-host { position: absolute; inset: var(--zero); }
+.fractal-canvas { display: block; width: var(--full); height: var(--full); outline: none; touch-action: none; cursor: grab; }
+.fractal-canvas:active { cursor: grabbing; }
+.crosshair { position: absolute; left: 50%; top: 50%; width: var(--crosshair-length); height: var(--crosshair-length); transform: translate(-50%, -50%); pointer-events: none; opacity: 0.7; }
+.crosshair::before, .crosshair::after { content: ""; position: absolute; background: var(--text); mix-blend-mode: difference; }
+.crosshair::before { left: 50%; top: var(--zero); bottom: var(--zero); width: var(--line-width); }
+.crosshair::after { top: 50%; left: var(--zero); right: var(--zero); height: var(--line-width); }
+.veil { position: absolute; inset: var(--zero); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-small); padding: var(--space-large); text-align: center; background: color-mix(in srgb, var(--canvas) 88%, transparent); color: var(--muted); }
+.veil.error { color: var(--color-error); }
+.veil .detail { max-width: calc(16 * var(--toolbar-step)); color: var(--muted); font-family: var(--font-code); font-size: var(--font-size-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+.veil p { margin: var(--zero); }
+
+/* Inspector: tab bar over a scrolling stack of one-square rows. */
+.inspector { display: flex; flex-direction: column; width: var(--full); height: var(--full); background: var(--panel); }
+.inspector-scroll { margin-top: calc(-1 * var(--line-width)); flex: 1; min-height: var(--zero); overflow-y: auto; overflow-x: hidden; scrollbar-width: var(--scrollbar-size); scrollbar-color: var(--scroll-thumb) transparent; padding-bottom: var(--space-large); }
+.inspector-scroll .theme-toolbar > button.theme-control.bar-fill { justify-content: center; }  /* a lone action button fills its row with its label centred */
+.section-name { text-transform: uppercase; letter-spacing: var(--letter-spacing); }
+.group-bar { color: var(--muted); }
+.group-bar .bar-label { color: var(--muted); }
+
+/* Slider: a joined control whose fill shows the value. */
+.slider { position: relative; overflow: hidden; cursor: ew-resize; touch-action: none; user-select: none; }
+.slider-fill { position: absolute; left: var(--zero); top: var(--zero); bottom: var(--zero); background: var(--progress-fill); pointer-events: none; }
+.slider.disabled { cursor: default; opacity: var(--disabled-ink); }
+
+/* Colour swatch: the colour is the control's fill; the picker input covers it. */
+.swatch { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; font-family: var(--font-code); font-size: var(--font-size-small); text-transform: uppercase; }
+:root body .theme-toolbar .joined-control.swatch { background-clip: padding-box; }
+.swatch input[type="color"] { position: absolute; inset: var(--zero); width: var(--full); height: var(--full); opacity: 0; cursor: pointer; border: var(--zero); padding: var(--zero); }
+
+/* Palette strips in the trigger and in menu rows. */
+.palette-strip { display: block; flex: 1; height: var(--strip-height); min-width: var(--zero); }
+.palette-item { display: flex; align-items: center; gap: var(--space-small); width: var(--full); }
+.palette-item .palette-strip { flex: none; width: var(--strip-width); }
+
+/* Rows of the Files and Demos menus. */
+.menu-item { display: flex; align-items: center; gap: var(--space-small); width: var(--full); }
+.menu-label { flex: 1; white-space: nowrap; }
+.menu-note { color: var(--muted); font-size: var(--font-size-small); }
+
+/* Bookmarks: a thumbnail the height of three rows, and a column of three bars. */
+.theme-toolbar.bookmark { height: var(--bookmark-height); }
+.bookmark .thumb { display: block; padding: var(--zero); overflow: hidden; cursor: pointer; background: var(--canvas); height: var(--full); }
+.bookmark .thumb img { display: block; width: var(--full); height: var(--full); object-fit: cover; }
+.bookmark-column { flex: 1; display: flex; flex-direction: column; min-width: var(--zero); margin-left: calc(-1 * var(--line-width)); }
+.bookmark-column > .theme-toolbar { flex: 1; height: auto; }
+.bookmark-column .name input { text-align: left; text-transform: none; }
+
+/* Timeline */
+.timeline { display: flex; flex-direction: column; width: var(--full); height: var(--full); background: var(--panel); }
+.track { position: relative; flex: 1; min-height: var(--zero); overflow: hidden; cursor: text; outline: none; touch-action: none; user-select: none; background: var(--panel); }
+.ruler { position: relative; height: var(--ruler-height); border-bottom: var(--line-width) solid var(--line); }
+.tick { position: absolute; top: var(--zero); bottom: var(--zero); border-left: var(--line-width) solid var(--line); }
+.tick-label { position: absolute; left: var(--space-small); top: var(--zero); line-height: var(--ruler-height); font-family: var(--font-code); font-size: var(--font-size-small); color: var(--muted); white-space: nowrap; }
+.lane { position: absolute; top: var(--ruler-height); bottom: var(--zero); left: var(--zero); right: var(--zero); }
+.lane-hint { position: absolute; left: var(--space-medium); top: 50%; transform: translateY(-50%); color: var(--muted); font-size: var(--font-size-small); pointer-events: none; }
+.key { position: absolute; top: 50%; width: var(--key-size); height: var(--key-size); padding: var(--zero); transform: translate(-50%, -50%) rotate(45deg); background: var(--panel); border: var(--line-width) solid var(--strong-line); cursor: ew-resize; }
+.key:hover { border-color: var(--accent); }
+.key.selected { background: var(--accent); border-color: var(--accent); }
+.playhead { position: absolute; top: var(--zero); bottom: var(--zero); width: var(--line-width); background: var(--accent); pointer-events: none; }
+.playhead::before { content: ""; position: absolute; top: var(--zero); left: 50%; width: var(--playhead-cap); height: var(--playhead-cap); transform: translateX(-50%); background: var(--accent); }
+
+/* Export dialog */
+.export-form { display: flex; flex-direction: column; }
+.export-message { display: flex; align-items: center; min-height: var(--row-height); color: var(--muted); font-size: var(--font-size-small); overflow-wrap: anywhere; }  /* one line kept free, so a message never moves the form */
+.export-message.error { color: var(--color-error); }
+.export-note { margin: var(--space-small) var(--zero); color: var(--muted); font-size: var(--font-size-small); }
+.progress { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.progress-text { position: relative; font-family: var(--font-code); font-size: var(--font-size-small); color: var(--text); }
+.export-form.busy { cursor: progress; }
+
+/* Phone width: the app name, colour family and level button give way so every bar fits. The window is narrower than NARROW_PX (App.svelte). */
+.fractals.narrow .narrow-hide { display: none; }

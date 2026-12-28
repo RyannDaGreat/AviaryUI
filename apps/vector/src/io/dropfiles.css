@@ -1,0 +1,11 @@
+/* The full-window hint shown while a file is dragged over the app (dropfiles.js). */
+.drop-hint {
+  position: fixed; inset: var(--zero); z-index: calc(var(--overlay-z-index) * 2); pointer-events: none;
+  display: none; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-medium);
+  background: color-mix(in srgb, var(--background) 90%, transparent);
+  box-shadow: inset var(--zero) var(--zero) var(--zero) var(--line-width) var(--accent);  /* one accent line around the window */
+  color: var(--accent); font-family: var(--font-label); font-size: var(--font-size-normal); letter-spacing: var(--letter-spacing); text-transform: uppercase;
+}
+.drop-hint.showing { display: flex; }
+.drop-hint iconify-icon { --drop-icon-size: calc(var(--toolbar-height) * 2); width: var(--drop-icon-size); height: var(--drop-icon-size); font-size: var(--drop-icon-size); }  /* the app gives every icon the small icon size: this one is the hint */
+.drop-hint small { color: var(--muted); font-size: var(--font-size-small); }

@@ -1,0 +1,30 @@
+{
+  "id": "bloxorz",
+  "title": "Bloxorz",
+  "series": "",
+  "authors": ["Damien Clarke", "DX Interactive"],
+  "publisher": "Miniclip",
+  "year": 2007,
+  "portal": "Miniclip",
+  "genre": "Puzzle",
+  "tags": ["logic", "isometric", "block", "levels"],
+  "quick": false,
+  "description": "Roll a rectangular block across floating tiles and tip it into the square hole. Standing the block upright, lying it down, switches and bridges make each of the 33 stages a small spatial puzzle.",
+  "history": "Bloxorz was made by Damien Clarke (DX Interactive) and published by Miniclip in 2007. Its in-game instructions describe 33 stages with six-digit passcodes to resume.",
+  "controls": [["Arrow keys", "Roll the block"], ["Mouse", "Menus"]],
+  "swf": "htdocs/www.miniclip.com/games/bloxorz/en/bloxorz_miniclip.swf",
+  "hosts": [],
+  "params": "",
+  "width": 550,
+  "height": 300,
+  "sources": [
+    {"label": "Flashpoint archive", "url": "https://flashpointarchive.org/"},
+    {"label": "Original file URL", "url": "http://www.miniclip.com/games/bloxorz/en/bloxorz_miniclip.swf"},
+    {"label": "Original game page", "url": "https://www.miniclip.com/games/bloxorz/en/"}
+  ],
+  "licence": "No licence found; copyright remains with Damien Clarke / DX Interactive and Miniclip; preserved for history; removed on request.",
+  "flashpointId": "bda1e0d7-145f-4c64-b354-bafbc68ccb75",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the menu through the nine instruction pages into stage 1. High scores (online) were not tested.",
+  "cover": "covers/bloxorz.jpg"
+}

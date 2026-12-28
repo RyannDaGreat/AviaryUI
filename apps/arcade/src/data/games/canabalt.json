@@ -1,0 +1,48 @@
+{
+  "id": "canabalt",
+  "title": "Canabalt",
+  "series": "",
+  "authors": [
+    "Adam Saltsman",
+    "Danny B"
+  ],
+  "publisher": "Adam Saltsman",
+  "year": 2009,
+  "portal": "Self-published",
+  "genre": "Arcade",
+  "tags": [
+    "runner",
+    "one button",
+    "pixel art",
+    "endless"
+  ],
+  "quick": true,
+  "description": "Run across rooftops as the city collapses. One button jumps; time it to clear gaps and dodge crates. You run until you fall, and the distance in metres is the score.",
+  "history": "Created by Adam Saltsman (Adam Atomic) in 2009 with Danny B (both credited on the title screen), using his Flixel library. The Flashpoint description says it popularized the infinite runner genre. This build adds a two-player mode.",
+  "controls": [
+    [
+      "X or C",
+      "Jump (hold for a higher jump)"
+    ]
+  ],
+  "swf": "htdocs/adamatomic.com/sw/f/Canabalt.swf",
+  "hosts": [],
+  "params": "",
+  "width": 976,
+  "height": 336,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://adamatomic.com/sw/f/Canabalt.swf"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Adam Saltsman; preserved for history; removed on request.",
+  "flashpointId": "ca5c0488-f894-4f2f-b92c-95ec4f836eaa",
+  "ruffle": "works",
+  "ruffleNotes": "Starts and plays normally. Online leaderboards and links need servers and were not tested. Click the game once so that it has keyboard focus.",
+  "cover": "covers/canabalt.jpg"
+}

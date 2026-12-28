@@ -1,0 +1,55 @@
+/* Penguin Store app tokens and shared page styles. Every size derives from the kit's unit tokens (themes-base.css). */
+:root {
+  --card-min: calc(6 * var(--toolbar-step));  /* a product card is at least six squares wide; the grid fits as many as the pane allows */
+  --facet-row: calc(var(--toolbar-height) * 3 / 4);  /* a filter row, as dense as a list row */
+  --thumb: calc(2 * var(--toolbar-step) + var(--line-width));  /* gallery thumbnails: two squares */
+  --swatch: calc(var(--toolbar-height) / 2);  /* a colour dot inside a square */
+  --swatch-small: calc(var(--toolbar-height) / 4);  /* the colour dots on a card */
+  --heading-size: 1.6rem;  /* product and page titles */
+  --hero-title-size: 2.6rem;  /* the store banner's title */
+  --price-size: 1.25rem;  /* the price on a product page */
+  --reading-width: 42rem;  /* paragraphs stay a readable line length */
+  --pane-gutter: var(--space-large);  /* content inside a scrolling pane keeps this off the pane's edges */
+  --card-fade: 0.25s;  /* a card's image crossfades to its second view on hover */
+  --star-gap: 1px;  /* stars in a rating sit almost touching */
+  --sale: #c4453c;  /* sale price and sold-out marks: readable on light and dark surfaces (same as --color-error) */
+  --ok: #3f8f5a;  /* in stock */
+  --warn: #c58a1e;  /* low stock */
+  --scrim-hero: linear-gradient(90deg, rgb(0 0 0 / 55%), rgb(0 0 0 / 25%) 45%, transparent 70%);  /* keeps the banner text readable over the art */
+  --hero-ink: #ffffff;  /* banner text sits on the darkened art in both modes */
+  --hero-text-share: 48%;  /* the banner text keeps to the left half, which every store's art leaves calm */
+  --hero-height: calc(9 * var(--toolbar-step));  /* the store banner: nine squares tall */
+  --ambient-blur: 48px;  /* how soft the blurred copy of a shot is behind the shot itself */
+  --viewer-height: min(70vh, calc(18 * var(--toolbar-step)));  /* the product image / 3D viewer */
+}
+
+/* A scrolling pane of content (catalogue grid, product info, cart). */
+.pane-scroll { position: absolute; inset: var(--zero); overflow: auto; }
+.page-pad { padding: var(--pane-gutter); }
+.page-title { font-family: var(--font-label); font-size: var(--heading-size); font-weight: 400; margin: var(--zero); letter-spacing: normal; }
+.section-label { font-family: var(--font-label); font-size: var(--font-size-small); color: var(--muted); text-transform: uppercase; letter-spacing: var(--letter-spacing); }
+.muted { color: var(--muted); }
+.mono { font-family: var(--font-code); }
+.sale { color: var(--sale); }
+
+/* A full-pane message (empty cart, empty wishlist, no results). */
+.empty-state { display: grid; place-items: center; align-content: center; gap: var(--space-medium); height: var(--full); min-height: calc(8 * var(--toolbar-step)); color: var(--muted); text-align: center; padding: var(--pane-gutter); }
+.empty-state iconify-icon { width: calc(2 * var(--icon-size)); height: calc(2 * var(--icon-size)); font-size: calc(2 * var(--font-size-normal)); }
+
+/* A form field outside a bar: a label above a themed input (checkout, admin). */
+.field { display: flex; flex-direction: column; gap: var(--space-small); min-width: var(--zero); }
+.field > span:first-child { font-family: var(--font-label); font-size: var(--font-size-small); color: var(--muted); text-transform: uppercase; letter-spacing: var(--letter-spacing); }
+.field :is(input, textarea, select) { height: var(--toolbar-height); padding: var(--zero) var(--text-inset); border: var(--line-width) solid var(--line); background: var(--panel); color: var(--text); border-radius: var(--zero); outline: none; min-width: var(--zero); }
+.field textarea { height: auto; min-height: calc(3 * var(--toolbar-height)); padding: var(--space-small) var(--text-inset); resize: vertical; line-height: 1.5; }
+.field :is(input, textarea, select):hover { border-color: var(--strong-line); }
+.field :is(input, textarea, select):focus { border-color: var(--accent); }
+.field :is(input, textarea)[aria-invalid="true"] { border-color: var(--color-error); }
+.field .hint { min-height: var(--font-size-small); font-size: var(--font-size-small); color: var(--muted); }  /* reserved, so the form never jumps when a hint appears */
+.field .hint.error { color: var(--color-error); }
+
+/* Bento tiles: a grid whose cells share one-pixel lines (each cell draws its right and bottom line; the grid draws the top and left). */
+.bento { display: grid; border-top: var(--line-width) solid var(--line); border-left: var(--line-width) solid var(--line); }
+.bento > * { border-right: var(--line-width) solid var(--line); border-bottom: var(--line-width) solid var(--line); }
+
+/* Bar controls keep their label on one line; a squeezed bar scrolls or hides, it never wraps a label. */
+.theme-toolbar .theme-control { white-space: nowrap; }

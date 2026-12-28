@@ -1,0 +1,33 @@
+/* Penguin Pinball app styles: only what the kit does not cover. Every size comes from a token. Changes to the kit are listed in README.md. */
+:root {
+  --side-panel-width: calc(10 * var(--toolbar-step) + var(--line-width));  /* the play view's side panels: ten squares */
+  --dmd-aspect: 4;  /* the display is four dots wide for every dot high */
+  --stage-gap: var(--space-large);
+  --glass-light: rgb(255 255 255 / 7%);
+  --stage-bg-1: color-mix(in srgb, var(--background) 70%, var(--accent));
+  --stage-bg-2: var(--canvas);
+}
+
+html, body { overflow: hidden; }
+#app { position: fixed; inset: var(--zero); display: flex; flex-direction: column; }
+
+/* The back link is an anchor that looks like a square button. */
+a.joined-control.icon-button { color: var(--text); background: var(--panel); text-decoration: none; cursor: pointer; }
+a.joined-control.icon-button:hover { background: var(--hover); }
+
+.view { flex: 1; min-height: var(--zero); position: relative; margin-top: calc(-1 * var(--line-width)); display: flex; }
+.pane-column { display: flex; flex-direction: column; min-width: var(--zero); }
+.muted { color: var(--muted); }
+
+/* Property rows: one quiet row per property, a label and a borderless value. */
+.prop-row { display: flex; align-items: center; height: var(--row-height); padding: var(--zero) var(--text-inset); border-bottom: var(--line-width) solid var(--line); gap: var(--space-small); }
+.prop-row > span:first-child { flex: 1; min-width: var(--zero); color: var(--muted); font-size: var(--font-size-small); text-transform: uppercase; letter-spacing: var(--letter-spacing); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prop-row :is(input, select) { width: 45%; min-width: var(--zero); height: var(--full); border: var(--zero); background: transparent; color: var(--text); font-family: var(--font-code); font-size: var(--font-size-small); text-align: right; outline: none; }
+.prop-row input[type="color"] { width: var(--icon-size); height: var(--icon-size); padding: var(--zero); cursor: pointer; }
+.prop-row input[type="checkbox"] { width: var(--icon-size); height: var(--icon-size); accent-color: var(--accent); }
+.prop-row :is(input, select):focus { box-shadow: inset var(--zero) calc(-1 * var(--line-width)) var(--accent); }
+.prop-head { display: flex; align-items: center; height: var(--row-height); padding: var(--zero) var(--text-inset); color: var(--text); background: var(--background); border-bottom: var(--line-width) solid var(--line); font-size: var(--font-size-small); text-transform: uppercase; letter-spacing: var(--letter-spacing); }
+
+/* A dropdown on the value side of a property row: it spans five squares, and its borders lie on the row's own lines (no box inside the row). */
+.prop-row .dd-cell { width: calc(5 * var(--toolbar-step) + var(--line-width)); height: calc(var(--row-height) + var(--line-width)); display: flex; flex: none; margin: calc(-1 * var(--line-width)) calc(-1 * var(--text-inset)) calc(-1 * var(--line-width)) var(--zero); }
+.prop-row .dd-cell :is(.dd, .dd-trigger) { width: var(--full); height: var(--full); min-height: var(--zero); }  /* the kit trigger has a one-square minimum; a property row is three quarters of a square */

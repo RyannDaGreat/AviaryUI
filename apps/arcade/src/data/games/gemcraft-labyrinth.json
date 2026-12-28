@@ -1,0 +1,51 @@
+{
+  "id": "gemcraft-labyrinth",
+  "title": "GemCraft Labyrinth",
+  "series": "GemCraft",
+  "authors": [
+    "Game in a Bottle"
+  ],
+  "publisher": "Armor Games",
+  "year": 2011,
+  "portal": "Armor Games",
+  "genre": "Tower defense",
+  "tags": [
+    "gems",
+    "magic",
+    "tower defense",
+    "maze"
+  ],
+  "quick": false,
+  "description": "A lost chapter of GemCraft: you build the maze yourself from stone blocks and gem towers, and the monsters find their way through it. Pick fields on a 13 by 13 grid of battles.",
+  "history": "GemCraft: Labyrinth was made by Game in a Bottle and released on 21 February 2011 with Armor Games as a lost chapter of the GemCraft series. This archived build is version 1.23 'Free Full' (formerly GamerSafe).",
+  "controls": [
+    [
+      "Mouse",
+      "Click a gem type, then an inventory slot, to create a gem; drag gems onto towers and traps"
+    ],
+    [
+      "Click",
+      "Close story panels and pop-ups"
+    ]
+  ],
+  "swf": "htdocs/localflash/gcl-gs.swf",
+  "hosts": [],
+  "params": "",
+  "width": 800,
+  "height": 600,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "http://www.gameinabottle.com/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "265b4d21-302b-3e90-3aaa-0f38f0630e23",
+  "ruffle": "partial",
+  "ruffleNotes": "Click Play, then wait through the Game in a Bottle logo (about 25 seconds). In the test the battle, waves and monsters ran, but creating gems by clicking the gem-type buttons could not be confirmed. Menu buttons that link to other sites do nothing offline.",
+  "cover": "covers/gemcraft-labyrinth.jpg"
+}

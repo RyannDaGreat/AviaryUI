@@ -1,0 +1,117 @@
+/* Penguin Summoner: app tokens and shared layout. Every size, space and colour is a token; the Aviary kit supplies the chrome tokens. */
+:root {
+  /* card geometry: a card is 5 wide by 7 tall; everything inside is a share of its width (cqw) */
+  --card-ratio: calc(7 / 5);
+  --card-radius: 7% / 5%;
+  --card-pad: 3cqw;
+  --card-name-height: 11cqw;
+  --card-name-size: 7.6cqw;
+  --card-star-size: 6.4cqw;
+  --card-art-ratio: 4 / 3;
+  --card-band-size: 5.2cqw;
+  --card-text-size: 5.6cqw;
+  --card-stat-size: 7.4cqw;
+  --card-stat-height: 10cqw;
+  --card-line: 0.6cqw;
+  --card-mini-name-size: 9.5cqw;
+  --card-mini-stat-size: 9.2cqw;
+  --card-mini-name-height: 17cqw;
+  --card-mini-stat-height: 14cqw;
+  /* elements */
+  --el-frost: #4d9fe0; --el-frost-dark: #123a63;
+  --el-ember: #e2582a; --el-ember-dark: #5a1608;
+  --el-gale: #3cbab0; --el-gale-dark: #0d4a4f;
+  --el-stone: #a98a62; --el-stone-dark: #4b3a27;
+  --el-spark: #a35ae8; --el-spark-dark: #3d1a66;
+  --el-shade: #7a52b8; --el-shade-dark: #1b1030;
+  --el-bloom: #55b758; --el-bloom-dark: #154a1f;
+  --el-radiant: #e0b43a; --el-radiant-dark: #5e4710;
+  --el-neutral: #8394b3; --el-neutral-dark: #2b3448;
+  /* card types */
+  --type-creature: #d8c8a8; --type-rite: #5fb3a1; --type-ambush: #b25c9a;
+  --card-ink: #14161c;
+  --card-rite-paper: #e3f3ee; --card-ambush-paper: #efdcea; --card-back-color: #0a1020;
+  --card-star: #f4c430; --card-scrim: #000a; --card-level-text: #ffe27a; --card-badge-bg: #000c; --card-badge-text: #fff;
+  --card-stat-up: #0c7a2c; --card-stat-down: #b3261e; --card-counter: #2d6fd6; --card-charge: #7a3dc9;
+  --card-paper: #f1ead8;
+  --good: #3fae5a; --bad: #d4543f; --warn: #d9a43a;
+  --card-shadow: 0 0.25rem 0.6rem #0006;
+  /* board */
+  --card-ratio: 1.4;  /* a card is 1.4 times as tall as wide */
+  --card-sideways-scale: calc(1 / var(--card-ratio));  /* a card turned on its side shrinks to fit the slot it left */
+  --card-text-leading: 1.18;
+  --card-text-wash: #fff8;  /* the pale panel behind rules text */
+  --card-levels: 12;  /* the most stars a card can show */
+  --glow-blur: 0.9rem;
+  --curve-bars: 12;  /* the deck builder's level curve: levels 1 to 12 */
+  --board-columns: 7;  /* terrain or vault, five slots, crypt or deck */
+  --life-column-scale: 1.6;  /* a life tile is this many cells wide */
+  --board-cols: 7.4;
+  --board-rows: 6.02;  /* in cells: the opponent's hand (0.4), four zone rows, the middle band (0.62) and my hand (1), not counting the gaps */
+  --board-gap-count: 6;  /* gaps between those seven parts */
+  --life-text-em: 2.8;  /* the width of the life number, "8,000", in em */
+  --band-share: 0.62;
+  --band-min: 5rem;  /* the middle band is never lower than its content (a life tile is 78 px tall at 16 px per rem), however small the window */
+  --foe-hand-share: 0.4;
+  --life-size: 1.6rem;
+  --flash-time: 1.6s;
+  --slot-gap: 0.28rem;
+  --hand-overlap: 0.35;
+  --ring-width: 0.18rem;
+  --pile-count-size: 0.7rem;
+  --life-bar-height: 0.7rem;
+  --panel-gap: var(--space-medium);
+  --detail-card-width: 14rem;
+  --list-card-width: 7.2rem;
+  --focus-ring: 0.16rem;
+  --anim-fast: 0.12s;
+  --anim-mid: 0.22s;
+  --overlay-card-width: 6.4rem;
+  --dim: 0.55;
+}
+:root[data-theme='light'] { --card-shadow: 0 0.2rem 0.5rem #0003; }
+
+html, body { overflow: hidden; }
+#app { height: 100%; }
+
+.app-root { position: fixed; inset: var(--zero); display: flex; flex-direction: column; background: var(--background); color: var(--text); }
+.app-main { flex: 1; min-height: var(--zero); position: relative; margin-top: calc(-1 * var(--line-width)); overflow: hidden; }
+.view { position: absolute; inset: var(--zero); display: flex; flex-direction: column; min-height: var(--zero); }
+
+/* scrolling areas: thin quiet bars */
+.scroll-y { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--strong-line) transparent; }
+
+/* text roles: label = small uppercase, value = normal, note = muted small */
+.label { font-family: var(--font-label); font-size: var(--font-size-small); text-transform: uppercase; letter-spacing: var(--letter-spacing); color: var(--muted); }
+.note { font-size: var(--font-size-small); color: var(--muted); }
+.heading { font-family: var(--font-label); font-size: var(--font-size-normal); text-transform: uppercase; letter-spacing: var(--letter-spacing); }
+.value { font-size: var(--font-size-normal); }
+.mono { font-family: var(--font-code); }
+.pad { padding: var(--space-medium); }
+.stack { display: flex; flex-direction: column; gap: var(--space-small); }
+.row { display: flex; align-items: center; gap: var(--space-small); }
+
+/* the main action outside bars and dialogs (those have their own: .bar-primary, footer .primary) */
+:root body .theme-control.app-primary { background: var(--accent); color: var(--accent-contrast); }
+:root body .theme-control.app-primary:disabled { background: color-mix(in srgb, var(--accent) 35%, var(--panel)); }
+:root {
+  --sheet-width: 52rem;
+  --guide-height: 14rem;
+  --tour-dim: 200vmax;
+  --tour-note-width: 22rem;
+  --home-width: 64rem;
+  --title-size: 2.2rem;
+  --tile-width: 14rem;
+  --tile-height: 8rem;
+  --tile-icon: 2rem;
+  --curve-height: 3.2rem;
+  --pool-card-min: 6.2rem;
+  --sheet-layer: 6;  /* every layer of the app stays below the raised bar (18) so open menus are never covered */
+  --dock-layer: 8;
+  --slide-time: 0.18s;
+  --dock-width: calc(7 * var(--toolbar-step) + var(--line-width));  /* the duel's control cluster: seven squares */
+  --drawer-width: min(calc(11 * var(--toolbar-step) + var(--line-width)), 60%);  /* the duel drawer: eleven squares, never more than 60% of a narrow window */
+  --zone-height: 60vh;
+  --cover-layer: 12;
+  --tour-layer: 100;  /* the tour covers the whole window, menus included */
+}

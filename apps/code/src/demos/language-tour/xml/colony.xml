@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Penguin colony census: total, largest colony, and a status label per colony. -->
+<census year="2026">
+  <colonies>
+    <colony id="ross-point" status="thriving">
+      <name>Ross Point</name>
+      <birds>1240</birds>
+    </colony>
+    <colony id="cape-ardent" status="stable">
+      <name>Cape Ardent</name>
+      <birds>860</birds>
+    </colony>
+    <colony id="shelf-rock" status="thriving">
+      <name>Shelf Rock</name>
+      <birds>2310</birds>
+      <note><![CDATA[Largest colony; counted from the ridge at dawn & dusk.]]></note>
+    </colony>
+    <colony id="little-floe" status="fragile">
+      <name>Little Floe</name>
+      <birds>95</birds>
+    </colony>
+  </colonies>
+  <summary total="4505" largest="shelf-rock"/>
+</census>

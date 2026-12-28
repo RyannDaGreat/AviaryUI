@@ -1,0 +1,21 @@
+/* The sign reader: the prompt over the crosshair and the reading view. Every size and colour is a token here or an Aviary token. */
+:root {
+  --sign-title-scale: 5;  /* the title is this many art pixels per font pixel: big enough to read across a room, crisp (the display face's design pixel is 3/56 em); SignReader.svelte shrinks it when the words are long */
+  --sign-line-scale: 3;
+  --sign-font-pixel: calc(56 / 3 * var(--px));  /* one design pixel of the display face is 3/56 em: this font size makes one font pixel one art pixel; the scales multiply it */
+  --sign-picture-size: calc(5 * var(--toolbar-height));  /* the picture is as tall as five bar squares */
+  --sign-board-pad: calc(2 * var(--space-large));
+  --sign-prompt-bottom: calc(6 * var(--toolbar-height));  /* just above the line of "what you can do here" (VgHint) */
+  --sign-key-pad: var(--space-small);
+}
+.sign-board { display: flex; align-items: center; gap: var(--sign-board-pad); padding: var(--sign-board-pad); background: var(--board-bg); color: var(--board-fg); border: calc(2 * var(--line-width)) solid var(--board-edge); }
+.sign-picture { flex: none; display: grid; place-items: center; width: var(--sign-picture-size); height: var(--sign-picture-size); }
+.sign-picture canvas { width: var(--full); height: var(--full); image-rendering: pixelated; }
+.sign-picture iconify-icon { width: var(--full); height: var(--full); font-size: var(--sign-picture-size); }
+.sign-words { flex: 1; min-width: var(--zero); max-height: calc(var(--modal-viewport-height, 100vh) - 2 * var(--bar-clearance) - 4 * var(--toolbar-height)); overflow-y: auto; }
+.sign-title { margin: var(--zero); font-family: var(--font-display); font-size: calc(var(--sign-font-pixel) * var(--sign-title-scale)); line-height: 1.1; overflow-wrap: anywhere; }
+.sign-line { margin: var(--space-small) var(--zero) var(--zero); font-family: var(--font-display); font-size: calc(var(--sign-font-pixel) * var(--sign-line-scale)); line-height: 1.15; overflow-wrap: anywhere; }
+.sign-novoice { display: flex; align-items: center; gap: var(--space-small); margin: var(--space-medium) var(--zero) var(--zero); color: var(--muted); }
+.sign-speaker.on { background: var(--accent); }
+.sign-pill { bottom: var(--sign-prompt-bottom); display: flex; align-items: center; gap: var(--space-small); }
+.sign-pill .sign-key { padding: var(--zero) var(--sign-key-pad); border: var(--line-width) solid var(--line); font: inherit; font-size: var(--font-size-small); }

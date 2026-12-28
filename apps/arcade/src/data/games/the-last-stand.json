@@ -1,0 +1,68 @@
+{
+  "id": "the-last-stand",
+  "title": "The Last Stand",
+  "series": "The Last Stand",
+  "authors": [
+    "Con Artists Productions"
+  ],
+  "publisher": "Armor Games",
+  "year": 2007,
+  "portal": "Armor Games",
+  "genre": "Action",
+  "tags": [
+    "zombies",
+    "survival",
+    "shooter",
+    "defense",
+    "blood"
+  ],
+  "quick": false,
+  "description": "A zombie siege shooter: by day you search, repair your barricade and find survivors; by night you shoot the horde from behind it. Twenty days and nights, eleven weapons.",
+  "history": "Made by Con Artists Productions and published by Armor Games in April 2007; the author describes it in the Flashpoint notes as his first Flash game. It was followed by The Last Stand 2 (2008) and Union City (2011).",
+  "controls": [
+    [
+      "W A S D",
+      "Move"
+    ],
+    [
+      "Mouse",
+      "Aim and fire"
+    ],
+    [
+      "Space",
+      "Switch weapons"
+    ],
+    [
+      "R",
+      "Reload"
+    ],
+    [
+      "Esc",
+      "Options"
+    ]
+  ],
+  "swf": "htdocs/cache.armorgames.com/files/games/the-last-stand-269.swf",
+  "hosts": [],
+  "params": "",
+  "width": 800,
+  "height": 420,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://cache.armorgames.com/files/games/the-last-stand-269.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://armorgames.com/play/269/the-last-stand"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Con Artists Productions and Armor Games; preserved for history; removed on request.",
+  "flashpointId": "26174ca1-7ad9-4daf-a9a3-34bf48e77f27",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the menu through the Day 1 journal into the first night, with zombies attacking the barricade. Contains blood and violence. Saving and scores were not tested.",
+  "cover": "covers/the-last-stand.jpg"
+}

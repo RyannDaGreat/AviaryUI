@@ -1,0 +1,60 @@
+/* Penguin Micro: app-level tokens and page rules. Every size, space and colour in component CSS comes from a token here or from
+   the kit's themes-base.css. Kit deviations are listed in README.md. */
+
+:root {
+  --menu-row-height: calc(var(--toolbar-height) / 2);  /* the skill: menu rows are half a square (the kit's 18px default is not) */
+  --editor-font-size: 0.84rem;
+  --editor-line-height: 1.55;
+  --gutter-width: calc(var(--toolbar-height) * 1.25);
+  --diagnostic-dot: 0.5rem;
+  --pane-min: calc(var(--toolbar-height) * 6);
+  --palette-width: var(--toolbar-height);
+  --canvas-dot-gap: calc(var(--toolbar-height) / 2);
+  --scroll-thumb: var(--strong-line);
+  --slider-track: var(--line-width);
+  --slider-thumb: calc(var(--toolbar-height) / 4);
+  --monitor-line-height: 1.5;
+  --plot-grid: var(--line);
+  --overlay-fade: 0.12s;
+  --board-label-opacity: 0.85;
+  --color-ok: #3d9a5b;
+  --color-warn: #d49a2a;
+  --serial-tx: #d49a2a;
+  --serial-rx: #4f9ad6;
+}
+
+/* Code colours: the editor and the serial monitor read them. Each family keeps its own accent; these are the shared syntax colours. */
+:root[data-theme='dark'] {
+  --code-keyword: #c79bf0; --code-type: #7fc4e8; --code-string: #a9d58a; --code-number: #e8b27a; --code-comment: #7d8798;
+  --code-function: #8fb4f5; --code-preproc: #e58f8f; --code-constant: #e8c97a; --code-operator: #9aa5b8;
+  --editor-active-line: #ffffff0a; --editor-match: #ffffff22;
+  --bb-body: #c9c4b4; --bb-body-shade: #aaa593; --bb-hole: #3b3a35; --bb-rail-plus: #d94141; --bb-rail-minus: #2f6fd6;
+  --uno-pcb: #176a73; --uno-pcb-edge: #0f4c53; --silk: #d7ecec;
+  --wire-halo: #0000004d;
+}
+:root[data-theme='light'] {
+  --code-keyword: #8a3fb3; --code-type: #1c6f9b; --code-string: #3c7a1f; --code-number: #a85a14; --code-comment: #6b7586;
+  --code-function: #2b57b5; --code-preproc: #b03a3a; --code-constant: #8a6a0a; --code-operator: #55607a;
+  --editor-active-line: #00000008; --editor-match: #00000018;
+  --bb-body: #ece7d6; --bb-body-shade: #cfc9b4; --bb-hole: #4a4940; --bb-rail-plus: #d94141; --bb-rail-minus: #2f6fd6;
+  --uno-pcb: #1f8b95; --uno-pcb-edge: #146a72; --silk: #eaffff;
+  --wire-halo: #00000033;
+}
+
+html, body { overflow: hidden; }
+#app { position: fixed; inset: var(--zero); }
+
+/* Joined anchors (the hub link) are controls like buttons. */
+a.joined-control { color: var(--text); text-decoration: none; cursor: pointer; }
+a.joined-control:hover { background: var(--hover); }
+
+/* Scrollbars follow the theme. */
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+
+/* A range input drawn as a single line with a square thumb: sits in a bar as a joined control. */
+input[type='range'] { -webkit-appearance: none; appearance: none; background: transparent; height: var(--full); margin: var(--zero); cursor: pointer; }
+input[type='range']::-webkit-slider-runnable-track { height: var(--slider-track); background: var(--strong-line); }
+input[type='range']::-moz-range-track { height: var(--slider-track); background: var(--strong-line); }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: var(--slider-thumb); height: var(--slider-thumb); background: var(--accent); border: var(--line-width) solid var(--strong-line); margin-top: calc((var(--slider-track) - var(--slider-thumb)) / 2); }
+input[type='range']::-moz-range-thumb { width: var(--slider-thumb); height: var(--slider-thumb); border-radius: var(--zero); background: var(--accent); border: var(--line-width) solid var(--strong-line); }
+input[type='range']:focus { outline: none; }

@@ -1,0 +1,14 @@
+import { launch, sleep, watch } from './lib.mjs';
+import fs from 'node:fs';
+const browser = await launch(); const errors=[];
+const page = await browser.newPage(); watch(page, errors);
+await page.evaluateOnNewDocument(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });
+await page.goto('http://localhost:49550/', { waitUntil: 'networkidle0' });
+await page.click('[data-testid=new-level]'); await sleep(300);
+await page.click('[data-testid=lv-apply]'); await sleep(600);
+const [ch] = await Promise.all([page.waitForFileChooser({timeout:4000}).catch(e=>null), (async()=>{await page.keyboard.down('Control'); await page.keyboard.press('o'); await page.keyboard.up('Control');})()]);
+console.log('chooser', !!ch);
+await sleep(800);
+console.log('inputs', await page.evaluate(() => document.querySelectorAll('input[type=file]').length));
+console.log(errors);
+await browser.close();

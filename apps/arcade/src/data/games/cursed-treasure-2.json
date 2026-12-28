@@ -1,0 +1,57 @@
+{
+  "id": "cursed-treasure-2",
+  "title": "Cursed Treasure 2",
+  "series": "Cursed Treasure",
+  "authors": [
+    "IriySoft"
+  ],
+  "publisher": "Armor Games",
+  "year": 2013,
+  "portal": "Newgrounds",
+  "genre": "Tower defense",
+  "tags": [
+    "fantasy",
+    "towers",
+    "gems",
+    "orcs",
+    "spells",
+    "campaign"
+  ],
+  "quick": false,
+  "description": "Sequel to Cursed Treasure. Build Dens, Crypts and Temples on tiles of the matching colour, upgrade them and cast spells to stop the heroes of the king from stealing the gems in your caves.",
+  "history": "Cursed Treasure 2 was made by IriySoft; the Flashpoint database dates it 30 August 2013 and lists Armor Games as publisher, with a Newgrounds page as source. The author notes for version 1.3.0 added the hotkeys P for pause and T for the next wave.",
+  "controls": [
+    [
+      "Mouse",
+      "Pick a tower or spell, then click a tile to place it"
+    ],
+    [
+      "P",
+      "Pause"
+    ],
+    [
+      "T",
+      "Call the next wave"
+    ]
+  ],
+  "swf": "htdocs/uploads.ungrounded.net/624000/624406_CursedTreasure2.swf",
+  "hosts": [],
+  "params": "",
+  "width": 800,
+  "height": 600,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.newgrounds.com/portal/view/624406"
+    }
+  ],
+  "licence": "No licence found; copyright remains with IriySoft; preserved for history; removed on request.",
+  "flashpointId": "f7b79f6e-2522-427d-99af-2a6425039879",
+  "ruffle": "works",
+  "ruffleNotes": "Loads slowly (20 MB). On the title screen click Start, wait for the menu, click Start again, then pick a Local Save slot. The game asks for data.iriysoft.bryansk.ru/ct2_settings.txt, which no longer exists; it plays without it. Online save and ads do not work offline.",
+  "cover": "covers/cursed-treasure-2.jpg"
+}

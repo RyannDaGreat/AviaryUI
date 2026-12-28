@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synth Keys</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="head">
+      <h1><span class="logo">&#9835;</span> Synth Keys</h1>
+      <p class="sub">Play with the mouse, touch, or your keyboard (white: A S D F G H J K L ; ' &mdash; black: W E T Y U O P).</p>
+    </header>
+
+    <div id="unsupported" class="notice" hidden>
+      Sorry, your browser does not support the Web Audio API, so Synth Keys cannot make sound here.
+      Try a recent version of Firefox, Chrome, Edge or Safari.
+    </div>
+    <div id="start-hint" class="notice info">Click a key or press a letter key to start the audio engine.</div>
+
+    <section class="panel controls">
+      <div class="group">
+        <label for="wave">Waveform</label>
+        <select id="wave">
+          <option value="sine">Sine</option>
+          <option value="square">Square</option>
+          <option value="sawtooth" selected>Saw</option>
+          <option value="triangle">Triangle</option>
+        </select>
+      </div>
+      <div class="group">
+        <label>Octave</label>
+        <div class="oct">
+          <button type="button" id="oct-down" aria-label="Octave down">&minus;</button>
+          <output id="oct-val">4</output>
+          <button type="button" id="oct-up" aria-label="Octave up">+</button>
+        </div>
+      </div>
+      <div class="group slider"><label for="attack">Attack <output id="attack-o"></output></label><input id="attack" type="range" min="0.005" max="1.5" step="0.005" value="0.02"></div>
+      <div class="group slider"><label for="decay">Decay <output id="decay-o"></output></label><input id="decay" type="range" min="0.01" max="1.5" step="0.01" value="0.25"></div>
+      <div class="group slider"><label for="sustain">Sustain <output id="sustain-o"></output></label><input id="sustain" type="range" min="0" max="1" step="0.01" value="0.6"></div>
+      <div class="group slider"><label for="release">Release <output id="release-o"></output></label><input id="release" type="range" min="0.02" max="3" step="0.01" value="0.5"></div>
+      <div class="group slider"><label for="volume">Volume <output id="volume-o"></output></label><input id="volume" type="range" min="0" max="1" step="0.01" value="0.6"></div>
+    </section>
+
+    <section class="panel scope-panel">
+      <canvas id="scope" width="900" height="140" aria-label="Oscilloscope"></canvas>
+    </section>
+
+    <section class="panel">
+      <div class="piano" id="piano" role="group" aria-label="Piano keyboard"></div>
+    </section>
+
+    <section class="panel seq-panel">
+      <div class="seq-head">
+        <h2>Drum machine</h2>
+        <button type="button" id="play" class="play">&#9654; Play</button>
+        <div class="group slider bpm">
+          <label for="bpm">Tempo <output id="bpm-o"></output></label>
+          <input id="bpm" type="range" min="60" max="200" step="1" value="110">
+        </div>
+        <button type="button" id="clear" class="ghost">Clear</button>
+      </div>
+      <div id="grid" class="grid"></div>
+    </section>
+  </div>
+  <script src="script.js"></script>
+</body>
+</html>

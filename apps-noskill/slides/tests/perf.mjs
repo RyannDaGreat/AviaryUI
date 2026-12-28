@@ -1,0 +1,21 @@
+import { launch, sleep } from './lib.mjs'
+const browser = await launch()
+try {
+  const page = await browser.newPage(); page.on('console', (m) => { if (m.text().startsWith('PERF')) console.log(m.text()) })
+  await page.setViewport({ width: 1500, height: 900 })
+  const t0 = Date.now()
+  await page.goto('http://localhost:49510/', { waitUntil: 'load' })
+  await page.waitForSelector('[data-testid=demo-photos]')
+  await sleep(300)
+  console.log('start screen ready ms', Date.now() - t0)
+  const t1 = Date.now()
+  await page.click('[data-testid=demo-photos]')
+  await page.waitForSelector('[data-testid=editor]')
+  console.log('open photos demo ms', Date.now() - t1)
+  const t2 = Date.now()
+  await page.evaluate(() => { window.__ps.app.cur = 4 })
+  await sleep(50)
+  console.log('switch slide ms (incl 50 sleep)', Date.now() - t2)
+  const m = await page.metrics()
+  console.log('heap MB', Math.round(m.JSHeapUsedSize / 1e6))
+} finally { await browser.close() }

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>audio test</title>
+<body>
+<p>Penguin Platformer audio test page. Driven by tests/audio-run.mjs (puppeteer), but you can click here and use the console: <code>__audio</code>.</p>
+<script type="module">
+import * as A from '../src/lib/audio.js';
+window.A = A;
+window.errors = [];
+addEventListener('error', (e) => window.errors.push(String(e.message)));
+addEventListener('unhandledrejection', (e) => window.errors.push('rej ' + e.reason));
+// Poll both analysers every 20 ms (their window is ~46 ms) and report peak / rms over `ms`.
+window.measure = (ms) => new Promise((res) => {
+  const a = __audio.analyser, p = __audio.analyserPre;
+  if (!a) return res({ peakPre: 0, peakOut: 0, rms: 0 });
+  const buf = new Float32Array(a.fftSize);
+  let peakPre = 0, peakOut = 0, sum = 0, n = 0;
+  const id = setInterval(() => {
+    p.getFloatTimeDomainData(buf); for (const x of buf) peakPre = Math.max(peakPre, Math.abs(x));
+    a.getFloatTimeDomainData(buf); for (const x of buf) { peakOut = Math.max(peakOut, Math.abs(x)); sum += x * x; n++; }
+  }, 20);
+  setTimeout(() => { clearInterval(id); res({ peakPre, peakOut, rms: Math.sqrt(sum / Math.max(1, n)) }); }, ms);
+});
+window.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+</script>

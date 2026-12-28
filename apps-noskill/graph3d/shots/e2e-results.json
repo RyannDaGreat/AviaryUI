@@ -1,0 +1,121 @@
+{
+  "results": [
+    {
+      "name": "start screen shows with at least 6 demo cards",
+      "ok": true
+    },
+    {
+      "name": "page is NOT a secure context and says so",
+      "ok": true
+    },
+    {
+      "name": "Penguin Suite link goes to ../../",
+      "ok": true
+    },
+    {
+      "name": "open every demo (first from the start screen, rest via the Demos menu)",
+      "ok": true
+    },
+    {
+      "name": "menus open, close with Esc, and list their commands",
+      "ok": true
+    },
+    {
+      "name": "shortcuts dialog opens with ? and closes with Esc",
+      "ok": true
+    },
+    {
+      "name": "syntax guide dialog inserts an example row",
+      "ok": true
+    },
+    {
+      "name": "New graph, then type expressions of every kind",
+      "ok": true
+    },
+    {
+      "name": "errors are explained and unknown variables get a one-click slider",
+      "ok": true
+    },
+    {
+      "name": "undo / redo (keyboard and buttons) restore expression text",
+      "ok": true
+    },
+    {
+      "name": "deleting a row and undoing it brings it back",
+      "ok": true
+    },
+    {
+      "name": "slider: drag with keyboard, then animate with play",
+      "ok": true
+    },
+    {
+      "name": "Space plays and pauses all sliders",
+      "ok": true
+    },
+    {
+      "name": "scene panel: bounds, clip box and display toggles",
+      "ok": true
+    },
+    {
+      "name": "camera: view presets, reset and orbit keys change the camera",
+      "ok": true
+    },
+    {
+      "name": "mouse orbit and wheel zoom work",
+      "ok": true
+    },
+    {
+      "name": "row settings: colour mode, contours, projections, quality",
+      "ok": true
+    },
+    {
+      "name": "trace: hover reports coordinates that satisfy z = a(x²−y²)/4",
+      "ok": true
+    },
+    {
+      "name": "trace on a curve: arrow keys step along the Lorenz trajectory",
+      "ok": true
+    },
+    {
+      "name": "export PNG (download fallback on http)",
+      "ok": true
+    },
+    {
+      "name": "export STL of a surface demo is a valid binary STL",
+      "ok": true
+    },
+    {
+      "name": "STL export with nothing meshable explains why (no silent failure)",
+      "ok": true
+    },
+    {
+      "name": "save to a file (download), edit, then load it back from the file chooser",
+      "ok": true
+    },
+    {
+      "name": "loading a broken file shows an error and keeps the current graph",
+      "ok": true
+    },
+    {
+      "name": "share link round-trips a document (clipboard-less fallback dialog)",
+      "ok": true
+    },
+    {
+      "name": "light theme and a narrow phone layout render",
+      "ok": true
+    },
+    {
+      "name": "autosave restores the last session after a reload",
+      "ok": true
+    },
+    {
+      "name": "secure context: Save uses the picker and Open reads back through it",
+      "ok": true
+    },
+    {
+      "name": "Templates menu adds a row of the chosen kind",
+      "ok": true
+    }
+  ],
+  "consoleLog": []
+}

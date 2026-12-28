@@ -1,0 +1,224 @@
+:root {
+  --ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace;
+  color-scheme: dark;
+
+  --bg: #0a1626;
+  --panel: #0f2038;
+  --panel-2: #0c1a2e;
+  --code-bg: #0b1829;
+  --gutter-bg: #0a1626;
+  --gutter-fg: #4c6b8c;
+  --fg: #e1eefb;
+  --muted: #8aa6c2;
+  --border: #1d3553;
+  --border-faint: #142a44;
+  --border-strong: #2e4f78;
+  --hover: rgba(120, 180, 255, 0.12);
+  --accent: #5cc8ff;
+  --accent-soft: rgba(92, 200, 255, 0.16);
+  --input-bg: #09131f;
+  --code-fg: #d5e4f5;
+  --caret: #ffcf5c;
+  --selection: rgba(92, 160, 255, 0.4);
+  --curline: rgba(120, 180, 255, 0.07);
+  --match: rgba(255, 207, 92, 0.3);
+  --match-cur: rgba(255, 140, 60, 0.55);
+  --match-border: rgba(255, 207, 92, 0.6);
+  --ok: #52e3a4;
+  --warn: #ffc857;
+  --warn-bg: rgba(255, 200, 87, 0.12);
+  --err: #ff7b8a;
+  --err-bg: rgba(255, 90, 110, 0.12);
+  --shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  --status-bg: #0f5a99;
+  --status-fg: #eaf6ff;
+  --status-warn: #ffe08a;
+  --checker-a: #17263b;
+  --checker-b: #1b2d45;
+  --hero-a: rgba(60, 150, 255, 0.22);
+  --hero-b: rgba(92, 255, 200, 0.1);
+
+  --t-comment: #6b87a3;
+  --t-string: #a5e075;
+  --t-number: #ffb86c;
+  --t-keyword: #ff8fb8;
+  --t-literal: #ffb86c;
+  --t-func: #7fd1ff;
+  --t-type: #c9a9ff;
+  --t-punct: #86a4c4;
+  --t-regex: #ff9d7a;
+  --t-tag: #ff8fb8;
+  --t-attr: #ffd479;
+  --t-prop: #7fd1ff;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #eef6fd;
+  --panel: #ffffff;
+  --panel-2: #e6f0fa;
+  --code-bg: #fbfdff;
+  --gutter-bg: #f0f6fc;
+  --gutter-fg: #8aa2bb;
+  --fg: #11263d;
+  --muted: #587592;
+  --border: #d3e2f0;
+  --border-faint: #e6eff7;
+  --border-strong: #b3cbe2;
+  --hover: rgba(30, 100, 180, 0.09);
+  --accent: #0a74c2;
+  --accent-soft: rgba(10, 116, 194, 0.12);
+  --input-bg: #ffffff;
+  --code-fg: #1d3248;
+  --caret: #c25b00;
+  --selection: rgba(40, 130, 230, 0.28);
+  --curline: rgba(30, 100, 180, 0.06);
+  --match: rgba(255, 207, 92, 0.5);
+  --match-cur: rgba(255, 150, 60, 0.6);
+  --match-border: rgba(200, 150, 0, 0.6);
+  --ok: #0b8a55;
+  --warn: #965c00;
+  --warn-bg: #fff3d6;
+  --err: #c4223a;
+  --err-bg: #ffe6ea;
+  --shadow: 0 12px 34px rgba(20, 60, 100, 0.22);
+  --status-bg: #0a74c2;
+  --status-fg: #ffffff;
+  --status-warn: #fff0b0;
+  --checker-a: #e2edf8;
+  --checker-b: #ebf3fb;
+  --hero-a: rgba(60, 150, 255, 0.2);
+  --hero-b: rgba(60, 200, 160, 0.14);
+
+  --t-comment: #7a93ab;
+  --t-string: #2c8a1d;
+  --t-number: #c05a00;
+  --t-keyword: #c2185b;
+  --t-literal: #c05a00;
+  --t-func: #0a6cb0;
+  --t-type: #7a3fc4;
+  --t-punct: #5a7896;
+  --t-regex: #b8431c;
+  --t-tag: #c2185b;
+  --t-attr: #9a6a00;
+  --t-prop: #0a6cb0;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  font-family: var(--ui);
+  background: var(--bg);
+  color: var(--fg);
+  overflow: hidden;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.btn {
+  font: inherit;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+.btn:hover {
+  background: var(--hover);
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #04243a;
+  font-weight: 600;
+}
+.btn.primary:hover {
+  filter: brightness(1.1);
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 8px;
+  font-size: 12.5px;
+}
+.btn.ghost:hover {
+  background: var(--hover);
+}
+
+code {
+  font-family: var(--mono);
+  background: var(--hover);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+/* syntax tokens (used inside {@html}) */
+.t-comment {
+  color: var(--t-comment);
+  font-style: italic;
+}
+.t-string {
+  color: var(--t-string);
+}
+.t-number {
+  color: var(--t-number);
+}
+.t-keyword {
+  color: var(--t-keyword);
+}
+.t-literal {
+  color: var(--t-literal);
+}
+.t-func {
+  color: var(--t-func);
+}
+.t-type {
+  color: var(--t-type);
+}
+.t-punct {
+  color: var(--t-punct);
+}
+.t-regex {
+  color: var(--t-regex);
+}
+.t-tag {
+  color: var(--t-tag);
+}
+.t-attr {
+  color: var(--t-attr);
+}
+.t-prop {
+  color: var(--t-prop);
+}
+
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

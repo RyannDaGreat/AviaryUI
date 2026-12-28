@@ -1,0 +1,30 @@
+{
+  "id": "fancy-pants-adventures-world-1",
+  "title": "The Fancy Pants Adventures: World 1",
+  "series": "The Fancy Pants Adventures",
+  "authors": ["Brad Borne", "Geier Arnold (music)"],
+  "publisher": "Kongregate",
+  "year": 2006,
+  "portal": "Newgrounds",
+  "genre": "Platformer",
+  "tags": ["stick figure", "speed", "momentum", "hand-drawn"],
+  "quick": false,
+  "description": "A stick figure with spiky hair and orange pants runs, slides and bounces through hand-drawn slopes, collecting squiggles and stomping spiders, with a focus on momentum.",
+  "history": "Brad Borne released World 1 in 2006 under the name DrNeroCF, with music by Geier Arnold. It grew into a long series (World 2 and 3, then commercial versions). This is the later 1.7 build, which has a door-based menu and a hook to World 2.",
+  "controls": [["Left / Right", "Run"], ["S", "Jump"], ["Up", "Open a door"], ["Down", "Duck; duck on a slope to slide and roll"], ["Space", "Pause"], ["Q", "Cycle quality"], ["M", "Mute music"]],
+  "swf": "htdocs/uploads.ungrounded.net/301000/301341_The_Fancy_Pants_Adventures.swf",
+  "hosts": [],
+  "params": "",
+  "width": 720,
+  "height": 480,
+  "sources": [
+    {"label": "Flashpoint archive", "url": "https://flashpointarchive.org/"},
+    {"label": "Original file URL", "url": "http://uploads.ungrounded.net/301000/301341_The_Fancy_Pants_Adventures.swf"},
+    {"label": "Original game page", "url": "https://www.kongregate.com/games/DrNeroCF/the-fancy-pants-adventures"}
+  ],
+  "licence": "No licence found; copyright remains with Brad Borne; preserved for history; removed on request.",
+  "flashpointId": "8cbb824f-73f1-49fe-9390-79e2295e4598",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title door-menu into World 1. Hold keys for movement; the MochiBot call fails harmlessly (offline). The World 2 door was not tested.",
+  "cover": "covers/fancy-pants-adventures-world-1.jpg"
+}

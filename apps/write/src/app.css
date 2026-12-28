@@ -1,0 +1,174 @@
+/* Penguin Write: app tokens and the document's typography. Interface sizes come from the kit's unit tokens; document
+   sizes are print units (pt, in) from the style set (--d-*), because a document is laid out for paper. */
+
+:root {
+  --font-code: "JetBrains Mono Variable", "JetBrains Mono", monospace;  /* bundled (@fontsource-variable/jetbrains-mono) */
+  --menu-row-height: calc(var(--toolbar-height) / 2);  /* menu rows are half a square (kit default was 18px) */
+  --nav-row-height: calc(var(--toolbar-height) * 3 / 4);  /* an outline row: the kit's list-row height */
+  --group-gap: calc(var(--toolbar-height) / 3);  /* empty space that separates control groups in a ribbon bar */
+  --swatch-size: calc(var(--toolbar-height) / 2);  /* a colour swatch: half a square, so a palette row is one menu row */
+  --page-shadow: 0 1px 3px rgb(0 0 0 / 22%), 0 6px 18px rgb(0 0 0 / 10%);  /* a sheet of paper lifted off the desk */
+  --desk: color-mix(in srgb, var(--background) 94%, var(--text) 6%);  /* the surface the pages lie on; opaque (the weights sum to 100%), so an overlay on it hides the pages */
+  --paper: #ffffff;  /* pages are white in both modes: the document is printed */
+  --paper-ink-muted: #6b6f76;  /* headers, footers and footnote rules on the white page */
+  --find-match: #ffe14d;  /* find matches: black on yellow (theme requirement) */
+  --find-current: #ff9b2e;
+  --comment-mark: #ffd86b;
+  --insert-ink: #1f7a3c;
+  --delete-ink: #b3261e;
+  --scrollbar-size: calc(var(--toolbar-height) / 4);
+  --panel-width: calc(9 * var(--toolbar-step) + var(--line-width));  /* the outline pane: nine squares */
+  --review-width: calc(11 * var(--toolbar-step) + var(--line-width));  /* the comments pane: eleven squares, room for a quote and a reply */
+  --panel-time: 0.18s;  /* a pane slides in and the page moves over in this time */
+  --pane-layer: calc(var(--raised-bar-layer) - 1);  /* panes and the start gallery: under a hovered bar, which draws its bottom edge over their top line */
+  --recede-opacity: 0.1;  /* bars while the user types: there if you look, not in the way */
+  --recede-time: 0.4s;
+  --thumb-scale: 0.3;  /* a start-screen card draws its page at this fraction of true size */
+}
+:root[data-theme='dark'] { --page-shadow: 0 1px 3px rgb(0 0 0 / 60%), 0 8px 24px rgb(0 0 0 / 40%); --desk: color-mix(in srgb, var(--background) 92%, black); }
+
+body { overflow: hidden; }
+
+/* Chrome that recedes: while the user types (.receded), or always in focus mode, the bars fade; the pointer or focus brings them back. They keep their place. */
+.recede { transition: opacity var(--recede-time); }
+.app.receded .recede:not(:hover, :focus-within), .app.focus .recede:not(:hover, :focus-within) { opacity: var(--recede-opacity); }
+.app.focus .recede:not(:hover, :focus-within) { opacity: 0; }
+
+/* Panes that slide over the desk (outline at the left, comments at the right) and the find panel at the top right. */
+.panel { position: absolute; top: var(--zero); bottom: var(--zero); z-index: var(--pane-layer); display: flex; flex-direction: column; width: var(--panel-width);
+  background: var(--panel); border-right: var(--line-width) solid var(--line); left: var(--zero); }
+.panel.right { left: auto; right: var(--zero); width: var(--review-width); border-right: 0; border-left: var(--line-width) solid var(--line); }
+.panel .foot { margin-top: calc(-1 * var(--line-width)); }
+.find { position: absolute; top: var(--zero); right: var(--zero); z-index: var(--overlay-z-index); width: calc(15 * var(--toolbar-step) + var(--line-width)); max-width: var(--full); background: var(--panel); }
+.app-scroll::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
+.app-scroll::-webkit-scrollbar-thumb { background: var(--strong-line); }
+.app-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- Document typography (inside the page stack) ---------- */
+.pw-doc { color: var(--d-ink); font-family: var(--d-body); font-size: var(--d-size); line-height: var(--d-line); letter-spacing: normal;
+  font-kerning: normal; font-variant-ligatures: common-ligatures; text-rendering: optimizeLegibility; hyphens: manual; }
+.pw-doc .ProseMirror { outline: none; display: flex; flex-direction: column; min-height: 1em; white-space: pre-wrap; word-wrap: break-word; caret-color: var(--d-ink); }  /* a flex column: margins between blocks never collapse, so the pagination formula holds */
+.pw-doc .ProseMirror > * { flex: none; }
+.pw-doc .ProseMirror > :first-child { margin-top: 0; }
+.pw-doc p { margin: 0 0 var(--d-after); }
+.pw-doc p + p:not([style*='text-indent']):not(.ps-title, .ps-subtitle, .ps-caption) { text-indent: var(--d-indent); }
+.pw-doc :is(h1, h2, h3, h4) { font-family: var(--d-heading); color: var(--d-heading-ink); font-weight: var(--d-heading-weight); text-transform: var(--d-heading-case);
+  letter-spacing: var(--d-heading-tracking); line-height: 1.2; margin: 0; }
+.pw-doc h1 { font-size: calc(var(--d-size) * 2); margin: calc(var(--d-size) * 1.4) 0 calc(var(--d-size) * 0.6); }
+.pw-doc h2 { font-size: calc(var(--d-size) * 1.5); margin: calc(var(--d-size) * 1.2) 0 calc(var(--d-size) * 0.5); }
+.pw-doc h3 { font-size: calc(var(--d-size) * 1.22); margin: calc(var(--d-size) * 1) 0 calc(var(--d-size) * 0.4); }
+.pw-doc h4 { font-size: var(--d-size); font-style: italic; margin: calc(var(--d-size) * 0.9) 0 calc(var(--d-size) * 0.3); }
+.pw-doc .ps-title { font-family: var(--d-heading); color: var(--d-heading-ink); font-size: calc(var(--d-size) * 2.8); line-height: 1.1; font-weight: var(--d-heading-weight);
+  letter-spacing: var(--d-heading-tracking); margin: 0 0 calc(var(--d-size) * 0.4); text-indent: 0; }
+.pw-doc .ps-subtitle { font-family: var(--d-heading); color: var(--d-accent); font-size: calc(var(--d-size) * 1.35); line-height: 1.3; margin: 0 0 calc(var(--d-size) * 1.2); text-indent: 0; }
+.pw-doc .ps-caption { font-size: calc(var(--d-size) * 0.85); color: color-mix(in srgb, var(--d-ink) 72%, white); font-style: italic; margin: calc(var(--d-size) * 0.3) 0 var(--d-size); text-indent: 0; }
+.pw-doc .ps-small { font-size: calc(var(--d-size) * 0.8); text-indent: 0; }
+.pw-doc blockquote { margin: calc(var(--d-size) * 0.8) 0; padding: 0; color: color-mix(in srgb, var(--d-ink) 82%, white); font-style: italic; }
+/* The bar is drawn on each child, not on the quote: a page break inside a quote then leaves a gap, not a bar through the footnotes and footer. */
+.pw-doc blockquote > :not(.pg-spacer) { margin-bottom: 0; padding: 0 0 var(--d-after) calc(var(--d-size) * 1.2); border-left: 3px solid var(--d-accent); }
+.pw-doc blockquote > :nth-last-child(1 of :not(.pg-spacer)) { padding-bottom: 0; }
+.pw-doc pre { margin: 0 0 var(--d-after); padding: calc(var(--d-size) * 0.7) calc(var(--d-size) * 0.9); background: #f5f6f8; border: 1px solid #e1e4e8; border-radius: 3px;
+  font-family: 'JetBrains Mono Variable', monospace; font-size: calc(var(--d-size) * 0.85); line-height: 1.5; white-space: pre-wrap; }
+.pw-doc code { font-family: 'JetBrains Mono Variable', monospace; font-size: 0.88em; background: #f1f2f4; padding: 0.05em 0.25em; border-radius: 2px; }
+.pw-doc pre code { background: none; padding: 0; font-size: inherit; }
+.pw-doc a { color: var(--d-accent); text-decoration: underline; text-underline-offset: 0.15em; }
+.pw-doc hr { border: 0; border-top: 1px solid color-mix(in srgb, var(--d-ink) 25%, white); margin: calc(var(--d-size) * 1.2) 0; }
+.pw-doc :is(ul, ol) { margin: 0 0 var(--d-after); padding-left: 0.3in; }
+.pw-doc li > p { margin-bottom: calc(var(--d-after) / 3); text-indent: 0 !important; }
+.pw-doc li::marker { color: var(--d-accent); }
+.pw-doc ul[data-type='taskList'] { list-style: none; padding-left: 0.05in; }
+.pw-doc ul[data-type='taskList'] li { display: flex; gap: 0.08in; align-items: baseline; }
+.pw-doc ul[data-type='taskList'] li > label { flex: none; user-select: none; }
+.pw-doc ul[data-type='taskList'] li > div { flex: 1; }
+.pw-doc ul[data-type='taskList'] input { accent-color: var(--d-accent); }
+.pw-doc .small-caps { font-variant: small-caps; letter-spacing: 0.03em; }
+.pw-doc mark { padding: 0 0.04em; border-radius: 1px; color: inherit; }
+.pw-doc p[data-drop-cap]::first-letter { float: left; font-family: var(--d-heading); font-size: calc(var(--d-size) * var(--d-line) * 3.1); line-height: 0.82;
+  padding: 0.04em 0.06em 0 0; color: var(--d-accent); font-weight: var(--d-heading-weight); }
+
+/* Tables */
+.pw-doc .tableWrapper { margin: calc(var(--d-size) * 0.4) 0 var(--d-size); overflow-x: auto; }
+.pw-doc table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 0.94em; line-height: 1.35; }
+.pw-doc :is(td, th) { border: 1px solid #c9ced6; padding: 0.04in 0.07in; vertical-align: top; position: relative; text-align: left; }
+.pw-doc :is(td, th) > p { margin: 0; text-indent: 0 !important; }
+.pw-doc th { font-weight: 650; background: #f1f3f6; }
+.pw-doc table[data-tstyle='plain'] :is(td, th) { border-width: 0 0 1px; border-color: #d5d9df; }
+.pw-doc table[data-tstyle='plain'] th { background: none; border-bottom: 1.5px solid var(--d-ink); }
+.pw-doc table[data-tstyle='striped'] :is(td, th) { border: 0; }
+.pw-doc table[data-tstyle='striped'] tr:nth-child(even) td { background: #f3f5f8; }
+.pw-doc table[data-tstyle='striped'] th { background: none; border-bottom: 1.5px solid var(--d-accent); color: var(--d-heading-ink); }
+.pw-doc table[data-tstyle='accent'] th { background: var(--d-accent); color: #fff; border-color: var(--d-accent); }
+.pw-doc table[data-tstyle='accent'] td { border-color: color-mix(in srgb, var(--d-accent) 30%, white); }
+.pw-doc .selectedCell::after { content: ''; position: absolute; inset: 0; background: rgb(60 110 220 / 18%); pointer-events: none; }
+.pw-doc .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: 0; width: 4px; background: var(--d-accent); pointer-events: none; }
+.pw-doc.resize-cursor { cursor: col-resize; }
+.pw-doc tr.pg-row > td { border: 0 !important; padding: 0 !important; background: none !important; }
+
+/* Pictures */
+.pw-doc .pw-image { position: relative; display: inline-block; max-width: 100%; line-height: 0; vertical-align: bottom; }
+.pw-doc .pw-image img { width: 100%; height: auto; display: block; border-radius: 1px; }
+.pw-doc .pw-image.wrap-block { display: block; margin: 0.08in auto; }
+.pw-doc .pw-image.wrap-block.align-left { margin-left: 0; }
+.pw-doc .pw-image.wrap-block.align-right { margin-right: 0; }
+.pw-doc .pw-image.wrap-left { float: left; margin: 0.04in 0.18in 0.08in 0; }
+.pw-doc .pw-image.wrap-right { float: right; margin: 0.04in 0 0.08in 0.18in; }
+.pw-doc .pw-image:not(.wrap-block, .wrap-left, .wrap-right) { max-width: 100%; }
+.pw-doc .pw-image .pw-handle { display: none; position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid #2f6fe4; z-index: 1; }
+.pw-doc .pw-image.ProseMirror-selectednode { outline: 2px solid #2f6fe4; outline-offset: 1px; }
+.pw-doc .pw-image.ProseMirror-selectednode .pw-handle { display: block; }
+.pw-handle.nw { left: -5px; top: -5px; cursor: nwse-resize; } .pw-handle.ne { right: -5px; top: -5px; cursor: nesw-resize; }
+.pw-handle.sw { left: -5px; bottom: -5px; cursor: nesw-resize; } .pw-handle.se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+
+/* Footnote references, page breaks, table of contents */
+.pw-doc sup.pw-fn { font-size: 0.68em; line-height: 0; vertical-align: super; color: var(--d-accent); cursor: pointer; padding: 0 0.05em; font-variant-numeric: lining-nums; }
+.pw-doc sup.pw-fn::after { content: attr(data-n); }
+.pw-doc sup.pw-fn.ProseMirror-selectednode { background: rgb(47 111 228 / 20%); outline: none; }
+.pw-doc .pw-page-break { height: 0; position: relative; }
+.pw-doc .pw-page-break.ProseMirror-selectednode::after { content: ''; position: absolute; left: 0; right: 0; top: -2px; border-top: 2px solid #2f6fe4; }
+.pw-doc.draft .pw-page-break { height: auto; margin: 0.15in 0; border-top: 1px dashed #9aa3ad; text-align: center; }
+.pw-doc.draft .pw-page-break::before { content: 'Page break'; position: relative; top: -0.6em; padding: 0 0.6em; background: var(--paper); color: #7c848e; font: 9pt var(--d-body); }
+.pw-doc .pw-toc { margin: 0 0 var(--d-size); user-select: none; cursor: default; }
+.pw-doc .pw-toc.ProseMirror-selectednode { outline: 2px solid #2f6fe4; outline-offset: 4px; }
+.pw-doc .pw-toc-title { font-family: var(--d-heading); color: var(--d-heading-ink); font-size: calc(var(--d-size) * 1.5); font-weight: var(--d-heading-weight); margin-bottom: calc(var(--d-size) * 0.7);
+  text-transform: var(--d-heading-case); letter-spacing: var(--d-heading-tracking); }
+.pw-doc .pw-toc-row { display: flex; align-items: baseline; gap: 0.06in; color: inherit; text-decoration: none; padding: 0.02in 0; }
+.pw-doc .pw-toc-row:hover .pw-toc-text { color: var(--d-accent); text-decoration: underline; }
+.pw-doc .pw-toc-row.level-1 { font-weight: 600; margin-top: 0.05in; }
+.pw-doc .pw-toc-row.level-2 { padding-left: 0.25in; }
+.pw-doc .pw-toc-row.level-3 { padding-left: 0.5in; font-size: 0.95em; }
+.pw-doc .pw-toc-row.level-4 { padding-left: 0.75in; font-size: 0.92em; }
+.pw-doc .pw-toc-leader { flex: 1; border-bottom: 1.5px dotted color-mix(in srgb, var(--d-ink) 40%, white); transform: translateY(-0.25em); min-width: 0.3in; }
+.pw-doc .pw-toc-page { font-variant-numeric: tabular-nums; }
+.pw-doc .pw-toc-empty { color: #7c848e; font-style: italic; }
+
+/* Spacers inserted by the pagination engine */
+.pw-doc .pg-spacer { user-select: none; pointer-events: none; }
+.pw-doc div.pg-spacer { display: block; flex: none; margin: 0; }
+.pw-doc span.pg-inline { display: inline-block; width: 100%; vertical-align: top; text-indent: 0; }
+.pw-measuring .pg-spacer { display: none !important; }
+
+/* Find matches and the editor's own selection marks */
+.pw-doc .ProseMirror-search-match { background: var(--find-match); color: #000; }
+.pw-doc .ProseMirror-active-search-match { background: var(--find-current); color: #000; outline: 1px solid #c26a00; }
+.pw-doc .ProseMirror-gapcursor:after { border-top-color: var(--d-ink); }
+.pw-doc .ProseMirror-selectednode { outline: 2px solid #2f6fe4; }
+.pw-doc ::selection { background: rgb(66 133 244 / 28%); }
+.pw-doc .is-editor-empty:first-child::before { content: attr(data-placeholder); color: #a0a6ad; float: left; height: 0; pointer-events: none; }
+
+/* Printing: only the static copy of the pages (PageView.print) is printed, at true size. */
+#print-root { display: none; }
+@media print {
+  html, body { height: auto; overflow: visible; background: #fff; }
+  body > :not(#print-root) { display: none !important; }
+  #print-root { display: block; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #print-root .pw-stack { position: relative; }
+  #print-root :is(.sheet, .pw-stack) { box-shadow: none !important; }
+  #print-root .measurer { display: none; }
+}
+
+/* Below this width the two bars scroll sideways (kit scroll-edges) instead of squeezing their controls. Menus are position: fixed, so they are not clipped. */
+@media (max-width: 1280px) {
+  .scroll-bar { overflow: auto hidden; scrollbar-width: none; }
+  .scroll-bar > :is(.hub, .brand, .bar-slot, .joined-control, .icon-button, .save-state) { flex-shrink: 0; }
+  .title-field { min-width: calc(6 * var(--toolbar-step)); }
+}

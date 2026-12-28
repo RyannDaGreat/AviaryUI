@@ -1,0 +1,68 @@
+{
+  "id": "territory-war",
+  "title": "Territory War",
+  "series": "Territory War",
+  "authors": [
+    "Shawn Tanner (Afro Ninja Productions)"
+  ],
+  "publisher": "Armor Games",
+  "year": 2006,
+  "portal": "Armor Games",
+  "genre": "Strategy",
+  "tags": [
+    "artillery",
+    "turn-based",
+    "stickmen",
+    "hats",
+    "two player"
+  ],
+  "quick": false,
+  "description": "Turn-based stickman artillery: teams of fighters move, pick weapons and lob shots across destructible maps, against the CPU or a second player. Missions, challenges and a custom battle mode earn hats and maps.",
+  "history": "Territory War is credited on its title screen to Shawn Tanner, copyright 2006 Afro Ninja Productions, and was released with Armor Games on 21 March 2006. The series continued with Territory War Online and Territory War 3 from XGen Studios.",
+  "controls": [
+    [
+      "Mouse",
+      "Menus, choose actions and aim shots"
+    ],
+    [
+      "1 / 2",
+      "Move / Stay"
+    ],
+    [
+      "V",
+      "View map"
+    ],
+    [
+      "Q",
+      "Quit game"
+    ],
+    [
+      "M",
+      "Music on or off"
+    ]
+  ],
+  "swf": "htdocs/cache.armorgames.com/files/games/territory-war-279.swf",
+  "hosts": [],
+  "params": "",
+  "width": 650,
+  "height": 500,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://cache.armorgames.com/files/games/territory-war-279.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://armorgames.com/play/279/territory-war"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "1bcc6eba-48b4-408a-ab31-5f530cbabd8a",
+  "ruffle": "works",
+  "ruffleNotes": "Tested from the title screen through Custom Battle (Player 1 vs CPU, The Island) to the first turn; firing shots was not tested. Armor Games sponsor intro can be skipped with the Skip button.",
+  "cover": "covers/territory-war.jpg"
+}

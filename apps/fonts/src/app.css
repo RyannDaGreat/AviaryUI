@@ -1,0 +1,29 @@
+/* Penguin Type: page-level rules. Every size is a token (aviary kit) or a named token below. */
+.theme-layout.app { position: fixed; inset: var(--zero); display: flex; flex-direction: column; background: var(--background); color: var(--text); }
+.app > .view { flex: 1; min-height: var(--zero); position: relative; display: flex; flex-direction: column; margin-top: calc(-1 * var(--line-width)); }  /* shares the app bar's bottom line */
+.app > .view > * { flex: 1; min-height: var(--zero); }
+.app > .view > .editor-slot[hidden] { display: none; }
+.app > .view > .editor-slot { display: flex; flex-direction: column; }
+.app > .view > .editor-slot > * { flex: 1; min-height: var(--zero); }
+.app > .status { margin-top: calc(-1 * var(--line-width)); }
+.status .credit { overflow: hidden; text-overflow: ellipsis; }
+.status-message { color: var(--text); }
+.notice { margin: var(--space-large); color: var(--muted); }
+
+/* The hub link is an anchor styled like a button.theme-control. */
+a.joined-control { background: var(--panel); color: var(--text); text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+a.joined-control:hover { background: var(--hover); }
+.bar-slot .dd-trigger iconify-icon:last-child { margin-left: auto; }
+.dropdown-value { flex: 1; min-width: var(--zero); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+:root { --card-foot: calc(var(--toolbar-step) / 2); }  /* a specimen card's foot line: half a square */
+
+/* Detail dialog: tall, with its bars and panel filling the body. */
+:root { --glyph-cell: calc(1.5 * var(--toolbar-height)); --glyph-size: calc(0.7 * var(--toolbar-height)); --detail-name-size: calc(0.45 * var(--toolbar-height)); --detail-sample-size: calc(0.5 * var(--toolbar-height)); --dialog-height: 86vh; }
+:root body dialog.modal.detail { height: var(--dialog-height); max-height: var(--dialog-height); }
+:root body dialog.modal.detail[open] { display: flex; flex-direction: column; }
+:root body dialog.modal.detail > .body { flex: 1; min-height: var(--zero); padding: var(--space-large) var(--space-large) var(--zero); display: flex; flex-direction: column; }
+.detail .panel { flex: 1; min-height: var(--zero); margin-top: calc(-1 * var(--line-width)); border: var(--line-width) solid var(--line); background: var(--panel); overflow: hidden; }
+.detail .problem { margin: var(--space-large); color: var(--color-error); }
+:root { --pair-head-size: calc(0.55 * var(--toolbar-height)); --pair-text-size: calc(0.36 * var(--toolbar-height)); }
+:root { --feature-preview-size: calc(0.8 * var(--toolbar-height)); }
+.family-slot { max-width: calc(4 * var(--toolbar-step) + var(--line-width)); }  /* the colour family names fit in four squares */

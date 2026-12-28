@@ -1,0 +1,47 @@
+{
+  "id": "samorost",
+  "title": "Samorost",
+  "series": "Samorost",
+  "authors": [
+    "Amanita Design"
+  ],
+  "publisher": "Amanita Design",
+  "year": 2003,
+  "portal": "Amanita Design",
+  "genre": "Adventure",
+  "tags": [
+    "point and click",
+    "space",
+    "gnome",
+    "surreal"
+  ],
+  "quick": false,
+  "description": "A short point-and-click adventure: a little white gnome must save his home asteroid from a collision by solving puzzles in strange, photographic worlds, all with the mouse.",
+  "history": "The first Samorost, made by Amanita Design in 2003 (Jakub Dvorsky's studio), nominated for a Webby Award in 2004 and a Top Talent Award in 2003 according to the Flashpoint notes. It led to Samorost 2 and, later, Machinarium.",
+  "controls": [
+    [
+      "Mouse",
+      "Click to look, move and use things"
+    ]
+  ],
+  "swf": "htdocs/amanita-design.net/samorost-1/main.swf",
+  "hosts": [],
+  "params": "",
+  "width": 950,
+  "height": 750,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://amanita-design.net/samorost-1/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Amanita Design; preserved for history; removed on request.",
+  "flashpointId": "6e0b557e-4242-48ab-8999-7269aee4ef10",
+  "ruffle": "works",
+  "ruffleNotes": "Opening scenes play and animate. The 'click here to play Samorost 2' text at the bottom is a web link; it was not tested.",
+  "cover": "covers/samorost.jpg"
+}

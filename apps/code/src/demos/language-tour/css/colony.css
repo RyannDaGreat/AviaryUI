@@ -1,0 +1,44 @@
+/* Penguin colony census: a table with a color per status. */
+:root {
+  --ice: #eaf4fb;
+  --ink: #12263a;
+  --thriving: #1f9d55;
+  --stable: #d99a1c;
+  --fragile: #cf3b3b;
+}
+
+.census {
+  width: 100%;
+  max-width: 32rem;
+  border-collapse: collapse;
+  font: 0.95rem/1.5 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--ice);
+}
+
+.census th,
+.census td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
+}
+
+.census td.birds { text-align: right; font-variant-numeric: tabular-nums; }
+
+.status::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status.thriving { color: var(--thriving); }
+.status.stable   { color: var(--stable); }
+.status.fragile  { color: var(--fragile); }
+
+@media (max-width: 480px) {
+  .census { font-size: 0.85rem; }
+}

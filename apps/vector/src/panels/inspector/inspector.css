@@ -1,0 +1,86 @@
+/* The Inspector's layout, scoped under .inspector. A row is a strip of bordered cells that overlap by one line, rows overlap by one
+   line: every seam is a single pixel, and a hovered or focused cell shows all four of its edges. Sizes come from the unit tokens
+   and the --ins-* tokens at the end of app.css. `:root body` matches the specificity of the kit's rules for .joined-controls. */
+
+.inspector { padding-top: var(--line-width); background: var(--panel); min-width: var(--zero); overflow-x: clip; }  /* the first row's top line is the header bar's bottom line */
+
+/* Rows */
+.inspector .ins-row { position: relative; display: flex; align-items: stretch; height: var(--row-height); margin-top: calc(-1 * var(--line-width)); }
+.inspector .ins-row.tall { height: var(--toolbar-height); }
+.inspector .ins-row.area { height: var(--ins-picker-height); }
+.inspector .ins-grid { display: grid; grid-template-columns: repeat(var(--ins-swatch-columns), 1fr); margin-top: calc(-1 * var(--line-width)); padding: var(--zero) var(--line-width) var(--line-width) var(--zero); }  /* the last chips' bottom and right lines land on the next row's top line and the pane edge */
+.inspector .ins-grid > * { margin: var(--zero) calc(-1 * var(--line-width)) calc(-1 * var(--line-width)) var(--zero); height: var(--row-height); }
+.inspector .ins-note { display: flex; align-items: center; height: var(--row-height); margin-top: calc(-1 * var(--line-width)); padding: var(--zero) var(--text-inset); color: var(--muted); font-size: var(--font-size-small); border: var(--line-width) solid var(--line); }
+
+/* Cells: bordered, overlapping by one line (the kit's .joined-controls rules draw the border, the overlap and the hover frame). */
+.inspector .ins-cell { flex: 1 1 var(--zero); display: flex; align-items: center; min-width: var(--zero); padding: var(--zero) var(--text-inset); font-size: var(--font-size-small); background: var(--panel); color: var(--text); }
+:root body .inspector .ins-row > .ins-cell:first-child, :root body .inspector .ins-row > .ins-slot:first-child { margin-left: var(--zero); }
+:root body .inspector .ins-row > .ins-slot:not(:first-child) { margin-left: calc(-1 * var(--line-width)); }
+.inspector .ins-slot { flex: 1 1 var(--zero); display: flex; min-width: var(--zero); height: var(--full); }
+:root body .inspector .ins-slot :is(.dd, .searchable-dropdown, button.dd-trigger.theme-control) { width: var(--full); height: var(--full); margin-left: var(--zero); }
+:root body .inspector .ins-slot button.dd-trigger.theme-control { padding: var(--zero) var(--text-inset); font-size: var(--font-size-small); justify-content: space-between; }
+.inspector .ins-slot .dd-trigger-label { min-width: var(--zero); }
+:root body .inspector .ins-slot .dd-menu { position: fixed; top: var(--zero); left: var(--zero); right: auto; width: max-content; visibility: hidden; z-index: var(--overlay-z-index); }  /* Select.svelte places it in the window, then shows it */
+.inspector .ins-label { flex: none; width: var(--ins-label-width); color: var(--muted); letter-spacing: var(--letter-spacing); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--panel); }
+.inspector .ins-wide { flex: 2 1 var(--zero); }
+.inspector .ins-square { flex: none; width: var(--row-height); padding: var(--zero); justify-content: center; }
+.inspector .ins-row.tall .ins-square { width: var(--toolbar-height); }
+.inspector .ins-readout { color: var(--muted); font-family: var(--font-code); }
+
+/* A numeric field: a short key (also the drag handle), the value, an optional unit. */
+.inspector .ins-field { gap: var(--space-small); cursor: text; }
+.inspector .ins-key { flex: none; color: var(--muted); text-transform: uppercase; letter-spacing: var(--letter-spacing); cursor: ew-resize; user-select: none; }
+.inspector .ins-field input { flex: 1; width: var(--zero); min-width: var(--zero); height: var(--full); border: var(--zero); background: transparent; color: var(--text); font-family: var(--font-code); font-size: var(--font-size-small); text-align: right; outline: none; padding: var(--zero); }
+.inspector .ins-field input::placeholder { color: var(--muted); font-family: var(--font-interface); }
+.inspector .ins-unit { flex: none; color: var(--muted); }
+.inspector .ins-field.text input { text-align: left; font-family: var(--font-interface); }
+:root body .inspector .joined-control:focus-within { z-index: var(--sticky-layer); border-color: var(--strong-line); }
+/* TextField's key is not a scrub handle */
+.inspector .ins-field.text .ins-key { cursor: default; }
+.inspector .ins-field.disabled { opacity: var(--disabled-ink); }
+.inspector .ins-field.disabled .ins-key { cursor: default; }
+
+/* Buttons in rows: text segments and icon squares; pressed = filled with the selection colour. */
+.inspector button.ins-cell { justify-content: center; gap: var(--space-small); }
+.inspector :is(button.ins-cell, .ins-grid > button) iconify-icon { flex: none; font-size: var(--ins-icon-size); }
+:root body .inspector .ins-cell[aria-pressed="true"] { background: var(--selection); color: var(--accent); }
+.inspector button.ins-cell:disabled { cursor: default; }
+
+/* Section header */
+:root body .inspector button.ins-head { flex: 1; justify-content: flex-start; gap: var(--space-small); background: var(--raised); color: var(--text); letter-spacing: var(--letter-spacing); padding: var(--zero) var(--text-inset); }
+:root body .inspector button.ins-head:hover:not(:disabled) { background: var(--hover); }
+.inspector .ins-head iconify-icon { color: var(--muted); }
+
+/* A colour chip: the colour over a checkerboard, filling the whole square cell */
+.inspector .ins-chip { background: linear-gradient(var(--chip), var(--chip)), repeating-conic-gradient(var(--ins-check-a) 0 25%, var(--ins-check-b) 0 50%) 0 0 / calc(2 * var(--ins-check-size)) calc(2 * var(--ins-check-size)); }
+:root body .inspector button.ins-chip { padding: var(--zero); }
+:root body .inspector button.ins-chip:hover:not(:disabled) { background: linear-gradient(var(--chip), var(--chip)), repeating-conic-gradient(var(--ins-check-a) 0 25%, var(--ins-check-b) 0 50%) 0 0 / calc(2 * var(--ins-check-size)) calc(2 * var(--ins-check-size)); }
+.inspector .ins-chip.mixed { background: var(--panel); color: var(--muted); }
+
+/* Swatch chips (plain buttons in .ins-grid): their own borders, overlapping, with the four-edge hover frame */
+.inspector .ins-grid > button { position: relative; padding: var(--zero); border: var(--line-width) solid var(--line); border-radius: var(--zero); cursor: pointer; display: grid; place-items: center; color: var(--muted); }
+.inspector .ins-grid > button:hover, .inspector .ins-grid > button:focus { z-index: var(--sticky-layer); border-color: var(--strong-line); outline: none; }
+.inspector .ins-grid > button:disabled { cursor: default; }
+.inspector .ins-grid > button.swatch { background: linear-gradient(var(--chip), var(--chip)), repeating-conic-gradient(var(--ins-check-a) 0 25%, var(--ins-check-b) 0 50%) 0 0 / calc(2 * var(--ins-check-size)) calc(2 * var(--ins-check-size)); }
+.inspector .ins-grid > button:not(.swatch) { background: var(--panel); }
+.inspector .ins-grid > button:not(.swatch):hover:not(:disabled) { background: var(--hover); }
+.inspector .ins-grid > button.swatch.removing { color: var(--text); }
+.inspector .ins-grid > button.swatch.removing iconify-icon { background: var(--panel); border-radius: var(--zero); }
+
+/* Colour picker: area, hue strip, alpha strip. Thumbs stay inside their tracks. */
+.inspector .ins-track { position: relative; flex: 1; padding: var(--zero); cursor: crosshair; touch-action: none; overflow: hidden; }
+.inspector .ins-track:focus { outline: none; }
+.inspector .ins-hue { background: var(--ins-hue-ramp); }
+.inspector .ins-alpha { background: linear-gradient(to right, transparent, var(--chip)), repeating-conic-gradient(var(--ins-check-a) 0 25%, var(--ins-check-b) 0 50%) 0 0 / calc(2 * var(--ins-check-size)) calc(2 * var(--ins-check-size)); }
+.inspector .ins-sv { background: linear-gradient(to top, var(--ins-black), transparent), linear-gradient(to right, var(--ins-white), var(--hue)); }
+.inspector .ins-thumb { position: absolute; pointer-events: none; border: var(--line-width) solid var(--text); outline: var(--line-width) solid var(--panel); }
+.inspector .ins-thumb.round { width: var(--ins-marker-width); height: var(--ins-marker-width); border-radius: 50%; }
+.inspector .ins-thumb.bar { top: var(--zero); bottom: var(--zero); width: var(--ins-thumb-width); }
+
+/* Gradient bar: the track is padded by half a marker so end stops sit fully inside the cell; markers are buttons */
+.inspector .ins-bar { position: relative; flex: 1; padding: var(--zero) calc(var(--ins-marker-width) / 2); cursor: copy; }
+.inspector .ins-bar-fill { position: absolute; inset: var(--zero) calc(var(--ins-marker-width) / 2); background: var(--ramp), repeating-conic-gradient(var(--ins-check-a) 0 25%, var(--ins-check-b) 0 50%) 0 0 / calc(2 * var(--ins-check-size)) calc(2 * var(--ins-check-size)); }
+.inspector .ins-marker { position: absolute; bottom: var(--zero); width: var(--ins-marker-width); height: 60%; transform: translateX(-50%); padding: var(--zero); border: var(--line-width) solid var(--text); outline: var(--line-width) solid var(--panel); border-radius: var(--zero); cursor: grab; background: linear-gradient(var(--chip), var(--chip)), repeating-conic-gradient(var(--ins-check-a) 0 25%, var(--ins-check-b) 0 50%) 0 0 / calc(2 * var(--ins-check-size)) calc(2 * var(--ins-check-size)); }
+.inspector .ins-marker.on { border-color: var(--accent); outline-color: var(--accent); z-index: var(--sticky-layer); }
+.inspector .ins-marker:focus { outline-color: var(--strong-line); }
+.inspector .ins-marker.on:focus { outline-color: var(--accent); }

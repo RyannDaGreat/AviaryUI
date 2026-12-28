@@ -1,0 +1,495 @@
+@import "./pixel.css";
+/* Penguin Voxel: tokens and layout for the game screen. Every size and colour comes from the Aviary tokens and the pixel theme (pixel.css). */
+:root {
+  --bar-clearance: calc(max(var(--toolbar-height), var(--shortcut-bar-height, var(--toolbar-height))) + var(--space-medium));  /* a dialog keeps this far from the top and bottom of the window: clear of the top bar and of the shortcut bar, which has two lines of hints in a narrow window */
+  --world-menu-squares: 5;  /* the World menu is this many bar squares wide: "Online and players" and "Back to spawn" fit whole */
+  --demos-menu-squares: 10;  /* the Demos menu is this many bar squares wide: its longest rows ("The Front: Operation Longshore" and its date) fit whole */
+  --fault-layer: calc(var(--overlay-z-index) + 10);  /* the update / error banner (FaultBanner.svelte): over every dialog */
+  --slot-icon: calc(16 * var(--px));                       /* item icon inside a slot: a 16 pixel sprite at whole-pixel scale */
+  --slot-size: calc(var(--toolbar-height) - 2 * var(--line-width));  /* a slot inside a one-line grid is two lines smaller than a bar square */
+  --hud-meter-health: var(--color-health);
+  --hud-meter-hunger: var(--color-hunger);
+  --hud-meter-saturation: var(--color-saturation);
+  --hud-meter-breath: var(--color-breath);
+  --hud-meter-radiation: var(--color-radiation);
+  --hud-meter-mana: #6f7cf2;  /* the Mana bar (magic/): a blue-violet, apart from health red, hunger orange and breath blue */
+  --radiation-blink: 0.6s;  /* the radiation chip flashes this fast (twice a second and a bit) while a flare warns */
+  --hud-gap: var(--space-large);
+  --perf-panel-font-scale: 0.75; /* the panel is a wall of numbers: smaller than the debug line so it covers little of the view */
+  --perf-panel-width: min(60rem, 70vw); /* the performance panel's lines wrap here */
+  --hud-hotbar-squares: 9;
+  --hud-bar-width: calc(var(--hud-hotbar-squares) * var(--toolbar-step) + var(--line-width));  /* the hotbar's width; the status bar above it is at least this wide and grows when its numbers need more */
+  --pack-columns: 9;
+  --creative-columns: 24;
+  --craft-list-width: calc(13 * var(--toolbar-step) + var(--line-width));
+  --tip-max-width: calc(14 * var(--toolbar-height));  /* the item tooltip */
+  --lookup-width: calc(16 * var(--toolbar-height));  /* the recipe lookup window */
+  --lookup-height: calc(11 * var(--toolbar-height));
+  --trade-window-width: calc(2 * var(--modal-wide-width) / 3);  /* the trade window: a grid of goods and the detail of the chosen offer side by side */
+  --trade-good-width: calc(4 * var(--toolbar-height));  /* a tile of goods: the picture, the name and the price, four squares wide: "Overcharged Cells" breaks only between words */
+  --trade-goods-width: calc(10 * var(--toolbar-height));  /* the goods keep this much room before the detail wraps under them */
+  --trade-detail-width: calc(11 * var(--toolbar-height));  /* the chosen offer's detail pane */
+  --trade-sell-mark: calc(2 * var(--line-width));  /* the accent line on top of a tile you SELL, so a good that is both bought and sold shows two different tiles */
+  --trade-panes-min-height: calc(6 * var(--toolbar-height));  /* the goods pane is never shorter than this: one row of goods even with long names on three or four lines, and the detail's first lines */
+  --trade-search-width: calc(8 * var(--toolbar-height));
+  --trade-coin-icon: calc(8 * var(--px));  /* the money icon beside a price: half an item sprite, so it stays crisp */
+  --craft-list-height: calc(10 * var(--toolbar-height));
+  --craft-list-min-height: calc(6 * var(--toolbar-height));  /* six recipe rows: at a big interface size the columns wrap and the list keeps this much, the dialog scrolls */
+  --worn-column-width: calc(26 * var(--px));  /* wide enough for the title WORN (24.4 art pixels in the pixel face); the buddy places under it may be wider and then push the window to scroll */
+  --pack-window-width: calc(27 * var(--toolbar-height) + var(--worn-column-width) + 4 * var(--space-large) - 6 * var(--line-width));  /* the pack window's own width: frame and body padding, worn column, pack column (9 slots), crafting panel (18 squares) and the gaps between; the window grows to this before it scrolls */
+  --pack-body-height: calc(11 * var(--toolbar-height) + var(--space-medium));  /* a search row, then the list */
+  --ledger-width: calc(9 * var(--toolbar-height));  /* the Lumen Ledger panel (light engine) */
+  --ledger-bar-height: calc(3 * var(--px));
+  --crosshair-arm: calc(var(--toolbar-height) / 4);
+  --crosshair-gap: calc(var(--toolbar-height) / 8);
+  --scope-size: 90vmin;  /* the square window of a sniper scope: the screen outside it is dark */
+  --scope-shade: rgb(0 0 0 / 92%);
+  --wheel-radius: calc(3 * var(--toolbar-height));  /* the weapon wheel: ring of weapons round the middle (WeaponWheel.svelte) */
+  --arena-red: #ff6a5a; --arena-blue: #6aa8ff; --arena-dim: 0.8;  /* the arena scoreboard: team name colours, and the rows of the other players (ArenaBoard.svelte) */
+  --wheel-pointer-size: calc(var(--toolbar-height) / 2);
+  --wheel-pointer-share: 0.6;  /* how far in from the ring the pointer dot travels at full reach */
+  --wheel-hover-scale: 1.25; --wheel-dim: 0.75;  /* the weapon under the pointer grows and lights up, the others are dimmed */
+  --kill-scale: 2.2; --hit-number-rise: calc(3 * var(--toolbar-height)); --hit-number-time: 0.9s;  /* a kill marker is bigger and turned; damage numbers rise this far over this long (hitfeed.js NUMBER_LIFE) */
+  --boss-bar-width: min(calc(18 * var(--toolbar-height)), 90vw); --boss-compact-share: 0.65; --boss-track-height: calc(var(--toolbar-height) / 2); --boss-mark-overhang: calc(var(--toolbar-height) / 4); --boss-mark-head: calc(var(--toolbar-height) / 3);  /* the boss bar (BossBar.svelte): width (the stack shrinks to the window), the compact width of the second and later bars, the track, the triangle on a phase tick */
+  --boss-name-size: calc(2 * var(--font-size-normal)); --boss-card-size: calc(4 * var(--font-size-normal)); --boss-icon-size: calc(1.25 * var(--toolbar-height)); --boss-compact-track: calc(5 * var(--toolbar-height)); --boss-tile-track: calc(4 * var(--toolbar-height)); --boss-icon-compact: calc(0.75 * var(--toolbar-height)); --boss-ball-size: calc(var(--toolbar-height) * 0.9);  /* the name is the pixel face doubled and the title card four times, which keeps hard edges */
+  --boss-pip: calc(var(--toolbar-height) / 3); --boss-pip-now-scale: 1.3; --boss-hatch: calc(2 * var(--px)); --boss-catch: #4cc3ff; --boss-ghost-opacity: 0.8;  /* phase diamonds; the catch zone hatching (a light blue that reads on the red fill and the dark track) */
+  --boss-pulse-time: 0.25s; --boss-flash-time: 1.2s; --boss-flash-width: calc(3 * var(--px)); --boss-fill-ease: 0.1s;  /* a hit pulse, the phase flash, the fill easing between two HUD snapshots (10 a second) */
+  --hit-scale: 1.6;  /* the crosshair grows by this much on a hit */
+  --hit-dir-radius: calc(var(--toolbar-height) * 2.5);  /* the arrow that points to where a hit came from circles the crosshair at this distance */
+  --hit-dir-size: calc(var(--toolbar-height) / 2);
+  --vignette-spread: calc(var(--toolbar-height) * 6);
+  --card-width: calc(var(--modal-width));
+  --tile-height: calc(2 * var(--toolbar-height));
+  --slider-height: calc(var(--toolbar-height) / 2);
+  --pip-width: calc(2 * var(--px));      /* a meter is a row of pips: lit ones in the meter's colour */
+  --pip-height: calc(6 * var(--px));
+  --pip-saturation-height: calc(2 * var(--px));  /* the gold band at the foot of a pip that saturation covers */
+  --progress-step: calc(5 * var(--px));  /* the loading bar fills in blocks: a lit block and a gap */
+  --scrim: var(--modal-scrim);
+}
+
+html, body, #app { height: 100%; margin: 0; overflow: hidden; }
+html { -webkit-touch-callout: none; }  /* no long-press menu on touch screens either (the browser context menu is blocked in App.svelte) */
+.app { position: fixed; inset: var(--zero); display: flex; flex-direction: column; background: var(--canvas); color: var(--text); }
+/* Touch screens (game/touch/): the page never zooms, scrolls or bounces, the notch and home bar are kept clear, and the pads size from the square unit. */
+:root {
+  --touch-scale: 1;  /* Settings, Pad size */
+  --touch-opacity: 0.6;  /* Settings, Pad opacity */
+  --touch-unit: calc(var(--toolbar-height) * var(--touch-scale));  /* the pads' own unit: the kit's square times the pad size */
+  --touch-pad-icon: 0.7;  /* a pad's icon, in units: big enough to read under a thumb, small enough to leave room for the label */
+  --touch-menu-icon: 0.6;  /* an icon-only menu pad has no label, so the icon takes the room */
+  --touch-pad-floor: 0.4;  /* a pad is never fainter than this share of full, however low Pad opacity: a button that cannot be seen cannot be found */
+  --touch-pad-range: 0.6;  /* the share of full opacity that Pad opacity adds on top of the floor (floor + range = 1) */
+  --touch-ring-tint: 0.5;  /* the stick ring's fill is half as solid as a pad's: the view stays readable through it */
+  --touch-knob: 0.4;  /* the stick knob's width, as a share of the ring */
+  --touch-home-fade: 0.5;  /* the fixed stick's resting ring is half as strong as a used one */
+  --touch-wheel-turn: 0.25;  /* the steering wheel turns a quarter turn at full lock */
+  --touch-wheel-icon: 1.4;  /* the wheel drawn in the stick ring, as a share of the ring radius */
+  --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px);  /* the notch and home bar of a phone, 0 elsewhere */
+}
+html, body { overscroll-behavior: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }  /* no pull to refresh, no double-tap zoom, no grey flash on a tap */
+.app { box-sizing: border-box; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
+.app.touch .stage { touch-action: none; user-select: none; -webkit-user-select: none; }
+.app.touch .hud-bottom .slot-bar { pointer-events: auto; }  /* the hotbar is tapped to pick a slot */
+.app.touch.hud-tight .hud-bottom { left: var(--hud-gap); right: auto; transform: none; }  /* too narrow for the hotbar between the thumbs: it sits in the corner away from the buttons */
+.app.touch.hud-tight.touch-left .hud-bottom { left: auto; right: var(--hud-gap); }
+.app.touch .hud-right { right: auto; left: var(--hud-gap); align-items: flex-start; flex-flow: column wrap; }  /* the right corner belongs to the pad buttons: the pills go to the left corner (the stick floats over them) */
+.rotate-hint { position: absolute; z-index: 1; left: var(--hud-gap); right: var(--hud-gap); bottom: calc(8 * var(--touch-unit)); display: flex; align-items: center; justify-content: space-between; gap: var(--space-medium); padding-left: var(--space-large); background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); font-size: var(--font-size-normal); pointer-events: none; }  /* taps pass through the words (they land in the view); only the close button takes a finger */
+.rotate-hint iconify-icon { flex: none; }
+.rotate-hint .icon-button { flex: none; pointer-events: auto; height: var(--toolbar-height); }
+.app.touch .hud-top { top: calc(2.25 * var(--touch-unit)); }  /* toasts sit under the menu row of pads, not behind it */
+.app.touch .compass { pointer-events: none; }  /* a finger on the status bar still reaches the pad under it */
+@media (max-width: 40rem) { .app.touch .compass .note { display: none; } }  /* a phone held upright has room for the region name only */
+.card { max-height: calc(var(--full) - 2 * var(--space-large)); overflow-y: auto; }  /* a card taller than a phone held sideways scrolls instead of running off the screen */
+/* a phone held sideways (the media query cannot use a token: 32rem is 512 px, shorter than any tablet or laptop window): the card's tiles sit four across and lower */
+@media (max-height: 32rem) {
+  .card .tiles { grid-template-columns: repeat(auto-fill, minmax(calc(3.5 * var(--toolbar-height)), 1fr)); }
+  .card .tile { height: calc(1.5 * var(--toolbar-height)); }
+}
+.stage { position: relative; flex: 1; min-height: var(--zero); margin-top: calc(-1 * var(--line-width)); margin-bottom: calc(-1 * var(--line-width)); background: var(--canvas); overflow: hidden; }
+.stage canvas { position: absolute; inset: var(--zero); width: var(--full); height: var(--full); display: block; image-rendering: pixelated; }  /* a lower resolution setting scales up in hard pixels */
+
+.overlay { position: absolute; inset: var(--zero); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.overlay > * { pointer-events: auto; }
+.scrim { background: var(--scrim); }
+.stage > .overlay { z-index: calc(var(--sticky-layer) + 1); }  /* cards (loading, pause) stay above the cover drawn while linking to another world (.age-fade) */
+/* "Click to resume" after a menu closed: small, under the crosshair, clicks go through to the game */
+.resume-hint { position: absolute; left: 50%; top: calc(50% + 2 * var(--toolbar-height)); transform: translateX(-50%); padding: var(--space-small) var(--space-medium); background: var(--tooltip-background); color: var(--tooltip-text); box-shadow: var(--tooltip-shadow); font-size: var(--font-size-small); pointer-events: none; white-space: nowrap; }
+.card { width: min(var(--card-width), calc(var(--full) - 2 * var(--space-large))); background: var(--panel); border: var(--zero); box-shadow: var(--frame-notch), var(--frame-bevel); display: flex; flex-direction: column; }
+.card .card-body { padding: var(--space-large); display: flex; flex-direction: column; gap: var(--space-medium); }
+.card h1, .card h2 { margin: var(--zero); }
+.card h1 { color: var(--accent); text-shadow: var(--px) var(--px) 0 var(--background); }
+.card p { margin: var(--zero); color: var(--muted); font-size: var(--font-size-small); }
+.note { color: var(--muted); font-size: var(--font-size-small); }
+.error-text { color: var(--color-error); font-size: var(--font-size-small); }
+.logo { display: flex; align-items: center; gap: var(--space-medium); }
+.logo iconify-icon { width: calc(2 * var(--icon-size)); height: calc(2 * var(--icon-size)); font-size: calc(2 * var(--icon-size)); color: var(--accent); }  /* the penguin at twice the icon scale */
+
+/* tiles: an icon over a word in a grid, equal gaps */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(5 * var(--toolbar-height)), 1fr)); gap: var(--space-medium); }
+.joined-controls { display: flex; }
+.tile { width: var(--full); height: var(--tile-height); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-small); text-align: center; padding: var(--zero) var(--space-small); }
+.tile .tile-name { font-size: var(--font-size-normal); }
+.tile .tile-sub { font-size: var(--font-size-small); color: var(--muted); }
+button.theme-control.joined-controls { display: flex; }
+.tile::after { content: ""; position: absolute; inset: var(--zero); box-shadow: var(--frame-bevel); pointer-events: none; }  /* a lit top-left and a shaded bottom-right row inside the one line */
+
+/* HUD */
+.hud { position: absolute; inset: var(--zero); pointer-events: none; }
+.hud > * { pointer-events: none; }
+.crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.crosshair i { position: absolute; background: var(--text); box-shadow: 0 0 0 var(--line-width) var(--background); }
+.crosshair .h { width: var(--crosshair-arm); height: var(--line-width); top: calc(var(--line-width) / -2); }
+.crosshair .v { height: var(--crosshair-arm); width: var(--line-width); left: calc(var(--line-width) / -2); }
+.crosshair .h.l { left: calc(-1 * (var(--crosshair-arm) + var(--crosshair-gap))); }
+.crosshair .h.r { left: var(--crosshair-gap); }
+.crosshair .v.t { top: calc(-1 * (var(--crosshair-arm) + var(--crosshair-gap))); }
+.crosshair .v.b { top: var(--crosshair-gap); }
+.hit-dir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.hit-dir i { position: absolute; left: calc(var(--hit-dir-size) / -2); top: calc(-1 * (var(--hit-dir-radius) + var(--hit-dir-size))); width: var(--hit-dir-size); height: var(--hit-dir-size); background: var(--hud-meter-health); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.crosshair.hot i { background: var(--accent); }
+.crosshair.hit { transform: scale(var(--hit-scale)); }
+.crosshair.hit i { background: var(--accent); }
+.crosshair.hit.head i, .crosshair.hit.kill i { background: var(--hud-meter-health); }
+.crosshair.hit.kill { transform: scale(var(--kill-scale)) rotate(45deg); }
+.hit-number { position: absolute; transform: translate(-50%, -50%); font-weight: bold; color: var(--text); text-shadow: 0 0 var(--line-width) var(--background), var(--line-width) var(--line-width) 0 var(--background); pointer-events: none; animation: hit-number-rise var(--hit-number-time) ease-out forwards; }
+.hit-number.head { color: var(--accent); }
+.hit-number.kill { color: var(--hud-meter-health); }
+@keyframes hit-number-rise { from { transform: translate(-50%, -50%); opacity: 1; } to { transform: translate(-50%, calc(-50% - var(--hit-number-rise))); opacity: 0; } }
+.scope { position: absolute; left: 50%; top: 50%; width: var(--scope-size); height: var(--scope-size); transform: translate(-50%, -50%); box-shadow: 0 0 0 100vmax var(--scope-shade); border: var(--line-width) solid var(--text); pointer-events: none; }
+.scope i { position: absolute; background: var(--text); }
+.scope .h { left: 0; right: 0; top: calc(50% - var(--line-width) / 2); height: var(--line-width); }
+.scope .v { top: 0; bottom: 0; left: calc(50% - var(--line-width) / 2); width: var(--line-width); }
+.hud-bottom { position: absolute; left: 50%; bottom: var(--hud-gap); transform: translateX(-50%); display: flex; flex-direction: column; align-items: stretch; width: max-content; pointer-events: auto; }  /* as wide as its widest row: the hotbar has a fixed width, the status bar takes more when a number is long, so nothing in it can overlap */
+.hud-bottom .theme-toolbar { background: var(--panel); }
+.hud-bottom .slot-bar { display: flex; height: var(--toolbar-height); background: var(--line); width: var(--hud-bar-width); align-self: center; }
+.meter { --pip-shine: color-mix(in srgb, white 35%, var(--meter-color)); position: relative; flex: 1; min-width: var(--zero); display: flex; align-items: center; justify-content: space-between; padding: var(--zero) var(--text-inset); background: var(--panel); }
+.meter .pips { display: flex; gap: var(--line-width); }
+.meter.flash { box-shadow: 0 0 0 var(--line-width) var(--color-error); }  /* not enough Mana: the bar flashes red for a moment */
+.focus-slot.selected { background: var(--accent, var(--panel)); }  /* the spell a right click casts */
+.focus-slot.waiting { opacity: var(--wheel-dim); }  /* the spell's wait is not over */
+.meter .pip { display: block; width: var(--pip-width); height: var(--pip-height); background: var(--line); }
+.meter .pip.lit { background: linear-gradient(var(--pip-shine) 0 var(--line-width), var(--meter-color) var(--line-width)); }  /* a lit pip has a bright top pixel */
+.meter .pip.lit.sat { background: linear-gradient(var(--pip-shine) 0 var(--line-width), var(--meter-color) var(--line-width) calc(100% - var(--pip-saturation-height)), var(--hud-meter-saturation) calc(100% - var(--pip-saturation-height))); }  /* saturation: a gold foot on the hunger pips it covers */
+.hud-bottom .meter { min-width: min-content; gap: var(--space-medium); }  /* a status meter is never narrower than its pips plus its number: a long number widens the bar */
+.hud-bottom .status-number { width: auto; min-width: var(--toolbar-height); overflow: visible; }  /* the armour number: one square, and wider for 2 or 3 digits */
+.meter .value { white-space: nowrap; min-width: calc(2 * var(--space-large)); text-align: right; color: var(--muted); font-size: var(--font-size-small); }
+.hud-item { position: absolute; left: 50%; bottom: calc(var(--hud-gap) + 3 * var(--toolbar-height)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: var(--space-small); }  /* the name stays put; the description appears above it for a few seconds */
+.hud-item { transition: opacity var(--hud-fade); }
+.hud-item.faded { opacity: 0; }
+.hud-item-name { font-size: var(--font-size-normal); background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); padding: var(--zero) var(--space-large); height: var(--toolbar-height); display: flex; align-items: center; white-space: nowrap; }
+.hud-item-desc { font-size: var(--font-size-small); color: var(--muted); background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); padding: var(--space-small) var(--space-large); white-space: nowrap; }
+.photo-flash { position: absolute; inset: var(--zero); background: var(--photo-flash-color); pointer-events: none; animation: photo-flash var(--photo-flash-time) ease-out forwards; }
+@keyframes photo-flash { from { opacity: 0.8; } to { opacity: 0; } }
+.app.photo > .theme-toolbar { display: none; }  /* photo mode: the top bar and the shortcut bar go, the picture is the whole window */
+.hud-top { position: absolute; top: var(--hud-gap); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: var(--space-medium); }
+.hud-pill { height: var(--toolbar-height); display: flex; align-items: center; padding: var(--zero) var(--space-large); background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); font-size: var(--font-size-normal); }
+.hud-right { position: absolute; right: var(--hud-gap); bottom: var(--hud-gap); display: flex; flex-flow: column wrap-reverse; align-items: flex-end; gap: var(--space-medium); }  /* Hud.svelte sets max-height: more pills than fit wrap into a column to the left */
+.hud-left { position: absolute; left: var(--hud-gap); top: var(--hud-gap); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-small); }
+.debug.perf { white-space: pre-wrap; max-width: var(--perf-panel-width); font-size: calc(var(--font-size-small) * var(--perf-panel-font-scale)); line-height: 1.3; }
+.perf-copy { pointer-events: auto; padding: var(--zero) var(--space-large); }
+.debug { background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); padding: var(--space-small) var(--space-medium); font-family: var(--font-code); font-size: var(--font-size-small); line-height: 1.5; white-space: pre; }
+.frost { position: absolute; inset: var(--zero); box-shadow: inset var(--zero) var(--zero) var(--vignette-spread) var(--color-frost); pointer-events: none; }
+.vignette { position: absolute; inset: var(--zero); box-shadow: inset var(--zero) var(--zero) var(--vignette-spread) var(--color-error); pointer-events: none; }
+.compass { white-space: nowrap; display: flex; align-items: center; gap: var(--space-medium); height: var(--toolbar-height); padding: var(--zero) var(--space-large); background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); font-size: var(--font-size-normal); }
+
+/* slots */
+.slot-grid { display: grid; gap: var(--line-width); background: var(--line); padding: var(--line-width); width: fit-content; user-select: none; }  /* shift-click moves stacks: it must not select the counts */
+.slot { position: relative; width: var(--slot-size); height: var(--slot-size); padding: var(--zero); border: var(--zero); background: var(--background); box-shadow: var(--sunken-bevel); display: flex; align-items: center; justify-content: center; font: inherit; color: var(--text); }  /* a slot is a pocket: shaded top-left, lit bottom-right */
+.slot:hover { outline: var(--line-width) solid var(--accent); z-index: 1; }
+.slot.selected { background: var(--raised); box-shadow: var(--frame-bevel); }
+.slot.selected::after { content: ""; position: absolute; inset: var(--zero); outline: var(--line-width) solid var(--accent); outline-offset: calc(-1 * var(--line-width)); pointer-events: none; }
+.slot canvas { width: var(--slot-icon); height: var(--slot-icon); image-rendering: pixelated; }
+.slot .count { position: absolute; right: var(--space-small); bottom: var(--line-width); font-size: var(--font-size-small); color: var(--text); text-shadow: var(--text-drop); }
+.slot .wear { position: absolute; left: var(--space-small); right: var(--space-small); bottom: var(--line-width); height: var(--line-width); background: var(--accent); }
+.slot.dim { opacity: 0.45; }
+.compass.uncharted > span:first-child { opacity: 0.6; }
+.compass.radiation .meter { flex: none; }
+.compass.heat iconify-icon { color: var(--color-hunger); }
+.compass.heat.burning { animation: radiation-blink var(--radiation-blink) steps(1) infinite; }
+.compass.radiation.alarm { animation: radiation-blink var(--radiation-blink) steps(1) infinite; }
+.compass.radiation.flare { box-shadow: var(--frame-notch), var(--frame-bevel), inset 0 0 0 var(--line-width) var(--hud-meter-radiation); }
+@keyframes radiation-blink { 50% { background: var(--hover); } }
+.hud-bottom .slot-bar { gap: var(--line-width); padding: var(--zero) var(--line-width); background: var(--line); }
+.hud-bottom .slot-bar .slot { width: auto; flex: 1; height: var(--toolbar-height); }
+.cursor-stack { position: fixed; inset: auto; margin: var(--zero); padding: var(--zero); border: var(--zero); background: transparent; overflow: visible; pointer-events: none; width: var(--slot-icon); height: var(--slot-icon); transform: translate(-50%, -50%); }  /* a popover: top layer, above the dialog */
+.cursor-stack canvas { width: var(--full); height: var(--full); image-rendering: pixelated; }
+.cursor-stack .count { position: absolute; right: calc(-1 * var(--space-small)); bottom: calc(-1 * var(--space-small)); font-size: var(--font-size-small); text-shadow: var(--text-drop); }
+
+/* sliders: a sunken groove and a square thumb */
+.slider-row { display: flex; align-items: center; gap: var(--space-large); min-height: var(--toolbar-height); }
+.slider-row > span:first-child { width: calc(5 * var(--toolbar-step)); flex: none; font-size: var(--font-size-normal); }
+.slider-row .readout { width: calc(2 * var(--toolbar-step)); flex: none; text-align: right; color: var(--muted); font-size: var(--font-size-small); }
+input[type=range] { flex: 1; appearance: none; height: var(--slider-height); background: var(--background); border: var(--line-width) solid var(--line); box-shadow: var(--sunken-bevel); margin: var(--zero); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: calc(var(--toolbar-height) / 2); height: var(--toolbar-height); background: var(--panel); border: var(--line-width) solid var(--strong-line); border-radius: var(--zero); box-shadow: var(--frame-bevel); }
+input[type=range]::-moz-range-thumb { width: calc(var(--toolbar-height) / 2); height: var(--toolbar-height); background: var(--panel); border: var(--line-width) solid var(--strong-line); border-radius: var(--zero); box-shadow: var(--frame-bevel); }
+input[type=range]:hover::-webkit-slider-thumb, input[type=range]:focus::-webkit-slider-thumb { border-color: var(--accent); }
+input[type=range]:focus { outline: none; }
+.keys-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-small) var(--space-large); }
+.key-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-medium); min-height: var(--toolbar-height); font-size: var(--font-size-normal); }
+.section-title { font-family: var(--font-label); text-transform: uppercase; letter-spacing: var(--letter-spacing); font-size: var(--font-size-small); color: var(--muted); margin: var(--space-medium) var(--zero) var(--zero); }
+
+/* pack, craft and trade */
+.pack { display: flex; gap: var(--space-large); align-items: stretch; flex-wrap: nowrap; }  /* never wraps: the crafting panel stays to the right of the inventory at every interface size (owner msg 283) */
+.pack-col { display: flex; flex-direction: column; gap: var(--space-medium); flex: none; }  /* the inventory columns keep their size; only the crafting panel (.make-now) takes the free width */
+.pack-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-medium); }  /* the Pack title, and Sort, Group and Merge at the right end of the slot grid */
+.pack-col.worn { min-width: var(--worn-column-width); }
+.worn-points { display: flex; align-items: center; gap: var(--space-small); }  /* the armour points under the worn slots: shield, number */
+.pack-col > .note { max-width: calc(var(--pack-columns) * var(--slot-size)); }  /* the hint wraps inside its column: its one-line width would push the craft panel below the slots */
+.pack .make-now { flex: 1; min-width: calc(18 * var(--toolbar-height)); }
+.pack .make-now .craft { flex: 1; min-height: var(--craft-list-min-height); }
+.craft-list .empty { padding: var(--space-medium); }
+:root body .modal.pack-window { width: min(max(var(--modal-wide-width), var(--pack-window-width)), calc(var(--full) - 2 * var(--space-large))); }  /* as wide as the layout needs, up to the whole window width. Only when even that is too narrow, the body scrolls sideways: the layout never changes, so every interface size keeps the same relative positions */
+:root body .modal.pack-window[open] .body { overflow-x: auto; }
+.pack-body { display: flex; flex-direction: column; height: var(--pack-body-height); }  /* the dialog keeps one size on every tab */
+.pack-body > .pack { flex: 1; min-height: var(--zero); }
+.craft { display: flex; gap: var(--space-large); align-items: stretch; flex: 1; min-height: var(--zero); }
+.creative-grid { flex: 1; min-height: var(--zero); overflow: auto; align-content: start; }
+.craft-list { width: var(--craft-list-width); height: var(--full); overflow: auto; border: var(--line-width) solid var(--line); background: var(--panel); box-shadow: var(--sunken-bevel); flex: none; }
+.recipe-row { display: flex; align-items: center; gap: var(--space-medium); height: var(--toolbar-height); padding: var(--zero) var(--space-medium); width: var(--full); border: var(--zero); border-bottom: var(--line-width) solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: var(--font-size-normal); text-align: left; }
+.recipe-row:hover { background: var(--hover); }
+.recipe-row.selected { background: var(--raised); box-shadow: inset calc(2 * var(--line-width)) var(--zero) var(--accent); }
+.recipe-row.locked { color: var(--muted); }
+.recipe-row.locked canvas { opacity: 0.45; }
+.recipe-row .chips { display: flex; gap: var(--space-medium); margin-left: auto; flex: none; }
+.recipe-row .chip { color: var(--color-error); font-size: var(--font-size-small); white-space: nowrap; }
+.recipe-row .note { margin-left: auto; }
+.missing-text { color: var(--color-error); }
+.recipe-row canvas { width: var(--slot-icon); height: var(--slot-icon); image-rendering: pixelated; flex: none; }
+.recipe-row .name { flex: 1; min-width: var(--zero); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recipe-detail { flex: 1; min-width: var(--zero); display: flex; flex-direction: column; gap: var(--space-medium); }
+.ingredient { display: flex; align-items: center; gap: var(--space-medium); height: var(--toolbar-height); font-size: var(--font-size-normal); }
+.ingredient canvas { width: var(--slot-icon); height: var(--slot-icon); image-rendering: pixelated; }
+.ingredient .need { margin-left: auto; color: var(--muted); }
+.ingredient .name { flex: 1; min-width: var(--zero); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ingredient.missing .need { color: var(--color-error); }
+/* The trade window (Trade.svelte): header with the purse, tabs and search, a grid of goods beside the chosen offer's detail. Narrow windows wrap the detail under the goods. */
+:root body .modal.trade-window { width: min(var(--trade-window-width), calc(var(--full) - 2 * var(--space-large))); }
+:root body .modal.trade-window[open] .body { display: flex; flex-direction: column; }  /* the header stays in view; the goods and the detail scroll under it. A window too short for that gives the goods their minimum and the whole body scrolls instead */
+.trade { display: flex; flex-direction: column; gap: var(--space-medium); flex: 1 1 auto; min-height: var(--zero); }
+.trade-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-medium) var(--space-large); flex: none; }  /* title, tabs, search and the purse in one row (they wrap in a narrow window); only the goods scroll below it */
+.purse { display: inline-flex; align-items: center; gap: var(--space-small); white-space: nowrap; }
+.purse canvas, .trade-goods .price canvas { width: var(--trade-coin-icon); height: var(--trade-coin-icon); image-rendering: pixelated; }
+.trade-top .trade-search { flex: 1 1 var(--trade-search-width); min-width: var(--zero); height: var(--toolbar-height); border: var(--line-width) solid var(--line); background: var(--panel); color: var(--text); padding: var(--zero) var(--text-inset); outline: none; font: inherit; }
+.trade-top .trade-search:focus { border-color: var(--accent); }
+.trade-panes { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-large); flex: 1 1 auto; min-height: var(--trade-panes-min-height); overflow-y: auto; }
+.trade-goods { flex: 1 1 var(--trade-goods-width); display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--space-small); user-select: none; }  /* as tall as its rows, so a big shop grows the dialog's scroll, not a second list */
+.trade-goods > .note { flex: 1 0 100%; margin: var(--zero); }
+.trade-goods .good { position: relative; flex: 0 0 var(--trade-good-width); display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; gap: var(--space-small); padding: var(--space-medium) var(--space-small) var(--space-small); border: var(--line-width) solid var(--line); background: var(--background); box-shadow: var(--sunken-bevel); font: inherit; color: var(--text); }
+.trade-goods .good:hover { outline: var(--line-width) solid var(--accent); z-index: 1; }
+.trade-goods .good.selected { background: var(--raised); box-shadow: var(--frame-bevel); outline: var(--line-width) solid var(--accent); outline-offset: calc(-1 * var(--line-width)); }
+.trade-goods .good.dim canvas, .trade-goods .good.dim .price { opacity: 0.45; }  /* cannot be done now (too poor, sold out, no room); the detail says which */
+.trade-goods .good canvas { width: var(--slot-icon); height: var(--slot-icon); image-rendering: pixelated; }
+.trade-goods .good .count { position: absolute; top: var(--line-width); right: var(--space-small); font-size: var(--font-size-small); text-shadow: var(--text-drop); }
+.trade-goods .good .name { font-size: var(--font-size-small); text-align: center; overflow-wrap: break-word; }
+.trade-goods .good.sell { border-top: var(--trade-sell-mark) solid var(--accent); }  /* you are paid, not charged: the same name appears under Buy */
+.trade-goods .good.sell .price { color: var(--accent); }
+.trade-goods .good .price { display: inline-flex; align-items: center; gap: var(--space-small); font-size: var(--font-size-small); white-space: nowrap; }
+.trade-goods .good.book { justify-content: center; }
+.trade-goods .good.book iconify-icon { font-size: var(--slot-icon); }
+.trade-detail { flex: 1 1 var(--trade-detail-width); max-width: var(--trade-detail-width); position: sticky; top: var(--zero); display: flex; flex-direction: column; gap: var(--space-medium); }
+.trade-detail p { margin: var(--zero); }
+.trade-detail .pick { display: flex; align-items: center; gap: var(--space-medium); }
+.trade-detail .pick canvas { width: calc(2 * var(--slot-icon)); height: calc(2 * var(--slot-icon)); image-rendering: pixelated; }
+.trade-detail .deal { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-small) var(--space-medium); }
+.trade-detail .stepper input { width: calc(3 * var(--toolbar-height)); min-width: var(--zero); height: var(--toolbar-height); box-sizing: border-box; border: var(--line-width) solid var(--line); background: var(--panel); color: var(--text); text-align: center; font: inherit; appearance: textfield; }
+.trade-detail .stepper input::-webkit-inner-spin-button { appearance: none; }
+.progress { height: calc(var(--toolbar-height) / 2); background: var(--background); border: var(--line-width) solid var(--line); box-shadow: var(--sunken-bevel); }
+.load-line { display: flex; justify-content: space-between; gap: var(--space-medium); }
+.load-percent { font-variant-numeric: tabular-nums; }
+.progress > div { height: var(--full); background: repeating-linear-gradient(90deg, var(--accent) 0 calc(var(--progress-step) - var(--line-width)), transparent 0 var(--progress-step)); }
+.tabs { display: flex; margin-bottom: var(--space-medium); }
+.tabs button { flex: none; }
+.search-row { display: flex; height: var(--toolbar-height); border: var(--line-width) solid var(--line); margin-bottom: var(--space-medium); }
+.search-row input { flex: 1; min-width: var(--zero); border: var(--zero); background: var(--panel); color: var(--text); padding: var(--zero) var(--text-inset); outline: none; }
+.search-row:focus-within { border-color: var(--accent); }
+.creative-bar { display: flex; align-items: flex-start; gap: var(--space-medium); }  /* the creative tab: the search field takes the width, the trash slot sits at its right end */
+.creative-bar .search-row { flex: 1; }
+
+.joined-controls.wrap { flex-wrap: wrap; }
+/* rows of joined buttons outside a bar: full bar height, first button on the column edge (the kit sizes these only in bars and footers) */
+:root body .joined-controls > button.theme-control { min-height: var(--toolbar-height); justify-content: center; }
+:root body .joined-controls > button.theme-control:first-child { margin-left: var(--zero); }
+:root body .joined-controls .dd button.dd-trigger.theme-control { width: var(--full); margin-left: var(--zero); }  /* a menu in a joined row: its trigger fills the row, so the open list shares the trigger's edges */
+/* a dialog taller than the window scrolls its body; the footer (Close) stays in view */
+:root body .world-slot { --dd-menu-min-width: calc(var(--world-menu-squares) * var(--toolbar-height)); }
+:root body .demos-slot { --dd-menu-min-width: calc(var(--demos-menu-squares) * var(--toolbar-height)); }
+.demo-row { display: flex; justify-content: space-between; gap: var(--space-medium); }  /* a Demos row: the name, and the day it was added on the right */
+.demo-name { min-width: var(--zero); overflow: hidden; text-overflow: ellipsis; }
+.demo-day { flex: none; color: var(--muted); }
+:root body .dd-selected .demo-day, :root body .dd-active .demo-day { color: inherit; }
+:root body .modal[open] { display: flex; flex-direction: column; max-height: calc(var(--modal-viewport-height, 100vh) - 2 * var(--bar-clearance)); }  /* between the top bar and the shortcut bar, never over them (the browser's own limit is only 2 em short of the window) */
+:root body .modal[open] .body { flex: 1 1 auto; min-height: var(--zero); overflow-y: auto; }
+:root body .modal[open] footer { flex: none; padding-top: var(--space-large); }
+.plain-body { display: flex; flex-direction: column; gap: var(--space-medium); }
+.plain-body > p { margin: var(--zero); }  /* the gap spaces it; the browser's own paragraph margin made the trade dialog's head tall */
+.grow { flex: 1; }
+
+/* Aviary rule: an icon sits in the exact centre of its button. The kit's `button.theme-control` (flex, side padding) outranks `.icon-button` (grid, no padding), so an icon-only button had its glyph pushed right by the padding. */
+:root body :is(button, a).theme-control.icon-button { display: grid; place-items: center; padding: var(--zero); }
+/* Key caps: the pixel font leaves one art pixel of space after each glyph, so a centred letter sat half an art pixel left of the middle. The same extra pixel of padding on the left moves the letter back. */
+:root body .key-combo kbd:not(:has(iconify-icon)) { padding-left: calc(var(--key-padding) + var(--px)); }
+
+/* the back-to-hub link is an anchor, not a button: it gets the kit's button look (the kit styles only button.theme-control) */
+:root body .theme-toolbar > a.theme-control { position: relative; color: var(--text); background: var(--panel); border: var(--line-width) solid var(--line); border-radius: var(--zero); text-decoration: none; margin-left: var(--zero); outline: none; }
+:root body .theme-toolbar > a.theme-control:is(:hover, :focus) { background: var(--hover); border-color: var(--strong-line); z-index: var(--sticky-layer); }
+/* the app name: the display face, the one place the bar is not a label or a button */
+.bar-label.brand { font-family: var(--font-display); font-size: var(--font-size-display); text-transform: none; color: var(--accent); }
+
+/* chat: the log sits bottom left beside the hotbar, lines fade out unless the input is open */
+:root {
+  --chat-max-width: calc(24 * var(--toolbar-step));
+  --chat-min-width: calc(12 * var(--toolbar-step));
+  --chat-log-height: calc(10 * var(--toolbar-height));
+  --chat-line-fill: color-mix(in srgb, var(--panel) 80%, transparent);
+  --hud-fade: 600ms;  /* the held item name fading out */
+}
+.chat { position: absolute; left: var(--hud-gap); bottom: var(--hud-gap); width: min(var(--chat-max-width), max(var(--chat-min-width), calc(50% - (var(--hud-hotbar-squares) / 2) * var(--toolbar-step) - 2 * var(--hud-gap)))); display: flex; flex-direction: column; gap: var(--space-small); pointer-events: none; }
+.chat-log { display: flex; flex-direction: column; justify-content: flex-end; max-height: var(--chat-log-height); overflow: hidden; }
+.chat.open .chat-log { overflow-y: auto; pointer-events: auto; justify-content: flex-start; }
+.chat-line { content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--toolbar-height) / 2); background: var(--chat-line-fill); padding: var(--zero) var(--space-medium); font-size: var(--font-size-normal); line-height: calc(var(--toolbar-height) / 2); overflow-wrap: anywhere; }
+.chat-line.echo { color: var(--muted); }
+.chat-line.error { color: var(--color-error); }
+.chat-from { color: var(--accent); }
+.chat-hints { background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); padding: var(--space-small) var(--space-medium); font-size: var(--font-size-small); color: var(--muted); overflow-wrap: anywhere; }
+.chat-input { display: flex; height: var(--toolbar-height); background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); pointer-events: auto; }
+.chat-input input { flex: 1; min-width: var(--zero); border: var(--zero); background: transparent; color: var(--text); font: inherit; padding: var(--zero) var(--text-inset); outline: none; }
+
+/* item tooltip: name, one line of what it is, dim lines for how it is made and used, key hints. The top layer, so it shows over dialogs. */
+.item-tip { inset: auto; margin: var(--zero); max-width: var(--tip-max-width); padding: var(--space-medium); background: var(--tooltip-background); color: var(--tooltip-text); border: var(--zero); box-shadow: var(--tooltip-shadow), var(--frame-bevel); pointer-events: none; overflow: visible; font-size: var(--font-size-normal); }
+.item-tip:popover-open { display: flex; flex-direction: column; gap: var(--space-small); }
+.item-tip .tip-dim { color: var(--muted); font-size: var(--font-size-small); }
+.item-tip .tip-keys { color: var(--accent); font-size: var(--font-size-small); }
+
+/* crate window */
+.crate-body { display: flex; flex-direction: column; gap: var(--space-medium); }
+
+/* recipe lookup: a small window, one recipe at a time; ingredients and products are buttons that drill down */
+:root body .modal.lookup { width: min(var(--lookup-width), calc(var(--full) - 2 * var(--space-large))); }
+/* arcade cabinet: the game in a frame, as large as the window allows between the bars; the frame fills the body, the Close button stays under it */
+:root body .modal.cabinet { width: calc(var(--full) - 2 * var(--space-large)); height: calc(var(--modal-viewport-height, 100vh) - 2 * var(--bar-clearance)); }
+:root body .modal.cabinet[open] .body { display: flex; padding: var(--zero); overflow: hidden; }
+.cabinet-frame { flex: 1; width: var(--full); border: var(--zero); background: var(--canvas); }
+:root body .modal.cabinet .cabinet-note { padding: var(--space-large); }  /* the loading line; the plain message in the small dialog has the body's own padding */
+:root body .modal.cabinet[open] footer { padding-top: var(--space-medium); padding-bottom: var(--space-medium); }
+.cabinet-line { align-self: center; padding: var(--zero) var(--space-medium); }
+.lookup-head { display: flex; align-items: center; gap: var(--space-medium); min-height: var(--toolbar-height); margin-bottom: var(--space-medium); flex-wrap: wrap; }
+.lookup-head canvas { width: var(--slot-icon); height: var(--slot-icon); image-rendering: pixelated; }
+.lookup-body { display: flex; flex-direction: column; gap: var(--space-medium); height: var(--lookup-height); overflow-y: auto; align-content: start; }
+.lookup-recipe { display: flex; flex-direction: column; border: var(--line-width) solid var(--line); background: var(--panel); box-shadow: var(--sunken-bevel); }
+.lookup-recipe .section-title { margin: var(--space-small) var(--space-medium); }
+.lookup-row { display: flex; align-items: center; gap: var(--space-medium); height: var(--toolbar-height); padding: var(--zero) var(--space-medium); width: var(--full); border: var(--zero); border-top: var(--line-width) solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: var(--font-size-normal); text-align: left; flex: none; }
+.lookup-row:hover { background: var(--hover); }
+.lookup-row canvas { width: var(--slot-icon); height: var(--slot-icon); image-rendering: pixelated; flex: none; }
+.lookup-row .name { flex: 1; min-width: var(--zero); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lookup-row .need { color: var(--muted); font-size: var(--font-size-small); white-space: nowrap; }
+.lookup-body > .lookup-row { border: var(--line-width) solid var(--line); }
+
+/* ages: the linking book (live panel with the pages beside it) and the fade that covers a link */
+:root {
+  --photo-flash-color: #fff; --photo-flash-time: 0.35s;  /* the white flash on a saved picture */
+  --stamp-width: calc(7 * var(--toolbar-height)); --stamp-band: calc(3 * var(--px));  /* a Passport stamp: a card with a band in its biome's colour */
+  --guide-tile: calc(2.5 * var(--toolbar-height)); --guide-tile-height: calc(3.25 * var(--toolbar-height)); --guide-pic: calc(1.25 * var(--toolbar-height)); --guide-pic-big: calc(2 * var(--toolbar-height)); --guide-chip-pic: calc(1.25 * var(--toolbar-height));  /* Field Guide: a picture tile, its picture, the big picture of the open entry, the pictures on a line */
+  --guide-detail-width: calc(11 * var(--toolbar-height)); --guide-mark: calc(0.5 * var(--toolbar-height)); --guide-off: 0.3;  /* the open entry panel; a mark dot; an unearned mark is this faint */
+  --book-panel-width: calc(160 * var(--px));       /* the live picture: 320 x 200 source pixels shown at half scale of the grid pixel */
+  --book-text-width: calc(10 * var(--toolbar-height));
+  --fade-color: #07060a;
+  --book-paper: #ecdfc2; --book-paper-shade: #d6c6a0; --book-ink: #4a3a28;   /* the pages of the open book */
+  --book-border: calc(3 * var(--px));                                         /* the leather binding round the pages */
+  --book-perspective: calc(60 * var(--toolbar-height));
+  --book-open-time: 0.45s; --book-light-delay: 0.5s; --book-light-time: 1.2s; /* the spread fades in, then the picture lights up from dark */
+  --book-leaf-time: 0.7s; --book-leaf-gap: 0.12s; --book-leaf-turn: -178deg;  /* three leaves riffle over from the right page to the left */
+  --tome-page-height: calc(7 * var(--toolbar-height)); --tome-turn-time: 0.45s;  /* a page of a book from a shelf: room for six recipes; one turn of a leaf */
+  --book-name-size: calc(1.5 * var(--font-size-display)); --book-caption-gap: var(--space-medium); --book-frame: calc(2 * var(--px)); --book-frame-gap: calc(2 * var(--px));  /* the Age's name on the left page; the picture's gilt frame (a trim-colour border, a paper gap, the leather mat) */
+  --book-glow: calc(6 * var(--px)); --book-glow-spread: calc(2 * var(--px)); --book-glow-time: 2.8s; --book-start-scale: 0.94;
+}
+.book-text .note { color: var(--book-ink); }
+.book-spread { position: relative; display: flex; align-items: stretch; perspective: var(--book-perspective); padding: var(--book-border); background: var(--book-leather); border: var(--line-width) solid var(--strong-line); box-shadow: inset 0 0 0 var(--line-width) var(--book-trim); animation: book-spread-in var(--book-open-time) ease-out both; }
+.book-page { flex: 1; min-width: var(--zero); padding: var(--space-large); background: var(--book-paper); color: var(--book-ink); }
+.book-left { box-shadow: inset calc(-4 * var(--px)) 0 0 var(--book-paper-shade); }
+.book-right { display: flex; align-items: flex-start; justify-content: center; box-shadow: inset calc(4 * var(--px)) 0 0 var(--book-paper-shade); }
+.book-panel { display: block; position: relative; padding: var(--zero); border: var(--line-width) solid var(--book-leather); background: var(--canvas); cursor: pointer; width: var(--book-panel-width); max-width: var(--full); animation: book-glow var(--book-glow-time) ease-in-out var(--book-open-time) infinite; }
+.book-panel:hover, .book-panel:focus-visible { border-color: var(--book-trim); outline: none; }
+.book-panel canvas { display: block; width: var(--full); height: auto; aspect-ratio: 320 / 200; image-rendering: pixelated; animation: book-panel-in var(--book-light-time) ease-out var(--book-light-delay) both; }
+.book-hint { position: absolute; left: var(--zero); right: var(--zero); bottom: var(--zero); padding: var(--space-small); background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--text); font-size: var(--font-size-normal); text-align: center; }
+.book-leaf { position: absolute; top: var(--book-border); bottom: var(--book-border); left: 50%; width: calc(50% - var(--book-border)); background: var(--book-paper); border: var(--line-width) solid var(--book-paper-shade); transform-origin: left center; pointer-events: none; animation: book-leaf-flip var(--book-leaf-time) ease-in-out calc(var(--leaf) * var(--book-leaf-gap)) both; }
+.book-text.tome-page { max-width: none; display: flex; flex-direction: column; gap: var(--space-medium); min-height: var(--tome-page-height); position: relative; }
+.book-right-text { box-shadow: inset calc(4 * var(--px)) 0 0 var(--book-paper-shade); }
+.tome-number { position: absolute; bottom: var(--space-medium); left: var(--zero); right: var(--zero); text-align: center; }
+.tome-leaf { animation: book-leaf-flip var(--tome-turn-time) ease-in-out both; }
+.tome-leaf.tome-back { animation-direction: reverse; left: var(--book-border); transform-origin: right center; }
+.tome-bar { margin-top: var(--space-medium); align-items: center; justify-content: space-between; }
+.tome-jump input { width: calc(3 * var(--toolbar-height)); }
+@keyframes book-spread-in { from { opacity: 0; transform: scale(var(--book-start-scale)); } to { opacity: 1; transform: none; } }
+@keyframes book-panel-in { from { filter: brightness(0); } to { filter: brightness(1); } }
+@keyframes book-glow { 0%, 100% { box-shadow: 0 0 var(--book-glow) var(--zero) color-mix(in srgb, var(--book-trim) 20%, transparent); } 50% { box-shadow: 0 0 var(--book-glow) var(--book-glow-spread) color-mix(in srgb, var(--book-trim) 55%, transparent); } }
+@keyframes book-leaf-flip { from { transform: rotateY(0); opacity: 1; } 85% { opacity: 1; } to { transform: rotateY(var(--book-leaf-turn)); opacity: 0; } }
+.book-text { max-width: var(--book-text-width); min-width: calc(6 * var(--toolbar-height)); flex: 1; }
+.book-text p { margin: var(--zero); line-height: calc(var(--toolbar-height) / 2); }
+.book-text p.book-kind { font-size: var(--font-size-small); text-transform: uppercase; color: var(--book-leather); margin-bottom: var(--space-small); }
+.book-text h2.book-name { margin: var(--zero) var(--zero) var(--space-medium); font-family: var(--font-display); font-size: var(--book-name-size); line-height: 1.1; color: var(--book-ink); border-bottom: var(--book-frame) solid var(--book-trim); padding-bottom: var(--space-small); }
+.book-text p.book-blurb { margin-bottom: var(--space-medium); font-style: italic; }
+.book-plate { display: flex; flex-direction: column; align-items: center; gap: var(--book-caption-gap); padding: var(--book-frame-gap); border: var(--book-frame) solid var(--book-trim); background: var(--book-leather); outline: var(--line-width) solid var(--book-ink); outline-offset: calc(-1 * var(--book-frame)); }
+.book-caption { margin: var(--zero); font-family: var(--font-display); color: var(--book-trim); text-align: center; }
+.age-fade { position: absolute; inset: var(--zero); background: var(--fade-color); opacity: 0; pointer-events: none; transition-property: opacity; transition-timing-function: linear; z-index: var(--sticky-layer); }
+.age-fade.on { opacity: 1; }
+
+/* The Gate Dialer panel (GateDial.svelte, Glyph.svelte): a glyph is 5 square pixels of 3 art pixels each; the keypad shows the 24 glyphs in 8 columns of 3 rows. */
+:root {
+  --glyph-size: calc(15 * var(--px));
+  --glyph-dark-opacity: 0.35;
+  --keypad-columns: 8;
+}
+
+/* the guide's marker (Waypoint.svelte): a framed picture of the target with its name and distance, centred on the spot it marks; your own markers are small flags */
+:root { --waypoint-box: calc(1.5 * var(--toolbar-height)); --waypoint-box-small: var(--toolbar-height); --waypoint-layer: 5; }
+.waypoints { position: absolute; inset: var(--zero); pointer-events: none; overflow: hidden; z-index: var(--waypoint-layer); }
+.waypoint { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: var(--space-small); font-size: var(--font-size-normal); color: var(--text); text-shadow: var(--text-drop); white-space: nowrap; }
+.waypoint .way-box { display: grid; place-items: center; width: var(--waypoint-box-small); height: var(--waypoint-box-small); background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); }
+.waypoint.big .way-box { width: var(--waypoint-box); height: var(--waypoint-box); background: var(--accent); color: var(--accent-contrast); text-shadow: none; }
+.waypoint.big .way-box iconify-icon { width: calc(2 * var(--icon-size)); height: calc(2 * var(--icon-size)); font-size: calc(2 * var(--icon-size)); }
+.waypoint .way-text { padding: var(--zero) var(--space-small); background: var(--panel); box-shadow: var(--frame-notch); }
+.waypoint:not(.big) .way-text { opacity: 0.8; }
+.waypoint .way-arrow { font-size: calc(2 * var(--icon-size)); color: var(--accent); }
+/* the guide's pill in the bottom right stack */
+.locate-pill { border: var(--zero); }
+.locate-pill iconify-icon { flex: none; }
+
+/* the Find dialog (Locate.svelte): big picture tiles, three squares tall, five wide; a result row is one bar tall with its picture first */
+:root { --locate-tile-width: calc(5 * var(--toolbar-height)); --locate-tile-height: calc(3 * var(--toolbar-height)); }
+.locate-tiles { display: flex; flex-wrap: wrap; gap: var(--space-medium); }
+:root body button.theme-control.locate-tile { width: var(--locate-tile-width); height: var(--locate-tile-height); flex-direction: column; justify-content: center; gap: var(--space-small); margin-left: var(--zero); }
+.locate-tile iconify-icon { flex: none; width: calc(3 * var(--icon-size)); height: calc(3 * var(--icon-size)); font-size: calc(3 * var(--icon-size)); }  /* a big picture above the word, sized like the logo is */
+.locate-list { display: flex; flex-direction: column; gap: var(--space-small); }
+:root body button.theme-control.locate-row { width: var(--full); min-height: var(--toolbar-height); justify-content: flex-start; gap: var(--space-medium); margin-left: var(--zero); }
+.locate-name { flex: 1; text-align: left; }
+.demo-label { display: flex; align-items: center; gap: var(--space-small); color: var(--muted); }  /* "Featured" and "Recent" in the Demos menu: a label, not a choice */
+.demo-name { display: flex; align-items: center; gap: var(--space-small); }  /* the icon beside a demo's name is on the text line, so the row keeps its height */
+.demo-name iconify-icon, .demo-label iconify-icon { flex: none; line-height: 1; }
+.demo-text { min-width: var(--zero); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Item windows on a touch screen: the Quick move switch shows, a dialog uses the space the shortcut bar would have taken, and the pack window shows the inventory or the crafting list, one at a time, when it is too wide for a phone. */
+/* Touch: a settings row is as tall as a bar square all the way across, so a thumb finds the slider and the menu button (their own height was a little under half a square). */
+:root.touch-ui .slider-row input[type="range"], :root.touch-ui .slider-row .bar-slot, :root.touch-ui .slider-row .dd-trigger { min-height: var(--toolbar-height); height: var(--toolbar-height); }
+:root.touch-ui { --slot-size: var(--toolbar-height); }  /* an item slot is a whole bar square under a thumb (it is two lines smaller in the desktop grid) */
+:root.touch-ui .search-row input, :root.touch-ui .search-row .theme-control { min-height: var(--toolbar-height); }  /* the recipe search and Show all */
+:root.touch-ui .guide-tab, :root.touch-ui .guide-tabs input { min-height: var(--toolbar-height); height: var(--toolbar-height); }  /* the Field Guide page tabs and its search are a whole square tall under a thumb */
+.touch-only { display: none; }
+:root.touch-ui .touch-only { display: flex; }
+:root.touch-ui body .modal[open] { max-height: calc(var(--modal-viewport-height, 100vh) - var(--toolbar-height) - 2 * var(--space-medium) - var(--safe-bottom)); margin-top: calc(var(--toolbar-height) + var(--space-medium) + var(--safe-top)); margin-bottom: auto; }
+.narrow-switch { display: none; }
+/* 75rem is 1200 px, about where the pack window (27 squares and the worn column) no longer fits a window: the media query cannot use a token */
+@media (max-width: 75rem) {
+  .narrow-switch { display: flex; margin-bottom: var(--space-medium); }
+  .pack-body { height: auto; }
+  .pack { flex-wrap: wrap; }
+  .pack[data-narrow="items"] .make-now { display: none; }
+  .pack[data-narrow="craft"] .pack-col:not(.make-now) { display: none; }
+  .pack .make-now { min-width: var(--zero); width: var(--full); }
+  .craft { flex-direction: column; }
+  .craft-list { width: var(--full); height: calc(6 * var(--toolbar-height)); }
+}
+/* a phone held upright (30rem is 480 px): the worn column no longer fits beside the nine pack columns, so it lies along the top */
+@media (max-width: 30rem) {
+  .pack-col.worn { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .pack-col.worn .slot-grid { grid-template-columns: repeat(5, var(--slot-size)) !important; }  /* !important: Pack.svelte gives the worn column's grid one column in an inline style */
+}

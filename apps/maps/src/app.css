@@ -1,0 +1,86 @@
+/* Penguin Maps: tokens and styles shared by the app's components. Sizes come from the kit's unit tokens (aviary/themes/themes-base.css);
+   anything here that overrides a kit rule is a global rule (Svelte drops `:root body ...` selectors in component CSS). */
+
+:root {
+  --menu-row-height: calc(var(--toolbar-height) / 2);  /* menu rows are half a square (Aviary rule 4); the kit's 18px is 0.45 square */
+  --dot-size: calc(var(--toolbar-height) / 4);  /* a colour dot in a list or menu */
+  --thumb-height: calc(var(--toolbar-height) * 4);  /* a picture preview in the inspector */
+  --popup-width: calc(var(--toolbar-height) * 7);  /* the map popup of a place */
+  --notice-width: calc(var(--toolbar-height) * 11);  /* the message box over the map when tiles cannot load */
+  --chart-axis-width: calc(var(--toolbar-height) * 2);  /* room for the elevation labels */
+  --chart-dot: calc(var(--toolbar-height) / 8);  /* the dot that follows the pointer on the chart */
+  --chart-axis-height: calc(var(--toolbar-height) * 0.6);
+  --map-sheen: color-mix(in srgb, var(--background) 82%, transparent);  /* the message box over the map: the page colour over the tiles */
+  /* Drawing colours (a feature stores the name; the map reads these). */
+  --mark-red: #d83b43; --mark-orange: #e07a16; --mark-yellow: #c9a30f; --mark-green: #2f9e55; --mark-teal: #13908a;
+  --mark-blue: #2f6fe0; --mark-purple: #7b4de0; --mark-pink: #d4478f; --mark-gray: #6b7385;
+}
+:root[data-theme="dark"] {
+  --mark-red: #ff6b73; --mark-orange: #ff9a3c; --mark-yellow: #f2cc3a; --mark-green: #4cc27a; --mark-teal: #37c6bd;
+  --mark-blue: #6ea0ff; --mark-purple: #a98bff; --mark-pink: #ff7ab8; --mark-gray: #9aa3b8;
+}
+
+body { overflow: hidden; }
+#app { position: fixed; inset: var(--zero); display: flex; flex-direction: column; }
+
+/* The hub link is a link that looks like a bar button (the kit's join rules style .joined-control). */
+a.joined-control { display: grid; place-items: center; background: var(--panel); color: var(--text); text-decoration: none; cursor: pointer; }
+a.joined-control:hover { background: var(--hover); }
+
+/* Palette rows are rows of lists: whole-row highlight to the edges. */
+.list { list-style: none; margin: var(--zero); padding: var(--zero); }
+button.list-row, .list-row { display: flex; align-items: center; gap: var(--space-small); width: var(--full); height: var(--row-height); padding: var(--zero) var(--text-inset); border: var(--zero); border-bottom: var(--line-width) solid var(--line); background: var(--panel); color: var(--text); text-align: left; cursor: pointer; font-size: var(--font-size-normal); }
+.list > li:last-child > .list-row { border-bottom: var(--zero); }  /* the bar or edge after a list draws its own line */
+button.list-row:hover { background: var(--hover); }
+button.list-row:focus { outline: none; background: var(--hover); }
+button.list-row.active { background: var(--selection); }
+.list-row .name { flex: 1; min-width: var(--zero); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-row .meta { color: var(--muted); font-size: var(--font-size-small); white-space: nowrap; }
+button.list-row.stacked { height: var(--toolbar-height); }  /* two lines: a whole square */
+.list-row .stack { flex: 1; min-width: var(--zero); display: flex; flex-direction: column; justify-content: center; }
+.list-row .stack > * { flex: none; overflow: hidden; text-overflow: ellipsis; }
+.list-row iconify-icon { flex: none; color: var(--muted); }
+.list-row .dot, .dd-item .dot { flex: none; width: var(--dot-size); height: var(--dot-size); background: var(--dot, var(--accent)); }
+
+/* Panels */
+.panel { display: flex; flex-direction: column; height: var(--full); min-height: var(--zero); background: var(--panel); }
+.panel-scroll { flex: 1; min-height: var(--zero); overflow: auto; }
+.empty-hint { margin: var(--zero); padding: var(--space-large); color: var(--muted); font-size: var(--font-size-normal); line-height: 1.5; }
+.error-text { color: var(--color-error); }
+.section-gap { height: var(--space-large); }
+
+/* A text area that joins the bars above and below it: one shared line. */
+.text-area { display: block; width: var(--full); border: var(--zero); background: var(--panel); color: var(--text); padding: var(--space-small) var(--text-inset); resize: none; outline: none; font: inherit; line-height: 1.45; }
+.text-area:focus { background: var(--background); box-shadow: inset var(--zero) calc(-1 * var(--line-width)) var(--accent); }
+
+/* A button row: the actions of a panel section, whole squares. */
+.theme-toolbar .bar-field input::placeholder { color: var(--muted); }
+.bar-field { gap: var(--space-small); padding-left: var(--text-inset); color: var(--muted); }
+.bar-field input { padding-left: var(--zero); }
+.joined-control.project-name { flex: 1; min-width: calc(3 * var(--toolbar-height)); }
+.project-name input { text-align: left; font-family: var(--font-interface); }
+
+/* The inspector's picture */
+.thumb { display: block; width: var(--full); height: var(--thumb-height); object-fit: cover; background: var(--canvas); }
+
+/* The map's popup */
+.maplibregl-popup { max-width: none !important; }
+.maplibregl-popup-content { padding: var(--zero) !important; width: var(--popup-width); background: var(--panel) !important; color: var(--text); border: var(--line-width) solid var(--strong-line); border-radius: var(--zero) !important; box-shadow: none !important; font-family: var(--font-interface); }
+.maplibregl-popup-tip { display: none; }
+.maplibregl-popup-content img { display: block; width: var(--full); aspect-ratio: 3 / 2; object-fit: cover; }
+.maplibregl-popup-content .popup-text { padding: var(--space-small) var(--text-inset); }
+.maplibregl-popup-content .popup-title { font-weight: var(--weight-bold); font-size: var(--font-size-normal); }
+.maplibregl-popup-content .popup-note { color: var(--muted); font-size: var(--font-size-small); line-height: 1.45; white-space: pre-line; margin-top: var(--space-small); }
+
+/* The map canvas, positioned over its slot (never inside a split pane; see MapView) */
+.maplibregl-map { font-family: var(--font-interface); }
+.maplibregl-canvas:focus, .maplibregl-map:focus { outline: none; }
+.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right { display: none; }
+
+/* Printing: only the picture of the map. */
+.print-sheet { display: none; }
+@media print {
+  #app { display: none; }
+  .print-sheet { display: block; width: var(--full); }
+}
+.theme-toolbar > .grow { flex: 1 1 var(--zero); min-width: var(--zero); }  /* a tab that shares the free width of its bar */

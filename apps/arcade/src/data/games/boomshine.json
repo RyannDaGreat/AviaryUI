@@ -1,0 +1,52 @@
+{
+  "id": "boomshine",
+  "title": "Boomshine",
+  "series": "",
+  "authors": [
+    "Danny Miller",
+    "Tim Halbert (music)"
+  ],
+  "publisher": "K2xL",
+  "year": 2007,
+  "portal": "K2xL",
+  "genre": "Puzzle",
+  "tags": [
+    "chain reaction",
+    "dots",
+    "casual",
+    "levels"
+  ],
+  "quick": true,
+  "description": "Drifting dots fill the screen and you get one click. Place your dot so it blows up others, which blow up more, in a chain reaction. Each level asks for more dots than the last.",
+  "history": "Boomshine was made by Danny Miller and released on K2xL.com in March 2007 (the title screen reads version 1.11, 3.9.07) with music by Tim Halbert. The author's description says it has 12 levels and that over 30 million games had been played.",
+  "controls": [
+    [
+      "Mouse",
+      "Click once in the field to start the chain reaction"
+    ]
+  ],
+  "swf": "htdocs/www.k2xl.com/games/boomshine/Boomshine.swf",
+  "hosts": [],
+  "params": "",
+  "width": 550,
+  "height": 400,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://www.k2xl.com/games/boomshine/Boomshine.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.k2xl.com/games/boomshine/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Danny Miller (K2xL); preserved for history; removed on request.",
+  "flashpointId": "06c4ae00-4835-4bcb-b8b0-1c4ecbcd9d77",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen into level 1 and the chain reaction. A version check against k2xl.com and the ad loader fail offline; the game does not need them.",
+  "cover": "covers/boomshine.jpg"
+}

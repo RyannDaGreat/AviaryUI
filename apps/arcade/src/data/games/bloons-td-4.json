@@ -1,0 +1,60 @@
+{
+  "id": "bloons-td-4",
+  "title": "Bloons Tower Defense 4",
+  "series": "Bloons Tower Defense",
+  "authors": [
+    "Ninja Kiwi"
+  ],
+  "publisher": "Ninja Kiwi",
+  "year": 2009,
+  "portal": "Kongregate",
+  "genre": "Tower defense",
+  "tags": [
+    "bloons",
+    "monkeys",
+    "tower defense",
+    "ranks",
+    "50 rounds"
+  ],
+  "quick": false,
+  "description": "The big fourth Bloons: new towers that open up by rank, upgrade paths for every monkey, nine tracks, career, sandbox and apopalypse modes. Pop 50 rounds of bloons.",
+  "history": "Bloons Tower Defense 4 is by Ninja Kiwi (the title screen is credited Kaiparasoft 2009) and was released in October 2009; this is version 1.28k from Kongregate. The Flashpoint database notes that saving to a Ninja Kiwi account, buying premium content and the Track Editor no longer work.",
+  "controls": [
+    [
+      "Mouse",
+      "Click a tower in the shop, then click the map to place it; click a placed monkey to upgrade or sell"
+    ],
+    [
+      "Esc",
+      "Cancel a purchase"
+    ],
+    [
+      "Start Round / Fast Forward",
+      "Send the next round and speed it up"
+    ]
+  ],
+  "swf": "htdocs/chat.kongregate.com/gamez/0006/8407/live/bloonstd4.swf",
+  "hosts": [],
+  "params": "",
+  "width": 640,
+  "height": 640,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://chat.kongregate.com/gamez/0006/8407/live/bloonstd4.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.kongregate.com/games/Ninjakiwi/bloons-tower-defense-4"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "46b80e7b-eb06-4046-be19-5bb184239249",
+  "ruffle": "partial",
+  "ruffleNotes": "Playable from the title screen through track select to a running round. Saving to a Ninja Kiwi account, premium content, Kongregate and the Track Editor do not work offline. Rank-up pop-ups appear and need a click.",
+  "cover": "covers/bloons-td-4.jpg"
+}

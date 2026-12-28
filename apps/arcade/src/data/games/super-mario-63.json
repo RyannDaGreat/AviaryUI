@@ -1,0 +1,72 @@
+{
+  "id": "super-mario-63",
+  "title": "Super Mario 63",
+  "series": "",
+  "authors": [
+    "Runouw"
+  ],
+  "publisher": "Newgrounds",
+  "year": 2009,
+  "portal": "Newgrounds",
+  "genre": "Platformer",
+  "tags": [
+    "fan game",
+    "Mario",
+    "3D-style",
+    "collectathon",
+    "level editor"
+  ],
+  "quick": false,
+  "description": "An unofficial fan game inspired by Super Mario 64: explore a big castle and its worlds as Mario or Luigi, use FLUDD water-pack power-ups, and collect Shine Sprites and Star Coins.",
+  "history": "Made by Runouw and posted on Newgrounds in June 2009. It is partly a remake of the author's own 2006 game Super Mario Sunshine 64, rebuilt with a better engine. The Flashpoint description says the game has 64 Shine Sprites and 64 Star Coins and a level designer.",
+  "controls": [
+    [
+      "Arrow keys",
+      "Move, jump and dive"
+    ],
+    [
+      "Z",
+      "Talk / read signs / ground pound"
+    ],
+    [
+      "X",
+      "Spin attack"
+    ],
+    [
+      "C",
+      "Use FLUDD"
+    ],
+    [
+      "Shift",
+      "Switch FLUDD"
+    ],
+    [
+      "P",
+      "Pause"
+    ]
+  ],
+  "swf": "htdocs/runouw.com/games/sm63/sm63game.swf",
+  "hosts": [],
+  "params": "",
+  "width": 450,
+  "height": 300,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://runouw.com/games/sm63/sm63game.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "http://runouw.com/games/sm63/"
+    }
+  ],
+  "licence": "Unofficial fan work. Super Mario is Nintendo's franchise and its characters and style belong to Nintendo; the game itself was made by Runouw, who holds the copyright to the original parts. No licence found; no permission claimed; preserved for history; removed on request.",
+  "flashpointId": "16b04977-f714-4239-b343-b759e16a33af",
+  "ruffle": "works",
+  "ruffleNotes": "Story mode plays from the title screen (Story, then create a file in a slot). Some graphics log warnings in Ruffle. The online Level Designer sharing and level voting need runouw.com servers and are not bundled.",
+  "cover": "covers/super-mario-63.jpg"
+}

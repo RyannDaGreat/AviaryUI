@@ -1,0 +1,72 @@
+{
+  "app": "penguin-retro",
+  "version": 1,
+  "savedAt": "2026-12-22T01:39:18.909Z",
+  "board": {
+    "title": "Lake Offsite Notes",
+    "subtitle": "4 Ls",
+    "columns": [
+      {
+        "id": "ccpv6tqvj6z",
+        "title": "Liked",
+        "hint": "What we enjoyed",
+        "color": "green"
+      },
+      {
+        "id": "ccpv6ba5g70",
+        "title": "Learned",
+        "hint": "What we found out",
+        "color": "blue"
+      },
+      {
+        "id": "ccpv647m171",
+        "title": "Longed for ❤",
+        "hint": "What was missing",
+        "color": "orange"
+      },
+      {
+        "id": "ccpv6wnd172",
+        "title": "Longed for",
+        "hint": "What we wished for",
+        "color": "violet"
+      }
+    ],
+    "cards": [
+      {
+        "id": "kcq4o28rh75",
+        "col": "ccpv6tqvj6z",
+        "text": "Keyboard edited",
+        "votes": 4,
+        "by": "You",
+        "done": true
+      },
+      {
+        "id": "kcq4fiwvo74",
+        "col": "ccpv6tqvj6z",
+        "text": "Walk on the ice together, daily",
+        "votes": 1,
+        "by": "You",
+        "done": false
+      },
+      {
+        "id": "kcq59ytvo76",
+        "col": "ccpv6ba5g70",
+        "text": "Quiet library afternoons",
+        "votes": 0,
+        "by": "You",
+        "done": false
+      }
+    ],
+    "actions": [
+      {
+        "id": "acrt8yeqt7i",
+        "text": "Book a quiet room",
+        "owner": "Pia",
+        "done": true
+      }
+    ],
+    "voteBudget": 10,
+    "phase": "vote",
+    "sortVotes": false
+  }
+}

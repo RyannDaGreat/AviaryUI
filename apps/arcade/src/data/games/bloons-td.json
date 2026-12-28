@@ -1,0 +1,55 @@
+{
+  "id": "bloons-td",
+  "title": "Bloons Tower Defense",
+  "series": "Bloons Tower Defense",
+  "authors": [
+    "Ninja Kiwi"
+  ],
+  "publisher": "Ninja Kiwi",
+  "year": 2007,
+  "portal": "Ninja Kiwi",
+  "genre": "Tower defense",
+  "tags": [
+    "bloons",
+    "monkeys",
+    "tower defense",
+    "50 rounds"
+  ],
+  "quick": false,
+  "description": "Stop the bloons escaping the maze by building monkeys that throw darts, tacks, ice and bombs, and upgrading them over 50 rounds. The first game of the Bloons Tower Defense series.",
+  "history": "Bloons Tower Defense is by Ninja Kiwi and came out in 2007 as the tower defence follow-up to their Bloons popping game. It started the series that continued with Bloons TD 2, 3, 4 and 5.",
+  "controls": [
+    [
+      "Mouse",
+      "Click a tower, then click the map to place it; click a placed monkey to upgrade it"
+    ],
+    [
+      "Start Round",
+      "Send the next round of bloons"
+    ]
+  ],
+  "swf": "htdocs/ninjakiwifiles.com/Games/gameswfs/bloonstd_moved.swf",
+  "hosts": [],
+  "params": "",
+  "width": 640,
+  "height": 480,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://ninjakiwifiles.com/Games/gameswfs/bloonstd_moved.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "http://ninjakiwi.com/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "a3c36860-3c29-43f0-8b8a-a527913f909d",
+  "ruffle": "works",
+  "ruffleNotes": "The More Games and Bloons World buttons link to the web and do nothing offline.",
+  "cover": "covers/bloons-td.jpg"
+}

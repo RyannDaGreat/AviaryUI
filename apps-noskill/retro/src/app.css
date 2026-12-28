@@ -1,0 +1,178 @@
+:root {
+  --bg: #eaf3f9;
+  --panel: #ffffff;
+  --card: #ffffff;
+  --col-bg: #f3f8fc;
+  --ink: #12263a;
+  --muted: #5a6f82;
+  --line: #d3e1ec;
+  --hover: #e6f0f7;
+  --focus: #2a8fd6;
+  --ok: #2f9e5e;
+  --shadow: 0 1px 2px rgba(18, 38, 58, 0.08);
+  --shadow-lg: 0 8px 24px rgba(18, 38, 58, 0.16);
+  --hero-a: #17406b;
+  --hero-b: #2a8fd6;
+
+  --c-green: #2f9e5e;
+  --c-green-soft: #d6f1e0;
+  --c-red: #d9473f;
+  --c-red-soft: #fbdcd9;
+  --c-blue: #2a7fd0;
+  --c-blue-soft: #d7e8fa;
+  --c-orange: #ee7a24;
+  --c-orange-soft: #fde6d2;
+  --c-violet: #7a5bd0;
+  --c-violet-soft: #e5ddf8;
+  --c-teal: #1c9aa0;
+  --c-teal-soft: #d0eeef;
+  --c-gold: #d9a31b;
+  --c-gold-soft: #fbf0cb;
+  --c-pink: #d2488c;
+  --c-pink-soft: #f9dbea;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0d1b2a;
+  --panel: #14273b;
+  --card: #1b3350;
+  --col-bg: #122436;
+  --ink: #e8f1f8;
+  --muted: #9bb2c6;
+  --line: #29425b;
+  --hover: #223c57;
+  --focus: #5ab0e0;
+  --ok: #3ab875;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 8px 26px rgba(0, 0, 0, 0.5);
+  --hero-a: #0f2a47;
+  --hero-b: #1f6aa8;
+  --c-green: #3ab875;
+  --c-green-soft: #1d4a35;
+  --c-red: #ef6a62;
+  --c-red-soft: #55252a;
+  --c-blue: #5aa4ee;
+  --c-blue-soft: #1f3f66;
+  --c-orange: #f59040;
+  --c-orange-soft: #5a3416;
+  --c-violet: #9d84ec;
+  --c-violet-soft: #3a2f66;
+  --c-teal: #3cc0c6;
+  --c-teal-soft: #17484b;
+  --c-gold: #efbd3a;
+  --c-gold-soft: #4f4217;
+  --c-pink: #e873ae;
+  --c-pink-soft: #5a2543;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+body.dragging,
+body.dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+button {
+  font-family: inherit;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not([disabled]) {
+  background: var(--hover);
+}
+.btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn.icon {
+  padding: 6px;
+  width: 36px;
+  justify-content: center;
+}
+.btn.icon.small {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+.btn.icon.small:hover:not([disabled]) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.btn.small {
+  padding: 4px;
+}
+.btn.primary {
+  background: var(--c-orange);
+  border-color: var(--c-orange);
+  color: #fff;
+  font-weight: 700;
+}
+.btn.primary:hover:not([disabled]) {
+  filter: brightness(1.07);
+  background: var(--c-orange);
+}
+.btn.danger {
+  background: var(--c-red);
+  border-color: var(--c-red);
+  color: #fff;
+  font-weight: 700;
+}
+.btn[aria-pressed='true'] {
+  background: var(--hover);
+  border-color: var(--focus);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media print {
+  .top,
+  .env,
+  .btns,
+  .toasts {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

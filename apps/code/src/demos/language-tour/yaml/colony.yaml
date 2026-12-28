@@ -1,0 +1,28 @@
+# Penguin colony census: total, largest colony, and a status label per colony.
+census:
+  year: 2026
+  thresholds: &thresholds
+    thriving: 1000   # birds >= 1000
+    stable: 200      # birds >= 200, otherwise fragile
+  colonies:
+    - name: Ross Point
+      birds: 1240
+      status: thriving
+    - name: Cape Ardent
+      birds: 860
+      status: stable
+    - name: Shelf Rock
+      birds: 2310
+      status: thriving
+      notes: >
+        Largest colony this year.
+        Counted from the ridge at dawn.
+    - name: Little Floe
+      birds: 95
+      status: fragile
+  summary:
+    total: 4505
+    largest: Shelf Rock
+    rules: *thresholds
+    reviewed: true
+    reviewer: null

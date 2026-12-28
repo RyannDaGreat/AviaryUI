@@ -1,0 +1,25 @@
+{
+  "name": "penguin-pinball",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 49330 --strictPort",
+    "build": "vite build",
+    "test": "node tests/physics.mjs && node tests/rules.mjs && node tests/editor.mjs && node tests/tables.mjs && node tests/needle.mjs"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.7.4",
+    "@fontsource/jetbrains-mono": "5.2.8",
+    "@fontsource/silkscreen": "5.2.8",
+    "@iconify-json/mdi": "1.2.3",
+    "fzf": "0.5.2",
+    "iconify-icon": "3.0.2",
+    "lucide-svelte": "0.552.0",
+    "svelte": "5.61.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "5.1.1",
+    "vite": "6.4.1"
+  }
+}

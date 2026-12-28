@@ -1,0 +1,10 @@
+/* Penguin Tracer tokens and page rules, on top of the Aviary kit. */
+:root {
+  --field-fill-ink: 22%;           /* a slider field's fill: the accent, faint enough that the value stays readable over it */
+  --focus-ink: 18%;                /* the selected row of a focused list: a step stronger than the resting selection */
+  --accent-bar: calc(2 * var(--line-width));  /* the selected outliner row's accent edge */
+  --preview-height: calc(6 * var(--toolbar-step) + var(--line-width));  /* the material preview: six squares tall */
+  --inspector-label: calc(4 * var(--toolbar-step) + var(--line-width));
+  --demo-tile-width: calc(7 * var(--toolbar-step) + var(--line-width));  /* demo tiles: seven squares wide, three per row in the wide dialog */
+}
+#app { height: 100%; }

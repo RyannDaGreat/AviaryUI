@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Task Board</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <rect x="2" y="3" width="8" height="26" rx="2" fill="#7dd3fc"/>
+        <rect x="12" y="3" width="8" height="17" rx="2" fill="#38bdf8"/>
+        <rect x="22" y="3" width="8" height="11" rx="2" fill="#0ea5e9"/>
+      </svg>
+      <h1>Task Board</h1>
+    </div>
+    <div class="progress-wrap" title="Share of tasks completed">
+      <div class="progress-label"><span>Progress</span><strong id="progress-text">0%</strong></div>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="toolbar">
+      <form id="add-form" class="add-form" autocomplete="off">
+        <input id="new-title" type="text" placeholder="What needs doing?" maxlength="80" required aria-label="Task title">
+        <select id="new-tag" aria-label="Tag">
+          <option value="design">Design</option>
+          <option value="dev" selected>Dev</option>
+          <option value="bug">Bug</option>
+          <option value="docs">Docs</option>
+        </select>
+        <select id="new-priority" aria-label="Priority">
+          <option value="low">Low</option>
+          <option value="med" selected>Medium</option>
+          <option value="high">High</option>
+        </select>
+        <button type="submit" class="btn primary">Add task</button>
+      </form>
+      <div class="filters">
+        <input id="search" type="search" placeholder="Search tasks..." aria-label="Search tasks">
+        <select id="filter-tag" aria-label="Filter by tag">
+          <option value="all">All tags</option>
+          <option value="design">Design</option>
+          <option value="dev">Dev</option>
+          <option value="bug">Bug</option>
+          <option value="docs">Docs</option>
+        </select>
+        <button type="button" class="btn ghost" id="clear-done">Clear done</button>
+      </div>
+    </section>
+
+    <section class="board" id="board">
+      <div class="column" data-status="todo">
+        <h2><span class="dot todo"></span>To do <span class="count" id="count-todo">0</span></h2>
+        <div class="dropzone" data-status="todo" id="list-todo" aria-label="To do tasks"></div>
+      </div>
+      <div class="column" data-status="doing">
+        <h2><span class="dot doing"></span>Doing <span class="count" id="count-doing">0</span></h2>
+        <div class="dropzone" data-status="doing" id="list-doing" aria-label="Doing tasks"></div>
+      </div>
+      <div class="column" data-status="done">
+        <h2><span class="dot done"></span>Done <span class="count" id="count-done">0</span></h2>
+        <div class="dropzone" data-status="done" id="list-done" aria-label="Done tasks"></div>
+      </div>
+    </section>
+    <p class="hint">Tip: drag cards between columns, use the arrow buttons, or double-click a title to edit it (Enter saves, Esc cancels).</p>
+  </main>
+
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

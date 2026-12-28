@@ -1,0 +1,55 @@
+{
+  "id": "defend-your-castle",
+  "title": "Defend Your Castle",
+  "series": "Defend Your Castle",
+  "authors": [
+    "XGen Studios"
+  ],
+  "publisher": "Newgrounds",
+  "year": 2003,
+  "portal": "Newgrounds",
+  "genre": "Strategy",
+  "tags": [
+    "stickmen",
+    "castle defence",
+    "upgrades",
+    "mouse only"
+  ],
+  "quick": false,
+  "description": "Stick figures march on your castle; pick them up with the mouse and fling them away, then spend your gold on walls, archers, wizards and upgrades before the next stage.",
+  "history": "Defend Your Castle is by XGen Studios (the title screen reads Copyright 2003 XGenStudios.com) and was posted to Newgrounds on 7 June 2003 as the full version after a beta. Its pick-up-and-throw idea shaped many later defence games.",
+  "controls": [
+    [
+      "Mouse",
+      "Click and drag an enemy to pick it up, release to throw it"
+    ],
+    [
+      "Q",
+      "Change graphics quality"
+    ]
+  ],
+  "swf": "htdocs/uploads.ungrounded.net/102000/102209_castle.swf",
+  "hosts": [],
+  "params": "",
+  "width": 550,
+  "height": 400,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://uploads.ungrounded.net/102000/102209_castle.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.newgrounds.com/portal/view/102209"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "e81790de-75f6-4e37-8e6b-786b73957b9a",
+  "ruffle": "works",
+  "ruffleNotes": "Tested to the first wave (enemies reach the gate and damage it). The throw by dragging was not confirmed in testing. Saving uses the browser's Flash storage.",
+  "cover": "covers/defend-your-castle.jpg"
+}

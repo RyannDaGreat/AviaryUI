@@ -1,0 +1,47 @@
+{
+  "id": "bowman-2",
+  "title": "Bowman 2",
+  "series": "Bowman",
+  "authors": [
+    "Free World Group"
+  ],
+  "publisher": "FreeWorldGroup.com",
+  "year": 2006,
+  "portal": "Addicting Games",
+  "genre": "Action",
+  "tags": [
+    "archery",
+    "stickman",
+    "aiming",
+    "two player"
+  ],
+  "quick": false,
+  "description": "A stick-figure archery duel. Drag back the bow to set angle and power, release to shoot, and aim for the head. Play a human, the computer, a practice range or a bird hunt.",
+  "history": "Bowman 2 was made by Free World Group and released in May 2006 as the sequel to their game Bowman. Flashpoint lists four modes: versus computer, versus human on one computer, practice and bird hunting.",
+  "controls": [
+    [
+      "Mouse drag",
+      "Pull back to aim and set power, release to shoot"
+    ]
+  ],
+  "swf": "htdocs/localflash/bowman2.swf",
+  "hosts": [],
+  "params": "",
+  "width": 400,
+  "height": 300,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.addictinggames.com/shooting/bowman-2"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Free World Group; preserved for history; removed on request.",
+  "flashpointId": "40a5a355-e661-488e-8d00-492627320801",
+  "ruffle": "works",
+  "ruffleNotes": "Practice mode tested: drag to aim and release fires an arrow. The links to the publisher's website on the menu do nothing offline.",
+  "cover": "covers/bowman-2.jpg"
+}

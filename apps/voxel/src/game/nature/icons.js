@@ -1,0 +1,222 @@
+/**
+ * Item icons of the nature items (nuts, fruit, berries, kelp, the forager mix): 16 x 16 ASCII sprites. icons.js adds the painter to
+ * its table by icon kind and the one pixel outline. Block items (saplings, flowers, snow layers) draw from their own tiles.
+ */
+
+/** Palette of the sprites: letter to [r, g, b]. */
+const PAL = {
+  k: [78, 54, 36], K: [120, 84, 50], c: [164, 120, 72], n: [200, 146, 80], N: [230, 182, 108], d: [150, 100, 54],
+  q: [166, 100, 44], Q: [200, 134, 66], e: [112, 66, 34],
+  o: [138, 98, 62], O: [182, 134, 86], s: [104, 78, 52],
+  H: [118, 86, 58], h: [164, 126, 88], D: [74, 54, 40],
+  r: [204, 58, 52], R: [240, 116, 98], x: [150, 36, 40], g: [96, 160, 72], G: [60, 118, 56], y: [200, 190, 120],
+  b: [68, 80, 170], B: [118, 136, 214], u: [40, 48, 120],
+  t: [226, 200, 150], T: [248, 230, 188], w: [250, 248, 240], W: [214, 218, 224],
+  l: [130, 108, 76], L: [160, 138, 98], m: [86, 126, 62], M: [64, 98, 52], j: [120, 150, 78],
+};
+
+/** Pure function. Swaps palette letters in sprite rows. @example recolour(["nN"], {n: "q"}) // ["qN"] */
+const recolour = (rows, map) => rows.map(row => [...row].map(ch => map[ch] ?? ch).join(""));
+
+const ACORN = [
+  "................",
+  ".......k........",
+  "......kK........",
+  "....KKKKKKK.....",
+  "...KcKcKcKcK....",
+  "...KKKKKKKKK....",
+  "....nnnnnnn.....",
+  "...nNNnnnnnd....",
+  "...nNnnnnnnd....",
+  "...nnnnnnndd....",
+  "....nnnnndd.....",
+  "....ndnnndd.....",
+  ".....dnndd......",
+  "......ddd.......",
+  ".......d........",
+  "................",
+];
+
+/** Sprites by item key. Rows of 16 characters; "." is clear. */
+const ART = {
+  acorn: ACORN,
+  roasted_acorn: recolour(ACORN, {n: "q", N: "Q", d: "e", K: "s", c: "o"}),
+  pine_cone: [
+    "................",
+    ".......k........",
+    "......ooo.......",
+    ".....oOoOo......",
+    "....oOoOoOo.....",
+    "....OoOoOoO.....",
+    "....oOoOoOo.....",
+    ".....OoOoOo.....",
+    ".....oOoOoO.....",
+    "......OoOo......",
+    "......oOo.......",
+    ".......o........",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  coconut: [
+    "................",
+    ".....DDDDDD.....",
+    "....DHHHHHHD....",
+    "...DHhHHHHHHD...",
+    "...DHhHHHHHHD...",
+    "..DHHHHHHHHHHD..",
+    "..DHHDHHHHDHHD..",
+    "..DHHHHDHHHHHD..",
+    "..DHHHHHHHHHHD..",
+    "...DHHHHHHHHD...",
+    "...DHHHHHHHDD...",
+    "....DDHHHHDD....",
+    "......DDDD......",
+    "................",
+    "................",
+    "................",
+  ],
+  apple: [
+    "................",
+    ".......k.g......",
+    ".......kggG.....",
+    "....rrrkrrr.....",
+    "...rRrrrrrrr....",
+    "..rRRrrrrrrrr...",
+    "..rRrrrrrrrrr...",
+    "..rrrrrrrrrrx...",
+    "..rrrrrrrrrrx...",
+    "...rrrrrrrrx....",
+    "....rrrrrrx.....",
+    ".....rrxrx......",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  cherries: [
+    ".......y.y......",
+    "......y...y.....",
+    ".....y.....y....",
+    "....y.......y...",
+    "...rr.......rr..",
+    "..rRrr.....rRrr.",
+    "..rrrr.....rrrr.",
+    "..rrxr.....rrxr.",
+    "...rr.......rr..",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  blueberries: [
+    "................",
+    "................",
+    ".....bbb........",
+    "....bBbbb..bbb..",
+    "....bbbbb.bBbbb.",
+    ".....bbb..bbbbb.",
+    "......bbb..bbb..",
+    ".....bBbbb......",
+    ".....bbbbb......",
+    "......bbb.......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  pine_nuts: [
+    "................",
+    "................",
+    "................",
+    ".......tt.......",
+    "......tTtt......",
+    "....tt.tt.tt....",
+    "...tTtttTtTtt...",
+    "..tt.tt.tt.tt...",
+    "..tTtttTtttTt...",
+    "...ttt.ttt.tt...",
+    "....sss.sss.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  coconut_meat: [
+    "................",
+    "................",
+    "....HHHHHHHH....",
+    "...HwwwwwwwwH...",
+    "..HwWwwwwwwwwH..",
+    "..HwwwwwwwwwwH..",
+    "..HwwwwwwwwwWH..",
+    "...HwwwwwwwWH...",
+    "....HHHHHHHH....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  dried_kelp: [
+    "................",
+    "..mM............",
+    "..mMmM..........",
+    "...MmMm.........",
+    "...mMmMmM.......",
+    "....mMmMm.......",
+    "....MmMmMm......",
+    ".....mMmMmM.....",
+    ".....MmMmMm.....",
+    "......mMmM......",
+    "......MmM.......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+  forager_mix: [
+    "................",
+    "................",
+    "................",
+    "....r.n.b.t.....",
+    "...nbrTnbrn.....",
+    "..lllllllllL....",
+    "..lLLLLLLLLl....",
+    "...lLLLLLLl.....",
+    "....llllll......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+  ],
+};
+
+/** Command. Paints a nature item from its ASCII sprite (the sprite is chosen by the item key). */
+function natureIcon(p, ic, r, it) {
+  const rows = ART[it.key];
+  if (!rows) throw new Error(`nature/icons.js: no sprite for "${it.key}"`);
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === ".") return;
+    if (!PAL[ch]) throw new Error(`nature/icons.js: no colour for "${ch}" in ${it.key}`);
+    p.set(x, y, PAL[ch]);
+  }));
+}
+
+/** Icon kinds to painters for icons.js. */
+export const NATURE_ICON_PAINTERS = {nature: natureIcon};
+/** Item keys that have a sprite. */
+export const NATURE_SPRITES = Object.keys(ART);

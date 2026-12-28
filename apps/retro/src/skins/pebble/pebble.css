@@ -1,0 +1,134 @@
+/*
+  Pebble System 7 (classic-Mac-style): the global menu bar, pinstriped title bars with close / zoom / collapse
+  boxes, 1px black window frames with a drop shadow and the grow box, inverted menus, platinum controls, white
+  icon labels and the rounded screen corners. Scoped to the skin; the r- vocabulary of os/ui/retro.css still applies.
+*/
+
+.os[data-skin="pebble"] {
+  --r-desktop: #6f6f9e;
+  --r-face: #dddddd; --r-light: #ffffff; --r-hilight: #eeeeee; --r-shadow: #888888; --r-dark: #000000;
+  --r-text: #000000; --r-window: #ffffff; --r-window-text: #000000;
+  --r-title-a: #dddddd; --r-title-b: #dddddd; --r-title-text: #000000;
+  --r-inactive-a: #eeeeee; --r-inactive-b: #eeeeee; --r-inactive-text: #888888;
+  --r-select: #000000; --r-select-text: #ffffff; --r-tip: #ffffcc;
+  --r-font: "Pebble Sans", "Chicago", Geneva, sans-serif; --r-font-size: 12px; --r-font-bold: 400;
+  --r-font-small: "Pebble Small", Geneva, sans-serif; --r-font-small-size: 9px;
+  --r-title-h: 19px; --r-frame: 0px; --r-menu-row: 16px; --r-scrollbar: 16px;
+  --pb-bar-h: 20px; --pb-item-pad: 9px; --pb-box: 11px; --pb-box-gap: 8px; --pb-stripe-top: 4px; --pb-stripe-h: 11px;
+  --pb-title-pad: 6px; --pb-grow: 15px; --pb-corner: 6px; --pb-clock-right: 44px;
+  --pb-dialog-gap: 1px; --pb-dialog-line: 4px; --pb-dialog-pad: 5px;
+  -webkit-font-smoothing: none;
+}
+
+/* ---- windows ---- */
+.os[data-skin="pebble"] .r-window { padding: 0; border: 1px solid #000; background: var(--r-face); box-shadow: 1px 1px 0 #000; }
+.os[data-skin="pebble"] .r-window.maximized { box-shadow: 1px 1px 0 #000; }
+.os[data-skin="pebble"] .r-resize { display: none; }
+.os[data-skin="pebble"] .r-window-body { background: var(--r-face); }
+/* Alerts and the standard file dialog are modal dialog boxes: no title bar, a double frame (thin outer, thick inner line) */
+.os[data-skin="pebble"] .r-window:is([data-app="__msg"], [data-app="__file"]) {
+  padding: var(--pb-dialog-pad); box-shadow: inset 0 0 0 var(--pb-dialog-gap) var(--r-face), inset 0 0 0 var(--pb-dialog-line) #000, 1px 1px 0 #000;
+}
+.os[data-skin="pebble"] .r-window:is([data-app="__msg"], [data-app="__file"]) > .pb-title { display: none; }
+.os[data-skin="pebble"] .pb-title {
+  position: relative; justify-content: center; height: var(--r-title-h); padding: 0; border-bottom: 1px solid #000;
+  background: #eeeeee; color: var(--r-inactive-text); font-weight: 400;
+}
+.os[data-skin="pebble"] .r-window.shaded .pb-title { border-bottom: 0; }
+.os[data-skin="pebble"] .pb-title.active {
+  color: #000; background: repeating-linear-gradient(to bottom, #8a8a8a 0 1px, #ffffff 1px 2px) 2px var(--pb-stripe-top) / calc(100% - 4px) var(--pb-stripe-h) no-repeat, var(--r-face);
+  box-shadow: inset 1px 1px #fff, inset -1px 0 #999;
+}
+.os[data-skin="pebble"] .pb-title .r-title-text { flex: 0 1 auto; padding: 0 var(--pb-title-pad); background: var(--r-face); line-height: var(--r-title-h); }
+.os[data-skin="pebble"] .pb-title:not(.active) .r-title-text { background: none; }
+.os[data-skin="pebble"] .pb-box {
+  position: absolute; top: 3px; width: var(--pb-box); height: var(--pb-box); padding: 0; border: 1px solid #000;
+  background: var(--r-face); box-shadow: 0 0 0 2px var(--r-face), inset 1px 1px #888, inset -1px -1px #fff;
+}
+.os[data-skin="pebble"] .pb-box:active { background: #888; box-shadow: 0 0 0 2px var(--r-face), inset 1px 1px #444; }
+.os[data-skin="pebble"] .pb-close { left: var(--pb-box-gap); }
+.os[data-skin="pebble"] .pb-shade { right: var(--pb-box-gap); }
+.os[data-skin="pebble"] .pb-zoom { right: calc(var(--pb-box-gap) * 2 + var(--pb-box)); }
+.os[data-skin="pebble"] .pb-zoom::after { content: ""; position: absolute; left: 1px; top: 1px; width: 5px; height: 5px; border: 1px solid #000; border-width: 0 1px 1px 0; }
+.os[data-skin="pebble"] .pb-shade::after { content: ""; position: absolute; left: 1px; right: 1px; top: 3px; height: 3px; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+.os[data-skin="pebble"] .pb-grow {
+  position: absolute; right: 0; bottom: 0; z-index: 3; width: var(--pb-grow); height: var(--pb-grow); cursor: nwse-resize;
+  background: var(--r-face); border-left: 1px solid #000; border-top: 1px solid #000; box-shadow: inset 1px 1px #fff;
+}
+.os[data-skin="pebble"] .pb-grow::before, .os[data-skin="pebble"] .pb-grow::after { content: ""; position: absolute; border: 1px solid #555; background: #fff; }
+.os[data-skin="pebble"] .pb-grow::before { left: 5px; top: 5px; width: 7px; height: 7px; }
+.os[data-skin="pebble"] .pb-grow::after { left: 2px; top: 2px; width: 6px; height: 6px; }
+
+/* ---- menu bar and menus ---- */
+.os[data-skin="pebble"] .pb-menubar { height: var(--pb-bar-h); background: #fff; border-bottom: 1px solid #000; }
+.os[data-skin="pebble"] .pb-bar { height: 100%; background: transparent; padding-left: var(--pb-item-pad); }
+.os[data-skin="pebble"] .pb-bar .r-menubar-item { display: flex; align-items: center; padding: 0 var(--pb-item-pad); }
+.os[data-skin="pebble"] .pb-bar .r-menubar-item img { width: 16px; height: 16px; image-rendering: pixelated; }
+.os[data-skin="pebble"] .pb-bar .r-menubar-item.open { background: #000; color: #fff; }
+.os[data-skin="pebble"] .pb-bar .r-menubar-item.open img { filter: invert(1); }
+.os[data-skin="pebble"] .pb-clock { right: var(--pb-clock-right); line-height: var(--pb-bar-h); }
+.os[data-skin="pebble"] .r-menu { padding: 0; background: #fff; border: 1px solid #000; box-shadow: 1px 1px 0 #000; }
+.os[data-skin="pebble"] .r-menu-item { height: var(--r-menu-row); padding-right: 6px; }
+.os[data-skin="pebble"] .r-menu-check { width: 16px; }
+.os[data-skin="pebble"] .r-menu-label { padding-right: 24px; }
+.os[data-skin="pebble"] .r-menu-item.disabled { color: #888; text-shadow: none; }
+.os[data-skin="pebble"] .r-menu-sep { height: 1px; margin: 4px 0 3px; box-shadow: none; background: repeating-linear-gradient(to right, #000 0 1px, transparent 1px 2px); }
+.os[data-skin="pebble"] .r-menu-item.active:not(.disabled) { background: #000; color: #fff; }  /* menus invert in black; the highlight colour is for text */
+.os[data-skin="pebble"] .r-menu-item.active:not(.disabled) img { filter: invert(1); }
+.os[data-skin="pebble"] .r-menubar { background: #fff; border-bottom: 1px solid #000; }
+.os[data-skin="pebble"] .r-tooltip { border-radius: 8px; padding: 3px 7px; box-shadow: 1px 1px 0 #000; font: var(--r-font-small-size) var(--r-font-small); }
+
+/* ---- controls ---- */
+.os[data-skin="pebble"] .r-btn { min-height: 20px; padding: 1px 12px; border: 1px solid #000; border-radius: 5px; background: linear-gradient(#fff, #e6e6e6); box-shadow: inset -1px -1px #bbb, inset 1px 1px #fff; }
+.os[data-skin="pebble"] .r-btn.default { box-shadow: inset -1px -1px #bbb, inset 1px 1px #fff, 0 0 0 1px var(--r-face), 0 0 0 4px #000; border-radius: 5px; margin: 4px; }
+.os[data-skin="pebble"] .r-btn:active:not(:disabled), .os[data-skin="pebble"] .r-btn.on { background: #000; color: #fff; box-shadow: none; }
+.os[data-skin="pebble"] .r-btn.default:active:not(:disabled) { box-shadow: 0 0 0 1px var(--r-face), 0 0 0 4px #000; }
+.os[data-skin="pebble"] .r-btn:active > *, .os[data-skin="pebble"] .r-btn.on > * { transform: none; }
+.os[data-skin="pebble"] .r-btn:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
+.os[data-skin="pebble"] :is(.r-btn, .r-tool):disabled { color: #999; text-shadow: none; border-color: #999; }
+.os[data-skin="pebble"] .r-tool:hover:not(:disabled) { box-shadow: inset 0 0 0 1px #000; }
+.os[data-skin="pebble"] .r-tool:active:not(:disabled), .os[data-skin="pebble"] .r-tool.on { background: #000; color: #fff; box-shadow: none; }
+.os[data-skin="pebble"] .r-tool.on:not(:hover) { background: #555; }
+.os[data-skin="pebble"] :is(.r-field, .r-select, .r-list, .r-sunken) { border: 1px solid #000; box-shadow: inset 1px 1px #bbb; }
+.os[data-skin="pebble"] .r-field:focus { box-shadow: inset 1px 1px #bbb, 0 0 0 1px #888; }
+.os[data-skin="pebble"] .r-check input { width: 12px; height: 12px; border: 1px solid #000; box-shadow: inset -1px -1px #ccc; background: #fff no-repeat 0 0; }
+.os[data-skin="pebble"] .r-check input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2710%27 height=%2710%27 shape-rendering=%27crispEdges%27%3E%3Cpath fill=%27%23000000%27 d=%27M0 0h1v1h-1zM9 0h1v1h-1zM1 1h1v1h-1zM8 1h1v1h-1zM2 2h1v1h-1zM7 2h1v1h-1zM3 3h1v1h-1zM6 3h1v1h-1zM4 4h2v1h-2zM4 5h2v1h-2zM3 6h1v1h-1zM6 6h1v1h-1zM2 7h1v1h-1zM7 7h1v1h-1zM1 8h1v1h-1zM8 8h1v1h-1zM0 9h1v1h-1zM9 9h1v1h-1z%27/%3E%3C/svg%3E"); }
+.os[data-skin="pebble"] .r-radio input { background: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 shape-rendering=%27crispEdges%27%3E%3Cpath fill=%27%23000000%27 d=%27M4 0h4v1h-4zM2 1h2v1h-2zM8 1h2v1h-2zM1 2h1v1h-1zM10 2h1v1h-1zM1 3h1v1h-1zM10 3h1v1h-1zM0 4h1v1h-1zM11 4h1v1h-1zM0 5h1v1h-1zM11 5h1v1h-1zM0 6h1v1h-1zM11 6h1v1h-1zM0 7h1v1h-1zM11 7h1v1h-1zM1 8h1v1h-1zM10 8h1v1h-1zM1 9h1v1h-1zM10 9h1v1h-1zM2 10h2v1h-2zM8 10h2v1h-2zM4 11h4v1h-4z%27/%3E%3Cpath fill=%27%23ffffff%27 d=%27M4 1h4v1h-4zM2 2h8v1h-8zM2 3h8v1h-8zM1 4h10v1h-10zM1 5h10v1h-10zM1 6h10v1h-10zM1 7h10v1h-10zM2 8h8v1h-8zM2 9h8v1h-8zM4 10h4v1h-4z%27/%3E%3C/svg%3E"); }
+.os[data-skin="pebble"] .r-radio input:checked { background: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 shape-rendering=%27crispEdges%27%3E%3Cpath fill=%27%23000000%27 d=%27M4 0h4v1h-4zM2 1h2v1h-2zM8 1h2v1h-2zM1 2h1v1h-1zM10 2h1v1h-1zM1 3h1v1h-1zM4 3h4v1h-4zM10 3h1v1h-1zM0 4h1v1h-1zM3 4h6v1h-6zM11 4h1v1h-1zM0 5h1v1h-1zM3 5h6v1h-6zM11 5h1v1h-1zM0 6h1v1h-1zM3 6h6v1h-6zM11 6h1v1h-1zM0 7h1v1h-1zM3 7h6v1h-6zM11 7h1v1h-1zM1 8h1v1h-1zM4 8h4v1h-4zM10 8h1v1h-1zM1 9h1v1h-1zM10 9h1v1h-1zM2 10h2v1h-2zM8 10h2v1h-2zM4 11h4v1h-4z%27/%3E%3Cpath fill=%27%23ffffff%27 d=%27M4 1h4v1h-4zM2 2h8v1h-8zM2 3h2v1h-2zM8 3h2v1h-2zM1 4h2v1h-2zM9 4h2v1h-2zM1 5h2v1h-2zM9 5h2v1h-2zM1 6h2v1h-2zM9 6h2v1h-2zM1 7h2v1h-2zM9 7h2v1h-2zM2 8h2v1h-2zM8 8h2v1h-2zM2 9h8v1h-8zM4 10h4v1h-4z%27/%3E%3C/svg%3E"); }
+.os[data-skin="pebble"] .r-group { border: 1px solid #888; box-shadow: 1px 1px #fff; border-radius: 0; }
+.os[data-skin="pebble"] .r-tab { border: 1px solid #000; border-bottom: 0; border-radius: 4px 4px 0 0; box-shadow: inset 1px 1px #fff; background: #ccc; margin-right: 2px; }
+.os[data-skin="pebble"] .r-tab.on { background: var(--r-face); margin: 0 2px -1px 0; }
+.os[data-skin="pebble"] .r-tabpanel { border: 1px solid #000; box-shadow: inset 1px 1px #fff, 1px 1px 0 #888; }
+.os[data-skin="pebble"] .r-raised { border: 1px solid #000; box-shadow: inset 1px 1px #fff, inset -1px -1px #999; }
+.os[data-skin="pebble"] .r-status { box-shadow: none; border-top: 1px solid #000; }
+.os[data-skin="pebble"] .r-window:has(> .pb-grow) .r-statusbar { padding-right: var(--pb-grow); }  /* the grow box sits in the corner */
+.os[data-skin="pebble"] .r-progress { border: 1px solid #000; box-shadow: none; background: #fff; padding: 0; }
+.os[data-skin="pebble"] .r-progress-bar { background: repeating-linear-gradient(to right, #444 0 1px, #9b9bff 1px 3px); }
+.os[data-skin="pebble"] .r-sep { box-shadow: none; border-top: 1px solid #888; border-bottom: 1px solid #fff; height: 2px; }
+.os[data-skin="pebble"] ::-webkit-scrollbar-track { background: repeating-linear-gradient(to bottom, #ccc 0 1px, #eee 1px 2px); box-shadow: inset 1px 0 #000, inset 0 1px #000; }
+.os[data-skin="pebble"] ::-webkit-scrollbar-thumb { background: #ccccff linear-gradient(#ddddff, #aaaaee); border: 1px solid #000; box-shadow: inset 1px 1px #fff; }
+.os[data-skin="pebble"] ::-webkit-scrollbar-button:single-button { background-color: #ddd; border: 1px solid #000; box-shadow: inset 1px 1px #fff, inset -1px -1px #999; }
+.os[data-skin="pebble"] ::-webkit-scrollbar-corner { background: var(--r-face); }
+
+/* ---- desktop icons ---- */
+.os[data-skin="pebble"] .d-label { margin-top: 2px; padding: 0 2px; border-radius: 2px; background: #fff; color: #000;
+  font: var(--r-font-small-size) / 12px var(--r-font-small); white-space: nowrap; max-width: none; }
+.os[data-skin="pebble"] .d-icon.selected .d-label { background: #000; color: #fff; }
+.os[data-skin="pebble"] .d-icon.alias .d-label, .os[data-skin="pebble"] .d-icon:has(.d-alias) .d-label { font-style: italic; }
+.os[data-skin="pebble"] :is(.d-icon.selected, .d-icon.drop) .d-art::after {
+  content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55);
+  mask: var(--icon-url) center / 32px 32px no-repeat; -webkit-mask: var(--icon-url) center / 32px 32px no-repeat;
+}
+.os[data-skin="pebble"] .d-icon.dragging { opacity: 0.5; }
+.os[data-skin="pebble"] .d-alias { display: none; }
+.os[data-skin="pebble"] .d-rename { margin-top: 2px; width: auto; min-width: 60px; padding: 0 2px; border: 1px solid #000; background: #fff; color: #000; font: var(--r-font-small-size) var(--r-font-small); }
+.os[data-skin="pebble"] .d-band { border: 1px dotted #000; }
+
+/* ---- the rounded screen corners of the classic machines ---- */
+.os[data-skin="pebble"] .pb-corners {
+  background:
+    radial-gradient(circle at 100% 100%, transparent calc(var(--pb-corner) - 0.5px), #000 var(--pb-corner)) 0 0 / var(--pb-corner) var(--pb-corner) no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--pb-corner) - 0.5px), #000 var(--pb-corner)) 100% 0 / var(--pb-corner) var(--pb-corner) no-repeat,
+    radial-gradient(circle at 100% 0, transparent calc(var(--pb-corner) - 0.5px), #000 var(--pb-corner)) 0 100% / var(--pb-corner) var(--pb-corner) no-repeat,
+    radial-gradient(circle at 0 0, transparent calc(var(--pb-corner) - 0.5px), #000 var(--pb-corner)) 100% 100% / var(--pb-corner) var(--pb-corner) no-repeat;
+}

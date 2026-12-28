@@ -1,0 +1,28 @@
+{
+  "name": "penguin-maps",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 49340 --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@iconify-json/mdi": "1.2.3",
+    "@iconify/utils": "3.1.0",
+    "@tmcw/togeojson": "7.1.4",
+    "@turf/turf": "7.5.1",
+    "copy-to-clipboard": "3.3.3",
+    "fzf": "0.5.2",
+    "iconify-icon": "3.0.5",
+    "maplibre-gl": "5.24.2",
+    "svelte": "5.61.0",
+    "tokml": "0.4.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "vite": "8.4.5"
+  }
+}

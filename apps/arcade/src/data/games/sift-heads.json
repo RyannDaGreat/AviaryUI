@@ -1,0 +1,47 @@
+{
+  "id": "sift-heads",
+  "title": "Sift Heads",
+  "series": "Sift Heads",
+  "authors": [
+    "WebCypher"
+  ],
+  "publisher": "StickPage",
+  "year": 2006,
+  "portal": "Newgrounds",
+  "genre": "Action",
+  "tags": [
+    "shooter",
+    "sniper",
+    "hitman",
+    "stickman"
+  ],
+  "quick": false,
+  "description": "You are Vinnie, a hitman who takes contracts from a briefing screen and then shoots from a first-person view. Level 1 is a sniper job where you wait for the right target.",
+  "history": "Sift Heads was made by WebCypher and posted on Newgrounds in March 2006; Flashpoint lists StickPage as publisher. The author's note says it needs a good computer. It began a long series of Sift Heads games.",
+  "controls": [
+    [
+      "Mouse",
+      "Aim and shoot"
+    ]
+  ],
+  "swf": "htdocs/localflash/299858_act1202c.swf",
+  "hosts": [],
+  "params": "",
+  "width": 1000,
+  "height": 550,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.newgrounds.com/portal/view/299858"
+    }
+  ],
+  "licence": "No licence found; copyright remains with WebCypher; preserved for history; removed on request.",
+  "flashpointId": "c589aebe-60bd-41f7-aa24-4e7b930148aa",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen through an intro and the mission briefing into the first sniper level (HUD with ammo and life). Other controls were not checked. Cartoon violence, mature rating on the title screen.",
+  "cover": "covers/sift-heads.jpg"
+}

@@ -1,0 +1,40 @@
+/* Penguin Call: app tokens and the few global rules. Everything else is in the kit (src/aviary) or scoped in a component.
+   Svelte drops `:root body …` selectors in component CSS, so overrides of the theme's own selectors live here. */
+:root {
+  --tile-gap: var(--space-small);  /* between tiles; the layout reads its computed pixels */
+  --tile-ink: #ffffff;  /* text over a picture: white whatever the theme, on a dark scrim */
+  --tile-scrim: linear-gradient(transparent, rgb(0 0 0 / 70%));
+  --tile-label-height: calc(var(--toolbar-height) / 2);  /* half a square: the name strip of a tile */
+  --tile-move: 0.18s;  /* tiles glide to their new places when the layout changes */
+  --avatar-circle: 36cqmin;  /* of the tile's shorter side */
+  --avatar-text: 16cqmin;
+  --avatar-tint: 22%;  /* the avatar's disc: this much accent in the panel colour */
+  --burst-size: calc(var(--toolbar-height) * 1.4);
+  --burst-rise: calc(var(--toolbar-height) * -3);
+  --burst-grow: 1.4;
+  --reaction-time: 2.8s;  /* matches REACTION_SHOW_MS in lib/call.svelte.js */
+  --hover-wash: 8%;  /* a tile under the pointer */
+  --idle-icon: 0.35;  /* an icon that is off but still shown (a hand that is down) */
+  --kind-width: calc(2 * var(--toolbar-height));  /* "connecting", "direct", "relay" in the people list */
+  --level-tint: 40%;  /* the mic level fill: this much accent in the panel colour */
+}
+
+/* The stage between bars: it overlaps the bars above and below by one line, so a pane's first bar (or the grid's own line)
+   shares the top bar's bottom line and the controls bar's top line is drawn once. */
+.stage { flex: 1; min-height: var(--zero); position: relative; margin: calc(-1 * var(--line-width)) var(--zero); }
+
+/* The hub link is a link that looks like a bar button. */
+a.joined-control { display: inline-flex; align-items: center; justify-content: center; background: var(--panel); color: var(--text); cursor: pointer; text-decoration: none; }
+a.joined-control:hover { background: var(--hover); }
+
+/* A boxed label reads like a button but is not one. */
+.bar-label.joined-control { background: var(--panel); }
+
+/* A switch that is off reads in the error colour; the active underline of a switch that is on is the kit's. */
+:root body .theme-toolbar button.theme-control.off { color: var(--color-error); }
+
+/* Primary action in a bar keeps its fill while disabled, dimmed. */
+:root body .theme-toolbar .bar-primary:disabled { background: color-mix(in srgb, var(--accent) 35%, var(--panel)); }
+
+/* Dropdown menus: the reaction rows hold an icon and a word. */
+.dd-item iconify-icon { vertical-align: middle; }

@@ -1,0 +1,7 @@
+/* Penguin Sheets: page-level rules only. Components carry their own scoped styles; every size and colour is a kit token. */
+html, body { overflow: hidden; overscroll-behavior: none; }  /* the grid scrolls inside itself; the page never does */
+#app { position: fixed; inset: var(--zero); }
+::selection { background: var(--selection); color: inherit; }
+button:disabled { cursor: default; }
+:root body .theme-toolbar .icon-button.active { color: var(--accent); }
+:root body .theme-toolbar a.icon-button { text-decoration: none; }

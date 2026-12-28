@@ -1,0 +1,39 @@
+/* Penguin Type editor: tokens (every size and colour the editor uses is named here; component CSS holds none). Colours are
+   built from the theme's own tokens, so every family and both modes follow. */
+:root {
+  --editor-cell-width: calc(2 * var(--toolbar-step));     /* a glyph tile in the list: two squares */
+  --editor-cell-height: calc(2 * var(--toolbar-step));
+  --editor-family-width: calc(8 * var(--toolbar-step) + var(--line-width));  /* the family field in the file bar: eight squares */
+  --editor-tile-icon: calc(2 * var(--icon-size));  /* the icon on a start tile */
+  --editor-tile: calc(4 * var(--toolbar-step) + var(--line-width));  /* a choice tile in a dialog or the start screen: four squares */
+  --editor-minimap-tint: 15%;  /* how much accent colour the minimap's visible-area rectangle gets, so the glyph shows through */
+  --editor-minimap-size: calc(4 * var(--toolbar-height));
+  --editor-picker-height: calc(14 * var(--toolbar-step));
+  --editor-styles-width: calc(8 * var(--toolbar-step));
+  --editor-field-width: calc(4 * var(--toolbar-step) + var(--line-width));  /* a fixed-size field in a bar: four squares */
+  --editor-prompt-width: calc(12 * var(--toolbar-step));
+  --editor-node-size: 8px;            /* on-curve square, drawn at screen size whatever the zoom */
+  --editor-control-radius: 4px;       /* off-curve circle */
+  --editor-arrow-scale: 6;            /* contour direction arrowhead: the unit arrow path is scaled by this many px */
+  --editor-grip-width: 24px;          /* the tab you drag to change a side bearing */
+  --editor-grip-height: 10px;
+  --editor-pairs-height: calc(8 * var(--toolbar-step));  /* the glyph's kerning pairs: eight rows */
+  --editor-slot-size: 1.6rem;         /* the faint character of a glyph with no outline yet */
+  --editor-slot-ink: 0.35;
+  --editor-glyph-fill: color-mix(in srgb, var(--text) 82%, var(--canvas));
+  --editor-glyph-line: var(--text);
+  --editor-guide: color-mix(in srgb, var(--strong-line) 55%, transparent);
+  --editor-guide-strong: var(--strong-line);
+  --editor-guide-label: var(--muted);
+  --editor-bearing: var(--accent);
+  --editor-bearing-line: color-mix(in srgb, var(--accent) 45%, transparent);
+  --editor-node-fill: var(--panel);
+  --editor-node-line: var(--text);
+  --editor-selected: var(--accent);
+  --editor-handle-line: var(--muted);
+  --editor-pen-line: var(--accent);
+  --editor-marquee-fill: color-mix(in srgb, var(--accent) 16%, transparent);
+  --editor-grid-line: color-mix(in srgb, var(--line) 70%, transparent);
+  --editor-thumb-ink: var(--text);
+  --editor-empty-ink: var(--muted);
+}

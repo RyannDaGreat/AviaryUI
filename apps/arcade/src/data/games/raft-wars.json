@@ -1,0 +1,47 @@
+{
+  "id": "raft-wars",
+  "title": "Raft Wars",
+  "series": "Raft Wars",
+  "authors": [
+    "Martijn Kunst"
+  ],
+  "publisher": "BubbleBox",
+  "year": 2007,
+  "portal": "AddictingGames",
+  "genre": "Action",
+  "tags": [
+    "artillery",
+    "aim and shoot",
+    "pirates",
+    "cartoon"
+  ],
+  "quick": true,
+  "description": "Simon and his baby brother defend their treasure from pirates and Vikings from inflatable rafts, taking turns to lob tennis balls and other items. Between levels you spend cash on upgrades.",
+  "history": "Made by Martijn Kunst and published by BubbleBox in 2007, hosted on AddictingGames. A sequel, Raft Wars 2, followed in 2013.",
+  "controls": [
+    [
+      "Mouse",
+      "Move the mouse to set the angle, click, then move up and down to set the strength"
+    ]
+  ],
+  "swf": "htdocs/www.addictinggames.com/sites/default/files/flash_games/raftwars.swf",
+  "hosts": [],
+  "params": "",
+  "width": 640,
+  "height": 480,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://www.addictinggames.com/sites/default/files/flash_games/raftwars.swf"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Martijn Kunst and BubbleBox; preserved for history; removed on request.",
+  "flashpointId": "8c4877a3-76d1-492e-84ba-5fa2d4bdadca",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title through the comic intro into the first level. High scores need servers and were not tested.",
+  "cover": "covers/raft-wars.jpg"
+}

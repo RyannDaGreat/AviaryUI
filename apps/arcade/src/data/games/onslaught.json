@@ -1,0 +1,30 @@
+{
+  "id": "onslaught",
+  "title": "Onslaught",
+  "series": "Onslaught",
+  "authors": ["Gaby"],
+  "publisher": "Playr",
+  "year": 2008,
+  "portal": "Playr",
+  "genre": "Tower defense",
+  "tags": ["tower defense", "maps", "level editor", "top-down"],
+  "quick": false,
+  "description": "A top-down tower defence game: drag turrets onto one of twelve maps, kill the waves of bugs and tanks, and upgrade damage, range and rate. Easy, medium and hard modes, plus a map editor.",
+  "history": "Onslaught is a tower defence game by Gaby, hosted on the author's own site at onslaught.playr.co.uk, which billed it as the award winning tower defence game that just keeps on coming. This is the Onslaught 2.2 build (file Onslaught2.1_playr.swf). The Flashpoint database has several unrelated games called Onslaught; this is the one tagged Tower Defense. The release year is approximate: the database has no date.",
+  "controls": [["Mouse", "Drag a turret from the build bar onto the map; click a turret to upgrade it"], ["I", "Show or hide the info window"], ["G", "Game preferences"]],
+  "swf": "htdocs/onslaught.playr.co.uk/Onslaught2.1_playr.swf",
+  "hosts": [],
+  "params": "",
+  "width": 720,
+  "height": 535,
+  "sources": [
+    {"label": "Flashpoint archive", "url": "https://flashpointarchive.org/"},
+    {"label": "Original file URL", "url": "http://onslaught.playr.co.uk/Onslaught2.1_playr.swf"},
+    {"label": "Original game page", "url": "http://onslaught.playr.co.uk"}
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "bcbc5bfc-99dd-4355-a558-2f827e14a9f1",
+  "ruffle": "works",
+  "ruffleNotes": "The original refuses to run anywhere but onslaught.playr.co.uk (it shows a 'play the latest version at' screen). The archived file has one constant changed in its domain check so it runs from this site; nothing else is modified. Turrets are placed by dragging. Online map sharing and score submission do not work offline.",
+  "cover": "covers/onslaught.jpg"
+}

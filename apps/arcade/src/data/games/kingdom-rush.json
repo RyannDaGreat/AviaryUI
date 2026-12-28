@@ -1,0 +1,60 @@
+{
+  "id": "kingdom-rush",
+  "title": "Kingdom Rush",
+  "series": "Kingdom Rush",
+  "authors": [
+    "Ironhide Game Studio"
+  ],
+  "publisher": "Armor Games",
+  "year": 2011,
+  "portal": "Armor Games",
+  "genre": "Tower defense",
+  "tags": [
+    "fantasy",
+    "towers",
+    "heroes",
+    "campaign",
+    "medieval"
+  ],
+  "quick": false,
+  "description": "Build archer, barracks, mage and bomb towers along the roads, call in reinforcements and cast spells to stop orc and goblin waves from reaching your kingdom across a long campaign.",
+  "history": "Kingdom Rush was made by Ironhide Game Studio and released on Armor Games on 29 July 2011 according to the Flashpoint database. It later got iOS and Android versions and sequels, among them Kingdom Rush Frontiers.",
+  "controls": [
+    [
+      "Mouse",
+      "Click a flag to build a tower, click a tower to upgrade or sell"
+    ],
+    [
+      "Mouse",
+      "Click the skull icon to call the next wave early"
+    ],
+    [
+      "Mouse",
+      "Click the two icons at the bottom left to use reinforcements and Rain of Fire"
+    ]
+  ],
+  "swf": "htdocs/cache.armorgames.com/files/games/kingdom-rush-12141.swf",
+  "hosts": [],
+  "params": "",
+  "width": 700,
+  "height": 600,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://cache.armorgames.com/files/games/kingdom-rush-12141.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://armorgames.com/play/12141/kingdom-rush"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Ironhide Game Studio; preserved for history; removed on request.",
+  "flashpointId": "c1470589-a415-4754-974a-2effb090e243",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen. Use Start, then a Local Save slot; the Online Save side needs an Armor Games login and is dead offline, so Premium Content is not available. Progress is kept in the browser. The empty box on the loading screen is an ad slot.",
+  "cover": "covers/kingdom-rush.jpg"
+}

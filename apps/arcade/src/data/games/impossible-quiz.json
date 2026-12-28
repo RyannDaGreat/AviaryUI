@@ -1,0 +1,51 @@
+{
+  "id": "impossible-quiz",
+  "title": "The Impossible Quiz",
+  "series": "The Impossible Quiz",
+  "authors": [
+    "Splapp-me-do"
+  ],
+  "publisher": "Newgrounds",
+  "year": 2007,
+  "portal": "Newgrounds",
+  "genre": "Puzzle",
+  "tags": [
+    "quiz",
+    "trick questions",
+    "humour",
+    "hand-drawn"
+  ],
+  "quick": false,
+  "description": "A deliberately unfair trivia quiz: every question has a catch, a joke or a trap answer. You get a few lives and the questions are drawn in hand-made doodles.",
+  "history": "Made by Splapp-me-do and put on Newgrounds in February 2007. Sequels followed (The Impossible Quiz 2 in 2007, and The Impossible Quiz Book from 2009). This is the Newgrounds version.",
+  "controls": [
+    [
+      "Mouse",
+      "Click answers; some questions need other tricks"
+    ]
+  ],
+  "swf": "htdocs/uploads.ungrounded.net/365000/365143_Impossible_Quiz_Deluxe_NG..swf",
+  "hosts": [],
+  "params": "",
+  "width": 550,
+  "height": 400,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://uploads.ungrounded.net/365000/365143_Impossible_Quiz_Deluxe_NG..swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.newgrounds.com/portal/view/365143"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Splapp-me-do; preserved for history; removed on request.",
+  "flashpointId": "228087d3-c291-4a87-82e6-c6ffd3d4d2f6",
+  "ruffle": "works",
+  "ruffleNotes": "Starts at the BEGIN button and runs into question 1.",
+  "cover": "covers/impossible-quiz.jpg"
+}

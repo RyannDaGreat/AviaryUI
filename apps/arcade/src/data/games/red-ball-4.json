@@ -1,0 +1,55 @@
+{
+  "id": "red-ball-4",
+  "title": "Red Ball 4: Volume 1",
+  "series": "Red Ball",
+  "authors": [
+    "Evgeniy Fedoseev"
+  ],
+  "publisher": "Not Doppler",
+  "year": 2012,
+  "portal": "Not Doppler",
+  "genre": "Platformer",
+  "tags": [
+    "physics",
+    "ball",
+    "cartoon",
+    "achievements"
+  ],
+  "quick": false,
+  "description": "Roll and bounce a smiling red ball through 15 physics-based levels of hills, crates, switches and spiky enemies to save the world from turning square.",
+  "history": "Red Ball 4 is the fourth game in Evgeniy Fedoseev's Red Ball series, published on Not Doppler. Volume 1 has 15 levels and was followed by Volumes 2 and 3.",
+  "controls": [
+    [
+      "Left / Right",
+      "Roll"
+    ],
+    [
+      "Up",
+      "Jump"
+    ],
+    [
+      "Mouse",
+      "Menus"
+    ]
+  ],
+  "swf": "htdocs/notdoppler.com/redball4.swf",
+  "hosts": [],
+  "params": "",
+  "width": 640,
+  "height": 480,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://notdoppler.com/redball4.swf"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Evgeniy Fedoseev; preserved for history; removed on request.",
+  "flashpointId": "03f32453-438e-4567-b1d7-371a693a6faa",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen through the intro (with a Skip button) into level 1. Ad and tracker calls (CPMStar, MochiBot, Playtomic) fail harmlessly offline.",
+  "cover": "covers/red-ball-4.jpg"
+}

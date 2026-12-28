@@ -1,0 +1,50 @@
+[
+  {
+    "id": "chorale",
+    "file": "chorale.musicxml",
+    "title": "O Haupt voll Blut und Wunden",
+    "composer": "Johann Sebastian Bach",
+    "kind": "SATB chorale",
+    "description": "Bach's chorale from the St Matthew Passion (BWV 244.54) on four staves, soprano, alto, tenor and bass, with fermatas and the German words under the soprano."
+  },
+  {
+    "id": "chopin-mazurka",
+    "file": "chopin-mazurka.musicxml",
+    "title": "Mazurka in C-sharp Minor, Op. 6, No. 2 (excerpt)",
+    "composer": "Frederic Chopin",
+    "kind": "Piano solo",
+    "description": "The first 32 bars of Chopin's mazurka on a grand staff, with two voices in each hand, slurs, triplets, accents, a crescendo and p and f marks."
+  },
+  {
+    "id": "amazing-grace",
+    "file": "amazing-grace.musicxml",
+    "title": "Amazing Grace",
+    "composer": "Traditional",
+    "kind": "Lead sheet",
+    "description": "Melody with chord symbols above the staff, a one-beat pickup bar, three verses of words and melisma lines, in G major and 3/4."
+  },
+  {
+    "id": "string-quartet",
+    "file": "string-quartet.musicxml",
+    "title": "String Quartet in C major, Op. 74 No. 1, first movement (excerpt)",
+    "composer": "Joseph Haydn",
+    "kind": "String quartet",
+    "description": "The first ten bars of Haydn's quartet for two violins, viola (alto clef) and cello, with fermatas, trills, staccato dots, slurs and dynamics."
+  },
+  {
+    "id": "twinkle",
+    "file": "twinkle.musicxml",
+    "title": "Twinkle, Twinkle, Little Star",
+    "composer": "Traditional",
+    "kind": "Teaching piece",
+    "description": "The whole tune in C for a beginner, with right-hand finger numbers on every note, chord symbols, a simple left hand, the words, slurs and two hairpins."
+  },
+  {
+    "id": "notation-tour",
+    "file": "notation-tour.musicxml",
+    "title": "Notation Tour",
+    "composer": "Penguin Score",
+    "kind": "Feature tour",
+    "description": "An original 16-bar piano piece that uses repeats with endings, key, time and tempo changes, triplets, a quintuplet, ornaments, articulations, a grace note and an arpeggio."
+  }
+]

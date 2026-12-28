@@ -1,0 +1,52 @@
+{
+  "id": "achievement-unlocked",
+  "title": "Achievement Unlocked",
+  "series": "Achievement Unlocked",
+  "authors": [
+    "jmtb02 (John Cooney)",
+    "Armor Games"
+  ],
+  "publisher": "Armor Games",
+  "year": 2008,
+  "portal": "Armor Games",
+  "genre": "Platformer",
+  "tags": [
+    "achievements",
+    "parody",
+    "metagame",
+    "elephant"
+  ],
+  "quick": false,
+  "description": "A blue elephant wanders a bare room where nothing matters except the 100 achievements you can earn by doing odd things: falling, dying, standing still, finding secrets. The game is the metagame.",
+  "history": "Programmed by jmtb02 and developed by Armor Games, released in December 2008. It parodied the achievement-hunting trend of the time and led to two sequels (2010 and 2012).",
+  "controls": [
+    [
+      "Arrow keys",
+      "Move and jump"
+    ],
+    [
+      "Mouse",
+      "Menus"
+    ]
+  ],
+  "swf": "htdocs/cache.armorgames.com/files/games/achievement-unlocked-2893.swf",
+  "hosts": [],
+  "params": "",
+  "width": 720,
+  "height": 400,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://cache.armorgames.com/files/games/achievement-unlocked-2893.swf"
+    }
+  ],
+  "licence": "No licence found; copyright remains with John Cooney (jmtb02) and Armor Games; preserved for history; removed on request.",
+  "flashpointId": "140c4ef1-4661-400b-8973-9dd7362a1158",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen into the first room. Armor Games online services are offline, so scores and logins do not work.",
+  "cover": "covers/achievement-unlocked.jpg"
+}

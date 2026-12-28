@@ -1,0 +1,16 @@
+/* Penguin Motion app-wide rules: pane surfaces and app tokens. Component styles stay in their components. */
+:root {
+  --pane-header-squares: 1;
+  --viewer-backdrop: var(--canvas);  /* the area around the picture in the viewer */
+  --clip-video: #4f7cc9; --clip-audio: #3f9a6b; --clip-title: #b0678f; --clip-generator: #8b6fd1; --clip-solid: #8a8f99; --clip-adjustment: #c99a3e;  /* clip colours by kind, readable under white text in both modes */
+  --keyframe: #f0c75e;  /* keyframe diamonds, in every theme: they must stand out on any clip colour */
+  --playhead: #ff5a4f;  /* the playhead line and its handle */
+}
+.pane { position: absolute; inset: var(--zero); display: flex; flex-direction: column; background: var(--background); overflow: hidden; }
+.stub { position: absolute; inset: var(--zero); background: var(--background); }
+/* A toggle button that is on (Loop, Snapping, Safe areas): its icon lights in the accent. No fill: in several families the
+   selection fill is within a few levels of the line colour and would swallow the seam beside it. Not `.active`, which the
+   theme reserves for the open tab's underline. */
+:root body button.theme-control.on { color: var(--accent); }
+:root body button.theme-control[aria-pressed="false"]:not(:hover) { color: var(--muted); }  /* an off toggle is quieter, so on and off differ even where the accent equals the text colour (whiteboard) */
+.theme-toolbar [data-squares] { justify-content: center; }  /* text snapped to whole squares (squares.js) centres in them, like the kit's .sq-N widths */

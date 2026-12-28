@@ -1,0 +1,103 @@
+/* Penguin Artillery: app styles. Sizes come from the Aviary unit tokens (themes-base.css); the app adds a few tokens of its own here. */
+:root {
+  --banner-size: 2.4rem;                                         /* the round / turn banner over the stage */
+  --banner-sub-size: var(--font-size-normal);
+  --tile-size: calc(3 * var(--toolbar-step) + var(--line-width));  /* a weapon tile or start tile: three squares wide */
+  --tile-gap: var(--space-small);                                /* the one gap between tiles and around a tile grid */
+  --detail-width: calc(11 * var(--toolbar-step) + var(--line-width));  /* the weapon detail pane */
+  --player-cell: calc(5 * var(--toolbar-step) + var(--line-width));    /* a player's cell in the players bar */
+  --hp-fill: 38%;                                               /* how strongly a player's colour fills their cell by hit points */
+  --badge-size: 0.6rem;                                         /* a use count in the corner of a weapon square */
+  --stage-ink: #ffffff;                                         /* text over the game picture: it is always a dark-ish scene */
+  --stage-shadow: 0 var(--line-width) calc(2 * var(--line-width)) #000000b0;
+  --toast-lift: calc(2 * var(--toolbar-height));
+  --list-max: 60vh;                                             /* tall lists in dialogs scroll after this */
+  --banner-top: var(--banner-top);                                            /* the banner sits in the upper part of the stage */
+  --banner-time: 1.6s;                                          /* how long a banner stays */
+  --small-icon-scale: 0.8;                                      /* the icons inside a player's cell */
+  --tile-icon-scale: 2.1;                                       /* the big icon on a tile */
+  --detail-icon-scale: 2.4;                                     /* the big icon in the weapon detail pane */
+  --tile-line-height: 1.15;
+  --text-line-height: 1.5;
+}
+
+.app { position: fixed; inset: var(--zero); display: flex; flex-direction: column; }
+.stage { flex: 1; min-height: var(--zero); position: relative; margin-top: calc(-1 * var(--line-width)); margin-bottom: calc(-1 * var(--line-width)); background: var(--canvas); overflow: hidden; }
+.stage canvas { position: absolute; inset: var(--zero); width: var(--full); height: var(--full); display: block; touch-action: none; cursor: crosshair; }
+
+/* the app's back link: a square like an icon button, as a real link */
+a.joined-control.back { display: grid; place-items: center; color: var(--text); text-decoration: none; background: var(--panel); }
+a.joined-control.back:hover { background: var(--hover); }
+a.joined-control.back iconify-icon { transform: scale(var(--button-icon-scale)); }
+
+/* the players bar */
+.player { display: flex; align-items: center; gap: var(--space-small); padding: var(--zero) var(--text-inset); min-width: var(--zero); width: var(--player-cell); flex: none; font-size: var(--font-size-small); background: linear-gradient(to right, color-mix(in srgb, var(--chip) var(--hp-fill), var(--panel)) calc(var(--hp) * 1%), var(--panel) calc(var(--hp) * 1%)); }
+.player .pname { flex: 1; min-width: var(--zero); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-label); text-transform: uppercase; letter-spacing: var(--letter-spacing); }
+.player .pstat { display: inline-flex; align-items: center; font-family: var(--font-code); color: var(--muted); }
+.player .pstat iconify-icon { transform: scale(var(--small-icon-scale)); }
+.player .pdot { width: var(--space-small); height: var(--space-small); flex: none; background: var(--chip); }
+.crowded { --player-cell: calc(3 * var(--toolbar-step) + var(--line-width)); }
+.crowded .player .pstat:last-child { display: none; }  /* eight players: the hit points stay, the score is in the result dialog */
+.player.out { opacity: var(--disabled-ink); }
+.player.out .pname { text-decoration: line-through; }
+:root body .theme-toolbar .player.active::before { content: ""; position: absolute; bottom: calc(-1 * var(--line-width)); left: var(--zero); right: var(--zero); height: var(--line-width); background: var(--accent); pointer-events: none; z-index: calc(var(--sticky-layer) - 1); }
+
+/* the arsenal bar */
+.weapon-sq { position: relative; }
+.weapon-sq .count { position: absolute; right: var(--space-small); bottom: calc(var(--space-small) / 2); font-family: var(--font-code); font-size: var(--badge-size); color: var(--muted); line-height: 1; }
+.arsenal-row { display: flex; align-items: stretch; min-width: var(--zero); height: var(--full); }
+
+/* over the stage */
+.banner { position: absolute; left: var(--zero); right: var(--zero); top: 18%; display: grid; place-items: center; pointer-events: none; color: var(--stage-ink); text-shadow: var(--stage-shadow); animation: banner-in var(--banner-time) ease-out both; }
+.banner .big { font-family: var(--font-label); font-size: var(--banner-size); letter-spacing: var(--letter-spacing); text-transform: uppercase; }
+.banner .sub { font-size: var(--banner-sub-size); letter-spacing: var(--letter-spacing); text-transform: uppercase; }
+@keyframes banner-in { 0% { opacity: 0; transform: translateY(calc(-1 * var(--space-large))); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; } }
+.toast { position: absolute; left: 50%; bottom: var(--space-large); transform: translateX(-50%); padding: var(--space-small) var(--space-medium); background: var(--raised); border: var(--line-width) solid var(--strong-line); color: var(--text); font-size: var(--font-size-normal); }
+.status { position: absolute; left: var(--space-medium); bottom: var(--space-medium); color: var(--stage-ink); text-shadow: var(--stage-shadow); font-size: var(--font-size-small); letter-spacing: var(--letter-spacing); text-transform: uppercase; pointer-events: none; }
+
+/* dialogs: tiles in a grid, one gap token everywhere */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, var(--tile-size)); gap: var(--tile-gap); justify-content: start; padding: var(--tile-gap); }
+.tile { display: grid; grid-template-rows: 1fr auto; place-items: center; width: var(--tile-size); height: var(--tile-size); padding: var(--space-small); border: var(--line-width) solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font-family: var(--font-label); font-size: var(--font-size-small); text-transform: uppercase; letter-spacing: var(--letter-spacing); text-align: center; line-height: var(--tile-line-height); }
+.tile iconify-icon { transform: scale(var(--tile-icon-scale)); }
+.tile span { width: var(--full); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile:hover:not(:disabled) { background: var(--hover); border-color: var(--strong-line); }
+.tile.selected { border-color: var(--accent); color: var(--accent); }
+.tile:disabled { opacity: var(--disabled-ink); cursor: default; }
+.tile.taken { opacity: var(--disabled-ink); }
+.start-tiles { grid-template-columns: repeat(4, var(--tile-size)); justify-content: center; }
+.dialog-lead { margin: var(--zero); padding: var(--zero) var(--tile-gap) var(--tile-gap); color: var(--muted); font-size: var(--font-size-normal); max-width: calc(4 * var(--tile-size) + 5 * var(--tile-gap)); }
+.group-head { height: var(--toolbar-height); }
+.scroll-area { overflow: auto; max-height: var(--list-max); }
+.picker { display: flex; border: var(--line-width) solid var(--line); }
+.picker .list { flex: 1; min-width: var(--zero); max-height: var(--list-max); overflow: auto; }
+.picker .detail { width: var(--detail-width); flex: none; border-left: var(--line-width) solid var(--line); padding: var(--space-large); display: flex; flex-direction: column; gap: var(--space-medium); }
+.detail h3 { margin: var(--zero); font-family: var(--font-label); font-weight: normal; text-transform: uppercase; letter-spacing: var(--letter-spacing); font-size: var(--font-size-normal); }
+.detail p { margin: var(--zero); color: var(--muted); font-size: var(--font-size-normal); }
+.detail dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-small) var(--space-medium); margin: var(--zero); font-size: var(--font-size-small); }
+.detail dt { color: var(--muted); text-transform: uppercase; letter-spacing: var(--letter-spacing); }
+.detail dd { margin: var(--zero); font-family: var(--font-code); }
+.detail iconify-icon { transform: scale(var(--detail-icon-scale)); margin: var(--space-medium); }
+.score-table { width: var(--full); border-collapse: collapse; font-size: var(--font-size-normal); }
+.score-table :is(th, td) { height: var(--row-height); padding: var(--zero) var(--text-inset); text-align: left; border-bottom: var(--line-width) solid var(--line); }
+.score-table th { color: var(--muted); font-size: var(--font-size-small); text-transform: uppercase; letter-spacing: var(--letter-spacing); font-weight: normal; }
+.score-table td.num, .score-table th.num { text-align: right; font-family: var(--font-code); }
+.score-table tr.win td { color: var(--accent); }
+.help h4 { margin: var(--space-large) var(--zero) var(--space-small); font-family: var(--font-label); font-weight: normal; text-transform: uppercase; letter-spacing: var(--letter-spacing); font-size: var(--font-size-small); color: var(--muted); }
+.help p, .help li { margin: var(--zero) var(--zero) var(--space-small); font-size: var(--font-size-normal); line-height: var(--text-line-height); }
+.help ul { margin: var(--zero); padding-left: var(--space-large); }
+.help .keys { display: grid; grid-template-columns: auto 1fr; gap: var(--space-small) var(--space-large); align-items: center; }
+.swatch { display: block; width: var(--icon-size); height: var(--icon-size); background: var(--chip); }
+.form-note { margin: var(--space-small) var(--zero) var(--zero); color: var(--muted); font-size: var(--font-size-small); min-height: calc(2 * var(--font-size-normal)); }  /* reserves its space so the dialog does not jump */
+dialog.modal.setup { --dialog-squares: 16; }  /* the dialogs below are this many squares wide inside their padding, so every bar in them fills the width exactly */
+dialog.modal.settings { --dialog-squares: 12; }
+dialog.modal.sized { width: calc(var(--dialog-squares) * var(--toolbar-step) + var(--line-width) + 2 * var(--space-large) + 2 * var(--line-width)); }
+dialog.modal.tall { max-height: calc(var(--full) - 2 * var(--space-large)); overflow: auto; }
+
+/* narrow windows: the bars drop their least needed controls in tiers. Media queries cannot read custom properties, so each width is
+   the bar's squares times the default 40 px square plus a margin; all of them have shortcuts or live in a menu or the command palette. */
+@media (max-width: 1040px) { :root body .optional-1 { display: none; } }
+@media (max-width: 900px) { :root body .optional-2 { display: none; } }
+@media (max-width: 780px) { :root body .optional-3 { display: none; } }
+@media (max-width: 670px) { :root body .optional-4 { display: none; } }
+/* a dialog never wider than the window: it scrolls sideways instead of spilling out */
+dialog.modal.sized { max-width: calc(var(--full) - 2 * var(--space-large)); overflow-x: auto; }

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Music test page</title>
+  <style>
+    :root { --gap: 8px; --pad: 16px; --bg: #1b1d22; --fg: #e6e8ee; --line: #3a3e48; }
+    body { background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; margin: var(--pad); }
+    #themes { display: flex; flex-wrap: wrap; gap: var(--gap); }
+    button { background: var(--bg); color: var(--fg); border: 1px solid var(--line); padding: var(--gap) var(--pad); cursor: pointer; }
+    button:hover { border-color: var(--fg); }
+  </style>
+</head>
+<body>
+  <h1>Music test page</h1>
+  <p>Press a button to hear a theme through the game's audio graph. This page is a developer tool and is not part of the game.</p>
+  <h2>Clair de Lune (Debussy, 1905, public domain): where it plays</h2>
+  <div id="scored"></div>
+  <h2>All themes</h2>
+  <div id="themes"></div>
+  <script type="module" src="./harness.js"></script>
+</body>
+</html>

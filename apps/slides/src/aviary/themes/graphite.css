@@ -1,0 +1,6 @@
+:root[data-family='graphite'][data-theme='dark'] {
+  --background: #171717; --panel: #222222; --raised: #2c2c2c; --canvas: #111111; --text: #eeeeee; --muted: #aaaaaa; --accent: #c5d4e3; --line: #393939; --strong-line: #606060; --hover: #383838; --selection: #434343; --glass-surface: #171717d9; --accent-contrast: #101722;
+}
+:root[data-family='graphite'][data-theme='light'] {
+  --background: #e5e5e5; --panel: #f6f6f6; --raised: #dddddd; --canvas: #c8c8c8; --text: #252525; --muted: #636363; --accent: #395875; --line: #b8b8b8; --strong-line: #929292; --hover: #e1e1e1; --selection: #d4dbe2; --glass-surface: #f6f6f6d9; --accent-contrast: #ffffff;
+}

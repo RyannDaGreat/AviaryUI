@@ -1,0 +1,3231 @@
+{
+ "ammonite": {
+  "count": 6,
+  "parts": [
+   "coil",
+   "core",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "anglerfish": {
+  "count": 6,
+  "parts": [
+   "belly",
+   "eyeAL",
+   "eyeAR",
+   "mottle0",
+   "mottle1",
+   "mottle2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "ankylosaur": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "armored": {
+  "count": 14,
+  "parts": [
+   "brow",
+   "dent",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "handle",
+   "jaw",
+   "knee",
+   "plateRim",
+   "rim",
+   "rope",
+   "tear",
+   "tooth",
+   "visor"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "ash_ox": {
+  "count": 11,
+  "parts": [
+   "earL",
+   "earR",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "hooflegBL",
+   "hooflegBR",
+   "hooflegFL",
+   "hooflegFR",
+   "nostrils"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "ash_wraith": {
+  "count": 1,
+  "parts": [
+   "sash"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bandit": {
+  "count": 4,
+  "parts": [
+   "hairBack",
+   "mask",
+   "poncho",
+   "ponchoStripe"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bandit_chief": {
+  "count": 5,
+  "parts": [
+   "band",
+   "beard",
+   "coatTrim",
+   "hairBack",
+   "maulBand"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bandit_gunman": {
+  "count": 3,
+  "parts": [
+   "hairBack",
+   "scarfG",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bandit_rifleman": {
+  "count": 2,
+  "parts": [
+   "goggles",
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bandit_slinger": {
+  "count": 3,
+  "parts": [
+   "hairBack",
+   "hoodPeak",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bear": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "noseB"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bee": {
+  "count": 3,
+  "parts": [
+   "faceBee",
+   "stripe1",
+   "stripe2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bloater": {
+  "count": 12,
+  "parts": [
+   "brow",
+   "dent",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "handle",
+   "jaw",
+   "knee",
+   "rim",
+   "rope",
+   "tear",
+   "tooth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "boar": {
+  "count": 10,
+  "parts": [
+   "glintL",
+   "glintR",
+   "nostrilL",
+   "nostrilR",
+   "stripe0",
+   "stripe1",
+   "stripe2",
+   "stripe3",
+   "tuskL",
+   "tuskR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bogbelly": {
+  "count": 9,
+  "parts": [
+   "bellyB",
+   "eyeBL",
+   "eyeBR",
+   "footFL",
+   "footFR",
+   "mouth",
+   "wart0",
+   "wart1",
+   "wart2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "bone_warden": {
+  "count": 1,
+  "parts": [
+   "ribs"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "boulderback": {
+  "count": 2,
+  "parts": [
+   "brow",
+   "ore1"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "brass_sentry": {
+  "count": 3,
+  "parts": [
+   "bandA",
+   "plate",
+   "visor"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "brute": {
+  "count": 12,
+  "parts": [
+   "brow",
+   "dent",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "handle",
+   "jaw",
+   "knee",
+   "rim",
+   "rope",
+   "tear",
+   "tooth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_dummy": {
+  "count": 4,
+  "parts": [
+   "belt",
+   "bull",
+   "sack",
+   "target"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_dino": {
+  "count": 7,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "hat2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_forge": {
+  "count": 6,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_forge_leader": {
+  "count": 7,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "hat1"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_frost": {
+  "count": 6,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_frost_leader": {
+  "count": 7,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "hat0"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_glass": {
+  "count": 7,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "hat2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_glass_leader": {
+  "count": 6,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_lantern": {
+  "count": 6,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_lantern_leader": {
+  "count": 6,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "buddy_trainer_meadow": {
+  "count": 6,
+  "parts": [
+   "belt",
+   "cuffL",
+   "cuffR",
+   "eyeL",
+   "eyeR",
+   "hair"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cap_jelly": {
+  "count": 3,
+  "parts": [
+   "skirt",
+   "speckL",
+   "speckR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "capback": {
+  "count": 7,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "nose",
+   "tailStub"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "carnotaurus": {
+  "count": 7,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "stripe",
+   "tailtip"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cask_brute": {
+  "count": 2,
+  "parts": [
+   "hoopA",
+   "hoopB"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cave_angler": {
+  "count": 5,
+  "parts": [
+   "glintL",
+   "glintR",
+   "lowFangL",
+   "lowFangR",
+   "upperTeeth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cave_spider": {
+  "count": 1,
+  "parts": [
+   "mark"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cavefin": {
+  "count": 1,
+  "parts": [
+   "belly"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cheesebot": {
+  "count": 6,
+  "parts": [
+   "hole1",
+   "hole2",
+   "hole3",
+   "mouth",
+   "slot",
+   "wedgeHole"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "chestmimic": {
+  "count": 2,
+  "parts": [
+   "band",
+   "lock"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cinder_dragon": {
+  "count": 3,
+  "parts": [
+   "nostrilCL",
+   "nostrilCR",
+   "teethC"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cinder_hopper": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cinderkit": {
+  "count": 5,
+  "parts": [
+   "chest",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "clockwork_warden": {
+  "count": 1,
+  "parts": [
+   "bandA"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cn_wretch": {
+  "count": 2,
+  "parts": [
+   "brow",
+   "ribs"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "compsognathus": {
+  "count": 3,
+  "parts": [
+   "belly",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "cragling": {
+  "count": 6,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "mossL",
+   "mossR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "crater_warden": {
+  "count": 1,
+  "parts": [
+   "belt"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "crow": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "crust_crawler": {
+  "count": 2,
+  "parts": [
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "crystal_gardener": {
+  "count": 3,
+  "parts": [
+   "apron",
+   "band",
+   "hem"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "culvert_behemoth": {
+  "count": 2,
+  "parts": [
+   "belly",
+   "mouth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "delver_worm": {
+  "count": 3,
+  "parts": [
+   "maw",
+   "ring0",
+   "ring1"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "dilophosaur": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "dinoegg": {
+  "count": 2,
+  "parts": [
+   "spotA",
+   "spotB"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "dolphin": {
+  "count": 3,
+  "parts": [
+   "belly",
+   "eyeDL",
+   "eyeDR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "dragonfly": {
+  "count": 3,
+  "parts": [
+   "glintL",
+   "glintR",
+   "stripe"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "drakeling": {
+  "count": 3,
+  "parts": [
+   "bellyD",
+   "nostrilL",
+   "nostrilR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "dripfang": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "fangL",
+   "fangR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "drowned_matron": {
+  "count": 2,
+  "parts": [
+   "collar",
+   "hem"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "duckbill": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "dune_worm": {
+  "count": 7,
+  "parts": [
+   "glintL",
+   "glintR",
+   "maw",
+   "s1band",
+   "s2band",
+   "s3band",
+   "s4band"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "dusk_owl": {
+  "count": 7,
+  "parts": [
+   "back",
+   "belly",
+   "disc",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "dusk_stalker": {
+  "count": 1,
+  "parts": [
+   "ribs"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "dustleaper": {
+  "count": 2,
+  "parts": [
+   "belly",
+   "visor"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "elephant": {
+  "count": 8,
+  "parts": [
+   "brow",
+   "glintL",
+   "glintR",
+   "toelegBL",
+   "toelegBR",
+   "toelegFL",
+   "toelegFR",
+   "trunkTip"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "ember_elk": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "glintL",
+   "glintR",
+   "rump",
+   "saddle"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:dog": {
+  "count": 1,
+  "parts": [
+   "collar"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:gnome": {
+  "count": 3,
+  "parts": [
+   "belt",
+   "eyeL",
+   "eyeR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:robed": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "sash"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette astronomer": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette beekeeper": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette brother": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette cap_cutter": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette girl": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette hermit": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette keeper": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette mapmaker": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette orchardist": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette painter": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette postman": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette sister": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette storyteller": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette traveller": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette wizard_ossian": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette wizard_pip": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette wizard_sabra": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:vignette wizard_ysolde": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "hairBack",
+   "scarf"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "figure:wagon": {
+  "count": 2,
+  "parts": [
+   "hubL",
+   "hubR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fire_elemental": {
+  "count": 3,
+  "parts": [
+   "belt",
+   "browL",
+   "browR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fire_minnow": {
+  "count": 2,
+  "parts": [
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "flamingo": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fluffback": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "wool"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "flyingfish": {
+  "count": 3,
+  "parts": [
+   "belly",
+   "eyeFL",
+   "eyeFR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "forge_warden": {
+  "count": 1,
+  "parts": [
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fox": {
+  "count": 6,
+  "parts": [
+   "bellyF",
+   "cheeks",
+   "eyeL",
+   "eyeR",
+   "noseF",
+   "tip"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_airguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_apc": {
+  "count": 1,
+  "parts": [
+   "band"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_assaulter": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_beachgunner": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_blackguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_breacher": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_burner": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_campguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_coastguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_coastgun": {
+  "count": 1,
+  "parts": [
+   "band"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_colonel": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_colossus": {
+  "count": 1,
+  "parts": [
+   "band"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_commandant": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_commando": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_commodore": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_dasher": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_director": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_drone": {
+  "count": 1,
+  "parts": [
+   "band"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_executioner": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_fieldguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_flak": {
+  "count": 1,
+  "parts": [
+   "band"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_flakcrew": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_flamer": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_flightgunner": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_general": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_ghillie": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_grenadier": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_gunner": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_heavy": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_hostage": {
+  "count": 1,
+  "parts": [
+   "hairBack"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_ironguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_ironheavy": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_ironshade": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_jailer": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_lampgunner": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_launchguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_marksman": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_marrow": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_marshal": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_mortarman": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_nightowl": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_nightshade": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_officer": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_poacher": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_prowler": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_quartermaster": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_raider": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_railguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_redguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_rifleman": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_rigger": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_rigmaster": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_roadguard": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_rocketeer": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_scout": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_shocktrooper": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_silencer": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_silorunner": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_skyhook": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_sniper": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_stalker": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_strider": {
+  "count": 1,
+  "parts": [
+   "podband"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_tank": {
+  "count": 1,
+  "parts": [
+   "band"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_tankace": {
+  "count": 1,
+  "parts": [
+   "band"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_tankcrew": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_tankhunter": {
+  "count": 3,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_tracker": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_trooper": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "vest"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_truck": {
+  "count": 1,
+  "parts": [
+   "band"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_warden": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "fr_wingcmdr": {
+  "count": 4,
+  "parts": [
+   "band",
+   "hairBack",
+   "helmetRim",
+   "plate"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "frog": {
+  "count": 7,
+  "parts": [
+   "bellyFr",
+   "eyeL",
+   "eyeR",
+   "footL",
+   "footR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "gale_herald": {
+  "count": 1,
+  "parts": [
+   "sash"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "gate_knight": {
+  "count": 1,
+  "parts": [
+   "belt"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "giant_reader": {
+  "count": 12,
+  "parts": [
+   "browL",
+   "browR",
+   "cuffL",
+   "cuffR",
+   "glintL",
+   "glintR",
+   "hemTrim",
+   "mouth",
+   "placket",
+   "spine",
+   "thumbL",
+   "thumbR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "giant_shepherd": {
+  "count": 13,
+  "parts": [
+   "browL",
+   "browR",
+   "cuffL",
+   "cuffR",
+   "glintL",
+   "glintR",
+   "grip",
+   "hatBand",
+   "hemTrim",
+   "mouth",
+   "placket",
+   "thumbL",
+   "thumbR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "giant_spider": {
+  "count": 1,
+  "parts": [
+   "mark"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "giant_trilobite": {
+  "count": 3,
+  "parts": [
+   "ring0",
+   "ring1",
+   "ring2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "giraffe": {
+  "count": 22,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "hooflegBL",
+   "hooflegBR",
+   "hooflegFL",
+   "hooflegFR",
+   "kneelegBL",
+   "kneelegBR",
+   "kneelegFL",
+   "kneelegFR",
+   "nose",
+   "npatch0",
+   "npatch1",
+   "npatch2",
+   "patch0",
+   "patch1",
+   "patch2",
+   "patch3",
+   "patch4",
+   "patchTop"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "glass_shrimp": {
+  "count": 2,
+  "parts": [
+   "eyeSL",
+   "eyeSR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "glimmer_pike": {
+  "count": 11,
+  "parts": [
+   "brow",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "s1belly",
+   "s1spot",
+   "s2belly",
+   "s2spot",
+   "s3belly",
+   "s3spot"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "glimmerling": {
+  "count": 2,
+  "parts": [
+   "belly",
+   "pupils"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "glintfawn": {
+  "count": 7,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "noseF",
+   "spot0",
+   "spot1",
+   "spot2",
+   "spot3"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "gloam_slug": {
+  "count": 1,
+  "parts": [
+   "belly"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "glow_hare": {
+  "count": 8,
+  "parts": [
+   "back",
+   "belly",
+   "earInL",
+   "earInR",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "glowworm_queen": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "r1",
+   "r2",
+   "r3"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "golden_goose": {
+  "count": 8,
+  "parts": [
+   "breast",
+   "crown",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "wingTipL",
+   "wingTipR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "gritback": {
+  "count": 1,
+  "parts": [
+   "jaw"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "gull": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "gustling": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "puffUnder"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "hang_sloth": {
+  "count": 11,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "mask",
+   "moss",
+   "nose",
+   "patchL",
+   "patchR",
+   "shag0L",
+   "shag0R"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "hawk": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "hex_caster": {
+  "count": 1,
+  "parts": [
+   "hem"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "hippo": {
+  "count": 9,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "mouthLow",
+   "mouthTop",
+   "nostrilL",
+   "nostrilR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "hollow_cultist": {
+  "count": 2,
+  "parts": [
+   "hairBack",
+   "trim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "hollow_king": {
+  "count": 2,
+  "parts": [
+   "plate",
+   "sash"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "hollowarmor": {
+  "count": 1,
+  "parts": [
+   "belt"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "hornet": {
+  "count": 2,
+  "parts": [
+   "band1",
+   "band2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "jumping_spider": {
+  "count": 1,
+  "parts": [
+   "mark"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "k9": {
+  "count": 16,
+  "parts": [
+   "barrelRing",
+   "earPadL",
+   "earPadR",
+   "grille",
+   "hatch",
+   "lensBand",
+   "neck",
+   "slatL0",
+   "slatL1",
+   "slatL2",
+   "slatR0",
+   "slatR1",
+   "slatR2",
+   "topPlate",
+   "ventL",
+   "ventR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "lava_skate": {
+  "count": 2,
+  "parts": [
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "ledge_goat": {
+  "count": 8,
+  "parts": [
+   "glintL",
+   "glintR",
+   "hooflegBL",
+   "hooflegBR",
+   "hooflegFL",
+   "hooflegFR",
+   "nostrils",
+   "tailStub"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "leopard": {
+  "count": 6,
+  "parts": [
+   "bellyP",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "noseP"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "lick_hog": {
+  "count": 9,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "nostrils",
+   "ridge",
+   "tuskL",
+   "tuskR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "lily_moth": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "fur",
+   "wingTipL",
+   "wingTipR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "lion": {
+  "count": 6,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "nose"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "litter_beetle": {
+  "count": 7,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "fleck0",
+   "fleck1",
+   "fleck2",
+   "fleck3",
+   "fleck4"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "longneck": {
+  "count": 6,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "tailtip"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "lt_moored": {
+  "count": 4,
+  "parts": [
+   "barnacleA",
+   "barnacleB",
+   "belt",
+   "weed"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "lt_mudlark": {
+  "count": 3,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "patch"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "lynx": {
+  "count": 7,
+  "parts": [
+   "bellyL",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "noseL",
+   "tailTip"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "magma_eel": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "jaw"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "mammoth": {
+  "count": 2,
+  "parts": [
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "manta": {
+  "count": 3,
+  "parts": [
+   "bellyM",
+   "eyeML",
+   "eyeMR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "marine": {
+  "count": 3,
+  "parts": [
+   "hairBack",
+   "strap",
+   "vestM"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "maze_keeper": {
+  "count": 1,
+  "parts": [
+   "moss"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "meerkat": {
+  "count": 5,
+  "parts": [
+   "bellyM",
+   "eyeML",
+   "eyeMR",
+   "maskL",
+   "maskR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "moon_guard": {
+  "count": 1,
+  "parts": [
+   "belt"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "moonman": {
+  "count": 1,
+  "parts": [
+   "belt"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "moose": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "tailM"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "moray": {
+  "count": 13,
+  "parts": [
+   "brow",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "s1belly",
+   "s1spot",
+   "s2belly",
+   "s2spot",
+   "s3belly",
+   "s3spot",
+   "s4belly",
+   "s4spot"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "mosasaur": {
+  "count": 6,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "teeth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "moss_colossus": {
+  "count": 1,
+  "parts": [
+   "moss"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "mouse": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "noseMo"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "mycelid": {
+  "count": 1,
+  "parts": [
+   "rim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "mycora": {
+  "count": 2,
+  "parts": [
+   "face",
+   "rim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "narwhal": {
+  "count": 8,
+  "parts": [
+   "belly",
+   "eyeNL",
+   "eyeNR",
+   "mark0",
+   "mark1",
+   "mark2",
+   "mark3",
+   "mark4"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "necromancer": {
+  "count": 7,
+  "parts": [
+   "collar",
+   "hem",
+   "hemLine",
+   "jaw",
+   "sash",
+   "socketL",
+   "socketR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "ocelot": {
+  "count": 6,
+  "parts": [
+   "bellyO",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "noseO"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "ore_maw": {
+  "count": 1,
+  "parts": [
+   "maw"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "orebeetle": {
+  "count": 7,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "fleck0",
+   "fleck1",
+   "fleck2",
+   "fleck3",
+   "fleck5"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "otter": {
+  "count": 6,
+  "parts": [
+   "belly",
+   "earOL",
+   "earOR",
+   "eyeOL",
+   "eyeOR",
+   "nose"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "owl": {
+  "count": 8,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "face",
+   "glintL",
+   "glintR",
+   "owlEyeL",
+   "owlEyeR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "pachycephalosaur": {
+  "count": 7,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "knobL",
+   "knobR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "packrat": {
+  "count": 8,
+  "parts": [
+   "back",
+   "belly",
+   "earInL",
+   "earInR",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "pale_frog": {
+  "count": 1,
+  "parts": [
+   "belly"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "parrot": {
+  "count": 5,
+  "parts": [
+   "eyePL",
+   "eyePR",
+   "face",
+   "wingTipL",
+   "wingTipR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "pearl_clam": {
+  "count": 12,
+  "parts": [
+   "lidLip",
+   "lipF",
+   "ridgeF0",
+   "ridgeF1",
+   "ridgeF2",
+   "ridgeF3",
+   "ridgeF4",
+   "ridgeL0",
+   "ridgeL1",
+   "ridgeL2",
+   "ridgeL3",
+   "ridgeL4"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "penguin": {
+  "count": 9,
+  "parts": [
+   "chestGold",
+   "earPatchL",
+   "earPatchR",
+   "eyeL",
+   "eyeR",
+   "face",
+   "front",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "person:bandit": {
+  "count": 32,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:boss": {
+  "count": 31,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:caravan_driver": {
+  "count": 39,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:carrier": {
+  "count": 28,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:child": {
+  "count": 16,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:citizen": {
+  "count": 17,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:courier": {
+  "count": 24,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:crew_member": {
+  "count": 22,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:dog_walker": {
+  "count": 25,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:farmer": {
+  "count": 19,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:festival_crowd": {
+  "count": 18,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:gnome_cave_folk": {
+  "count": 34,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:gnome_guard": {
+  "count": 25,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:gnome_miner": {
+  "count": 29,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:gnome_shopkeeper": {
+  "count": 28,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:gnome_soldier": {
+  "count": 25,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:gnome_villager": {
+  "count": 34,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:gnome_wanderer": {
+  "count": 27,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:lamplighter": {
+  "count": 27,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:pirate": {
+  "count": 20,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:story_person": {
+  "count": 27,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "person:worshipper": {
+  "count": 20,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
+ "pirate": {
+  "count": 7,
+  "parts": [
+   "bandana",
+   "earring",
+   "hairBack",
+   "stripe0",
+   "stripe1",
+   "stripe2",
+   "stubble"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "pirate_captain": {
+  "count": 7,
+  "parts": [
+   "beardC",
+   "buttons",
+   "coatTrim",
+   "hairBack",
+   "patch",
+   "skull",
+   "strap"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "pirate_gunner": {
+  "count": 5,
+  "parts": [
+   "hairBack",
+   "lapel",
+   "moustache",
+   "pan",
+   "trim"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "plasmaspitter": {
+  "count": 2,
+  "parts": [
+   "tooth0",
+   "tooth1"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "plateback": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "plesiosaur": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "prismeye": {
+  "count": 1,
+  "parts": [
+   "pupil"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "pteranodon": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "puddlehop": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "pupL",
+   "pupR",
+   "spot1",
+   "spot2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "puffcap": {
+  "count": 2,
+  "parts": [
+   "eyeL",
+   "eyeR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "quetzalcoatlus": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "rabbit": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "noseR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "raptor": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "rhino": {
+  "count": 6,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "plate0",
+   "plate1"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "rib_warden": {
+  "count": 4,
+  "parts": [
+   "ribA",
+   "ribB",
+   "sinewL",
+   "sinewR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "rillfin": {
+  "count": 6,
+  "parts": [
+   "bellyR",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "smile"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "rime_lurker": {
+  "count": 3,
+  "parts": [
+   "belly",
+   "brow",
+   "flank"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "rimeling": {
+  "count": 6,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "spot1",
+   "spot2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "rock_miner": {
+  "count": 1,
+  "parts": [
+   "belt"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "rockjaw": {
+  "count": 6,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "tuskL",
+   "tuskR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "root_snare": {
+  "count": 6,
+  "parts": [
+   "bark0",
+   "bark1",
+   "bark2",
+   "bark3",
+   "bark4",
+   "bark5"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "runner": {
+  "count": 13,
+  "parts": [
+   "band",
+   "brow",
+   "dent",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "handle",
+   "jaw",
+   "knee",
+   "rim",
+   "rope",
+   "tear",
+   "tooth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "sabretooth": {
+  "count": 6,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "stripes"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "salt_golem": {
+  "count": 2,
+  "parts": [
+   "crackA",
+   "crackB"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "seal": {
+  "count": 6,
+  "parts": [
+   "belly",
+   "eyeSL",
+   "eyeSR",
+   "mark0",
+   "mark1",
+   "mark2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "sentinel": {
+  "count": 1,
+  "parts": [
+   "stripe"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "shark": {
+  "count": 3,
+  "parts": [
+   "bellyS",
+   "eyeSL",
+   "eyeSR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "skeleton": {
+  "count": 9,
+  "parts": [
+   "jaw",
+   "rib1",
+   "rib2",
+   "rib3",
+   "rib4",
+   "socketL",
+   "socketR",
+   "spine",
+   "teeth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "slag_grub": {
+  "count": 9,
+  "parts": [
+   "band0",
+   "band1",
+   "band2",
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "rearBand"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "sluice_crab": {
+  "count": 4,
+  "parts": [
+   "belly",
+   "mouth",
+   "pincerMossL",
+   "pincerMossR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "snarevine": {
+  "count": 1,
+  "parts": [
+   "maw"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "sparkhop": {
+  "count": 5,
+  "parts": [
+   "bellyJ",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "spiderling": {
+  "count": 1,
+  "parts": [
+   "mark"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "spinosaur": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "spitter": {
+  "count": 13,
+  "parts": [
+   "brow",
+   "dent",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "handle",
+   "jaw",
+   "knee",
+   "rim",
+   "rope",
+   "sac",
+   "tear",
+   "tooth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "spitting_spider": {
+  "count": 1,
+  "parts": [
+   "mark"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "spk_faceless": {
+  "count": 5,
+  "parts": [
+   "hair",
+   "shirt",
+   "sideL",
+   "sideR",
+   "tie"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "spk_greeter": {
+  "count": 12,
+  "parts": [
+   "cheekL",
+   "cheekR",
+   "dot1",
+   "dot2",
+   "dot3",
+   "eyeL",
+   "eyeR",
+   "mouth",
+   "pupL",
+   "pupR",
+   "shine",
+   "teeth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "spk_hound": {
+  "count": 6,
+  "parts": [
+   "chest",
+   "eyeL",
+   "eyeR",
+   "rib1",
+   "rib2",
+   "spine"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "spore_balloon": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "spotA",
+   "spotB",
+   "spotC"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "sporeling": {
+  "count": 5,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "mouth",
+   "spot1",
+   "spot2"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "sprigling": {
+  "count": 4,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "squid": {
+  "count": 2,
+  "parts": [
+   "eyeSL",
+   "eyeSR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "stingray": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "spot0",
+   "spot1",
+   "spot2",
+   "spot3"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "stone_guardian": {
+  "count": 3,
+  "parts": [
+   "collar",
+   "cuffL",
+   "cuffR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "thread_spider": {
+  "count": 1,
+  "parts": [
+   "mark"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "threehorn": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "trout": {
+  "count": 6,
+  "parts": [
+   "band",
+   "belly",
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "turtle": {
+  "count": 7,
+  "parts": [
+   "beakT",
+   "eyeTL",
+   "eyeTR",
+   "plate0",
+   "plate1",
+   "plate2",
+   "plate3"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "tyrant": {
+  "count": 5,
+  "parts": [
+   "belly",
+   "brow",
+   "glintL",
+   "glintR",
+   "teeth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "vampire": {
+  "count": 6,
+  "parts": [
+   "belt",
+   "fangL",
+   "fangR",
+   "hair",
+   "shirt",
+   "widow"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "vampire_lord": {
+  "count": 5,
+  "parts": [
+   "belt",
+   "fangL",
+   "fangR",
+   "shirt",
+   "widow"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "vampire_thrall": {
+  "count": 6,
+  "parts": [
+   "belt",
+   "fangL",
+   "fangR",
+   "hair",
+   "shirt",
+   "widow"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "vesper": {
+  "count": 2,
+  "parts": [
+   "hem",
+   "sash"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "waddler": {
+  "count": 3,
+  "parts": [
+   "belly",
+   "eyeL",
+   "eyeR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "whale": {
+  "count": 4,
+  "parts": [
+   "belly",
+   "blowhole",
+   "eyeL",
+   "eyeR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "whiskerfish": {
+  "count": 3,
+  "parts": [
+   "belly",
+   "eyeWL",
+   "eyeWR"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "wickimp": {
+  "count": 1,
+  "parts": [
+   "belly"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "wolf": {
+  "count": 4,
+  "parts": [
+   "glintL",
+   "glintR",
+   "noseW",
+   "ruff"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "wolf_spider": {
+  "count": 1,
+  "parts": [
+   "mark"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "zebra": {
+  "count": 25,
+  "parts": [
+   "eyeL",
+   "eyeR",
+   "glintL",
+   "glintR",
+   "hflegBL",
+   "hflegBR",
+   "hflegFL",
+   "hflegFR",
+   "hs1",
+   "ls1legBL",
+   "ls1legBR",
+   "ls1legFL",
+   "ls1legFR",
+   "ls2legBL",
+   "ls2legBR",
+   "ls2legFL",
+   "ls2legFR",
+   "ns0",
+   "ns1",
+   "rumpStripe",
+   "st0",
+   "st1",
+   "st2",
+   "st3",
+   "st4"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ },
+ "zombie": {
+  "count": 12,
+  "parts": [
+   "brow",
+   "dent",
+   "eyeL",
+   "eyeR",
+   "hair",
+   "handle",
+   "jaw",
+   "knee",
+   "rim",
+   "rope",
+   "tear",
+   "tooth"
+  ],
+  "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
+ }
+}

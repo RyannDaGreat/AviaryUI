@@ -1,0 +1,8 @@
+/* Penguin Console tokens. Sizes derive from the kit's unit tokens; colours from the theme, except the screen surround,
+   which stays dark in every theme so the game's own colours read as they do on a television. */
+:root {
+  --screen-surround: #05060a;
+  --pause-dim: #05060acc;  /* the paused screen: dimmed enough that the PAUSED text reads, light enough to see the frozen frame */
+  --console-mark-width: calc(2 * var(--toolbar-height));  /* "line 123" fits; messages line up in one column */
+}
+:root { --touch-pad: color-mix(in srgb, var(--panel) 55%, transparent); }  /* the on-screen pad lets the game show through */

@@ -1,0 +1,18 @@
+{
+  "name": "penguin-graph",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 49620 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 49620 --strictPort",
+    "test": "zsh tests/deploy.sh && zsh tests/run-all.sh"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "puppeteer": "^26.3.0",
+    "svelte": "^5.63.0",
+    "vite": "^8.4.5"
+  }
+}

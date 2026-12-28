@@ -1,0 +1,65 @@
+/* Penguin Weather chart tokens (global; the app imports this once). Series colours are selected per mode, not flipped,
+   and validated with the dataviz validator (agents/.scratchpad/weather/charts/validate.mjs) against the --panel surface
+   of all five kit families. Text never wears a series colour: labels and values use --text / --muted. */
+
+/* Mode-independent chart tokens: sizes and the chrome colours derived from the kit's own line and text tokens. */
+:root {
+  --chart-line-data: 2px;  /* a data line (dataviz mark spec) */
+  --chart-line-thin: var(--line-width);  /* a secondary line (dew point, gusts): one pixel */
+  --chart-bar-radius: 4px;  /* rounded data end of a bar (dataviz mark spec) */
+  --chart-bar-max: 24px;  /* bars never fill their slot: the leftover is air (dataviz mark spec) */
+  --chart-gap: 2px;  /* surface gap between touching marks: stacked segments, neighbouring bars, strip rows */
+  --chart-dot-radius: 4px;  /* cursor marker on a line: at least 8 px across */
+  --chart-dot-ring: 2px;  /* surface ring around a cursor marker, so it stays legible where lines cross */
+  --chart-wash: 0.12;  /* area fill under a line: a wash, never a block */
+  --chart-wash-strong: 0.28;  /* a band that must read as a shape (gust range, daylight track) */
+  --chart-head-width: calc(4 * var(--toolbar-step) + var(--line-width));  /* the title-and-readout column: four squares */
+  --chart-axis-width: var(--toolbar-height);  /* the y-axis label gutter: one square */
+  --chart-axis-row: calc(var(--toolbar-height) / 2);  /* the day row and the hour row: half a square */
+  --chart-key-width: calc(var(--toolbar-height) / 3);  /* a line key in a readout or legend */
+  --chart-key-height: calc(var(--toolbar-height) / 5);  /* a bar or band key: a small block, not a box */
+  --chart-readout-row: calc(var(--toolbar-height) * 2 / 5);  /* one readout line: five of them fill two squares */
+  --chart-label-gap: calc(var(--space-small) / 2);  /* direct label to its mark */
+  --chart-grid: color-mix(in srgb, var(--line) 55%, var(--panel));  /* gridlines: one step off the surface, quieter than the chrome's lines */
+  --chart-night: color-mix(in srgb, var(--text) 6%, transparent);  /* night hours, behind the marks */
+  --chart-now: var(--accent);  /* the "now" line */
+  --chart-crosshair: var(--muted);  /* the shared hover line */
+}
+
+:root[data-theme='light'] {
+  --chart-temperature: #e3601e;
+  --chart-apparent: #6a4ce2;
+  --chart-dewpoint: #00917a;
+  --chart-rain: #257de0;
+  --chart-snow: #d6478b;
+  --chart-probability: #257de0;
+  --chart-wind: #008a17;
+  --chart-humidity: #00917a;
+  --chart-pressure: #6a4ce2;
+  --chart-sun: #b98000;
+  --chart-uv-low: #0e8a00;
+  --chart-uv-moderate: #ccac16;
+  --chart-uv-high: #c0640c;
+  --chart-uv-very-high: #a50018;
+  --chart-uv-extreme: #7226ad;
+  --chart-cloud: #5f6b7c;  /* full cover; less cover mixes toward the panel (one-hue sequential strip) */
+}
+
+:root[data-theme='dark'] {
+  --chart-temperature: #e76624;
+  --chart-apparent: #9887ef;
+  --chart-dewpoint: #00a888;
+  --chart-rain: #338ced;
+  --chart-snow: #e24d8b;
+  --chart-probability: #338ced;
+  --chart-wind: #0aac23;
+  --chart-humidity: #00a888;
+  --chart-pressure: #9887ef;
+  --chart-sun: #c99400;
+  --chart-uv-low: #118405;
+  --chart-uv-moderate: #af930d;
+  --chart-uv-high: #ab5803;
+  --chart-uv-very-high: #fd5e5a;
+  --chart-uv-extreme: #9751d7;
+  --chart-cloud: #c3cad6;  /* full cover reads as bright cloud on the dark panel */
+}

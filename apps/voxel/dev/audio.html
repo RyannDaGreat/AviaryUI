@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Penguin Voxel audio test page</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f5f7; --fg: #1c2026; --muted: #5d6673; --line: #c7ccd4; --accent: #1f6feb; --bad: #c62828; --good: #2e7d32;
+      --gap: 8px; --pad: 12px; --unit: 32px; --font: 14px; --font-small: 12px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #14171b; --fg: #e6e9ee; --muted: #9aa3af; --line: #343b45; --accent: #6ea8ff; --bad: #ff7b72; --good: #7ee787; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: var(--font)/1.4 system-ui, sans-serif; padding: var(--pad); }
+    h1 { font-size: var(--font); margin: 0 0 var(--gap); }
+    h2 { font-size: var(--font-small); margin: var(--pad) 0 var(--gap); text-transform: uppercase; color: var(--muted); letter-spacing: 0.06em; }
+    .row { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: center; }
+    button { height: var(--unit); padding: 0 var(--pad); border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+    label { display: flex; gap: var(--gap); align-items: center; font-size: var(--font-small); color: var(--muted); }
+    input[type=range] { width: calc(var(--unit) * 5); }
+    #status { color: var(--muted); font-size: var(--font-small); margin-left: auto; }
+    table { border-collapse: collapse; font-size: var(--font-small); margin-top: var(--gap); }
+    th, td { border: 1px solid var(--line); padding: 2px var(--gap); text-align: right; }
+    td:first-child, th:first-child { text-align: left; }
+    tr.fail td { color: var(--bad); }
+    #summary { font-size: var(--font-small); white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Penguin Voxel audio</h1>
+  <div class="row">
+    <button id="startContext">Start audio</button>
+    <span id="status">locked</span>
+  </div>
+  <div id="app"></div>
+  <script type="module" src="./audio.js"></script>
+</body>
+</html>

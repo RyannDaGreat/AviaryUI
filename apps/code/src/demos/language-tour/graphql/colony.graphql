@@ -1,0 +1,37 @@
+# Penguin colony census: schema and a query for total, largest colony, and status.
+
+enum Status { THRIVING STABLE FRAGILE }
+
+"""
+A breeding colony and its latest head count.
+"""
+type Colony {
+  id: ID!
+  name: String!
+  birds: Int!
+  status: Status!
+}
+
+type Census {
+  colonies: [Colony!]!
+  total: Int!
+  largest: Colony
+}
+
+type Query {
+  census(minBirds: Int = 0): Census!
+}
+
+query WholeCensus($minBirds: Int = 0) {
+  census(minBirds: $minBirds) {
+    total
+    largest { ...ColonyLine }
+    colonies { ...ColonyLine }
+  }
+}
+
+fragment ColonyLine on Colony {
+  name
+  birds
+  status
+}

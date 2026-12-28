@@ -1,0 +1,51 @@
+{
+  "id": "light-bot",
+  "title": "Light-Bot",
+  "series": "Light-Bot",
+  "authors": [
+    "Coolio-Niato"
+  ],
+  "publisher": "Armor Games",
+  "year": 2008,
+  "portal": "Armor Games",
+  "genre": "Puzzle",
+  "tags": [
+    "programming",
+    "logic",
+    "robot",
+    "isometric"
+  ],
+  "quick": false,
+  "description": "You program a little robot with a queue of arrow, turn, jump and light commands (plus reusable functions) so that it lights every blue tile on an isometric board.",
+  "history": "Credited to Coolio-Niato (2008) on the title screen and published on Armor Games, with the game also posted to Newgrounds. It teaches programming ideas such as sequences and functions without any text code.",
+  "controls": [
+    [
+      "Mouse",
+      "Drag commands into the slots, then press GO"
+    ],
+    [
+      "Space",
+      "Continue past the level intro"
+    ]
+  ],
+  "swf": "htdocs/localflash/459508_billbot2202c.swf",
+  "hosts": [],
+  "params": "",
+  "width": 650,
+  "height": 320,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.newgrounds.com/portal/view/459508"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Coolio-Niato; preserved for history; removed on request.",
+  "flashpointId": "79265e0e-05a7-4ff1-a44e-974192235e1c",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the menu into level 1 and runs programs. The ad panel on the loading screen stays black (no ad server).",
+  "cover": "covers/light-bot.jpg"
+}

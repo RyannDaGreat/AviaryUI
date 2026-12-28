@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Scene demo</title>
+  <style>
+    :root { --gap: 6px; --bar: 34px; --font: 12px; }
+    html, body { margin: 0; height: 100%; font: var(--font) ui-monospace, monospace; }
+    body { display: grid; grid-template-rows: var(--bar) 1fr; }
+    nav { display: flex; gap: var(--gap); align-items: center; padding: 0 var(--gap); }
+    nav span { margin-left: auto; }
+    #view { position: relative; min-height: 0; }
+  </style>
+</head>
+<body>
+  <nav>
+    <button data-toggle="theme">theme</button>
+    <button data-toggle="contours">contours</button>
+    <button data-toggle="project">project</button>
+    <button data-toggle="clip">clip</button>
+    <button data-toggle="wire">wire</button>
+    <button data-toggle="gridLines">grid lines</button>
+    <button data-toggle="walls">walls</button>
+    <button data-toggle="colorMode">colour mode</button>
+    <button data-preset="iso">iso</button>
+    <button data-preset="top">top</button>
+    <button data-preset="front">front</button>
+    <button data-preset="side">side</button>
+    <button id="png">png</button>
+    <button id="stl">stl</button>
+    <span id="trace">—</span>
+    <span id="frame"></span>
+  </nav>
+  <div id="view"></div>
+  <script type="module" src="./demo.js"></script>
+</body>
+</html>

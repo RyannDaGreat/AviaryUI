@@ -1,0 +1,8 @@
+/* Penguin Weather app-level tokens and page rules (Aviary tokens come from src/aviary). */
+:root {
+  --hero-temperature-size: 4.6rem;  /* the big current temperature: the one number the eye should find first */
+  --stat-value-size: 1.1rem;  /* a stat tile's value */
+  --moon-lit: #ece8d4;  /* the lit part of the moon disc: pale on both modes, like the real moon */
+  --moon-shadow: #2b3342;  /* its dark part */
+}
+html, body { overflow: hidden; }

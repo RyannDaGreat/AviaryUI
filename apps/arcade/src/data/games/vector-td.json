@@ -1,0 +1,58 @@
+{
+  "id": "vector-td",
+  "title": "Vector TD",
+  "series": "Vector TD",
+  "authors": [
+    "David Scott"
+  ],
+  "publisher": "Candystand",
+  "year": 2008,
+  "portal": "Candystand",
+  "genre": "Tower defense",
+  "tags": [
+    "vector",
+    "neon",
+    "tower defense",
+    "maps"
+  ],
+  "quick": false,
+  "description": "Neon tower defence on glowing grids: build lasers, shredders and other towers beside the track, send the Vectoids early for bonus cash, and survive forty levels on eight maps.",
+  "history": "Vector TD was made by David Scott and published on Candystand, the Wrigley-sponsored arcade site. It gave rise to Vector TD 2 and Vector TDx (with The WDDG). The release year is approximate: the Flashpoint database has no date.",
+  "controls": [
+    [
+      "Mouse",
+      "Pick a tower, click the grid to build, click a tower to upgrade"
+    ],
+    [
+      "Send the Vectoids",
+      "Call the next wave early for bonus cash"
+    ]
+  ],
+  "swf": "htdocs/www.candystand.com/games/vectortd/vectortd.swf",
+  "hosts": [
+    "candystand.com",
+    "www.candystand.com"
+  ],
+  "params": "",
+  "width": 750,
+  "height": 560,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://www.candystand.com/games/vectortd/vectortd.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "http://www.onemorelevel.com/game/vector_td"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "6fbc0ef2-28da-912a-523b-e7a702a31b10",
+  "ruffle": "works",
+  "ruffleNotes": "Click the splash screen to start. Score submission to Candystand does not work offline. The game also loads a small Candystand intro (games/stinger.swf), which is bundled.",
+  "cover": "covers/vector-td.jpg"
+}

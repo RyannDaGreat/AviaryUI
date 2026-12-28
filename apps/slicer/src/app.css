@@ -1,0 +1,18 @@
+/* Penguin Slicer: tokens and rules the kit does not have. Every size derives from the unit tokens in aviary/themes/themes-base.css. */
+:root {
+  --fill-mix: 45%; /* how much accent tints the played part of a slider, so it never matches the seam line colour */
+  --thumb-width: calc(3 * var(--line-width));  /* a slider's thumb line: thick enough to grab and to see over the fill */
+  --setting-cell: calc(4 * var(--toolbar-step) + var(--line-width));  /* a settings row's value cell: four squares, wide enough for the longest option name */
+  --unit-width: var(--toolbar-height);  /* the unit cell of a transform row: one square */
+  --line-number-width: calc(6 * 1ch);  /* room for a six-digit G-code line number in the monospace face */
+  --swatch-size: calc(var(--toolbar-height) / 4);  /* a legend colour chip: a quarter square */
+}
+
+html, body { overflow: hidden; }
+::selection { background: var(--selection); }
+
+/* A vertical bar (the layer bar): one square wide, controls stacked, seams shared like the horizontal bar's. */
+:root body .theme-toolbar.vertical { flex-direction: column; height: auto; width: var(--toolbar-height); flex: none; box-shadow: inset var(--line-width) var(--zero) var(--line), inset calc(-1 * var(--line-width)) var(--zero) var(--line); }
+:root body .theme-toolbar.vertical > :is(button.theme-control, .joined-control) { margin-left: var(--zero); margin-top: calc(-1 * var(--line-width)); width: var(--full); min-height: var(--zero); }
+:root body .theme-toolbar.vertical > :is(button.theme-control, .joined-control):first-child { margin-top: var(--zero); }
+:root body .theme-toolbar.vertical > :is(button.icon-button, .layer-cell) { height: var(--toolbar-height); flex: none; }

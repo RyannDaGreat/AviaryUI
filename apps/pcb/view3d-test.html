@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en" data-family="nocturne" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D board test page (dev only)</title>
+    <style>
+      html, body { height: 100%; margin: 0; overflow: hidden; }
+      #stage { position: absolute; inset: 0; background: var(--canvas); }
+      #tip { position: fixed; display: none; max-width: var(--tooltip-max-width, 30rem); padding: var(--space-small) var(--space-medium); background: var(--panel); color: var(--text); border: var(--line-width, 1px) solid var(--strong-line); pointer-events: none; z-index: 5; line-height: 1.35; }
+      #tip b { display: block; color: var(--accent); margin-bottom: var(--space-small); }
+      #status { position: fixed; left: var(--space-medium); bottom: var(--space-medium); color: var(--muted); font-size: var(--font-size-small); z-index: 4; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="tip"></div>
+    <div id="status"></div>
+    <script type="module" src="/src/view3d/test-main.js"></script>
+  </body>
+</html>

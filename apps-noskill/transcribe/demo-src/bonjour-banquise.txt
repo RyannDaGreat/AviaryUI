@@ -1,0 +1,6 @@
+A: Bonjour à toutes et à tous, voici la météo de la station polaire Aurore.
+A: Ce matin, le ciel est dégagé et le thermomètre affiche moins trente degrés.
+A: Dans l'après-midi, un vent du sud se lèvera, avec des rafales jusqu'à quatre-vingts kilomètres par heure.
+A: Ce soir, de la neige fine arrivera de la mer, et la visibilité sera réduite.
+A: Demain, le calme revient, avec de belles aurores dans le ciel de la nuit.
+A: Soyez prudents lors de vos sorties, et n'oubliez pas vos gants. Bonne journée !

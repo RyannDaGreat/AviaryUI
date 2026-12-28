@@ -1,0 +1,31 @@
+/* Penguin Photo: tokens and page layout. Every size comes from the Aviary unit (--toolbar-height); the overlay tokens are the
+   same in every theme because they draw over the photo, whatever its colours. */
+:root {
+  --cluster-layer: calc(var(--raised-bar-layer) - 1);  /* the clusters and drawer over the photo: under a top bar holding a hovered control or an open menu (which is at --raised-bar-layer) */
+  --tile-icon-size: calc(var(--toolbar-height) / 2);  /* icon of a dialog choice tile: half a square */
+  --swatch-size: calc(var(--toolbar-height) / 2);  /* a colour chip inside a square button */
+  --drawer-width: calc(10 * var(--toolbar-step) + var(--line-width));  /* the slide-over panels: ten squares */
+  --thumb-size: calc(var(--toolbar-height) - 2 * var(--space-small));  /* a layer's thumbnail inside its row */
+  --toast-width: calc(14 * var(--toolbar-step) + var(--line-width));
+  --card-width: calc(7 * var(--toolbar-step) + var(--line-width));  /* a demo card on the start screen */
+  --card-thumb-height: calc(4 * var(--toolbar-step));
+  --overlay-ink: #000000;
+  --overlay-halo: #ffffff;
+  --overlay-halo-width: 3;  /* SVG user units: a white line under the black one so the path reads on any image */
+  --overlay-dash: 5 5;
+  --overlay-guide: #ffffff99;  /* crop thirds lines: white, a little see-through */
+  --overlay-handle-radius: 4px;
+  --handle-size: 9px;  /* crop and transform handles: small squares, drawn over the photo */
+  --scrim-photo: #00000066;  /* dims the photo behind the start screen text */
+  --picker-height: calc(6 * var(--toolbar-step));
+  --text-edit-min-width: calc(2 * var(--toolbar-height));
+  --form-width: calc(14 * var(--toolbar-step) + var(--line-width));  /* a dialog form: fourteen squares */
+}
+
+html, body, #app { height: 100%; overflow: hidden; }
+body { margin: var(--zero); }
+
+.app { display: flex; flex-direction: column; height: var(--full); background: var(--background); color: var(--text); }
+.photo-area { position: relative; flex: 1 1 var(--zero); min-height: var(--zero); margin-top: calc(-1 * var(--line-width)); overflow: hidden; background: var(--canvas); }
+.app > .theme-toolbar { flex: none; }
+.app > .shortcut-bar { margin-top: calc(-1 * var(--line-width)); }

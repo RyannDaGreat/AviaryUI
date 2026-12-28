@@ -1,0 +1,34 @@
+/* Penguin Graph 3D: app tokens and the few shared looks the components use. Every size derives from the kit's unit tokens. */
+:root {
+  --list-gutter: var(--toolbar-height);  /* the swatch column of the expression list: one square */
+  --math-size: 1.08rem;  /* rendered expressions: a little larger than the interface text, so formulas read first */
+  --math-block-min: calc(var(--toolbar-height) * 2 / 3);  /* a rendered line keeps this height while its text is empty, so rows do not jump */
+  --status-size: var(--font-size-small);
+  --slider-track: var(--line-width);  /* a slider's track is one line, like every rule in the app */
+  --slider-thumb: calc(var(--toolbar-height) / 3);  /* a third of a square: easy to grab, small beside the bar */
+  --swatch-dot: calc(var(--toolbar-height) * 2 / 5);  /* a row's colour dot inside its square */
+  --swatch-ring: calc(var(--line-width) * 2);  /* a hidden row's dot is a ring this thick */
+  --panel-width: calc(8 * var(--toolbar-step) + var(--line-width));  /* an anchored panel (bounds) spans eight squares */
+  --list-min: calc(9 * var(--toolbar-step) + var(--line-width));  /* the expression pane keeps room for a template menu and its tools */
+  --legend-height: calc(var(--toolbar-height) / 5);  /* a colormap swatch strip */
+  --error-ink: var(--color-error);
+  --app-min-width: calc(30 * var(--toolbar-step) + var(--line-width));  /* the app bar is 28 squares and the view bar needs 19: narrower windows scroll sideways */
+}
+
+/* A slider: one-line track, square thumb, themed. Used in bars (slider rows, opacity). */
+.g3d-slider { appearance: none; -webkit-appearance: none; background: transparent; height: var(--full); margin: var(--zero); padding: var(--zero) var(--space-medium); cursor: pointer; min-width: var(--zero); flex: 1; }
+.g3d-slider::-webkit-slider-runnable-track { height: var(--slider-track); background: var(--strong-line); }
+.g3d-slider::-moz-range-track { height: var(--slider-track); background: var(--strong-line); }
+.g3d-slider::-webkit-slider-thumb { -webkit-appearance: none; width: var(--slider-thumb); height: var(--slider-thumb); margin-top: calc((var(--slider-track) - var(--slider-thumb)) / 2); background: var(--accent); border: var(--line-width) solid var(--accent-contrast); border-radius: var(--zero); }
+.g3d-slider::-moz-range-thumb { width: var(--slider-thumb); height: var(--slider-thumb); background: var(--accent); border: var(--line-width) solid var(--accent-contrast); border-radius: var(--zero); }
+.g3d-slider:focus { outline: none; }
+.g3d-slider:focus::-webkit-slider-thumb { border-color: var(--text); }
+
+/* KaTeX inherits the text colour; keep it from adding its own margins in our rows. */
+.g3d-math .katex { font-size: var(--math-size); color: var(--text); }
+.g3d-math .katex-display { margin: var(--zero); }
+
+/* A link styled as a square bar button (the hub link). The theme styles buttons; a link needs the hover fill itself. */
+:root body .theme-toolbar a.joined-control { color: var(--text); background: var(--panel); text-decoration: none; display: grid; place-items: center; }
+:root body .theme-toolbar a.joined-control:hover { background: var(--hover); }
+a.joined-control iconify-icon { transform: scale(var(--button-icon-scale)); }

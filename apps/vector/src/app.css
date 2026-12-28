@@ -1,0 +1,35 @@
+/* Penguin Vector's own tokens and page rules, on top of the Aviary kit's. Every size and colour the app draws comes from here or the kit. */
+:root {
+  --checker-light: white;  /* the two squares of the transparency checkerboard on a backgroundless artboard */
+  --checker-dark: #ddd;
+  --dim-opacity: 0.45;  /* hidden rows in the layer list */
+  --flag-opacity: 0.35;  /* idle lock and eye buttons */
+  --artboard-shadow: color-mix(in srgb, black 40%, transparent);  /* the soft drop shadow under each artboard */
+  --grid-line: color-mix(in srgb, var(--text) 14%, transparent);
+  --guide: #ff3d9a;  /* smart guides: magenta reads against every colour family and every artwork colour */
+  --handle-fill: #ffffff;  /* anchors and resize knobs are white with an accent edge: visible on every artwork colour */
+  --stroke-bold: 2px;  /* emphasised overlay strokes: the first anchor, gradient handles */
+  --overlay-dash: 4 3;  /* dash and gap of rubber bands and marquees */
+  --overlay-dash-long: 5 4;
+  --soft-ink: 0.7;  /* the hover outline is a softer version of the selection outline */
+  --drop-line: 2px;  /* the line showing where a dragged layer row will land */
+}
+#app, .app { height: 100%; }
+.app { display: flex; flex-direction: column; position: fixed; inset: 0; overflow: hidden; }
+a.joined-control.icon-button { box-sizing: border-box; }
+
+/* Inspector (src/panels/inspector): tokens for the properties panel. Rows are cells of --row-height; sizes derive from the unit. */
+:root {
+  --ins-label-width: calc(2 * var(--toolbar-step) + var(--line-width));  /* a row's label cell: two squares */
+  --ins-picker-height: calc(3 * var(--toolbar-step) + var(--line-width));  /* the colour square: three squares tall */
+  --ins-marker-width: calc(var(--row-height) / 2);  /* a gradient stop's marker */
+  --ins-check-a: color-mix(in srgb, var(--text) 14%, var(--panel));  /* the transparency checkerboard behind alpha */
+  --ins-check-b: var(--panel);
+  --ins-check-size: calc(var(--row-height) / 3);
+  --ins-icon-size: calc(var(--row-height) / 2);  /* icons are small inside their square: half of it */
+  --ins-swatch-columns: 8;  /* one chip per square of an eight-square pane */
+  --ins-thumb-width: 3px;  /* the hue and alpha strips' thumb */
+  --ins-black: #000000;  /* the colour square's two ramps are black and white by definition */
+  --ins-white: #ffffff;
+  --ins-hue-ramp: linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);  /* every hue, as the strip shows it */
+}

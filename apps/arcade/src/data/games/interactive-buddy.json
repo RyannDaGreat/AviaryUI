@@ -1,0 +1,55 @@
+{
+  "id": "interactive-buddy",
+  "title": "Interactive Buddy",
+  "series": "Interactive Buddy",
+  "authors": [
+    "Shock Value"
+  ],
+  "publisher": "DeviantArt",
+  "year": 2004,
+  "portal": "DeviantArt",
+  "genre": "Physics",
+  "tags": [
+    "toy",
+    "ragdoll",
+    "sandbox",
+    "toys"
+  ],
+  "quick": true,
+  "description": "A grey ragdoll sits in a bare room and you poke, drag and fling him with your mouse to earn money, then spend it on items that let you do even more to him. A toy, not a game with a goal.",
+  "history": "Interactive Buddy is the 2004 Flash toy by Shock Value, first posted to Newgrounds and DeviantArt (this is version 1.02, dated 3 October 2004 in the Flashpoint database). It later became a mobile app. Its Buddy has appeared in many sequels and spin-offs.",
+  "controls": [
+    [
+      "Mouse",
+      "Click and drag the buddy to pick him up and throw him; click items and menus to get and use them"
+    ],
+    [
+      "Menu bar",
+      "File, Skins, Items, Modes, Settings, Help"
+    ]
+  ],
+  "swf": "htdocs/shock-value.deviantart.com/interactive_buddy_v_1_02_by_shock_value_d6ma8m.swf",
+  "hosts": [],
+  "params": "",
+  "width": 550,
+  "height": 400,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://shock-value.deviantart.com/interactive_buddy_v_1_02_by_shock_value_d6ma8m.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://www.deviantart.com/shock-value/art/Interactive-Buddy-v-1-02-11117398"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "2352d025-15b6-43b0-b44f-160b4a6cc456",
+  "ruffle": "works",
+  "ruffleNotes": "Contains cartoon violence against a ragdoll and some strong language in the text. Tested to the title toy and its speech bubbles; getting and using items was not tested.",
+  "cover": "covers/interactive-buddy.jpg"
+}

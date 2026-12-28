@@ -1,0 +1,55 @@
+{
+  "id": "bubble-tanks-td",
+  "title": "Bubble Tanks Tower Defense",
+  "series": "Bubble Tanks",
+  "authors": [
+    "Hero Interactive"
+  ],
+  "publisher": "Armor Games",
+  "year": 2009,
+  "portal": "Armor Games",
+  "genre": "Tower defense",
+  "tags": [
+    "bubbles",
+    "tower defense",
+    "tower merging",
+    "upgrades"
+  ],
+  "quick": false,
+  "description": "Tower defence in the Bubble Tanks world: place towers on a grid, upgrade them down branching tower paths, and merge them into mega towers to stop the waves. Many stages on a branching stage map.",
+  "history": "Bubble Tanks Tower Defense is by Hero Interactive and was released with Armor Games on 4 December 2009 (version 2.0.3 here). The Flashpoint description counts 7 enemy types, over 11 tower paths, tower merging into mega towers and 52 game modes. It was followed by Bubble Tanks TD 1.5 and 2.",
+  "controls": [
+    [
+      "Mouse",
+      "Place Tower, then click the grid to build; click a tower to upgrade or sell it"
+    ],
+    [
+      "Start Waves",
+      "Begin the enemy waves"
+    ]
+  ],
+  "swf": "htdocs/armorgames.com/BubbleTanksTd/bubble-tanks-tower-d-4962.swf",
+  "hosts": [],
+  "params": "",
+  "width": 650,
+  "height": 550,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://armorgames.com/BubbleTanksTd/bubble-tanks-tower-d-4962.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://armorgames.com/play/4962/bubble-tanks-tower-defense"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "ffeb5608-ff40-1ed7-911f-63f2ea97eb67",
+  "ruffle": "partial",
+  "ruffleNotes": "Slow to start: after the first screen click Continue (about 20 seconds in), wait through the Hero Interactive logo, then Play and the first stage. Tested to the first stage's tutorial pop-ups; running the waves was not tested. The sponsor advert box stays empty offline.",
+  "cover": "covers/bubble-tanks-td.jpg"
+}

@@ -1,0 +1,39 @@
+/* Penguin Code: tokens and glue the kit does not have. Every size comes from the kit's unit tokens. */
+
+/* File-type icon hues, one set per mode (explorer, tabs, palette). The names are the hue roles of languages.js. */
+:root[data-theme='dark'] {
+  --hue-yellow: #e8c872; --hue-orange: #f0a45d; --hue-red: #f28b82; --hue-pink: #f08fb6;
+  --hue-purple: #c3a0ff; --hue-blue: #86acff; --hue-cyan: #79d0e0; --hue-green: #9fd38a;
+  --color-modified: #e2b86b; --color-added: #7fc77a; --color-error-ink: #f28b82; --color-warn-ink: #e8c872;
+}
+:root[data-theme='light'] {
+  --hue-yellow: #8f6500; --hue-orange: #b3500a; --hue-red: #b42318; --hue-pink: #b5246b;
+  --hue-purple: #7a35c2; --hue-blue: #1d58b8; --hue-cyan: #0a6874; --hue-green: #2a7130;
+  --color-modified: #8f6500; --color-added: #2a7130; --color-error-ink: #b42318; --color-warn-ink: #8f6500;
+}
+:root {
+  --hue-muted: var(--muted);
+  --folder-ink: color-mix(in srgb, var(--accent) 65%, var(--muted));
+  --tree-indent: var(--icon-size);  /* one level of the explorer tree: an icon's width, so a child's icon sits under its parent's name */
+  --handle-hit: calc(var(--space-small) * 2);  /* the grab area of a resize handle, either side of its one line */
+  --dot-size: calc(var(--space-small) * 0.9);  /* an unsaved-changes dot: a little under the small gap */
+  --palette-width: calc(18 * var(--toolbar-step) + var(--line-width));  /* the command palette: eighteen squares */
+  --kbd-pad: calc(var(--space-small) / 2);
+  --default-sidebar-squares: 8;  /* the sidebar and the panel open eight squares wide / tall */
+  --default-panel-squares: 8;
+}
+
+html, body, #app { height: 100%; overflow: hidden; }
+* { scrollbar-width: thin; scrollbar-color: var(--strong-line) transparent; }
+::selection { background: var(--selection); color: inherit; }
+
+/* The page: top bar, body, status bar. The body overlaps both bars by one line, so bar on pane reads as one line (skill §3). */
+.app { display: flex; flex-direction: column; height: 100%; background: var(--background); color: var(--text); }
+.app > .body { flex: 1; min-height: var(--zero); display: flex; margin: calc(-1 * var(--line-width)) var(--zero); position: relative; }
+
+/* Small text roles (typography: one treatment per meaning). */
+.muted { color: var(--muted); }
+kbd { font-family: var(--font-code); font-size: var(--font-size-small); color: var(--muted); padding: var(--zero) var(--kbd-pad); }
+
+/* Monaco's own widgets follow the family's font. */
+.monaco-editor, .monaco-editor-background, .monaco-diff-editor { --vscode-font-family: var(--font-interface); }

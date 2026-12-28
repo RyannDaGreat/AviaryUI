@@ -1,0 +1,52 @@
+{
+  "id": "bubble-tanks",
+  "title": "Bubble Tanks",
+  "series": "Bubble Tanks",
+  "authors": [
+    "Hero Interactive"
+  ],
+  "publisher": "Armor Games",
+  "year": 2007,
+  "portal": "Armor Games",
+  "genre": "Action",
+  "tags": [
+    "shooter",
+    "bubbles",
+    "tanks",
+    "upgrades",
+    "exploration"
+  ],
+  "quick": false,
+  "description": "You pilot a small tank inside a soap bubble. Shoot other bubble tanks, collect the bubbles they drop to grow stronger, and push out through the walls into new bubblefields.",
+  "history": "Bubble Tanks was made by Hero Interactive and published on Armor Games in November 2007. The author's description says the game is only about 320 kb yet generates over 8000 battlefields and 37,000 enemies.",
+  "controls": [
+    [
+      "W A S D",
+      "Move (can be remapped in Settings)"
+    ],
+    [
+      "Mouse",
+      "Aim and shoot"
+    ]
+  ],
+  "swf": "htdocs/localflash/bubble-tanks-58817f.swf",
+  "hosts": [],
+  "params": "",
+  "width": 500,
+  "height": 400,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original game page",
+      "url": "https://armorgames.com/play/58/bubble-tanks"
+    }
+  ],
+  "licence": "No licence found; copyright remains with Hero Interactive; preserved for history; removed on request.",
+  "flashpointId": "d11f72b6-2633-484d-b049-ee13b6a92361",
+  "ruffle": "works",
+  "ruffleNotes": "Plays from the title screen through the loading and tutorial into the first bubblefield. Only the opening was played; the online score features do not work offline.",
+  "cover": "covers/bubble-tanks.jpg"
+}

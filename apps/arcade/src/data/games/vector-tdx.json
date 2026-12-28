@@ -1,0 +1,55 @@
+{
+  "id": "vector-tdx",
+  "title": "Vector TDx",
+  "series": "Vector TD",
+  "authors": [
+    "David Scott",
+    "The WDDG"
+  ],
+  "publisher": "Candystand",
+  "year": 2010,
+  "portal": "Candystand",
+  "genre": "Tower defense",
+  "tags": [
+    "vector",
+    "neon",
+    "tower defense",
+    "maps"
+  ],
+  "quick": false,
+  "description": "Third entry in the neon Vector TD series: a longer twisting track, fifty levels, and the same set of laser, shredder and splash towers on a purple grid.",
+  "history": "Vector TDx (version 1.5x in the Flashpoint database) is part of David Scott's Vector TD series, made with The WDDG and published on Candystand. The release year is approximate: the database has no date.",
+  "controls": [
+    [
+      "Mouse",
+      "Pick a tower, click the grid to build, click a tower to upgrade"
+    ],
+    [
+      "Release Vectoids",
+      "Call the next wave early for bonus cash"
+    ]
+  ],
+  "swf": "htdocs/www.candystand.com/games/vector_tdx/vectortdx.swf",
+  "hosts": [
+    "candystand.com",
+    "www.candystand.com"
+  ],
+  "params": "",
+  "width": 750,
+  "height": 560,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://candystand.com/games/vector_tdx/vectortdx.swf"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "e7698954-1ed2-4785-b00e-306b27cb8973",
+  "ruffle": "works",
+  "ruffleNotes": "Score submission to Candystand does not work offline. The game also loads a small Candystand intro (games/stinger.swf), which is bundled.",
+  "cover": "covers/vector-tdx.jpg"
+}

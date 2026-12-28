@@ -1,0 +1,9 @@
+/* Loam: the pixel family made for Penguin Voxel. Dark is soil and moss, light is paper and grass. Added to the kit copy; not in the skill's kit. */
+:root[data-family='loam'][data-theme='dark'] {
+  --background: #1b1712; --panel: #272019; --raised: #33291f; --canvas: #120f0b; --text: #f0e6cf; --muted: #b9aa8c; --accent: #8fcc55; --accent-contrast: #12200a;
+  --line: #43372a; --strong-line: #7a6748; --hover: #3b3a20; --selection: #3f4d25; --glass-surface: #272019;
+}
+:root[data-family='loam'][data-theme='light'] {
+  --background: #d9cfb2; --panel: #f1e9d1; --raised: #e4d9ba; --canvas: #cabf9e; --text: #2a2216; --muted: #5f5339; --accent: #3a7a1c; --accent-contrast: #ffffff;
+  --line: #bfb28f; --strong-line: #86764f; --hover: #e0d7b4; --selection: #cdd9a6; --glass-surface: #f1e9d1;
+}

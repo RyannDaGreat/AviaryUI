@@ -1,0 +1,29 @@
+{
+  "name": "penguin-transcribe",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "icons": "node scripts/icons.mjs",
+    "dev": "node scripts/icons.mjs && node scripts/model-sizes.mjs && vite --host 0.0.0.0 --port 49240 --strictPort",
+    "build": "node scripts/icons.mjs && node scripts/model-sizes.mjs && vite build",
+    "test": "node --test \"src/**/*.test.js\"",
+    "model-sizes": "node scripts/model-sizes.mjs"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@huggingface/transformers": "4.3.2",
+    "@iconify-json/mdi": "1.2.3",
+    "coi-serviceworker": "0.1.7",
+    "fflate": "0.8.3",
+    "fzf": "0.5.2",
+    "iconify-icon": "3.0.5",
+    "lucide-svelte": "1.0.1",
+    "svelte": "5.61.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "vite": "8.4.5"
+  }
+}

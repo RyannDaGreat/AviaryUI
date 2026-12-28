@@ -1,0 +1,47 @@
+{
+  "id": "desktop-tower-defense",
+  "title": "Desktop Tower Defense",
+  "series": "Desktop Tower Defense",
+  "authors": [
+    "Paul Preece"
+  ],
+  "publisher": "Armor Games",
+  "year": 2007,
+  "portal": "Armor Games",
+  "genre": "Tower defense",
+  "tags": [
+    "tower defense",
+    "maze",
+    "score attack",
+    "mouse only"
+  ],
+  "quick": false,
+  "description": "Build towers on an open office desk and steer the creeps with your own maze, because they walk the shortest path you leave them. Easy, medium, hard, challenge and fun modes.",
+  "history": "Desktop Tower Defense was made by Paul Preece of HandDrawnGames.com; its title screen reads (c) 2007 and version 1.21b. Armor Games hosted it from March 2007 and it became one of the best-known open-field tower defence games, followed by version 1.5.",
+  "controls": [
+    [
+      "Mouse",
+      "Pick a tower at the top right, click the desk to build, click a tower to upgrade or sell"
+    ],
+    [
+      "Start / Send next level",
+      "Begin the waves early or call the next one"
+    ]
+  ],
+  "swf": "htdocs/localflash/desktop-tower-defense-793128e67.swf",
+  "hosts": [],
+  "params": "",
+  "width": 700,
+  "height": 500,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "0f691c8b-57ff-45e3-a063-f807d2365c26",
+  "ruffle": "works",
+  "ruffleNotes": "Pick a difficulty first, then START. High scores do not save online.",
+  "cover": "covers/desktop-tower-defense.jpg"
+}

@@ -1,0 +1,32 @@
+/* Aviary app base (template): faces, the page, and the look of a theme button. Copy into the project's library and change
+   what the project needs; every size still comes from the unit tokens in themes/themes-base.css. */
+:root {
+  --font-interface: "Futura PT Book", Futura, "Avenir Next", "Century Gothic", sans-serif;  /* bundled in themes/brand, so every machine draws the same widths */
+  --font-label: "Futura PT Medium", var(--font-interface);  /* uppercase labels and tabs: the medium cut stays legible at the small size */
+  --font-code: "JetBrains Mono", "JetBrainsMono Nerd Font", "SFMono-Regular", Consolas, monospace;  /* bundle it (@fontsource/jetbrains-mono) for fixed widths */
+  --sp-handle-size: 1px;  /* a split is one shared line, like every other seam */
+  --sp-handle-hit-pad: 6px;  /* invisible grab area either side of that line */
+  --sp-handle-transition: none;
+  --sp-handle-offset: var(--line-width);  /* the handle covers the last column before its split: whole pixels, never a half-pixel blur */
+  --sp-pane-overlap: var(--line-width);  /* the next pane starts on that same column (SplitPane), so the seam is one shared line */
+  --row-height: calc(var(--toolbar-height) * 3 / 4);  /* a list row: three quarters of a square, so lists stay dense */
+  --modal-width: 40rem;  /* a dialog of one form or question (the shared Modal reads it) */
+  --modal-wide-width: 80rem;  /* a dialog showing a table or long lists */
+  --preset-control-width: calc(8 * var(--toolbar-step) + var(--line-width));  /* a bar dropdown's eight squares */
+  --color-error: #c4453c;  /* readable on light and dark surfaces */
+  --menu-max-height: calc(28 * var(--menu-row-height));  /* Penguin Audio: the longest app menu (Effect) shows whole without scrolling in a 1000 px window */
+}
+
+html, body { height: 100%; margin: 0; }
+body { background: var(--background); color: var(--text); font-family: var(--font-interface); font-size: var(--font-size-normal); letter-spacing: var(--letter-spacing); }
+button, input, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
+button.theme-control { font-family: var(--font-label); background: var(--panel); color: var(--text); cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-small); padding: var(--zero) var(--space-medium); text-transform: uppercase; font-size: var(--font-size-small); }
+button.theme-control:hover:not(:disabled) { background: var(--hover); }
+button.theme-control.active { color: var(--accent); }
+
+/* Dialog footers: buttons one square tall and whole squares wide (Modal uses squares.js); the main action in the accent. The
+   theme zeroes min-height on joined controls, which would squash them to their text. */
+:root body .modal footer button.theme-control { min-height: var(--toolbar-height); padding: var(--zero) var(--text-inset); justify-content: center; }
+:root body .modal footer button.theme-control.primary { background: var(--accent); color: var(--accent-contrast); }
+:root body .modal footer button.theme-control.primary:disabled { background: color-mix(in srgb, var(--accent) 35%, var(--panel)); }  /* reads as unavailable; its border keeps the line colour */
+:root body .modal footer > button.theme-control:first-child { margin-left: var(--zero); }  /* starts on the body's column, not one pixel left of it */

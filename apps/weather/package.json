@@ -1,0 +1,32 @@
+{
+  "name": "penguin-weather",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 19040 --strictPort",
+    "build": "node scripts/icons.mjs && vite build",
+    "preview": "vite preview",
+    "icons": "node scripts/icons.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "svelte": "5.61.0",
+    "vite": "8.4.5",
+    "@iconify-json/mdi": "1.2.3"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "d3-array": "3.2.5",
+    "d3-color": "3.1.1",
+    "d3-interpolate": "3.0.2",
+    "d3-random": "3.0.1",
+    "d3-scale": "4.0.3",
+    "d3-shape": "3.2.1",
+    "fzf": "0.5.2",
+    "iconify-icon": "3.0.5",
+    "lucide-svelte": "1.0.1",
+    "suncalc": "2.1.4"
+  }
+}

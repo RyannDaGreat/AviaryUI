@@ -1,0 +1,14 @@
+/* Slide text: one set of rules for every place a text body is drawn (TextBody in the editor canvas, thumbnails,
+   slideshow, presenter view and print) and for the in-place text editor, so typed text looks exactly like the
+   rendered text. Inline styles from model/text.js (runCss, paragraphCss, markerCss, boxCss, contentCss) do the rest.
+   The box resets every inherited text property: the editor sits outside the slide plane, under the chrome's type. */
+.tb-box {
+  position: absolute; inset: var(--zero); display: flex; flex-direction: column; overflow: visible;
+  letter-spacing: normal; word-spacing: normal; text-transform: none; text-align: left; text-indent: var(--zero);
+  font-weight: normal; font-style: normal; line-height: normal; color: inherit;
+}
+.tb-content { overflow-wrap: break-word; outline: none; }
+.tb-content[contenteditable] { cursor: text; }
+.tb-p { position: relative; }
+.tb-marker { display: inline-block; white-space: nowrap; font-weight: normal; font-style: normal; text-decoration: none; user-select: none; }
+.tb-hidden { visibility: hidden; }

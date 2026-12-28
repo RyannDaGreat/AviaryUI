@@ -1,0 +1,13 @@
+/* Shared look of Penguin Photo's dialogs: stacked bars for fields, square tiles for choices. */
+.modal .fields { display: flex; flex-direction: column; }
+.modal .fields > .theme-toolbar { flex: none; }
+.modal .tiles { display: grid; grid-template-columns: repeat(var(--tile-columns, 3), 1fr); gap: var(--space-medium); margin-bottom: var(--space-medium); }
+.modal .tiles.last { margin-bottom: var(--zero); }
+.modal :is(.fields, .tiles) + :is(.fields, .tiles) { margin-top: var(--space-medium); }
+:root body .modal button.theme-control.tile { display: flex; flex-direction: column; justify-content: center; gap: var(--space-small); height: calc(2 * var(--toolbar-height)); min-height: calc(2 * var(--toolbar-height)); margin-left: var(--zero); border: var(--line-width) solid var(--line); font-size: var(--font-size-small); text-transform: uppercase; }
+:root body .modal button.theme-control.tile.active { border-color: var(--accent); }
+.modal .tile iconify-icon { width: var(--tile-icon-size); height: var(--tile-icon-size); font-size: var(--tile-icon-size); transform: none; }  /* box and glyph the same size, so the label never sits on the icon */
+.modal .note { margin: var(--space-medium) var(--zero) var(--zero); color: var(--muted); font-size: var(--font-size-small); letter-spacing: normal; min-height: calc(2 * var(--font-size-small) * 1.4); }  /* reserved room for two lines: the dialog does not jump */
+.modal .error { color: var(--color-error); }
+.modal .fields, .modal .tiles { width: var(--form-width); max-width: var(--full); }
+.modal .bar-input input[type="text"] { text-align: left; }  /* words read from the left; the kit's right alignment is for numbers */

@@ -1,0 +1,28 @@
+{
+  "name": "penguin-cad",
+  "version": "1.0.0",
+  "description": "Penguin CAD - parametric solid modelling in the browser (Svelte 5, three.js, manifold-3d WASM)",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 49640 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 49640 --strictPort",
+    "test:unit": "node tests/solver.test.mjs && node --test tests/export.test.mjs && node tests/model.test.mjs && node tests/fillet.test.mjs",
+    "test:e2e": "node tests/e2e/final.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "private": "true",
+  "dependencies": {
+    "manifold-3d": "^4.0.0",
+    "svelte": "^5.63.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "puppeteer": "^26.3.0",
+    "vite": "^8.4.5"
+  }
+}

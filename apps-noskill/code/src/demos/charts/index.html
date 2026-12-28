@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chart Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="head">
+      <div>
+        <h1>Chart Studio</h1>
+        <p class="sub" id="subtitle"></p>
+      </div>
+      <div class="controls">
+        <label class="ctl">Dataset
+          <select id="dataset"></select>
+        </label>
+        <div class="ctl">Chart
+          <div class="seg" id="type" role="group" aria-label="Chart type">
+            <button type="button" data-type="bar" class="on">Bar</button>
+            <button type="button" data-type="line">Line</button>
+            <button type="button" data-type="donut">Donut</button>
+          </div>
+        </div>
+        <label class="ctl">Noise <output id="noise-o">30%</output>
+          <input type="range" id="noise" min="0" max="100" value="30">
+        </label>
+        <label class="ctl seed">Seed
+          <input type="number" id="seed" min="1" max="999999" value="2024">
+        </label>
+        <button type="button" id="randomize" class="primary">Randomize</button>
+      </div>
+    </header>
+
+    <section class="stats" id="stats" aria-live="polite"></section>
+
+    <section class="card chart-card">
+      <div class="chart-head">
+        <h2 id="chart-title"></h2>
+        <div class="legend" id="legend" role="group" aria-label="Series (click to toggle)"></div>
+      </div>
+      <div class="chart-wrap" id="chart-wrap">
+        <svg id="chart" viewBox="0 0 900 400" role="img" aria-label="Chart"></svg>
+        <div class="tooltip" id="tooltip" hidden></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Data table <small>(click a header to sort)</small></h2>
+      <div class="table-wrap"><table id="table"></table></div>
+    </section>
+  </div>
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

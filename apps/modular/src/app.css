@@ -1,0 +1,63 @@
+/* Penguin Modular tokens: module panels, knobs, jacks, cables and displays. Sizes derive from the square unit; colours
+   from the theme family, except the cable colours, which are content (like paint) and must read on every surface. */
+:root {
+  /* panel cells */
+  --cell-label: calc(var(--toolbar-step) * 0.3);  /* label strip at the top of a cell (geometry.js LABEL_FRACTION) */
+  --panel-label-size: calc(var(--toolbar-height) * 0.3);  /* panel silkscreen: smaller than --font-size-small so "V/OCT" fits one square, large enough to read (joe panel: 0.22 was too small) */
+  --label-ink: color-mix(in srgb, var(--text) 85%, var(--panel));  /* panel labels: near the text colour, not the muted grey (joe panel: "tiny and grey on the grey background") */
+  --panel-letter-spacing: 0.04em;  /* tighter than --letter-spacing for the same reason */
+  --knob-fill: 86%;  /* knob drawing within its control area */
+  --knob-arc-width: 8px;  /* in the knob's 100-unit drawing */
+  --knob-cap-stroke: 3px;
+  --knob-pointer-width: 7px;
+  --jack-size: calc(var(--toolbar-height) * 0.5);
+  --jack-ring: calc(var(--toolbar-height) * 0.09);
+  --switch-size: calc(var(--toolbar-height) * 0.42);
+  --light-size: calc(var(--toolbar-height) * 0.22);
+  --slider-track: calc(var(--toolbar-height) * 0.18);
+  --slider-thumb-width: calc(var(--toolbar-height) * 0.5);
+  --slider-thumb-height: calc(var(--toolbar-height) * 0.2);
+  --slider-pad: calc(var(--toolbar-height) * 0.12);  /* the thumb's half height stays inside the cell at both ends */
+  --display-inset: calc(var(--toolbar-height) * 0.12);  /* displays keep off the panel edge */
+  --choice-inset: calc(var(--toolbar-height) * 0.15);
+  --narrow-name-inset: calc(var(--toolbar-height) * 0.1);
+  --display-text-size: calc(var(--toolbar-height) * 0.3);
+
+  /* cables */
+  --cable-width: 4px;
+  --cable-selected-width: 6px;
+  --cable-shadow-width: 6px;
+  --cable-shadow-drop: 2px;
+  --cable-hit-width: 12px;
+  --plug-radius: 7px;
+  --plug-ring: 2px;
+  --cable-opacity: 0.9;
+  --cable-faded-opacity: 0.25;
+  --cable-work-opacity: 0.35;  /* cables while the pointer is on a module panel */
+  --cable-fade-time: 120ms;  /* quick enough to feel immediate, slow enough not to flicker between panels */
+  --cable-layer: 5;  /* above module panels, below menus and tooltips */
+  --cable-0: #e5534b; --cable-1: #f0a030; --cable-2: #d9c23a; --cable-3: #3fb96a; --cable-4: #3c9ae8; --cable-5: #b27ee8;
+
+  /* rack */
+  --rack-dot-size: 1px;
+  --minimap-module-stroke: 1px;
+  --browser-row-gap: 2px;
+  --help-max-height: 60vh;
+}
+
+:root[data-theme='dark'] {
+  --rack-bg: var(--background); --rack-dot: color-mix(in srgb, var(--line) 70%, transparent);
+  --plate: color-mix(in srgb, var(--canvas) 70%, var(--panel)); --plate-text: var(--muted);
+  --jack-hole: #050608; --key-white: #d9dde5; --key-black: #1b1e24;
+  --display-bg: #07090c; --display-grid: #1b2129; --display-trace: #7ee0c0; --display-trace-2: #f0b45d; --display-hot: #e5534b;
+  --display-fill: color-mix(in srgb, #7ee0c0 14%, transparent);
+  --light-on: #7ee0c0; --cable-shadow: #00000080;
+}
+:root[data-theme='light'] {
+  --rack-bg: var(--background); --rack-dot: color-mix(in srgb, var(--strong-line) 60%, transparent);
+  --plate: color-mix(in srgb, var(--raised) 80%, var(--panel)); --plate-text: var(--text);
+  --jack-hole: #15181d; --key-white: #ffffff; --key-black: #22262d;
+  --display-bg: #10141a; --display-grid: #232b35; --display-trace: #7ee0c0; --display-trace-2: #f0b45d; --display-hot: #e5534b;
+  --display-fill: color-mix(in srgb, #7ee0c0 14%, transparent);
+  --light-on: #2fbf8f; --cable-shadow: #00000033;
+}

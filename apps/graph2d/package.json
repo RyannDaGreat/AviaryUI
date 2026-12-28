@@ -1,0 +1,28 @@
+{
+  "name": "penguin-graph",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 49190 --strictPort",
+    "build": "vite build",
+    "test": "node --test tests/",
+    "icons": "node scripts/subset-icons.mjs",
+    "prebuild": "node scripts/subset-icons.mjs"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@iconify-json/mdi": "1.2.3",
+    "@stdlib/math-base-special-gamma": "0.3.1",
+    "fzf": "0.5.2",
+    "iconify-icon": "3.0.5",
+    "lucide-svelte": "1.0.1",
+    "mathlive": "0.111.4",
+    "svelte": "5.61.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "vite": "8.4.5"
+  }
+}

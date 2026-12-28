@@ -1,0 +1,9 @@
+# Voxel tests that must pass before a release: fast (each under a minute), node only, no browser. One path per line, relative to apps/voxel.
+# Chosen 2026-12-27 from a run of all node tests (agents/reports/repro295.md); the other tests are run with: scripts/test.sh voxel --all
+tests/registry_ids.mjs
+tests/mobfall.mjs
+tests/aliens.mjs
+tests/airless_things.mjs
+tests/announce.mjs
+tests/arcade_places.mjs
+tests/waterfalls.mjs

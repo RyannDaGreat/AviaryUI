@@ -1,0 +1,29 @@
+{
+  "name": "penguin-beats",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "icons": "node scripts/icons.mjs",
+    "dev": "node scripts/icons.mjs && vite --host 0.0.0.0 --port 49010 --strictPort",
+    "build": "node scripts/icons.mjs && vite build --outDir ${OUT_DIR:-../../docs/beats} --emptyOutDir && node scripts/websurge_prune.mjs ${OUT_DIR:-../../docs/beats}"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "1.8.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@iconify-json/mdi": "1.2.3",
+    "@tonejs/midi": "2.0.28",
+    "fzf": "0.5.2",
+    "fzstd": "0.1.1",
+    "hyphenation.en-us": "0.2.1",
+    "hypher": "0.2.5",
+    "iconify-icon": "3.0.5",
+    "lucide-svelte": "1.0.1",
+    "svelte": "5.61.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "puppeteer": "26.3.0",
+    "vite": "8.4.5"
+  }
+}

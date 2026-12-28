@@ -1,0 +1,103 @@
+/*
+  Penguin Voxel pixel theme. One art pixel is --px (2 px by default). Every chrome size derives from it, so the whole
+  interface scales in whole steps (Settings, Interface size) and stays crisp: 1 art pixel = --px device pixels.
+  Loaded after the Aviary kit CSS, so these :root tokens replace the kit's. The kit's rules (square unit, one-line seams,
+  four-edge hover, aligned menus) are unchanged: they read the tokens below.
+*/
+@import "@fontsource/micro-5/400.css";
+@import "@fontsource/jersey-10/400.css";
+
+:root {
+  --px: 2px;  /* one art pixel */
+  --line-width: var(--px);  /* a line is one art pixel */
+  --toolbar-height: calc(20 * var(--px));  /* the square: 20 art pixels, so a 16 pixel item icon has a one pixel margin inside a line */
+  --font-pixel: "Micro 5", "Courier New", monospace;  /* a 5 pixel tall face: drawn crisp at 11 x --px (its design pixel is 1/11 em) */
+  --font-display: "Jersey 10", var(--font-pixel);  /* a 10 pixel tall face for titles: crisp at 56 / 3 x --px (its design pixel is 3/56 em) */
+  --font-interface: var(--font-pixel);
+  --font-label: var(--font-pixel);
+  --font-code: var(--font-pixel);
+  --font-size-small: calc(11 * var(--px));
+  --font-size-normal: calc(11 * var(--px));  /* a pixel face has one size that is crisp; roles differ by colour (muted) and case */
+  --font-size-display: calc(56 * var(--px) / 3);
+  --letter-spacing: 0px;  /* a fraction of a pixel between letters would blur the glyphs */
+  --weight-bold: 400;  /* the pixel faces have one weight; a synthetic bold smears pixels */
+  --space-small: calc(3 * var(--px));
+  --space-medium: calc(6 * var(--px));
+  --space-large: calc(8 * var(--px));
+  --icon-size: calc(12 * var(--px));  /* the pixel icons are drawn on a 24 unit grid with 2 unit steps: one art pixel per step */
+  --button-icon-scale: 1;
+  --menu-row-height: calc(var(--toolbar-height) / 2);
+  --key-height: calc(var(--toolbar-height) * 2 / 5);
+  --palette-radius: var(--zero);
+  --modal-scrim: #000000a6;
+
+  /* pixel surfaces */
+  --bevel-light: color-mix(in srgb, var(--text) 14%, var(--panel));  /* a surface's lit top and left rows */
+  --bevel-dark: color-mix(in srgb, black 30%, var(--panel));  /* its shaded bottom and right rows */
+  --frame-notch:  /* a one pixel outline with the four corner pixels left out: a stepped corner */
+    0 calc(-1 * var(--line-width)) 0 0 var(--strong-line), 0 var(--line-width) 0 0 var(--strong-line),
+    calc(-1 * var(--line-width)) 0 0 0 var(--strong-line), var(--line-width) 0 0 0 var(--strong-line);
+  --frame-bevel: inset var(--line-width) var(--line-width) 0 0 var(--bevel-light), inset calc(-1 * var(--line-width)) calc(-1 * var(--line-width)) 0 0 var(--bevel-dark);
+  --sunken-bevel: inset var(--line-width) var(--line-width) 0 0 var(--bevel-dark), inset calc(-1 * var(--line-width)) calc(-1 * var(--line-width)) 0 0 var(--bevel-light);
+  --ink-shadow: #000000bf;  /* text over the game world: a one pixel drop shadow */
+  --text-drop: var(--px) var(--px) 0 var(--ink-shadow);
+
+  /* tooltips */
+  --tooltip-font-size: var(--font-size-small);
+  --tooltip-font-weight: 400;
+  --tooltip-padding: var(--space-small) var(--space-medium);
+  --tooltip-border: var(--zero);
+  --tooltip-shadow: var(--frame-notch);
+  --tooltip-gap: calc(var(--space-small) + var(--line-width));
+  --tooltip-fade: 0.1s;
+  --tooltip-max-width: calc(16 * var(--toolbar-height));
+
+  /* the HUD meters: not family colours, they mean health, hunger and breath in every family */
+  --color-health: #d64b3b;
+  --color-hunger: #d9923a;
+  --color-saturation: #f2d04a;  /* the gold lines on the hunger bar: saturation, the hidden buffer behind it */
+  --color-breath: #4aa3d8;
+  --color-radiation: #c9d63a;
+  --color-frost: #bfe4ff;
+}
+
+/* Interface size: a whole number of device pixels per art pixel. */
+:root[data-ui-scale='1'] { --px: 1px; }
+:root[data-ui-scale='3'] { --px: 3px; }
+:root[data-ui-scale='4'] { --px: 4px; }
+:root[data-ui-scale='5'] { --px: 5px; }
+:root[data-ui-scale='6'] { --px: 6px; }
+
+/* The other families, flattened: no rounding, gradients, blur or paper texture. Their colours stay. */
+:root[data-family='tide'] { --tide-edge: var(--line-width); --tide-focus: var(--line-width); --tide-radius: 0px; --tide-dialog-radius: 0px; --tide-blur: 0px; --tide-flat: 0px; --tide-float-shadow: 0 0 0; --tide-ambient: none; --tide-sheen: none; --tide-bevel: none; }
+:root[data-family='tide'][data-theme] { --tide-chrome-top: var(--panel); --tide-chrome-bottom: var(--panel); --tide-primary-top: var(--accent); --tide-primary-bottom: var(--accent); --tide-shadow: transparent; }
+:root[data-family='sandstone'] { --sand-edge: var(--line-width); --sand-focus: var(--line-width); --sand-chrome-font: var(--font-pixel); --sand-tracking: 0; --sand-inset: none; --sand-paper-shadow: none; --sand-stamp-gap: 0px; --sand-rule-weight: 0px; }
+:root[data-family='sandstone'][data-theme] { --sand-rule: transparent; --sand-recess: transparent; --sand-shadow: transparent; }
+
+/* Text: the pixel faces have one weight and no smoothing; strong text takes the accent colour instead of a bold. */
+html { font-synthesis: none; text-rendering: optimizeSpeed; -webkit-font-smoothing: none; }
+strong { font-weight: 400; color: var(--accent); }
+button.theme-control, .dd-trigger { text-shadow: none; }
+iconify-icon { font-size: var(--icon-size); shape-rendering: crispEdges; image-rendering: pixelated; }
+canvas, img { image-rendering: pixelated; }
+h1, h2 { font-family: var(--font-display); font-size: var(--font-size-display); font-weight: 400; text-transform: none; letter-spacing: 0; line-height: 1; }
+
+/* Pixel cursors: an arrow, and a hand over anything that clicks. */
+html { cursor: url("./cursors/arrow.svg") 0 0, default; }
+:is(a[href], button:not(:disabled), [role=option], [role=tab], summary, label.slider-row, input[type=range]) { cursor: url("./cursors/hand.svg") 12 0, pointer; }
+:is(button:disabled) { cursor: url("./cursors/arrow.svg") 0 0, not-allowed; }
+:is(input:not([type=range]), textarea) { cursor: text; }
+
+/* Scroll bars: a square thumb on a sunken track, one art pixel of margin. */
+::-webkit-scrollbar { width: calc(6 * var(--px)); height: calc(6 * var(--px)); background: var(--background); }
+::-webkit-scrollbar-track { background: var(--background); box-shadow: var(--sunken-bevel); }
+::-webkit-scrollbar-thumb { background: var(--line); border: var(--line-width) solid var(--strong-line); }
+::-webkit-scrollbar-thumb:hover { background: var(--hover); border-color: var(--accent); }
+::-webkit-scrollbar-corner { background: var(--background); }
+
+/* Stepped-corner surfaces: dialogs, the palette, tooltips. A one pixel outline drawn outside the box, corners left out, with a lit and a shaded row inside. */
+:root[data-family] body :is(dialog.modal, dialog.command-palette) { border: var(--zero); border-radius: var(--zero); box-shadow: var(--frame-notch), var(--frame-bevel); backdrop-filter: none; }
+:root[data-family] body .immediate-tooltip { border-radius: var(--zero); }
+:root[data-family] body .theme-dialog.theme-menu { border-radius: var(--zero); box-shadow: none; backdrop-filter: none; }  /* a menu shares its trigger's edges: plain, no notch */
+:root[data-family] body .theme-toolbar button.theme-control.bar-primary { background: var(--accent); color: var(--accent-contrast); }  /* the main action keeps its accent fill in every family (tide and sandstone repaint bar buttons) */
+.palette-row .palette-icon iconify-icon { width: calc(var(--icon-size) / 2); height: calc(var(--icon-size) / 2); font-size: calc(var(--icon-size) / 2); }  /* a palette row is half a square: its icon is drawn at half size, one device pixel per art step of the 24 unit grid, still crisp */

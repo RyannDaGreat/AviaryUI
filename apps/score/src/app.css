@@ -1,0 +1,31 @@
+/* Penguin Score: tokens and rules that belong to this app (the kit's tokens are in aviary/). Sizes come from the unit tokens. */
+:root {
+  --paper: #ffffff;  /* the engraved page: ink on paper, in both light and dark mode */
+  --ink: #1b1b1f;
+  --page-gap: var(--space-large);  /* between pages and around the first one */
+  --caret-width: calc(var(--line-width) * 2);  /* the note-input caret and the playback cursor */
+  --voice-2: #2f8f5b;  /* voice colours of the caret: voice 1 uses the accent */
+  --voice-3: #c47a1f;
+  --voice-4: #a24ba0;
+  --side-width: calc(10 * var(--toolbar-step) + var(--line-width));  /* the side panel starts ten squares wide */
+  --slider-track: calc(var(--toolbar-height) / 4);  /* the mixer sliders' filled strip */
+  --menu-max-height: calc(100vh - 4 * var(--toolbar-height));  /* tall menus show whole rows and scroll */
+}
+html, body { overflow: hidden; }
+#app { position: fixed; inset: var(--zero); display: flex; flex-direction: column; }
+.app { flex: 1; min-height: var(--zero); display: flex; flex-direction: column; }
+.panes { flex: 1; min-height: var(--zero); position: relative; margin-top: calc(-1 * var(--line-width)); }  /* shares the last bar's bottom line */
+.pane { position: absolute; inset: var(--zero); display: flex; flex-direction: column; background: var(--background); overflow: hidden; }
+a.theme-control { display: grid; place-items: center; color: var(--text); background: var(--panel); text-decoration: none; cursor: pointer; }
+a.theme-control:hover { background: var(--hover); }
+.brand-name { letter-spacing: var(--letter-spacing); }
+.bar-readout.score-name { justify-content: flex-start; font-family: var(--font-interface); }  /* a long title reads from its start and ends in an ellipsis */
+.status-text { color: var(--muted); }
+.status-text.error { color: var(--color-error); }
+/* Narrow windows drop bar controls in tiers (each tier's width is what the remaining squares need at the 40px unit; media queries cannot read tokens).
+   The command palette (Ctrl+K) still reaches every command. */
+@media (max-width: 1560px) { .tier-wide { display: none !important; } }
+@media (max-width: 1140px) { .tier-mid { display: none !important; } }
+@media (max-width: 900px) { .tier-narrow { display: none !important; } }
+@media (max-width: 720px) { .tier-tiny { display: none !important; } }  /* the menu bar needs 3 squares less: the Score label goes so the palette button stays on screen */
+@media (max-width: 640px) { .tier-mini { display: none !important; } }  /* the Edit menu and the accidental buttons go: Undo and Redo stay in the note bar, accidentals are + - = and the palette */

@@ -1,0 +1,55 @@
+{
+  "id": "bloons-td-3",
+  "title": "Bloons Tower Defense 3",
+  "series": "Bloons Tower Defense",
+  "authors": [
+    "Ninja Kiwi"
+  ],
+  "publisher": "Ninja Kiwi",
+  "year": 2009,
+  "portal": "Ninja Kiwi",
+  "genre": "Tower defense",
+  "tags": [
+    "bloons",
+    "monkeys",
+    "tower defense",
+    "tracks"
+  ],
+  "quick": false,
+  "description": "Bloons Tower Defense 3 gives you eight tracks, three difficulty modes and new towers and upgrades for popping every bloon before it reaches the end of the track.",
+  "history": "Bloons Tower Defense 3 is by Ninja Kiwi (2009). Its original announcement, quoted in the Flashpoint database, said it arrived after 319 days and 32 million plays of Bloons Tower Defense 2, and was available only on Ninja Kiwi's own site.",
+  "controls": [
+    [
+      "Mouse",
+      "Click a tower in the shop, then click the map to place it; click a placed monkey to upgrade or sell"
+    ],
+    [
+      "Esc",
+      "Cancel a purchase"
+    ]
+  ],
+  "swf": "htdocs/ninjakiwi.com/bloonstd3/bloonstd3.swf",
+  "hosts": [],
+  "params": "",
+  "width": 640,
+  "height": 480,
+  "sources": [
+    {
+      "label": "Flashpoint archive",
+      "url": "https://flashpointarchive.org/"
+    },
+    {
+      "label": "Original file URL",
+      "url": "http://ninjakiwi.com/bloonstd3/bloonstd3.swf"
+    },
+    {
+      "label": "Original game page",
+      "url": "http://ninjakiwi.com/"
+    }
+  ],
+  "licence": "No licence found; copyright remains with the author; preserved for history; removed on request.",
+  "flashpointId": "4d752085-81b5-4ae6-85b1-2b93801d91ac",
+  "ruffle": "works",
+  "ruffleNotes": "Click the title screen to reach the track list, pick a track, then a difficulty. The More games and Bloonsworld buttons do nothing offline.",
+  "cover": "covers/bloons-td-3.jpg"
+}

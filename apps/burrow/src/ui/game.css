@@ -1,0 +1,31 @@
+/* Penguin Burrow tokens and shared UI pieces. Every size derives from the Aviary square unit (--toolbar-height); colours that mean something in the game are tokens here. */
+:root {
+  --hp-color: #e0505a;  /* health meter and damage */
+  --mana-color: #5a8aff;  /* mana meter */
+  --coin-color: #f0c44a;  /* coin text */
+  --rarity-0: var(--muted);  /* common items */
+  --rarity-1: #6fa8ff;
+  --rarity-2: #6fd88a;
+  --rarity-3: #ffb454;
+  --rarity-4: #ff6a6a;
+  --rarity-5: #ff7ad0;
+  --rarity-6: #b48cff;
+  --slot-icon: calc(var(--toolbar-height) * 0.8);  /* a 16 px icon drawn at 2x inside a one-square slot */
+  --slot-note-size: calc(var(--font-size-small) * 0.85);  /* hotkey and count labels in a slot */
+  --meter-fill-opacity: 0.55;
+  --panel-squares: 10;  /* a docked panel is ten squares wide: one row of ten item slots */
+  --panel-width: calc(var(--panel-squares) * var(--toolbar-step) + 2 * var(--line-width));  /* ten squares, plus the panel's own left border line */
+  --info-height: calc(4 * var(--toolbar-height));  /* the item info block under the slots: four squares tall, text rows inside */
+  --held-offset: calc(var(--toolbar-height) / 4);  /* the dragged icon sits this far from the pointer */
+  --toast-width: calc(8 * var(--toolbar-step));
+}
+.theme-toolbar .meter { position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; background: var(--panel); font-size: var(--font-size-small); }
+.meter .fill { position: absolute; inset: var(--zero) auto var(--zero) var(--zero); opacity: var(--meter-fill-opacity); }
+.meter.hp .fill { background: var(--hp-color); }
+.meter.mana .fill { background: var(--mana-color); }
+.meter .meter-text { position: relative; }
+.rarity-0 { color: var(--rarity-0); } .rarity-1 { color: var(--rarity-1); } .rarity-2 { color: var(--rarity-2); } .rarity-3 { color: var(--rarity-3); }
+.rarity-4 { color: var(--rarity-4); } .rarity-5 { color: var(--rarity-5); } .rarity-6 { color: var(--rarity-6); }
+.coin-text { color: var(--coin-color); }
+/* Item slots: the kit's `button.theme-control` padding beats `.icon-button`'s, which pushed a 2x icon off centre and clipped it; slots have no padding. */
+button.theme-control.icon-button.slot { padding: var(--zero); justify-content: center; }

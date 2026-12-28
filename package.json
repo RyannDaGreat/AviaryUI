@@ -1,0 +1,11 @@
+{
+  "name": "penguin-suite",
+  "private": true,
+  "description": "Root manifest: pins the toolchain only. Every app and the hub keep their own package.json and lockfile; use ./setup.sh and ./scripts/*.sh.",
+  "engines": {"node": "24.14.1", "npm": "11.11.0"},
+  "scripts": {
+    "setup": "./setup.sh",
+    "build": "./scripts/build.sh all",
+    "test": "./scripts/test.sh"
+  }
+}

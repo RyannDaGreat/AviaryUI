@@ -1,0 +1,45 @@
+/* Penguin Graph app tokens and page rules. Sizes derive from the Aviary unit (--toolbar-height); component styles only read these. */
+:root {
+  --math-font-size: 1.2rem;  /* typeset maths reads at editor size, larger than UI text */
+  --math-padding: var(--space-small) var(--space-medium);
+  --math-min-height: var(--toolbar-height);
+  --gutter-width: var(--toolbar-height);  /* the row's colour dot sits in one square */
+  --dot-size: calc(var(--toolbar-height) * 0.4);
+  --dot-ring: calc(var(--line-width) * 2);
+  --row-tool-size: calc(var(--toolbar-height) * 0.75);  /* small row tools: three quarters of a square, like --row-height */
+  --row-tool-icon: calc(var(--icon-size) * 1.1);
+  --slider-thumb: calc(var(--toolbar-height) * 0.4);
+  --slider-track: calc(var(--line-width) * 3);
+  --row-note-size: var(--font-size-small);
+  --row-info-padding: var(--zero) var(--space-medium) var(--space-small) var(--space-medium);
+  --table-cell-width: calc(var(--toolbar-height) * 2);
+  --list-min-width: calc(var(--toolbar-height) * 6);
+  --color-ok: #2f9e6e;
+  --swatch-size: var(--toolbar-height);
+  --opacity-faint: 0.45;
+  --opacity-idle: 0.55;
+  --transition-fast: 0.12s;
+  --poi-pill-padding: var(--zero) var(--space-small);
+}
+
+html, body { overflow: hidden; }
+#app { position: fixed; inset: var(--zero); display: flex; flex-direction: column; background: var(--background); }
+
+/* The page keeps text unselectable on chrome, selectable in fields and notes. */
+.theme-toolbar, .icon-button { user-select: none; }
+::selection { background: var(--selection); }
+
+/* Plain inputs inside rows and dialogs: themed, borderless; the host's lines are their frame. */
+input.plain, textarea.plain {
+  background: transparent; border: var(--zero); outline: none; color: var(--text); font-family: var(--font-code); font-size: var(--font-size-normal);
+  min-width: var(--zero); width: var(--full); padding: var(--zero) var(--space-small); height: var(--full);
+}
+input.plain:focus, textarea.plain:focus { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+input.plain::placeholder, textarea.plain::placeholder { color: var(--muted); }
+
+/* Extra whole-square widths for dialog bars (the kit defines sq-1 .. sq-8). */
+.sq-9 { width: calc(9 * var(--toolbar-step) + var(--line-width)); }
+.sq-10 { width: calc(10 * var(--toolbar-step) + var(--line-width)); }
+.sq-11 { width: calc(11 * var(--toolbar-step) + var(--line-width)); }
+.sq-12 { width: calc(12 * var(--toolbar-step) + var(--line-width)); }
+.theme-toolbar :is(.sq-9, .sq-10, .sq-11, .sq-12) { flex: none; justify-content: center; }
