@@ -202,11 +202,13 @@ async function main() {
   fs.mkdirSync(OUT, {recursive: true});
   const previous = fs.existsSync(MANIFEST_FILE) ? JSON.parse(fs.readFileSync(MANIFEST_FILE, 'utf8')).apps : {};
 
+// Puppeteer's default protocolTimeout is 180 s. Software WebGL on a 4-core CI runner needs longer for one screenshot of a heavy app (modular timed out in the first CI run), and a timeout fails the whole build.
+const PROTOCOL_TIMEOUT_MS = 900_000;
   const server = http.createServer(staticHandler(DOCS));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   console.log(`Serving ${DOCS} at ${origin}; capturing ${built.length} app(s)`);
-  const browser = await puppeteer.launch({args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required']});
+  const browser = await puppeteer.launch({protocolTimeout: PROTOCOL_TIMEOUT_MS, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required']});
 
   const captured = {}, failed = {};
   await eachLimited(built, CONCURRENCY, async app => {
