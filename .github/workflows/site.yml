@@ -1,7 +1,7 @@
 # UNVERIFIED: written on a machine without GitHub Actions and never run. Check the first run by hand.
 # Builds the whole site (hub, every app including Penguin Voxel, the control group) from source into docs/, captures the hub's preview
-# thumbnails in headless Chrome, and deploys docs/ to GitHub Pages. docs/ is never committed in this repo: this workflow is the only way it is made for the web.
-# Repo setting needed once: Settings > Pages > Source: "GitHub Actions". No secrets: deployment uses the workflow's own token permissions below.
+# thumbnails in headless Chrome, and deploys docs/ to GitHub Pages. docs/ is never committed on main: this workflow is the only way it is made for the web.
+# One repo, two branches: main is the source, gh-pages is the built site, pushed by the deploy job below. Repo setting needed once: Settings > Pages > Source: "Deploy from a branch", gh-pages, / (root). No secrets: the push uses the workflow token.
 # Measured locally (64 cores): Voxel builds in 1.5-3 min with a peak of about 6 GB of memory (heap 8192 MB, the scripts/build.sh default);
 # a standard runner (4 cores, 16 GB) is expected to take longer. GitHub Pages refuses a site over 1 GB.
 name: site
@@ -13,8 +13,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -42,9 +40,12 @@ jobs:
         run: python3 scripts/dedupe_shared.py docs
       - name: Site size (Pages refuses over 1 GB)
         run: du -sh docs && tar -cf - -C docs . | gzip -6 | wc -c
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
+          name: site
           path: docs
+          compression-level: 0
+          retention-days: 1
 
   test:
     runs-on: ubuntu-24.04
@@ -66,9 +67,19 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: [build, test]
     runs-on: ubuntu-24.04
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: write
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: docs
+      - name: Push the built site to the gh-pages branch (GitHub Pages serves that branch)
+        run: |
+          cd docs
+          git init -q -b gh-pages
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "[C] Build site from ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
