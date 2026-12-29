@@ -247,6 +247,20 @@ test("a guest keeps one database per hosted world", () => {
   assert.equal(guestDatabase(ID), `penguin-voxel-guest-${ID}`);
   assert.notEqual(guestDatabase(ID), guestDatabase(ID.replace("A", "B")));
 });
+test("hosting takes the link id the world kept (so the same link opens it again), tells the store about it, refuses a damaged id, and New link tells the store the new one", () => {
+  const seen = [], host = id => {
+    const net = Object.assign(Object.create(Net.prototype), {role: "solo", pending: false, g: {world: {edits: new Map(), terrain: {}}, containers: new Map(), backdrop: false}, me: {}, onInvite: x => seen.push(x), say() {}, beginSession() {}, connectRoom() {}, rejoin() {}});
+    net.startHosting({name: "Ada", color: "#fff", inviteId: id});
+    return net;
+  };
+  const kept = host(ID);
+  assert.equal(kept.worldId, ID); assert.equal(kept.link, inviteLink(ID)); assert.deepEqual(seen, [ID]);
+  const fresh = host(undefined);
+  assert.ok(isWorldId(fresh.worldId)); assert.equal(seen.at(-1), fresh.worldId);
+  assert.throws(() => host("short"), /link id is damaged/);
+  fresh.newLink();
+  assert.ok(isWorldId(fresh.worldId)); assert.equal(seen.at(-1), fresh.worldId); assert.equal(seen.length, 3);
+});
 test("welcome without an era is refused", () => {
   assert.throws(() => checkWelcome({...buildWelcome(WELCOME), era: undefined}, "2.3.27"), /era/);
 });

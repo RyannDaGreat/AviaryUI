@@ -1,0 +1,456 @@
+/**
+ * Painter of the Frontier demo world: turns a plan (layout.js worldPlan) into blocks. The ground (hills, biomes, coast lakes, roads,
+ * trees) is a fixed function of the year-100 plan; towns are drawn lot by lot with `put(x, y, z, id)` so the same code paints a
+ * generated column (terrain.js, put clipped to the column) and repaints a lot, a road stretch or a stock pile live when the sim
+ * changes it (runtime.js, put = a world edit). Runs in the world workers and on the main thread: no DOM, no three.js.
+ * Every shape, block choice and number here is invented and not approved by owner.
+ */
+import {ID} from "../../blocks.js";
+import {BIOME} from "../../biomes.js";
+import {makeNoise, fbm2, hash3, rand01, smoothstep, seedToInt} from "../../noise.js";
+
+/** The flat level (y of the top block) every town stands on; hills rise from it away from the towns. */
+export const GROUND_Y = 40;
+/** The surface of the coast lakes: one block under the town level, so a shore is a one-block step. */
+const WATER_Y = GROUND_Y - 1;
+/** Hill height (blocks) per sim biome, at full noise. */
+const HILL_AMP = {plains: 3, forest: 5, hills: 12, desert: 4, snow: 8, coast: 2};
+/** Hill noise: blocks per noise unit and octaves. */
+const HILL_SCALE = 70, HILL_OCTAVES = 3;
+/** Flat ground past a town's reach (blocks) before the hills start, and the distance over which they fade in. */
+const FLAT_MARGIN = 10, HILL_FADE = 40;
+/** How far (blocks) a biome border wanders from the straight midline between two towns, and the scale of its wobble. */
+const BORDER_WOBBLE = 30, BORDER_SCALE = 90;
+/** A coast town's lake: radius, gap between the town's reach and the shore, depth at the middle (blocks). */
+const LAKE = {radius: 34, gap: 16, depth: 5};
+/** A road is 2 * ROAD_HALF + 1 blocks wide; it stops ROAD_STOP blocks short of a town's reach (the lanes lead in from there). */
+const ROAD_HALF = 1, ROAD_STOP = 2;
+/** A staked (planned, not yet built) road stretch has a fence post every STAKE_EVERY blocks along its middle. */
+const STAKE_EVERY = 6;
+/** Soil blocks under the top block before stone. */
+const SOIL = 3;
+/** Trees: one candidate per TREE_GRID square, the chance it grows per biome, kept TREE_CLEAR blocks off towns, trunk height range. */
+const TREE_GRID = 7, TREE_CLEAR = 6, TRUNK = [4, 6], LEAF_R = 2;
+const TREE_CHANCE = {forest: 0.75, plains: 0.06, hills: 0.12, snow: 0.35, coast: 0.05, desert: 0};
+/** Desert cactus chance per TREE_GRID square. */
+const CACTUS_CHANCE = 0.25;
+/** Height (blocks over the ground) a lot repaint clears: the tallest building (the guard tower) and its roof fit under it. */
+export const LOT_TOP = 12;
+/** Wall height (blocks), the height of a wall still being built, and scaffold spacing along it. */
+const WALL_H = 3, WALL_UNDERWAY_H = 1, WALL_SCAFFOLD_EVERY = 8;
+/** Stock pile height: PILE_PER_DECADE blocks per factor of ten units (14 856 stone is a 9-block pile, 10 grain a 3-block one). */
+const PILE_PER_DECADE = 2;
+/** Salt of every hash in this file (a fixed world: the demo has one sim seed). */
+const SALT = seedToInt("frontier-world");
+
+/** The home biome row each sim biome borrows (no new biome rows): its grass tint, music and the HUD's biome name. */
+export const SIM_BIOME = {plains: BIOME.FLATS, forest: BIOME.WOODS, desert: BIOME.DUNES, snow: BIOME.FROST, hills: BIOME.SAVANNA, coast: BIOME.FLATS};
+
+/** Block of each good's stock pile on a town square. */
+const PILE_BLOCK = {grain: "hay_bale", fish: "barrel", bread: "crate", wood: "oak_log", plank: "oak_planks", stone: "cobble", ore: "iron_ore",
+  tools: "iron_plate", paper: "bookshelf", fireworks: "lantern_paper_red"};
+/** House materials per biome: wall, roof, and roof shape ("peak": stepped pyramid; "flat": one layer). */
+const STYLE = {
+  plains: {wall: "oak_planks", roof: "thatch", shape: "peak"}, forest: {wall: "logwall_oak", roof: "shingle_green", shape: "peak"},
+  hills: {wall: "cobble", roof: "shingle_red", shape: "peak"}, coast: {wall: "oak_planks", roof: "shingle_blue", shape: "peak"},
+  desert: {wall: "sandstone_brick", roof: "sandstone", shape: "flat"}, snow: {wall: "logwall_pine", roof: "shingle_blue", shape: "peak"},
+};
+/** Top and soil block per biome. */
+const GROUND = {plains: ["grass", "dirt"], forest: ["grass", "dirt"], hills: ["grass", "dirt"], coast: ["sand", "sand"], desert: ["sand", "sandstone"], snow: ["snowdirt", "dirt"]};
+/**
+ * Workshops by job: wall and roof override the biome style, `yard` blocks stack by the door (what the trade makes), `chimney` puts a
+ * smoking block on the roof, `kind` picks a special shape (field, shed, pit, tower). Every v3 job has a row: an unknown job throws.
+ */
+const WORKSHOP = {
+  farmer: {kind: "field", yard: "hay_bale"}, fisher: {roof: "shingle_blue", yard: "barrel"}, baker: {wall: "stone_brick", roof: "shingle_red", yard: "crate", chimney: "campfire"},
+  woodcutter: {kind: "shed", yard: "oak_log"}, sawyer: {kind: "shed", yard: "oak_planks"}, quarrier: {kind: "pit", yard: "cobble"}, miner: {kind: "pit", yard: "iron_ore"},
+  smith: {wall: "stone_brick", roof: "shingle_red", yard: "anvil", chimney: "smokestack"}, papermaker: {roof: "thatch", yard: "crate"}, scribe: {yard: "bookshelf"},
+  pyrotechnist: {wall: "sandstone_brick", yard: "lantern_paper_red"}, builder: {yard: "scaffold"}, trader: {yard: "crate"}, guard: {kind: "tower", yard: "cobble"},
+  musician: {yard: "bell"}, idle: {},
+};
+
+let resolved = null;
+/** Query. Block id by key, resolved once (the registry is complete by the first column); throws on an unknown key so a typo fails at generation time. */
+export function idOf(key) {
+  resolved ??= new Map();
+  if (!resolved.has(key)) {
+    const id = ID[key];
+    if (id === undefined) throw new Error(`frontier paint: unknown block "${key}"`);
+    resolved.set(key, id);
+  }
+  return resolved.get(key);
+}
+
+/** Command. Fills an inclusive box through `put`. */
+function box(put, x0, y0, z0, x1, y1, z1, id) {
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) put(x, y, z, id);
+}
+/** Command. The four walls of an inclusive box through `put`. */
+function shell(put, x0, y0, z0, x1, y1, z1, id) {
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (x === x0 || x === x1 || z === z0 || z === z1) put(x, y, z, id);
+}
+
+/**
+ * Pure function. The middle cell of a lot's side `face` (the door) and the cell just outside it, [x, z] each.
+ * @example doorOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}) // {door: [3, 6], out: [3, 7]}
+ */
+export function doorOf(lot) {
+  const mx = (lot.x0 + lot.x1) >> 1, mz = (lot.z0 + lot.z1) >> 1;
+  const at = {n: [[mx, lot.z0], [mx, lot.z0 - 1]], s: [[mx, lot.z1], [mx, lot.z1 + 1]], e: [[lot.x1, mz], [lot.x1 + 1, mz]], w: [[lot.x0, mz], [lot.x0 - 1, mz]]}[lot.face];
+  return {door: at[0], out: at[1]};
+}
+
+/** Blanket colours (fluff block colours) of the beds of a house, one per bed in turn. */
+const BED_COLORS = ["red", "blue", "green", "yellow", "purple"];
+
+/**
+ * Pure function. The beds of a house: one per interior cell along the wall opposite the door, each two cells long (pillow end at the wall, blanket end towards the room).
+ *
+ * @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot - a house lot (the door is in the middle of the `face` wall)
+ * @returns {Array<{head: number[], foot: number[], lie: number[]}>} cells [x, z]; lie = [x, z] block-space centre of the bed (where a sleeper lies)
+ * @example bedSlots({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}).length // 5
+ * @example bedSlots({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"})[0] // {head: [1, 1], foot: [1, 2], lie: [1.5, 2]}
+ */
+export function bedSlots({x0, z0, x1, z1, face}) {
+  const slots = [], alongZ = face === "n" || face === "s", n = (alongZ ? x1 - x0 : z1 - z0) - 1;
+  for (let i = 0; i < n; i++) {
+    const head = alongZ ? [x0 + 1 + i, face === "s" ? z0 + 1 : z1 - 1] : [face === "e" ? x0 + 1 : x1 - 1, z0 + 1 + i];
+    const step = face === "s" || face === "e" ? 1 : -1, foot = alongZ ? [head[0], head[1] + step] : [head[0] + step, head[1]];
+    slots.push({head, foot, lie: [(head[0] + foot[0]) / 2 + 0.5, (head[1] + foot[1]) / 2 + 0.5]});
+  }
+  return slots;
+}
+
+/** Command. Puts the beds of a house on its floor: a white pillow block at the head and a coloured blanket block at the foot of each. */
+function beds(put, lot) {
+  bedSlots(lot).forEach(({head, foot}, i) => { put(head[0], GROUND_Y + 1, head[1], idOf("fluff_white")); put(foot[0], GROUND_Y + 1, foot[1], idOf(`fluff_${BED_COLORS[i % BED_COLORS.length]}`)); });
+}
+
+/**
+ * Pure function. Height of a stock pile for an amount of a good.
+ * @example pileHeight(0) // 0
+ * @example pileHeight(10) // 3
+ * @example pileHeight(14856) // 9
+ */
+export const pileHeight = units => (units <= 0 ? 0 : Math.ceil(Math.log10(1 + units) * PILE_PER_DECADE));
+
+/**
+ * Pure function. Where a town's square puts its things: the town sign, the bounty board, the fire, the lamps, and one stock pile (with
+ * its sign) per good. Piles stand along the square's north and west edges, each sign on the open side.
+ *
+ * @param {object} town - town plan (layout.js townPlan)
+ * @param {string[]} goods - the sim's goods in order
+ * @returns {{sign: number[], board: number[], fire: number[], lamps: number[][], piles: Array<{good: string, at: number[], sign: number[], face: string}>}}
+ * @example squareSpots({cx: 100, cz: 200}, ["grain"]).piles[0] // {good: "grain", at: [92, 192], sign: [92, 193], face: "s"}
+ */
+export function squareSpots(town, goods) {
+  const {cx, cz} = town;
+  const north = [-8, -6, -4, -2, 0, 2, 4].map(dx => ({at: [cx + dx, cz - 8], sign: [cx + dx, cz - 7], face: "s"}));
+  const west = [-6, -4, -2, 0, 2].map(dz => ({at: [cx - 8, cz + dz], sign: [cx - 7, cz + dz], face: "e"}));
+  const spots = [...north, ...west];
+  if (goods.length > spots.length) throw new Error(`frontier paint: ${goods.length} goods but only ${spots.length} pile spots on a square`);
+  return {sign: [cx + 4, cz + 6], board: [cx + 1, cz + 6], fire: [cx - 1, cz - 1], lamps: [[cx - 9, cz - 9], [cx + 6, cz - 9], [cx - 9, cz + 6], [cx + 6, cz + 6]],
+    piles: goods.map((good, i) => ({good, ...spots[i]}))};
+}
+
+/**
+ * Pure function. Text of a town sign.
+ * @example townSignLines({name: "Coldfield", stage: "city", pop: 99, treasury: 1234}) // ["COLDFIELD", "CITY, 99 PEOPLE", "TREASURY 1234"]
+ */
+export const townSignLines = t => [t.name.toUpperCase(), `${t.stage.toUpperCase()}, ${t.pop} PEOPLE`, `TREASURY ${Math.round(t.treasury)}`];
+
+/**
+ * Pure function. Text of a bounty board.
+ * @example boardLines([{text: "Bring 20 stone", reward: 40}]) // ["BOUNTY BOARD", "BRING 20 STONE: 40"]
+ * @example boardLines([]) // ["BOUNTY BOARD", "NO BOUNTIES"]
+ */
+export const boardLines = bounties => ["BOUNTY BOARD", ...(bounties.length ? bounties.map(b => `${b.text.toUpperCase()}: ${Math.round(b.reward)}`) : ["NO BOUNTIES"])];
+
+/**
+ * Pure function. Text of a stock pile's sign.
+ * @example pileLines("stone", 14856.4, 1.2) // ["STONE", "14856", "1.20 COIN"]
+ */
+export const pileLines = (good, units, price) => [good.toUpperCase(), String(Math.floor(units)), `${price.toFixed(2)} COIN`];
+
+/**
+ * Pure function (returns closures over tables built once). The ground of a plan: height, biome, water and road cells. Everything the
+ * columns and the live repaints need to agree on comes from here, so it is built from the year-100 plan only (later plans keep it).
+ *
+ * @param {{towns: object[], roads: object[]}} plan
+ * @returns {{heightAt: Function, biomeAt: Function, waterAt: Function, road: Function, segCells: Function, nearTown: Function, lakes: object[]}}
+ * @example makeGround(plan).heightAt(541, 450) // 40 (a town square is flat)
+ */
+export function makeGround(plan) {
+  const hill = makeNoise(SALT, "hills").n2, wobX = makeNoise(SALT, "border-x").n2, wobZ = makeNoise(SALT, "border-z").n2;
+  const towns = plan.towns;
+  // coast lakes lie beyond the town, away from the middle of the map
+  const mx = towns.reduce((a, t) => a + t.cx, 0) / towns.length, mz = towns.reduce((a, t) => a + t.cz, 0) / towns.length;
+  const lakes = towns.filter(t => t.biome === "coast").map(t => {
+    const dx = t.cx - mx, dz = t.cz - mz, len = Math.hypot(dx, dz) || 1, far = t.reach + LAKE.gap + LAKE.radius;
+    return {x: t.cx + dx / len * far, z: t.cz + dz / len * far, r: LAKE.radius};
+  });
+  /** Query. The town whose reach is nearest, and how far outside its reach the cell lies (negative inside). */
+  const nearTown = (x, z) => {
+    let best = null, bd = Infinity;
+    for (const t of towns) { const d = Math.hypot(x - t.cx, z - t.cz) - t.reach; if (d < bd) { bd = d; best = t; } }
+    return {town: best, out: bd};
+  };
+  const biomeAt = (x, z) => {
+    const qx = x + wobX(x / BORDER_SCALE, z / BORDER_SCALE) * BORDER_WOBBLE, qz = z + wobZ(x / BORDER_SCALE, z / BORDER_SCALE) * BORDER_WOBBLE;
+    let best = towns[0], bd = Infinity;
+    for (const t of towns) { const d = Math.hypot(qx - t.cx, qz - t.cz); if (d < bd) { bd = d; best = t; } }
+    return best.biome;
+  };
+  const lakeDepth = (x, z) => {
+    let depth = 0;
+    for (const l of lakes) { const d = Math.hypot(x - l.x, z - l.z) / l.r; if (d < 1) depth = Math.max(depth, Math.ceil(LAKE.depth * (1 - d * d))); }
+    return depth;
+  };
+  const heightAt = (x, z) => {
+    const depth = lakeDepth(x, z);
+    if (depth > 0) return WATER_Y - depth;
+    const {out} = nearTown(x, z), fade = smoothstep(FLAT_MARGIN, FLAT_MARGIN + HILL_FADE, out);
+    if (fade <= 0) return GROUND_Y;
+    return GROUND_Y + Math.round(fade * HILL_AMP[biomeAt(x, z)] * Math.max(0, fbm2(hill, x / HILL_SCALE, z / HILL_SCALE, HILL_OCTAVES) + 0.3));
+  };
+  const waterAt = (x, z) => lakeDepth(x, z) > 0;
+
+  // roads: cells within ROAD_HALF of each segment's line, outside every town's reach (+ ROAD_STOP); built if any road there is built
+  const cells = new Map(), segs = new Map();
+  const key = (x, z) => `${x},${z}`;
+  plan.roads.forEach((r, ri) => r.segs.forEach((s, si) => {
+    const list = [], len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0), steps = Math.max(1, Math.ceil(len * 2));
+    for (let k = 0; k <= steps; k++) {
+      const px = s.x0 + (s.x1 - s.x0) * k / steps, pz = s.z0 + (s.z1 - s.z0) * k / steps;
+      const along = Math.hypot(px - r.segs[0].x0, pz - r.segs[0].z0), stakeHere = Math.floor(along) % STAKE_EVERY === 0;
+      for (let dz = -ROAD_HALF; dz <= ROAD_HALF; dz++) for (let dx = -ROAD_HALF; dx <= ROAD_HALF; dx++) {
+        const x = Math.round(px) + dx, z = Math.round(pz) + dz;
+        if (towns.some(t => Math.hypot(x - t.cx, z - t.cz) < t.reach + ROAD_STOP)) continue;
+        const k2 = key(x, z), old = cells.get(k2), stake = stakeHere && dx === 0 && dz === 0;
+        cells.set(k2, {x, z, built: Math.max(old?.built ?? 0, s.built), stake: !!(old?.stake || stake), roads: [...(old?.roads ?? []), [ri, si]]});
+        list.push(k2);
+      }
+    }
+    segs.set(`${ri}:${si}`, [...new Set(list)]);
+  }));
+  /** Query. The road cell at (x, z) or undefined. */
+  const road = (x, z) => cells.get(key(x, z));
+  /** Query. Road cells of segment si of road ri: [{x, z, built, stake, roads}]. */
+  const segCells = (ri, si) => (segs.get(`${ri}:${si}`) ?? []).map(k => cells.get(k));
+  return {heightAt, biomeAt, waterAt, road, segCells, nearTown, lakes};
+}
+
+/**
+ * Command. Paints one road cell through `put`: built = a path (a plank deck over water), planned = the biome's ground with a fence
+ * stake on the line every STAKE_EVERY blocks.
+ *
+ * @param {Function} put - (x, y, z, id)
+ * @param {object} ground - makeGround result
+ * @param {{x: number, z: number, stake: boolean}} cell
+ * @param {number} built - 1 built, 0 planned
+ */
+export function paintRoadCell(put, ground, cell, built) {
+  const {x, z} = cell, h = ground.heightAt(x, z), water = ground.waterAt(x, z);
+  if (water) { put(x, WATER_Y, z, built ? idOf("oak_planks") : idOf("water_8")); put(x, WATER_Y + 1, z, 0); return; }
+  put(x, h, z, built ? idOf("path") : idOf(GROUND[ground.biomeAt(x, z)][0]));
+  put(x, h + 1, z, !built && cell.stake ? idOf("fence") : 0);
+}
+
+/**
+ * Command. Builds one generated column of the world (the ground, water, roads, trees and cacti; towns come after, in terrain.js).
+ *
+ * @param {object} c - ages/kit.js makeColumn
+ * @param {object} ground - makeGround result
+ */
+export function paintGround(c, ground) {
+  const bedrock = idOf("bedrock"), stone = idOf("stone"), water = idOf("water_8");
+  for (let z = c.z0; z <= c.z1; z++) for (let x = c.x0; x <= c.x1; x++) {
+    const h = ground.heightAt(x, z), biome = ground.biomeAt(x, z), [top, soil] = GROUND[biome];
+    c.biomes[(z - c.z0) * (c.x1 - c.x0 + 1) + (x - c.x0)] = SIM_BIOME[biome];
+    c.set(x, 0, z, bedrock);
+    c.layers(x, z, 1, h, [[idOf(top), 1], [idOf(soil), SOIL], [stone, 999]]);
+    if (h < WATER_Y) c.box(x, h + 1, z, x, WATER_Y, z, water);
+    const cell = ground.road(x, z);
+    if (cell) paintRoadCell(c.set, ground, cell, cell.built);
+  }
+  // trees and cacti: one jittered candidate per TREE_GRID square; the leaves reach LEAF_R into the next column, so look one square further
+  const g0x = Math.floor((c.x0 - LEAF_R) / TREE_GRID), g1x = Math.floor((c.x1 + LEAF_R) / TREE_GRID);
+  const g0z = Math.floor((c.z0 - LEAF_R) / TREE_GRID), g1z = Math.floor((c.z1 + LEAF_R) / TREE_GRID);
+  for (let gz = g0z; gz <= g1z; gz++) for (let gx = g0x; gx <= g1x; gx++) {
+    const h0 = hash3(SALT, gx, 1, gz), x = gx * TREE_GRID + (h0 % TREE_GRID), z = gz * TREE_GRID + ((h0 >>> 8) % TREE_GRID);
+    const biome = ground.biomeAt(x, z), roll = rand01(hash3(SALT, gx, 2, gz));
+    if (ground.nearTown(x, z).out < TREE_CLEAR || ground.waterAt(x, z) || ground.road(x, z)) continue;
+    const h = ground.heightAt(x, z);
+    if (biome === "desert") { if (roll < CACTUS_CHANCE) c.set(x, h + 1, z, idOf("cactus_barrel")); continue; }
+    if (roll >= TREE_CHANCE[biome]) continue;
+    const trunk = TRUNK[0] + (hash3(SALT, gx, 3, gz) % (TRUNK[1] - TRUNK[0] + 1)), leaves = idOf(biome === "snow" ? "oak_leaves_deep" : "oak_leaves");
+    c.ball(x, h + trunk, z, LEAF_R + 0.5, leaves);
+    c.box(x, h + 1, z, x, h + trunk, z, idOf("oak_log"));
+  }
+}
+
+/** Command. A house shell with a door, windows and a roof, in `wall` and `roof` blocks, over the lot's floor at GROUND_Y. */
+function house(put, lot, wall, roof, shape, height = 3) {
+  const G = GROUND_Y, {x0, z0, x1, z1} = lot;
+  box(put, x0 + 1, G, z0 + 1, x1 - 1, G, z1 - 1, idOf("oak_planks"));
+  shell(put, x0, G + 1, z0, x1, G + height, z1, idOf(wall));
+  const mx = (x0 + x1) >> 1, mz = (z0 + z1) >> 1;
+  for (const [x, z] of [[mx, z0], [mx, z1], [x0, mz], [x1, mz]]) put(x, G + 2, z, idOf("glass"));
+  const {door} = doorOf(lot);
+  put(door[0], G + 1, door[1], 0); put(door[0], G + 2, door[1], 0);
+  const top = G + height + 1;
+  if (shape === "flat") { box(put, x0, top, z0, x1, top, z1, idOf(roof)); return top; }
+  for (let k = 0; x0 + k <= x1 - k && z0 + k <= z1 - k; k++) box(put, x0 + k, top + k, z0 + k, x1 - k, top + k, z1 - k, idOf(roof));
+  return top + ((Math.min(x1 - x0, z1 - z0)) >> 1);
+}
+
+/** Command. A small stack of `key` blocks just outside the lot's door, to one side (what the place makes or keeps). */
+function yard(put, lot, key) {
+  const {out} = doorOf(lot), side = lot.face === "n" || lot.face === "s" ? [2, 0] : [0, 2];
+  put(out[0] + side[0], GROUND_Y + 1, out[1] + side[1], idOf(key));
+}
+
+/** Command. A workshop of `job` on its lot (see WORKSHOP). */
+function workshop(put, lot, style, job) {
+  const w = WORKSHOP[job];
+  if (!w) throw new Error(`frontier paint: no workshop drawing for job "${job}"`);
+  const G = GROUND_Y, {x0, z0, x1, z1} = lot;
+  if (w.kind === "field") {
+    shell(put, x0, G + 1, z0, x1, G + 1, z1, idOf("fence"));
+    for (let z = z0 + 1; z < z1; z++) box(put, x0 + 1, G, z, x1 - 1, G, z, idOf((z - z0) % 2 ? "dirt" : "grass"));
+    for (let z = z0 + 2; z < z1; z += 2) box(put, x0 + 1, G + 1, z, x1 - 1, G + 1, z, idOf("grass_tall"));
+    const {door} = doorOf(lot);
+    put(door[0], G + 1, door[1], 0);
+    put(x0 + 1, G + 1, z0 + 1, idOf(w.yard)); put(x0 + 1, G + 2, z0 + 1, idOf(w.yard));
+    return;
+  }
+  if (w.kind === "shed") {
+    for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) box(put, x, G + 1, z, x, G + 3, z, idOf("oak_log"));
+    box(put, x0, G + 4, z0, x1, G + 4, z1, idOf("oak_planks_slab"));
+    box(put, x0 + 2, G + 1, z0 + 2, x1 - 2, G + 2, z1 - 2, idOf(w.yard));
+    return;
+  }
+  if (w.kind === "pit") {
+    box(put, x0, G, z0, x1, G, z1, idOf("gravel"));
+    shell(put, x0, G + 1, z0, x1, G + 1, z1, idOf("cobble"));
+    const {door} = doorOf(lot);
+    put(door[0], G + 1, door[1], 0);
+    box(put, x0 + 2, G + 1, z0 + 2, x0 + 3, G + 3, z0 + 3, idOf(w.yard));
+    box(put, x1 - 2, G + 1, z1 - 2, x1 - 2, G + 2, z1 - 2, idOf("stone"));
+    return;
+  }
+  if (w.kind === "tower") {
+    house(put, {...lot, x0: x0 + 1, z0: z0 + 1, x1: x1 - 1, z1: z1 - 1}, "cobble", "stone_brick", "flat", 7);
+    for (const [x, z] of [[x0 + 1, z0 + 1], [x1 - 1, z0 + 1], [x0 + 1, z1 - 1], [x1 - 1, z1 - 1]]) put(x, G + 9, z, idOf("stone_brick"));
+    put((x0 + x1) >> 1, G + 9, (z0 + z1) >> 1, idOf("torch"));
+    return;
+  }
+  const top = house(put, lot, w.wall ?? style.wall, w.roof ?? style.roof, style.shape);
+  if (w.chimney) { box(put, x1 - 1, GROUND_Y + 4, z0 + 1, x1 - 1, top, z0 + 1, idOf("cobble")); put(x1 - 1, top + 1, z0 + 1, idOf(w.chimney)); }
+  yard(put, lot, w.yard ?? "crate");
+}
+
+/** Command. A ruin: broken stumps of wall (some blocks kept, one or two high), rubble on the floor, no roof. */
+function ruin(put, lot) {
+  const G = GROUND_Y, {x0, z0, x1, z1} = lot;
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const edge = x === x0 || x === x1 || z === z0 || z === z1, h = hash3(SALT, x, 7, z);
+    if (edge && rand01(h) < 0.55) box(put, x, G + 1, z, x, G + 1 + (h >>> 20) % 2, z, idOf("cobble"));
+    else if (!edge && rand01(h) < 0.15) put(x, G + 1, z, idOf("gravel"));
+  }
+}
+
+/** Command. A building under way: a plank floor, the first course of wall, scaffold at the corners, a stack of planks. */
+function underway(put, lot, style) {
+  const G = GROUND_Y, {x0, z0, x1, z1} = lot;
+  box(put, x0, G, z0, x1, G, z1, idOf("oak_planks"));
+  shell(put, x0, G + 1, z0, x1, G + 1, z1, idOf(style.wall));
+  for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) box(put, x, G + 2, z, x, G + 4, z, idOf("scaffold"));
+  const {door} = doorOf(lot);
+  put(door[0], G + 1, door[1], 0);
+  put(x0 + 2, G + 1, z0 + 2, idOf("oak_planks"));
+}
+
+/**
+ * Command. Clears a lot and draws what stands on it (see layout.js lotKinds for the kinds).
+ *
+ * @param {Function} put - (x, y, z, id)
+ * @param {object} town - town plan (its biome picks the style)
+ * @param {{kind: string, x0: number, z0: number, x1: number, z1: number, face: string}} lot
+ * @throws {Error} for a lot kind or workshop job with no drawing
+ */
+export function paintLot(put, town, lot) {
+  const G = GROUND_Y, {x0, z0, x1, z1} = lot, style = STYLE[town.biome], [kind, what] = lot.kind.split(":");
+  box(put, x0 - 1, G + 1, z0 - 1, x1 + 1, G + LOT_TOP, z1 + 1, 0); // the margin holds the yard stack (yard): lanes are two wide, so a neighbour's margin never overlaps
+  box(put, x0 - 1, G, z0 - 1, x1 + 1, G, z1 + 1, idOf(GROUND[town.biome][0]));
+  if (kind === "plot") { for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) put(x, G + 1, z, idOf("fence")); return; }
+  if (kind === "house") { house(put, lot, style.wall, style.roof, style.shape); beds(put, lot); return; }
+  if (kind === "ruin") { ruin(put, lot); return; }
+  if (kind === "underway") { underway(put, lot, style); return; }
+  if (kind === "workplace") { workshop(put, lot, style, what); return; }
+  if (kind === "library") { house(put, lot, "stone_brick", "shingle_blue", "peak"); box(put, x0 + 1, G + 1, z0 + 1, x0 + 1, G + 2, z1 - 1, idOf("bookshelf")); return; }
+  if (kind === "venue") {
+    const hall = what === "hall", top = house(put, lot, hall ? "stone_brick" : style.wall, hall ? "shingle_red" : style.roof, style.shape, hall ? 4 : 3);
+    put((x0 + x1) >> 1, top + 1, (z0 + z1) >> 1, idOf(hall ? "bell" : "lantern"));
+    yard(put, lot, hall ? "banner_post_s" : "barrel");
+    return;
+  }
+  throw new Error(`frontier paint: unknown lot kind "${lot.kind}"`);
+}
+
+/**
+ * Command. Paints one stock pile (clearing up to `clearTo` blocks first, so a shrinking pile loses its top).
+ * @param {Function} put @param {{good: string, at: number[]}} spot @param {number} units @param {number} [clearTo]
+ */
+export function paintPile(put, spot, units, clearTo = 0) {
+  const [x, z] = spot.at, h = pileHeight(units);
+  for (let y = 1; y <= Math.max(h, clearTo); y++) put(x, GROUND_Y + y, z, y <= h ? idOf(PILE_BLOCK[spot.good]) : 0);
+}
+
+/**
+ * Command. Paints the town wall: a square ring of half-size `town.wall` round the town's middle, gaps on the four middle lanes and
+ * wherever a road runs; a ring under way is one course with scaffold.
+ *
+ * @param {Function} put @param {object} town @param {object} ground
+ */
+export function paintWall(put, town, ground) {
+  if (!town.wall) return;
+  const G = GROUND_Y, W = town.wall, lo = [town.cx - W, town.cz - W], hi = [town.cx + W - 1, town.cz + W - 1];
+  const h = town.wallUnderway ? WALL_UNDERWAY_H : WALL_H, gate = v => v === -2 || v === -1;
+  for (let z = lo[1]; z <= hi[1]; z++) for (let x = lo[0]; x <= hi[0]; x++) {
+    if (x !== lo[0] && x !== hi[0] && z !== lo[1] && z !== hi[1]) continue;
+    const onX = x === lo[0] || x === hi[0];
+    if ((onX && gate(z - town.cz)) || (!onX && gate(x - town.cx)) || ground.road(x, z)) continue;
+    const scaffold = town.wallUnderway && (x + z) % WALL_SCAFFOLD_EVERY === 0;
+    box(put, x, G + 1, z, x, G + (scaffold ? WALL_H : h), z, idOf(scaffold ? "scaffold" : "stone_brick"));
+  }
+}
+
+/**
+ * Command. Paints a whole town: square, signs, lamps, fire, stock piles, lots, wall. Sign texts go to `sign(x, y, z, lines)`.
+ *
+ * @param {Function} put - (x, y, z, id)
+ * @param {Function} sign - (x, y, z, lines)
+ * @param {object} town - town plan with stock, price, bounties
+ * @param {object} ground
+ * @param {(x0: number, z0: number, x1: number, z1: number) => boolean} hits - whether a rectangle touches the area being painted
+ */
+export function paintTown(put, sign, town, ground, hits) {
+  const G = GROUND_Y, [sx0, sz0, sx1, sz1] = town.square, spots = squareSpots(town, Object.keys(town.stock));
+  if (hits(sx0, sz0, sx1, sz1)) {
+    box(put, sx0, G, sz0, sx1, G, sz1, idOf("flagstone"));
+    put(...spotY(spots.sign, G + 1), idOf("sign_post_s")); sign(...spotY(spots.sign, G + 1), townSignLines(town));
+    put(...spotY(spots.board, G + 1), idOf("sign_post_s")); sign(...spotY(spots.board, G + 1), boardLines(town.bounties));
+    put(...spotY(spots.fire, G + 1), idOf("campfire"));
+    for (const l of spots.lamps) { put(...spotY(l, G + 1), idOf("fence")); put(...spotY(l, G + 2), idOf("lantern")); }
+    for (const p of spots.piles) {
+      paintPile(put, p, town.stock[p.good]);
+      put(...spotY(p.sign, G + 1), idOf("sign_post_" + p.face)); sign(...spotY(p.sign, G + 1), pileLines(p.good, town.stock[p.good], town.price[p.good]));
+    }
+  }
+  for (const lot of town.lots) if (hits(lot.x0 - 1, lot.z0 - 1, lot.x1 + 1, lot.z1 + 1)) paintLot(put, town, lot);
+  if (town.wall && hits(town.cx - town.wall, town.cz - town.wall, town.cx + town.wall, town.cz + town.wall)) paintWall(put, town, ground);
+}
+
+/** Pure function. [x, z] and a height to [x, y, z]. @example spotY([3, 4], 41) // [3, 41, 4] */
+export const spotY = ([x, z], y) => [x, y, z];

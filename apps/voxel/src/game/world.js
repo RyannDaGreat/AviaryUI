@@ -304,6 +304,7 @@ export class World {
   /** Command. A message of a worker: "started", an answer (queued for the main thread to apply), or "oom" (a job the worker had no memory for). */
   onWorkerMessage(entry, r) {
     if (r.type === "started") { this.workersStarted++; return; }
+    if (r.type === "beat") return; // a sign of life: health.js watchWorker has already counted it
     const job = entry.jobs.get(r.id);
     entry.busy--; entry.jobs.delete(r.id);
     if (r.held) entry.held = r.held;

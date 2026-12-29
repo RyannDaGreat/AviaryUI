@@ -1,6 +1,7 @@
 /**
  * World worker: generates columns and builds their light and meshes. Messages in:
  *   {type: "gen", id, cx, cz, seed, extras}           -> {type: "gen", id, cx, cz, secs, surf, biomes, spawns}
+ * Out, besides the answers: {type: "beat"} every BEAT_MS while a job runs (a sign of life, no answer: the page ignores it except for its watchdog).
  *   {type: "deep", id, cx, cz, seed, y0, y1, extras}  -> {type: "deep", id, cx, cz, y0, y1, secs, spawns}
  *   {type: "mesh", id, cx, cz, cols, y0, h, syLo, syHi, floorY, skyIn, skyFloor, seed?}   (seed: the sea looks of the water, waters/seas.js)
  *                                                     -> {type: "mesh", id, cx, cz, syLo, syHi, light, sections, sites, vis}
@@ -25,6 +26,17 @@ import {waterAreaAt, fixedKindOfSeed} from "./waters/kinds.js";
 
 /** A job that takes longer than this many milliseconds says so in the console, with its kind and column (a stuck or very slow generator shows up here; the page's watchdog reports a job that never ends). */
 const LONG_JOB_MS = 5000;
+/** A generating worker tells the page it is alive at most this often (milliseconds), from inside the generation loop. The page's watchdog (health.js stallMs) restarts a worker only after a much longer silence, so one beat in this time is plenty; it only has to be shorter than that. */
+const BEAT_MS = 2000;
+let lastBeat = 0;
+
+/** Command (posts a message, at most once per BEAT_MS). Tells the page this worker is busy, not stuck: the page's watchdog counts any message as a sign of life. */
+function beat() {
+  const now = performance.now();
+  if (now - lastBeat < BEAT_MS) return;
+  lastBeat = now;
+  self.postMessage({type: "beat"});
+}
 
 const terrains = new Map();
 
@@ -75,7 +87,7 @@ const sectionBuffers = secs => secs.filter(([, v]) => typeof v !== "number").map
  */
 function runJob(m) {
   if (m.type === "gen") {
-    const out = terrainFor(m.seed, m.era).generateColumn(m.cx, m.cz, m.extras);
+    const out = terrainFor(m.seed, m.era).generateColumn(m.cx, m.cz, m.extras, beat);
     const secs = sectionize(out.blocks, 0);
     return {reply: {type: "gen", id: m.id, cx: m.cx, cz: m.cz, secs, surf: out.surf, biomes: out.biomes, spawns: out.spawns}, transfer: sectionBuffers(secs)};
   }
@@ -113,6 +125,7 @@ const heldBytes = () => ({scratch: scratch.bytes(), builders: builderBytes()});
 
 self.onmessage = event => {
   const m = event.data, t0 = performance.now();
+  lastBeat = 0; beat(); // a job that starts is a sign of life too (the first call of a new terrain can be long before its loops begin)
   let job;
   try { job = runJob(m); }
   catch (err) {

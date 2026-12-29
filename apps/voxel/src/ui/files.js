@@ -46,3 +46,32 @@ export async function openText() {
     input.click();
   });
 }
+
+/**
+ * Command. Gives the player a file by download (the same on every browser and on plain http). Used for the zip of a world.
+ *
+ * @param {Uint8Array} bytes
+ * @param {string} fileName
+ * @param {string} type - media type
+ */
+export function downloadBytes(bytes, fileName, type) {
+  const url = URL.createObjectURL(new Blob([bytes], {type}));
+  const a = Object.assign(document.createElement("a"), {href: url, download: fileName});
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/**
+ * Command. Lets the user pick a file and returns its bytes, or null when cancelled. A file input: it works on every browser, on plain http too.
+ *
+ * @param {string} accept - the input's accept list, e.g. ".zip,.json"
+ * @returns {Promise<Uint8Array|null>}
+ */
+export function openBytes(accept) {
+  return new Promise((resolve, reject) => {
+    const input = Object.assign(document.createElement("input"), {type: "file", accept});
+    input.onchange = () => input.files[0] ? input.files[0].arrayBuffer().then(b => resolve(new Uint8Array(b)), reject) : resolve(null);
+    input.addEventListener("cancel", () => resolve(null));
+    input.click();
+  });
+}

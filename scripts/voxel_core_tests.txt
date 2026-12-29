@@ -7,3 +7,12 @@ tests/airless_things.mjs
 tests/announce.mjs
 tests/arcade_places.mjs
 tests/waterfalls.mjs
+tests/frontier_harness.mjs
+tests/frontier_v1.mjs
+tests/frontier_v2.mjs
+tests/frontier_v3.mjs
+tests/frontier_v4.mjs
+tests/frontier_v5.mjs
+tests/frontier_v6.mjs
+tests/frontier_world.mjs
+tests/frontier_play.mjs

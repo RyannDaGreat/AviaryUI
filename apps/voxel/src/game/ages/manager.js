@@ -19,6 +19,7 @@ import {LowTideRuntime} from "../worlds/lowtide/runtime.js";
 import {CinderRuntime} from "../worlds/cinder/runtime.js";
 import {AmateriaRuntime} from "../worlds/amateria/runtime.js";
 import {FrontRuntime} from "../front/runtime.js";
+import {FrontierRuntime} from "../frontier/world/runtime.js";
 import {YellowRoomsRuntime} from "../liminal/runtime.js";
 import {LEVEL_RUNTIMES} from "../liminal/levels/runtimes.js";
 import {Notebook} from "../liminal/guide/notebook.js";
@@ -28,7 +29,7 @@ import {BookStands} from "./bookstands.js";
 import {OPEN_SECONDS} from "./bookrig.js";
 
 /** The machines of each Age that has any. */
-const RUNTIMES = {kettle: KettleRuntime, bough: BoughRuntime, noonwatch: NoonRuntime, lowtide: LowTideRuntime, cinder: CinderRuntime, amateria: AmateriaRuntime, front: FrontRuntime, yellowrooms: YellowRoomsRuntime, ...LEVEL_RUNTIMES}; // LEVEL_RUNTIMES: the other Backrooms levels (liminal/levels/)
+const RUNTIMES = {kettle: KettleRuntime, bough: BoughRuntime, noonwatch: NoonRuntime, lowtide: LowTideRuntime, cinder: CinderRuntime, amateria: AmateriaRuntime, front: FrontRuntime, frontier: FrontierRuntime, yellowrooms: YellowRoomsRuntime, ...LEVEL_RUNTIMES}; // LEVEL_RUNTIMES: the other Backrooms levels (liminal/levels/)
 /** Seconds the screen takes to fade out and in when linking. */
 const FADE_SECONDS = 0.55;
 /** Below this y an Age with a void (clouds under the island) puts you back at its arrival point, without harm. */

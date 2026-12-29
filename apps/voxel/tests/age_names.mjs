@@ -7,6 +7,7 @@ import {LIMINAL_AGES} from "../src/game/liminal/catalog.js";
 import {LOWTIDE_AGE} from "../src/game/worlds/lowtide/age.js";
 import {CINDER_AGE} from "../src/game/worlds/cinder/age.js";
 import {FRONT_AGE} from "../src/game/front/age.js";
+import {FRONTIER_AGE} from "../src/game/frontier/world/age.js";
 import {AMATERIA_AGE} from "../src/game/worlds/amateria/age.js";
 import {AGE_PLACES} from "../src/game/ages/places.js";
 import {ageById} from "../src/game/ages/catalog.js";
@@ -16,7 +17,7 @@ import {items, ITEM} from "../src/game/items.js";
 let failed = 0;
 const check = (name, ok, info = "") => { console.log(ok ? "ok  " : "FAIL", name, info); if (!ok) failed++; };
 
-const ALL = [HOME, ...AGES, ...BELT_AGES, LOWTIDE_AGE, CINDER_AGE, FRONT_AGE, AMATERIA_AGE, ...LIMINAL_AGES];
+const ALL = [HOME, ...AGES, ...BELT_AGES, LOWTIDE_AGE, CINDER_AGE, FRONT_AGE, FRONTIER_AGE, AMATERIA_AGE, ...LIMINAL_AGES];
 /** Pure function. Whether a name reads as a name: a capital first letter, only letters, spaces and a few marks (a colon and brackets: "Backrooms: The Stacks", "The Lantern Lands (main world)", names295), no underscores, not the raw id (a one word name may match its id in other case: Noonwatch). */
 const readable = (name, id) => typeof name === "string" && /^[A-Z][A-Za-z' :()-]*[a-z)]$/.test(name) && !name.includes("_") && name !== id;
 

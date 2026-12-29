@@ -19,7 +19,7 @@ const LOAD_FAILURE = /dynamically imported module|importing a module script fail
 export const health = {
   /** @type {{kind: "stale"|"error"|"info", text: string, report?: string, count: number}|null} the fault on show (the first stale or the latest error) */
   fault: null,
-  /** Milliseconds a busy worker may stay silent before it counts as stopped (a mesh job takes well under a second; this leaves room for a slow or busy machine). */
+  /** Milliseconds a busy worker may stay silent before it counts as stopped. Silence means no message at all: the world worker sends a "beat" every 2 s from inside column generation (worker.js), so only a worker that is stuck, not one that is slow, goes silent this long. */
   stallMs: 30000,
   /** @type {Set<(fault: object) => void>} */
   listeners: new Set(),

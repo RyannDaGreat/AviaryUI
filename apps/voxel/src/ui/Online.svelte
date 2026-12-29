@@ -9,10 +9,10 @@
   /** Milliseconds between refreshes of the player list (distances change as people walk). */
   const REFRESH_MS = 1000;
   /**
-   * @type {{game: object, net: object, playing: boolean, onclose: () => void, onplay: (player: {name: string, color: string}) => void, onleave: () => void}}
-   * net: the connection state (`game.net.state`). playing: a world is running (it can be opened to friends). onplay starts the online world; onleave goes back to the title screen.
+   * @type {{game: object, net: object, playing: boolean, worldName?: string, onclose: () => void, onplay: (player: {name: string, color: string}) => void, onhost: (player: {name: string, color: string}) => Promise<void>, onleave: () => void}}
+   * net: the connection state (`game.net.state`). playing: a world is running (it can be opened to friends). worldName: the name of that world in the list of worlds. onplay starts the online world; onhost opens the running world to friends (the app stores the world first and gives it back its own link); onleave goes back to the title screen.
    */
-  let {game, net, playing = false, onclose, onplay, onleave} = $props();
+  let {game, net, playing = false, worldName = "", onclose, onplay, onhost, onleave} = $props();
   let modal;
   const prefs = loadPlayerPrefs();
   let name = $state(prefs.name), color = $state(prefs.color);
@@ -26,9 +26,9 @@
   const canHost = $derived(!online && playing);
 
   /** Command. Opens the running world to friends: makes the link. A failure is shown in the dialog. */
-  function openToFriends() {
+  async function openToFriends() {
     remember(); note = "";
-    try { game.net.startHosting({name: cleanName(name) || prefs.name, color}); }
+    try { await onhost({name: cleanName(name) || prefs.name, color}); }
     catch (err) { note = err.message; }
   }
 
@@ -99,7 +99,7 @@
       <div class="theme-toolbar framed" aria-label="Invite link">
         <label class="bar-field"><input aria-label="Invite link" readonly value={net.link} onfocus={e => e.currentTarget.select()} spellcheck="false" /></label>
         <button class="theme-control" type="button" use:squares={{min: 3}} onclick={copyLink}>Copy</button>
-        <button class="theme-control" type="button" use:squares={{min: 4}} title="Make a new link. The old one stops working and everyone leaves." onclick={newLink}>New link</button>
+        <button class="theme-control" type="button" use:squares={{min: 4}} title="Make a new link for this world. The old one stops working and everyone leaves." onclick={newLink}>New link</button>
       </div>
       <p class="note">Keep this page open and in front: the world stops when it closes or goes to the background. This is an early version: creatures and village folk run on every player's own computer, so they can differ between players.</p>
     {:else if guest}
@@ -126,8 +126,8 @@
     </div>
   {:else}
     {#if canHost}
-      <div class="section-title">Open this world to friends</div>
-      <p>Makes a link to the world you are playing now. Friends who open it join your world. Your world stays yours: it is saved the way it always was.</p>
+      <div class="section-title">Open {worldName ? `"${worldName}"` : "this world"} to friends</div>
+      <p>Makes a link to the world you are playing now. Friends who open it join your world. Your world stays yours: it is saved on this computer, and the link stays with it, so the same link works the next time you open it to friends.</p>
     {/if}
     <div class="section-title">One world for everyone</div>
     <p>Everyone who plays online is in the same world, Penguin Commons. There is no server: your browser keeps its own copy of the changes and swaps them with the players you meet, so the world spreads from player to player. Nothing is checked, so anyone can change anything.</p>

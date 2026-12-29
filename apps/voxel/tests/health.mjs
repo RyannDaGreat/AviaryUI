@@ -1,6 +1,7 @@
 // Health (game/health.js): the main script of an index.html, worker faults, a stalled worker, and a stale fault that stays. No browser.
 // Run: node tests/health.mjs
 import assert from "node:assert/strict";
+import {createTerrain} from "../src/game/terrain.js";
 import {health, mainScriptOf, onFault, reportFault, watchWorker} from "../src/game/health.js";
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -51,5 +52,10 @@ await quietly(async () => {
   assert.equal(seen.length, count);
   assert.equal(health.fault.kind, "stale");
 });
-console.log("ok  health: script name, worker error, stall, stale stays");
+
+// the generator gives the worker something to beat on: column generation calls `onProgress` at least once per cell of the column (so a slow column is never silent)
+let calls = 0;
+createTerrain("penguin").generateColumn(0, 0, [], () => { calls++; });
+assert.ok(calls >= 256, `generateColumn called onProgress ${calls} times`);
+console.log("ok  health: script name, worker error, stall, beating worker is not stalled, generator progress, stale stays");
 process.exit(0);

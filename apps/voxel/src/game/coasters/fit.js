@@ -59,15 +59,19 @@ const wallOf = (b, x, z, from, to) => { for (let y = Math.min(from, b.top); y >=
  * between the bore and its lining (the walls, the floor under the ties and the roof) that is air or soft, in a column that holds a building block at or over that height
  * (the cell is inside the building), becomes the column's own wall block. Run after `carve`, which cleared the bore itself. Cells outside buildings are left as they are.
  *
- * The samples [from, to] are the stretch; the bore cells of every sample within the lining's reach of it are kept open, so a neighbouring sample's lining never fills this one's bore.
+ * The samples [from, to] are the stretch; the bore cells of every sample of the course (not only the stretch's neighbours: a ring cell of this stretch can be a bore cell of a sample far along the track) are kept open, so another sample's lining never fills a bore.
+ *
+ * Two steps, because `carve` removes the roof slab of a tower where the bore goes through it, and the lining over the bore reads the column's top from that slab: call this BEFORE `carve`
+ * (it reads which columns are building and what their wall is), and call the function it returns AFTER `carve` (it fills the ring).
  *
  * @param {object} b - column builder @param {import("../rails/track.js").Track} track - the whole course @param {number} from @param {number} to - first and last sample of the stretch
  * @param {number[][]} parts - rectangles of the standing structures near the stretch
+ * @returns {() => void} the lining step, to run after `carve`
  */
 export function sealBuildings(b, track, from, to, parts) {
   const R = boreRadius(track), R2 = R + LINING.thick, every = Math.max(1, Math.round(0.5 / track.h)), seen = new Map(), margin = Math.ceil((R2 + 1) / track.h), lo = Math.max(0, from - margin), hi = Math.min(track.n - 1, to + margin);
   const bored = new Set(); // the cells of the bore of every sample in reach (keys by x, y, z): they stay open
-  for (let i = lo; i <= hi; i += every) {
+  for (let i = 0; i < track.n; i += every) { // the whole course: the bore of another pass (or of a stretch that is far along the track but close in space) stays open too
     const p = track.P[i], y0 = Math.floor(undersideOf(track, i)), y1 = Math.floor(p[1] + roofOver(track));
     if (p[0] + R < b.x0 || p[0] - R > b.x1 + 1 || p[2] + R < b.z0 || p[2] - R > b.z1 + 1) continue;
     for (let z = Math.max(b.z0, Math.floor(p[2] - R)); z <= Math.min(b.z1, Math.floor(p[2] + R)); z++) for (let x = Math.max(b.x0, Math.floor(p[0] - R)); x <= Math.min(b.x1, Math.floor(p[0] + R)); x++) {
@@ -75,6 +79,8 @@ export function sealBuildings(b, track, from, to, parts) {
     }
   }
   const wallFor = (x, z) => { const key = `${x},${z}`; if (!seen.has(key)) { const top = topBuilding(b, x, z, b.top, Y_MIN); seen.set(key, {top, wall: top === -Infinity ? ID.stone_brick : wallOf(b, x, z, top, Y_MIN)}); } return seen.get(key); }; // once per column, whatever height the sample is at
+  /** Command. Calls `visit(x, z, y0, y1, top, wall)` for every column of the lining's reach that is in a standing structure and holds a building block, for every sample of the stretch. */
+  const eachRingColumn = visit => {
   for (let i = lo; i <= hi; i += every) {
     const p = track.P[i];
     if (p[0] + R2 < b.x0 || p[0] - R2 > b.x1 + 1 || p[2] + R2 < b.z0 || p[2] - R2 > b.z1 + 1) continue;
@@ -84,10 +90,15 @@ export function sealBuildings(b, track, from, to, parts) {
       if (d2 > R2 * R2 || !parts.some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3])) continue;
       const {top, wall} = wallFor(x, z);
       if (top === -Infinity) continue; // open ground or air over this column: no building here
-      for (let y = y0 - 1; y <= Math.min(y1 + 1, top + 1); y++) {
-        if (bored.has(`${x},${y},${z}`)) continue; // a bore stays open (this sample's, or another's)
-        if (isOpen(b.get(x, y, z))) b.set(x, y, z, wall); // air and soft things (plants, torches, furniture) become wall
-      }
+      visit(x, z, y0, y1, top, wall);
     }
   }
+  };
+  eachRingColumn(() => {}); // fills `seen` with the columns as they are now, before the carve
+  return () => eachRingColumn((x, z, y0, y1, top, wall) => {
+    for (let y = y0 - 1; y <= Math.min(y1 + 1, top + 1); y++) {
+      if (bored.has(`${x},${y},${z}`)) continue; // a bore stays open (this sample's, or another's)
+      if (isOpen(b.get(x, y, z))) b.set(x, y, z, wall); // air and soft things (plants, torches, furniture) become wall
+    }
+  });
 }

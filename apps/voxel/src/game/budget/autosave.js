@@ -1,70 +1,63 @@
 /**
- * Autosave: a copy of the running solo world in IndexedDB (the browser's own store, no file picker, survives a tab the OS killed), written every AUTOSAVE_EVERY_S seconds, when the page goes to the
- * background (iOS may end it there) and when the memory governor is about to refuse more land. The title screen offers it back (ui/Title.svelte, "Continue"). A world file saved by the player is
- * unaffected: this is one slot, the newest copy, not a save system.
+ * Autosave: a copy of the running solo world in the world store (worlds/store.js: IndexedDB, and the storage folder when the world is in one), written every AUTOSAVE_EVERY_S seconds,
+ * when the page goes to the background (iOS may end it there), when the memory governor is about to refuse more land and when the player leaves the world. The title screen lists the
+ * worlds (ui/Worlds.svelte) and offers the newest back (ui/Title.svelte, "Continue"). A world file saved by the player is unaffected.
  */
-
 /** Seconds between two copies while playing: a killed tab loses at most this much. The copy is the same JSON a world file holds (edits, pack, containers: small), written off the frame in one transaction. */
 export const AUTOSAVE_EVERY_S = 60;
 
-const DB_NAME = "penguin-voxel-autosave", STORE = "saves", SLOT = "latest";
-
-/** Query. Opens the database (made on first use). @returns {Promise<IDBDatabase>} */
-const open = () => new Promise((resolve, reject) => {
-  const req = indexedDB.open(DB_NAME, 1);
-  req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-  req.onsuccess = () => resolve(req.result);
-  req.onerror = () => reject(req.error);
-});
-
-/** Command/Query (IndexedDB). Runs one request in a transaction and resolves with its result. */
-async function run(mode, fn) {
-  const db = await open();
-  try { return await new Promise((resolve, reject) => { const req = fn(db.transaction(STORE, mode).objectStore(STORE)); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); }); }
-  finally { db.close(); }
-}
-
-/**
- * Pure function. The words for the Continue button: the world's name and how long ago it was saved.
- *
- * @param {{name: string, savedAt: number}} save
- * @param {number} now - Date.now()
- * @returns {string}
- *
- * @example continueLabel({name: "New world", savedAt: 1000000}, 1000000 + 90 * 1000) // "Continue New world, saved 1 min ago"
- * @example continueLabel({name: "Kyoto", savedAt: 0}, 3 * 3600 * 1000) // "Continue Kyoto, saved 3 h ago"
- * @example continueLabel({name: "Kyoto", savedAt: 0}, 10 * 1000) // "Continue Kyoto, saved just now"
- */
-export function continueLabel({name, savedAt}, now) {
-  const s = Math.max(0, (now - savedAt) / 1000), ago = s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
-  return `Continue ${name}, saved ${ago}`;
-}
+const LEGACY_DB = "penguin-voxel-autosave", LEGACY_STORE = "saves", LEGACY_SLOT = "latest";
 
 export class Autosave {
   /**
-   * @param {() => {name: string, text: string}|null} read - the world as a save file's text, or null when nothing is being played (the page builds it: it knows the save format and whether play is online)
+   * @param {import("../worlds/store.js").WorldStore} store
+   * @param {() => {id: string, save: object, text: string}|null} read - the world as a save object and its JSON, or null when nothing is being stored (the page builds it: it knows the save format, the world's id and whether play is online)
    */
-  constructor(read) { this.read = read; this.timer = 0; this.lastAt = 0; }
+  constructor(store, read) { this.store = store; this.read = read; this.timer = 0; this.lastAt = 0; }
 
   /** Command. Starts the timer. */
-  start() { this.timer = setInterval(() => this.now("timer"), AUTOSAVE_EVERY_S * 1000); }
+  start() { this.timer = setInterval(() => this.now("timer").catch(err => console.error("autosave failed", err)), AUTOSAVE_EVERY_S * 1000); }
 
   /** Command. Stops the timer. */
   stop() { clearInterval(this.timer); }
 
   /**
-   * Command (writes IndexedDB). Writes the copy now. Returns when it is stored; nothing is written when no world is being played.
-   * @param {string} why - for the console ("timer", "hidden", "memory", "context lost")
+   * Command (writes IndexedDB, and the folder). Writes the copy now. Returns when it is stored; nothing is written when no world is being stored.
+   * @param {string} why - for the console ("timer", "hidden", "memory", "context lost", "leave")
    * @returns {Promise<boolean>} whether a copy was written
    */
   async now(why) {
-    const save = this.read();
-    if (!save) return false;
-    await run("readwrite", s => s.put({name: save.name, text: save.text, savedAt: Date.now(), why}, SLOT));
+    const world = this.read();
+    if (!world) return false;
+    await this.store.save(world);
     this.lastAt = Date.now();
     return true;
   }
+}
 
-  /** Query (IndexedDB). The newest copy, or undefined. @returns {Promise<{name: string, text: string, savedAt: number, why: string}|undefined>} */
-  static latest() { return run("readonly", s => s.get(SLOT)); }
+/**
+ * Command (reads and deletes the old database). The one-slot autosave of earlier versions (database `penguin-voxel-autosave`) becomes a world in the list, once, then the old database
+ * is deleted. Returns the new record, or null when there was no old autosave.
+ *
+ * @param {import("../worlds/store.js").WorldStore} store
+ * @param {IDBFactory} [indexedDb]
+ * @returns {Promise<object|null>}
+ */
+export async function adoptLegacyAutosave(store, indexedDb = globalThis.indexedDB) {
+  const old = await new Promise((resolve, reject) => {
+    const req = indexedDb.open(LEGACY_DB);
+    let existed = true;
+    req.onupgradeneeded = () => { existed = false; }; // opening a database that is not there makes it: it is deleted again below
+    req.onsuccess = () => {
+      const db = req.result;
+      if (!existed || !db.objectStoreNames.contains(LEGACY_STORE)) { db.close(); resolve(null); return; }
+      const get = db.transaction(LEGACY_STORE, "readonly").objectStore(LEGACY_STORE).get(LEGACY_SLOT);
+      get.onsuccess = () => { db.close(); resolve(get.result ?? null); };
+      get.onerror = () => { db.close(); reject(get.error); };
+    };
+    req.onerror = () => reject(req.error);
+  });
+  await new Promise((resolve, reject) => { const req = indexedDb.deleteDatabase(LEGACY_DB); req.onsuccess = resolve; req.onerror = () => reject(req.error); });
+  if (!old) return null;
+  return (await store.add({meta: {name: old.name, savedAt: old.savedAt}, text: old.text})).meta;
 }

@@ -333,6 +333,7 @@ export class Interact {
     this.useCd = PLACE_REPEAT;
     const key = held?.key;
     if (held?.spawnEgg && g.summon.use(held)) { g.hand.swingNow(); return; } // a spawn egg summons what it is, at the crosshair (summon/runtime.js)
+    if (g.ages.run?.useBlock?.(this.target, held, p.sneaking)) { g.hand.swingNow(); return; } // a sign or board of a Frontier town opens the town panel (frontier/world/runtime.js)
     if (g.signReader.use(held, p.sneaking)) { g.hand.swingNow(); return; } // a sign, a board or a plaque opens the reading view (signs/runtime.js); sneaking with an item in hand still places it
     if (g.shops.use(this.target)) return; // a carrier of the town's goods says what it brings (shops/runtime.js)
     if (g.cinder.use(this.target, held)) return; // Flint and Steel on a Cinder Frame lights the gate (worlds/cinder/gate.js); before the hand tools, which would take the click
@@ -343,6 +344,7 @@ export class Interact {
     if (g.testlab.use(this.target, held)) { g.hand.swingNow(); return; } // the Portal Gun's case and the test cubes (testlab/runtime.js)
     if (g.portalGun.use(this.target, held)) return; // the Portal Gun fires its blue portal, or closes both while sneaking (portalgun/gun.js)
     if (g.space?.yard?.show?.crew?.use(this, held)) { g.hand.swingNow(); return; } // an astronaut of the landed ship opens its trade card; the hull says where the ship goes (space/crew/index.js)
+    if (this.mobTarget && g.ages.run?.talk?.(this.mobTarget.mob)) { g.hand.swingNow(); return; } // a resident of the Frontier demo says what its town's numbers say (frontier/world/runtime.js)
     if (this.mobTarget && g.vast.talk(this.mobTarget.mob)) { g.hand.swingNow(); return; } // residents of the silo city and the starship's crew (vast/residents.js)
     if (g.vast.use(this.target, held)) { g.hand.swingNow(); return; } // wells, winch, lecterns and books of Undermere; the silo's and the starship's machines (vast/)
     // world finds: map in hand, map scraps, people on the road, rumour boards

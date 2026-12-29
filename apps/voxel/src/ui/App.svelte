@@ -11,7 +11,10 @@
   import {squares} from "../aviary/bar/squares.js";
   import {createGame, subsystemProgress} from "../game/game.js";
   import {endSession} from "../game/crashguard.js";
-  import {Autosave, continueLabel} from "../game/budget/autosave.js";
+  import {Autosave, adoptLegacyAutosave} from "../game/budget/autosave.js";
+  import {WorldStore, idbBackend} from "../game/worlds/store.js";
+  import {continueLabel} from "../game/worlds/record.js";
+  import {loadPlayerPrefs} from "../game/net/prefs.js";
   import {WORLD_PHASES} from "../game/loadphases.js";
   import LoadBar from "./LoadBar.svelte";
   import AgeTitle from "./AgeTitle.svelte";
@@ -26,7 +29,7 @@
   import * as multiblockModule from "../game/multiblock/define.js";
   import {toSaveObject, fromSaveObject} from "../game/save.js";
   import {VERSION} from "../version.js";
-  import {parseInvite} from "../game/net/invite.js";
+  import {parseInvite, newWorldId} from "../game/net/invite.js";
   import {saveText, openText} from "./files.js";
   import {health, onFault, startHealthWatch, reportLoadFailure, reportFault} from "../game/health.js";
   import FaultBanner from "./FaultBanner.svelte";
@@ -83,7 +86,7 @@
   let family = $state(params.get("family") ?? "loam");
   let playing = $state(false);
   /** Sound a dialog makes when it opens (null = none: the thing that opened it already made one); the others make `ui_open`. */
-  const DIALOG_SOUND = {pack: "pack_open", book: "book_open", note: "page_flip", crate: null, trade: null, townboard: null, gatedial: null, elevator: null, talk: null};
+  const DIALOG_SOUND = {pack: "pack_open", book: "book_open", note: "page_flip", crate: null, trade: null, townboard: null, frontiertown: null, gatedial: null, elevator: null, talk: null};
   const DIALOG_SOUND_VOLUME = 0.5;
   /** Volume of the click of a button. */
   const CLICK_VOLUME = 0.5;
@@ -109,16 +112,29 @@
   let killedBy = $state(null);  // what killed the player (game.killedBy), for the death card
   let ready = $state(false);          // the world is loaded and waits for a click to take the mouse
   let fileError = $state("");
-  /** The newest autosave ({name, savedAt}) the title screen offers as Continue (budget/autosave.js), or null. */
-  let autosaved = $state(null);
-  const loadAutosaved = () => Autosave.latest().then(a => { autosaved = a ? {name: a.name, savedAt: a.savedAt} : null; });
-  /** Command. Starts the world of the newest autosave. */
-  async function continueAutosave() {
-    const a = await Autosave.latest();
-    if (!a) { fileError = "There is no autosave any more."; return; }
-    try { startWorld(fromSaveObject(JSON.parse(a.text))); }
-    catch (err) { fileError = err.message; console.error(err); }
+  /** Every world on this device (worlds/store.js), the most recently played first. The title screen's Continue opens the first. */
+  const worlds = new WorldStore(idbBackend());
+  let worldList = $state.raw([]);
+  /** The id of the world being played in the store. null: nothing is stored for it (a guest's copy, a demo or a test link until the player changes something in it). */
+  let worldId = $state(null);
+  let worldsOpen = $state(false);
+  /** Command. Reads the list again. */
+  const loadWorlds = () => worlds.list().then(list => { worldList = list; });
+  /** Command. Reports a failure of the store where the player sees it, and in the console. */
+  function storeFailed(err) { fileError = err.message; game?.say(err.message); console.error(err); }
+  /**
+   * Command. Starts the world of a record: the game's spec from the store, the list's name.
+   * @param {string} id
+   * @param {boolean} [host] - open it to friends as soon as it is ready
+   */
+  async function playWorld(id, host = false) {
+    try { const {spec} = await worlds.spec(id); worldsOpen = false; hostOnReady = host; startWorld(spec, {id}); }
+    catch (err) { storeFailed(err); }
   }
+  /** Set when a world was started from the list with "Open to friends": it is opened to friends once it is ready. */
+  let hostOnReady = false;
+  /** Command. Continue: the most recently played world. */
+  const continueWorld = () => worldList[0] ? playWorld(worldList[0].id) : storeFailed(new Error("There is no saved world any more."));
   let fault = $state(null); // the update / error banner (game/health.js)
   let paletteOpen = $state(false);
   let chatOpen = $state(false), chatInitial = $state("");
@@ -189,13 +205,18 @@
   $effect(() => { if (creatureCardShown) return escapeLayer(() => { if (game.farm) game.farm.shown = null; }, "creature card", CARD); });
   // The error banner is not a layer: Escape does not close it (the owner could not read the text before it went away). Only its Close button does.
 
-  /** Command. Starts a world from a spec and shows the loading screen. */
-  function startWorld(spec) {
+  /**
+   * Command. Starts a world from a spec and shows the loading screen.
+   * @param {object} spec - a Game.start spec
+   * @param {{id?: string|null}} [store] - the world's id in the store; undefined: a new world, stored under a new id; null: not stored until the player changes something in it (demos and test links: nobody wants a world in the list for each demo looked at)
+   */
+  function startWorld(spec, {id} = {}) {
     if (!game) throw new Error("The game is still loading: start the world once it has loaded");
     if (game.net.active && !spec.online) game.net.leave(); // loading another world ends online play
     fileError = ""; dead = false; ready = false; dialog = null; chatOpen = false; backToGame = false; game.input.enabled = true;
     hud = null; worldTracker = null;  // the last HUD is the old world's: the loading bar waits for the new world's first one
     game.setUiOpen(false); // a death card or dialog of the old world sets uiOpen; without this reset the new world never goes live
+    worldId = spec.online ? null : id === undefined ? newWorldId() : id;
     game.start(spec);
     playing = true;
   }
@@ -275,6 +296,19 @@
     return true;
   }
 
+  /**
+   * Command. Opens the running world to friends. The world is stored first (it gets its place in the list), and the link id the world had is used again, so the link stays
+   * with the world: it survives a reload of this page, and a fork or a copy of the world gets its own.
+   * @param {{name: string, color: string}} player
+   */
+  async function hostWorld(player) {
+    worldId ??= newWorldId();
+    if (!(await game.autosave.now("host"))) throw new Error("This world cannot be stored yet. Wait for it to finish loading.");
+    const {meta} = await worlds.get(worldId), id = worldId;
+    game.net.onInvite = inviteId => worlds.setInvite(id, inviteId).catch(storeFailed);
+    game.net.startHosting({...player, inviteId: meta.inviteId});
+  }
+
   async function openFile() {
     fileError = "";
     const text = await openText();
@@ -284,7 +318,7 @@
   }
 
   /** Command. Leaves the current world and shows the start screen. */
-  function newWorld() { game.net.leave(); loadAutosaved(); playing = false; dialog = null; chatOpen = false; backToGame = false; game.input.enabled = true; game.setUiOpen(false); hud = null; game.startBackdrop(BACKDROP_SEED); }
+  function newWorld() { game.autosave.now("leave").then(loadWorlds, storeFailed); game.net.leave(); playing = false; dialog = null; chatOpen = false; backToGame = false; game.input.enabled = true; game.setUiOpen(false); hud = null; game.startBackdrop(BACKDROP_SEED); }
 
   function setTime(t) { if (playing) game.timeOfDay = t; }
 
@@ -333,7 +367,7 @@
     if (playing && !game.net.active && universeModule.placeOfDemo(demo) && universeModule.inUniverse(game)) { closed(); universeModule.playHere(game, demo).catch(err => { game.say(err.message); throw err; }); return; }
     const place = universeModule.placeOfDemo(demo);
     if (playing && game.net.active && place && universeModule.inUniverse(game) && universeModule.placeById(place).body === "home") { closed(); universeModule.goTo(game, place).then(text => game.say(text)); return; } // online: the demo's place in the shared world (no kit, no mode change)
-    if (!game.net.active) { startWorld(demo.spec); return; }
+    if (!game.net.active) { startWorld(demo.spec, {id: null}); return; }
     try { game.net.goToPlace(demo.spec); } catch (err) { game.say(err.message); }
   }
 
@@ -439,6 +473,7 @@
     game.on("open-station", () => openDialog("pack", {tab: "pack"}));  // a station only changes what the crafting list can make (it reads the stations in reach)
     game.on("open-crate", c => openDialog("crate", {crate: c}));
     game.on("trade", t => openDialog("trade", t));
+    game.on("frontier-town", t => openDialog("frontiertown", t)); // a town of the Frontier demo (game/frontier/world/runtime.js)
     game.on("townboard", t => openDialog("townboard", t)); // the notice board of a settlement (shops/runtime.js openBoard)
     game.on("gatedial", () => openDialog("gatedial")); // the dial panel of a Gate Dialer (gates/runtime.js use)
     game.on("elevator", e => openDialog("elevator", e)); // the floor panel of a lift car's console (elevator/runtime.js openPanel)
@@ -470,12 +505,21 @@
     });
     game.on("net-world", spec => startWorld(spec)); // a joiner has the host's world: start it
     // the autosave: the solo world every minute, when the page goes to the background and when the memory governor asks (budget/autosave.js); the title screen offers it back
-    game.autosave = new Autosave(() => { if (!playing || !game.world || game.loading || game.net.store) return null; const obj = toSaveObject(game.snapshot()); return {name: obj.name, text: JSON.stringify(obj)}; });
+    game.autosave = new Autosave(worlds, () => {
+      if (!playing || !game.world || game.loading || game.net.store) return null;
+      const save = toSaveObject(game.snapshot());
+      if (worldId === null) { if (!save.edits.length) return null; worldId = newWorldId(); } // a demo gets a place in the list when the player changes it
+      return {id: worldId, save, text: JSON.stringify(save)};
+    });
     game.autosave.start();
-    loadAutosaved();
+    worlds.restoreFolder().catch(storeFailed);
+    adoptLegacyAutosave(worlds).then(loadWorlds, storeFailed);
     game.net.subscribe(s => { netState = {...s, players: [...s.players]}; });
     game.on("die", () => { dead = true; killedBy = game.killedBy; game.setUiOpen(true); });
-    game.on("ready", () => { ready = true; warmDialogs(); if (params.get("scripted")) game.input.scripted = true; });
+    game.on("ready", () => {
+      ready = true; warmDialogs(); if (params.get("scripted")) game.input.scripted = true;
+      if (hostOnReady) { hostOnReady = false; const prefs = loadPlayerPrefs(); hostWorld({name: prefs.name, color: prefs.color}).then(() => openDialog("online"), storeFailed); }
+    });
     commands.listen(() => context);
     startEscapeGuard(() => game.uiOpen);  // reports a surface that took the pointer without joining the modal stack
     onEscapeFault(text => reportFault("error", text));
@@ -485,11 +529,11 @@
     addEventListener("pageshow", pageShown);
     // `modules`: the game's own module instances, for the browser tests. A test that import()s a module by its URL gets a second copy of it under the dev server
     // (a module edited since the server started is served as `file.js?t=...`), and a second copy of doors/register.js throws `duplicate multiblock kind`.
-    window.__voxel = {game, startWorld, openDialog, ask, escapeStack, DEMOS, ID, modules: {multiblock: multiblockModule, blocks: blocksModule, items: itemsModule, mobs: mobsModule, save: {toSaveObject, fromSaveObject}, combat: combatModule, hand: handModule, arrival: arrivalModule, trades: tradesModule, plague: plagueModule, universe: universeModule, audio: audioModule, health}};
+    window.__voxel = {game, startWorld, worlds, openDialog, ask, escapeStack, DEMOS, ID, modules: {multiblock: multiblockModule, blocks: blocksModule, items: itemsModule, mobs: mobsModule, save: {toSaveObject, fromSaveObject}, combat: combatModule, hand: handModule, arrival: arrivalModule, trades: tradesModule, plague: plagueModule, universe: universeModule, audio: audioModule, health}};
     const demo = params.get("demo"), seed = params.get("seed"), known = demo && DEMOS.find(d => d.id === demo);
     if (demo && !known) fileError = `There is no demo called "${demo}". Pick one from the Demos menu.`; // a mistyped or old link: say so on the title screen
-    if (known) startWorld(known.spec);
-    else if (seed) startWorld({name: "Test world", seed, era: Number(params.get("era") ?? 1), mode: params.get("mode") ?? "survival"}); // era: a test link asks for the world era it wants (world/era.js); no era is an old world
+    if (known) startWorld(known.spec, {id: null});
+    else if (seed) startWorld({name: "Test world", seed, era: Number(params.get("era") ?? 1), mode: params.get("mode") ?? "survival"}, {id: null}); // era: a test link asks for the world era it wants (world/era.js); no era is an old world
     else if (params.get("backdrop") !== "off") game.startBackdrop(BACKDROP_SEED);  // off: a still start screen, for the UI checks (a software renderer draws the world too slowly)
     try { joinId = parseInvite(location.hash); } catch (err) { fileError = err.message; } // an invite link: the Join card; a damaged one says so on the title screen
     if (params.get("view") && game.world) openDialog(params.get("view"));
@@ -498,7 +542,7 @@
   }
 
   /** What to start again if the page comes back from the back/forward cache: a world's save text, "title", or null (nothing). */
-  let resumeAs = null;
+  let resumeAs = null, resumeId = null;
 
   /**
    * Command. The page goes into the back/forward cache (pagehide, persisted): stops the world, which terminates every worker (world, far
@@ -514,7 +558,7 @@
     resumeAs = null;
     endSession(sessionStorage); // closing the page is not a crash (crashguard.js)
     if (!e.persisted || !game.world) return;
-    try { resumeAs = playing && !game.net.store ? JSON.stringify(toSaveObject(game.snapshot())) : "title"; }
+    try { resumeAs = playing && !game.net.store ? JSON.stringify(toSaveObject(game.snapshot())) : "title"; resumeId = worldId; }
     finally { game.stopWorld(); }  // the workers go even if the snapshot throws (the error still shows)
   }
 
@@ -522,7 +566,7 @@
   function pageShown(e) {
     if (!e.persisted || resumeAs === null) return;
     const saved = resumeAs; resumeAs = null;
-    if (saved === "title") newWorld(); else startWorld(fromSaveObject(JSON.parse(saved)));
+    if (saved === "title") newWorld(); else startWorld(fromSaveObject(JSON.parse(saved)), {id: resumeId});
   }
 
   function respawn() { game.respawn(); dead = false; game.setUiOpen(false); game.resume(); }
@@ -647,7 +691,7 @@
     {#if !playing && !game}
       <div class="overlay scrim"><LoadBar title="Loading the game" fraction={boot.fraction} label={boot.label} /></div>
     {:else if !playing}
-      <Title onstart={startWorld} onopen={openFile} oncontinue={continueAutosave} continueText={autosaved ? continueLabel(autosaved, Date.now()) : ""} ononline={() => openDialog("online")} error={fileError} />
+      <Title onstart={spec => startWorld(spec)} ondemo={spec => startWorld(spec, {id: null})} onopen={openFile} oncontinue={continueWorld} onworlds={() => { loadWorlds(); worldsOpen = true; }} continueText={worldList[0] ? continueLabel(worldList[0], Date.now()) : ""} ononline={() => openDialog("online")} error={fileError} />
     {:else if !hud || hud.loading}
       {#if !quietLoad || quietBarDue}<div class="overlay scrim"><LoadBar title="Loading the world" fraction={worldLoad.fraction} label={worldLoad.label} /></div>{/if}
     {:else if dead}
@@ -681,10 +725,12 @@
 {#if dialog === "settings" && game}{#await import("./Settings.svelte") then {default: Settings}}<Settings bind:this={settingsRef} {game} onclose={closed} />{/await}{/if}
 {#if dialog === "help" && game}{#await import("./Help.svelte") then {default: Help}}<Help bind:this={helpRef} {bindings} onclose={closed} />{/await}{/if}
 {#if joinId && game}{#await import("./Join.svelte") then {default: Join}}<Join net={netState} onjoin={joinHosted} oncancel={cancelJoin} />{/await}{/if}
-{#if dialog === "online" && game}{#await import("./Online.svelte") then {default: Online}}<Online bind:this={onlineRef} {game} net={netState} {playing} onclose={closed} onplay={playOnline} onleave={newWorld} />{/await}{/if}
+{#if worldsOpen}{#await import("./Worlds.svelte") then {default: Worlds}}<Worlds store={worlds} onclose={() => { worldsOpen = false; loadWorlds(); }} onplay={id => playWorld(id)} onhost={id => playWorld(id, true)} />{/await}{/if}
+{#if dialog === "online" && game}{#await import("./Online.svelte") then {default: Online}}<Online bind:this={onlineRef} {game} net={netState} {playing} worldName={worldId ? worldList.find(w => w.id === worldId)?.name ?? "" : ""} onclose={closed} onplay={playOnline} onhost={hostWorld} onleave={newWorld} />{/await}{/if}
 {#if dialog === "book" && game && dialogData.tome}{#await import("./Tome.svelte") then {default: Tome}}<Tome bind:this={bookRef} {game} id={dialogData.tome} onclose={closed} />{/await}{:else if dialog === "book" && game}{#await import("./Book.svelte") then {default: Book}}<Book bind:this={bookRef} {game} id={dialogData.id} lectern={dialogData.lectern} note={dialogData.note} onclose={closed} />{/await}{/if}
 {#if dialog === "trade" && game && sheet}{#await import("./Trade.svelte") then {default: Trade}}<Trade bind:this={tradeRef} {game} {sheet} offers={dialogData.offers} shop={dialogData.shop} card={dialogData.card} readables={dialogData.readables} ontalk={dialogData.talkWith ? () => game.talks.open(dialogData.talkWith) : null} onclose={closed} />{/await}{/if}
 {#if dialog === "townboard" && game}{#await import("./TownBoard.svelte") then {default: TownBoard}}<TownBoard bind:this={townBoardRef} {game} boardId={dialogData.id} onclose={closed} />{/await}{/if}
+{#if dialog === "frontiertown" && game}{#await import("./FrontierTown.svelte") then {default: FrontierTown}}<FrontierTown game={game} townId={dialogData.town} tab={dialogData.tab} onclose={closed} />{/await}{/if}
 {#if dialog === "gatedial" && game}{#await import("./GateDial.svelte") then {default: GateDial}}<GateDial bind:this={gateDialRef} {game} onclose={closed} />{/await}{/if}
 {#if dialog === "elevator" && game}{#await import("./Elevator.svelte") then {default: Elevator}}<Elevator bind:this={elevatorRef} floors={dialogData.floors} pick={dialogData.pick} onclose={closed} />{/await}{/if}
 {#if dialog === "cabinet" && game}{#await import("./Cabinet.svelte") then {default: Cabinet}}<Cabinet bind:this={cabinetRef} cabinet={dialogData} onclose={closed} />{/await}{/if}

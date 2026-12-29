@@ -23,7 +23,8 @@ check("a sky coaster is planned", !!plan);
 const {course, ranges} = plan.coaster, track = trackOfCourse(course), P = track.P;
 check(`long: ${plan.coaster.length} blocks`, plan.coaster.length >= MIN_LENGTH);
 const ys = P.map(p => p[1]);
-check("tall: some of it more than 100 blocks over its start", Math.max(...ys) - P[0][1] > 100, `${(Math.max(...ys) - P[0][1]).toFixed(0)} up`);
+// islands now float at varied altitudes (variety295), so the start may already be high: the ride is tall when its rail spans over 100 blocks of height
+check("tall: the rail spans more than 100 blocks of height", Math.max(...ys) - Math.min(...ys) > 100, `${(Math.max(...ys) - Math.min(...ys)).toFixed(0)} span`);
 check("it is built of several segments", plan.parts.length > 10, `${plan.parts.length}`);
 
 /* the stations are on island rock */

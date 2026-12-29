@@ -50,7 +50,7 @@ export function withInteriors(terrain) {
   let neutral = null; // the climate numbers of the world's own middle column: the weather reads humid/season/etc. from the profile of the column the player stands in (its biome stays the middle column's, which the weather knows), and a profile without them gives it NaN (a frozen frame)
   const profileInRegion = () => neutral ??= {...terrain.profile(0, 0), h: FLOOR};
   const own = {
-    generateColumn: {value: (cx, cz, extras) => columnInRegion(cx, cz) ? interiorColumn(cx, cz) : terrain.generateColumn(cx, cz, extras)},
+    generateColumn: {value: (cx, cz, extras, onProgress) => columnInRegion(cx, cz) ? interiorColumn(cx, cz) : terrain.generateColumn(cx, cz, extras, onProgress)},
     surfaceY: {value: (x, z) => inRegion(x, z) ? FLOOR : terrain.surfaceY(x, z)},
     biomeAt: {value: (x, z) => inRegion(x, z) ? TARDIS_BIOME : terrain.biomeAt(x, z)},
     profile: {value: (x, z) => inRegion(x, z) ? profileInRegion() : terrain.profile(x, z)},

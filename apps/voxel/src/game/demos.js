@@ -20,6 +20,7 @@ import {LOWTIDE_DEMOS} from "./worlds/lowtide/demos.js";
 import {CINDER_DEMOS} from "./worlds/cinder/demos.js";
 import {AMATERIA_DEMOS} from "./worlds/amateria/demos.js";
 import {FRONT_DEMOS} from "./front/demos.js";
+import {FRONTIER_DEMOS} from "./frontier/world/demos.js";
 import {FLEET_DEMOS, GIANT_DEMOS, PLACE_DEMOS, CALM_PLACE_DEMOS} from "./warp/finddemos.js";
 import {AIRPORT_DEMOS} from "./airport/demo.js";
 import {tierSet} from "./armor/catalog.js";
@@ -489,7 +490,7 @@ export const DEMO_GROUPS = [
   ["Backrooms and other levels", LIMINAL_DEMOS], // the Yellow Rooms, the field stair mall, the levels (liminal/)
   ["The Tardis", TARDIS_DEMOS], // a police box on the grass whose door opens onto a bigger inside, and the console room itself (tardis/)
   ["Danger zones and dungeons", [...BESTIARY_DEMOS, ...DINO_DEMOS, ...VAMPIRE_DEMOS, ...DUNGEON_DEMOS, ...PLACE_DEMOS]], // safari, bandit camp, pirate cove, dragon crag, Dinosaur Valley, the vampire castle, a dungeon of each kind
-  ["Adventure worlds", [...LOWTIDE_DEMOS, ...CINDER_DEMOS, ...AMATERIA_DEMOS]], // Low Tide (the sea drains and returns), the Cinderlands, Amateria (a Myst-style Age)
+  ["Adventure worlds", [...LOWTIDE_DEMOS, ...CINDER_DEMOS, ...AMATERIA_DEMOS, ...FRONTIER_DEMOS]], // Low Tide (the sea drains and returns), the Cinderlands, Amateria (a Myst-style Age), the Frontier (a pre-simulated economy: frontier/world/)
   ["The Front", [...FRONT_DEMOS, ...FLEET_DEMOS]], // a military campaign, one demo per mission (front/demos.js)
   ["Space", SPACE_DEMOS], // spaceships, the Moon, cube worlds (space/demos.js)
   ["Buddies and the arena", [...BUDDY_DEMOS, ...ARENA_DEMOS]], // the Buddy Meadow and the gyms, the Tank Arena

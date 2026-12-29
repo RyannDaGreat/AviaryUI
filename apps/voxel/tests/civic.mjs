@@ -19,6 +19,7 @@ import {treasuryAfter, steadyTreasury, taxOn, TAX_RATE, dailyIncome} from "../sr
 import {postings, postedDays, HUNT_TARGETS, WINDOW_DAYS, compass, dayOfPosting} from "../src/game/shops/quests.js";
 import {perkText, neighboursOf, settlementId} from "../src/game/shops/civic.js";
 import {townBoardKey} from "../src/game/shops/boardblock.js";
+import {blockRect} from "../src/game/structures/town.js";
 import {LiteWorld} from "./lite_world.mjs";
 
 let failures = 0;
@@ -93,7 +94,8 @@ const world = new LiteWorld(gen.seed);
   for (let x = cx - 5; x <= cx + 5; x++) for (let z = cz - 5; z <= cz + 5; z++) for (let y = L; y <= L + 3; y++) if (blocks[world.getBlock(x, y, z)]?.townBoard) plaza++;
   check(plaza === 1, "one Town Board stands on the plaza", `${plaza}`);
   let hallBoards = 0;
-  for (let x = cx - 12; x <= cx + 12; x++) for (let z = cz - 30; z <= cz - 12; z++) for (let y = L; y <= L + 3; y++) if (blocks[world.getBlock(x, y, z)]?.townBoard) hallBoards++;
+  const hallBlock = plan.blocks.find(b => b.kind === "hall"), [hx0, hz0, hx1, hz1] = blockRect(cx, cz, hallBlock.bi, hallBlock.bj); // the hall turns with the town (variety295), so ask the plan where it is
+  for (let x = hx0 - 3; x <= hx1 + 3; x++) for (let z = hz0 - 3; z <= hz1 + 3; z++) for (let y = L; y <= L + 3; y++) if (blocks[world.getBlock(x, y, z)]?.townBoard) hallBoards++;
   check(hallBoards >= 1, "and one in the town hall", `${hallBoards}`);
 }
 

@@ -16,6 +16,7 @@ import {cityRowKind, CITY_ROW_SHOPS} from "../shops/placement.js";
 import {lookFor} from "../doors/palettes.js";
 import {planStore, storeSide} from "../superstore/index.js";
 import {drawStreetMarket} from "./citymarket.js";
+import {cityCharacter, towerFloors, crownOf} from "./skyline.js";
 import {drawAquarium, aquariumView} from "./aquarium.js";
 import {drawTower, drawMall, drawGreatLantern, drawCityGarden, floorsFor, mallArcadeView, TOP_LIMIT, STOREY} from "./citybuildings.js";
 
@@ -32,7 +33,8 @@ export const PLATEAU = 90, BLEND = 14, CLEAR_ABOVE = 70;
 /** Lamp posts stand every LAMP_SPACING blocks along a sidewalk, LAMP_OFFSET blocks after the crossing. */
 const LAMP_SPACING = 11, LAMP_OFFSET = 5;
 /** Taller towers near the middle: wanted storeys by block ring (distance in blocks from the Great Lantern block). */
-const FLOORS_BY_RING = {1: [11, 4], 2: [7, 4], 3: [4, 3]};
+/** A midrise block has this share of the floors its place would give a tower, and never fewer than MIDRISE_MIN. */
+const MIDRISE_SHARE = 0.5, MIDRISE_MIN = 3;
 const PIERS = ["basalt_brick", "chalk_brick", "deep_brick", "stone_brick", "slate_tile"];
 /** Shares (percent, cumulative) of tower, shop rows and mid-rise blocks among the outer blocks; the rest are gardens. */
 const OUTER_SHARES = [40, 65, 80];
@@ -106,6 +108,7 @@ export function isCityLamp(dx, dz) {
  * @param {number} bi - block x index
  * @param {number} bj - block z index
  * @param {number} h - uint32 hash of the block
+ * @param {number[]} [mix] - cumulative shares of the outer blocks that are towers, rows and midrises (skyline.js BLOCK_MIXES); the district's own mix
  *
  * @example blockKind(0, 0, 5) // "lantern"
  * @example blockKind(1, 0, 5) // "mall"
@@ -113,7 +116,7 @@ export function isCityLamp(dx, dz) {
  * @example blockKind(0, 1, 5) // "aquarium"
  * @example blockKind(1, 1, 5) // "tower"
  */
-export function blockKind(bi, bj, h) {
+export function blockKind(bi, bj, h, mix = OUTER_SHARES) {
   const ring = Math.max(Math.abs(bi), Math.abs(bj));
   if (!ring) return "lantern";
   if (bi === 1 && bj === 0) return "mall";
@@ -121,7 +124,7 @@ export function blockKind(bi, bj, h) {
   if (bi === 0 && bj === 1) return "aquarium"; // the block south of the Great Lantern, its front door facing the plaza (aquarium.js)
   if (ring === 1) return "tower";
   const roll = h % 100;
-  return roll < OUTER_SHARES[0] ? "tower" : roll < OUTER_SHARES[1] ? "rows" : roll < OUTER_SHARES[2] ? "midrise" : "garden";
+  return roll < mix[0] ? "tower" : roll < mix[1] ? "rows" : roll < mix[2] ? "midrise" : "garden";
 }
 
 /** A district has at least this many blocks of shop rows: 6 blocks of 6 shops go along all of the shop kinds (shops/placement.js cityRowKind), so a city has every kind. */
@@ -131,11 +134,11 @@ const MIN_ROW_BLOCKS = 6;
  * Query. The blocks (as "bi,bj") of a district that are shop rows: those the dice made, and as many more outer blocks (in reading order) as it takes
  * to reach MIN_ROW_BLOCKS.
  */
-function rowBlockCells(gen, cx, cz) {
+function rowBlockCells(gen, cx, cz, mix) {
   const rows = new Set(), spare = [];
   for (let bj = -RADIUS_BLOCKS; bj <= RADIUS_BLOCKS; bj++) for (let bi = -RADIUS_BLOCKS; bi <= RADIUS_BLOCKS; bi++) {
     if (Math.hypot(bi, bj) > RADIUS_BLOCKS + ROUND_OFF || Math.max(Math.abs(bi), Math.abs(bj)) < 2) continue;
-    const kind = blockKind(bi, bj, hash3(gen.seed, cx + bi * PITCH, cz + bj * PITCH, SALT) >>> 3);
+    const kind = blockKind(bi, bj, hash3(gen.seed, cx + bi * PITCH, cz + bj * PITCH, SALT) >>> 3, mix);
     if (kind === "rows") rows.add(`${bi},${bj}`); else spare.push(`${bi},${bj}`);
   }
   for (const key of spare) if (rows.size < MIN_ROW_BLOCKS) rows.add(key);
@@ -192,17 +195,18 @@ export function planCity(gen, spec) {
   parts.push({rect, draw: b => levelTerrain(b, discTarget(cx, cz, L, PLATEAU, BLEND), CLEAR_ABOVE)});
   parts.push({rect: [cx - reach, cz - reach, cx + reach, cz + reach], draw: b => drawStreets(gen, b, cx, cz, L, reach)});
   const lanternHeight = Math.min(LANTERN_HEIGHT, TOP_LIMIT - L - LANTERN_HEADROOM);
-  const rowCells = rowBlockCells(gen, cx, cz);
+  const character = cityCharacter(hash3(gen.seed, cx, cz, SALT), PIERS.length), rowCells = rowBlockCells(gen, cx, cz, character.mix);
   let rowBlocks = 0;
   const flags = flagRow(hash3(gen.seed, cx, cz, SALT), PLAZA_FLAGS.length, PLAZA_FIRST); // the plaza's flags: the lantern block is the middle block (bi = bj = 0), drawn from this very seed below
   const shopKinds = new Set(); // the shop kinds of the district's shop row blocks
+  const blocks = []; // what each block is, for the variety measurement (tests/variety295.mjs): {bi, bj, kind, floors, hw, pier}
   for (let bj = -RADIUS_BLOCKS; bj <= RADIUS_BLOCKS; bj++) for (let bi = -RADIUS_BLOCKS; bi <= RADIUS_BLOCKS; bi++) {
     if (Math.hypot(bi, bj) > RADIUS_BLOCKS + ROUND_OFF) continue;
-    const bx = cx + bi * PITCH, bz = cz + bj * PITCH, seed = hash3(gen.seed, bx, bz, SALT), kind = rowCells.has(`${bi},${bj}`) ? "rows" : blockKind(bi, bj, seed >>> 3);
+    const bx = cx + bi * PITCH, bz = cz + bj * PITCH, seed = hash3(gen.seed, bx, bz, SALT), kind = rowCells.has(`${bi},${bj}`) ? "rows" : blockKind(bi, bj, seed >>> 3, character.mix);
     const pad = BLOCK_HALF + 3, brect = [bx - pad, bz - pad, bx + pad, bz + pad], ring = Math.max(Math.abs(bi), Math.abs(bj));
     const pier = pick(PIERS, seed >>> 5), shop = (seed >>> 9) & 1 ? pick(SHOP_KEYS, seed >>> 11) : null;
     const frame = b => makeFrame(b, bx, bz, 0);
-    let draw;
+    let draw, tower = null;
     if (kind === "lantern") draw = b => {
       const f = frame(b);
       drawGreatLantern(f, L, lanternHeight);
@@ -215,11 +219,12 @@ export function planCity(gen, spec) {
     else if (kind === "market") draw = b => drawStreetMarket(b, frame(b), L, seed);
     else if (kind === "rows") { const rowIdx = rowBlocks++; draw = b => drawShopRows(gen, b, frame(b), L, seed, rowIdx); for (let i = 0; i < CITY_ROW_SHOPS; i++) shopKinds.add(cityRowKind(rowIdx, i).key); }
     else {
-      const [base, spread] = FLOORS_BY_RING[Math.min(ring, RADIUS_BLOCKS)] ?? FLOORS_BY_RING[RADIUS_BLOCKS];
-      const floors = floorsFor(L, kind === "midrise" ? FLOORS_BY_RING[RADIUS_BLOCKS][0] + (seed >>> 13) % FLOORS_BY_RING[RADIUS_BLOCKS][1] : base + (seed >>> 13) % spread);
-      const hw = 5 + (seed >>> 15) % 3;
-      draw = b => drawTower(gen, frame(b), {L, hw, floors, pier, shop, seed});
+      const wanted = towerFloors(character, bi, bj, seed >>> 13), floors = floorsFor(L, kind === "midrise" ? Math.max(MIDRISE_MIN, Math.round(wanted * MIDRISE_SHARE)) : wanted);
+      const hw = character.hwBase + ((seed >>> 15) & 1), towerPier = PIERS[character.piers[(seed >>> 5) & 1]], crown = crownOf(seed >>> 7);
+      draw = b => drawTower(gen, frame(b), {L, hw, floors, pier: towerPier, shop, seed, crown});
+      tower = {floors, hw, pier: towerPier, crown: crown.kind};
     }
+    blocks.push({bi, bj, kind, ...tower});
     parts.push({rect: brect, draw});
   }
   parts.push({rect: [cx - reach, cz - reach, cx + reach, cz + reach], draw: b => clearRoads(b, cx, cz, L, reach)}); // after the blocks: nothing hangs into a lane
@@ -231,5 +236,5 @@ export function planCity(gen, spec) {
   }
   const launch = {x: cx + (RADIUS_BLOCKS + 1) * PITCH, z: cz, radius: PITCH / 2};
   const arcadeView = mallArcadeView(cx + PITCH, cz, L), aquarium = aquariumView(cx, cz + PITCH, L), streetView = {x: cx + PITCH / 2 + 0.5, y: L + 1, z: cz + STREET_VIEW_BLOCKS * PITCH + 0.5, yaw: 0, pitch: STREET_VIEW_PITCH, focus: {at: [cx + PITCH / 2 + 0.5, L + STREET_FOCUS_HEIGHT, cz + STREET_VIEW_BLOCKS * PITCH - STREET_FOCUS_AHEAD], size: 3}};
-  return {rect, parts, centre: [cx, cz], radius: full, level: L, kind: "city", corridor: coasterCorridor(cx, cz), flags, culture: "market", slots: {launch}, storey: STOREY, storeView, storeViews, arcadeView, aquariumView: aquarium, streetView, shopKinds: [...shopKinds]};
+  return {rect, parts, centre: [cx, cz], radius: full, level: L, kind: "city", corridor: coasterCorridor(cx, cz), flags, culture: "market", slots: {launch}, storey: STOREY, storeView, storeViews, arcadeView, aquariumView: aquarium, streetView, shopKinds: [...shopKinds], blocks};
 }

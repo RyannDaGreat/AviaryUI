@@ -72,11 +72,14 @@ const SQUARE_GNOMES = [[-3, 2], [3, -2], [2, 3]];
 export const CHARACTERS = {
   merchants: {hw: [2, 3, 3], d: [6, 7, 8], storeys: [[2, 3], [3, 3]], modes: [["jetty", 3], ["plain", 1]], gap: 1, yard: [0, 1], gapAfter: [0, 0, 1], ages: [1, 2, 2], flat: 0.4, chimney: 0.6, balcony: 0.35, leanTo: 0.1, attach: 1, sideOn: 0},
   terrace: {hw: [1, 2, 2], d: [4, 5, 6, 7], storeys: [[2, 4], [3, 2], [1, 1]], modes: [["plain", 2], ["jetty", 2]], gap: 0, yard: [0, 1], gapAfter: [0, 0, 0, 1, 3], ages: [0, 1, 2, 2], flat: 0.2, chimney: 0.5, balcony: 0.2, leanTo: 0, attach: 1, sideOn: 0.2},
-  cottages: {hw: [1, 1, 2], d: [3, 4, 5], storeys: [[1, 5], [2, 1]], modes: [["plain", 1]], gap: 1, yard: [1, 3], gapAfter: [1, 2, 3, 5, 7], ages: [0, 1, 1, 2], flat: 0, chimney: 0.8, balcony: 0, leanTo: 0.35, attach: 0.8, sideOn: 0.5},
+  cottages: {hw: [1, 1, 2, 2], d: [3, 4, 5, 6], storeys: [[1, 5], [2, 1]], modes: [["plain", 1]], gap: 1, yard: [1, 3], gapAfter: [1, 2, 3, 5, 7], ages: [0, 1, 1, 2], flat: 0, chimney: 0.8, balcony: 0, leanTo: 0.35, attach: 0.8, sideOn: 0.5},
   farmsteads: {hw: [2, 3], d: [6, 7, 8, 9], storeys: [[1, 3], [2, 2]], modes: [["plain", 3], ["jetty", 1]], gap: 1, yard: [1, 3], gapAfter: [3, 5, 8], ages: [0, 1, 2], flat: 0, chimney: 0.75, balcony: 0.1, leanTo: 0.4, attach: 0, sideOn: 0.5},
+  // variety295: two more kinds of house so that a village has more than one size class of cottage and farm: a long low house (barn-house, hall), and a manor of the biggest family on the lane
+  longhouses: {hw: [2, 2, 3], d: [9, 10, 11, 12], storeys: [[1, 4], [2, 1]], modes: [["plain", 1]], gap: 1, yard: [1, 2], gapAfter: [2, 4, 6], ages: [0, 1, 2], flat: 0, chimney: 0.9, balcony: 0, leanTo: 0.3, attach: 0, sideOn: 0.6},
+  manors: {hw: [3, 4, 4], d: [8, 9, 10], storeys: [[2, 3], [3, 2]], modes: [["plain", 2], ["jetty", 1]], gap: 1, yard: [2, 3], gapAfter: [3, 5, 8], ages: [0, 1], flat: 0.1, chimney: 1, balcony: 0.3, leanTo: 0.1, attach: 0, sideOn: 0.3},
 };
 /** Characters by where a stretch of lane lies: on the square, the inner stretch of a road, its outer stretch, a side lane. */
-const CHARACTER_BY_PLACE = {rim: ["merchants", "terrace"], inner: ["merchants", "terrace", "terrace", "cottages"], outer: ["cottages", "farmsteads", "cottages"], side: ["cottages", "terrace", "farmsteads", "cottages"]};
+const CHARACTER_BY_PLACE = {rim: ["merchants", "terrace", "manors"], inner: ["merchants", "terrace", "terrace", "cottages", "manors"], outer: ["cottages", "farmsteads", "cottages", "longhouses"], side: ["cottages", "terrace", "farmsteads", "cottages", "longhouses"]};
 /** Small plots by place, with weights: [[kind, weight], ...]. */
 const INFILL = {inner: [["garden", 3], ["bench", 1], ["woodpile", 2], ["haystack", 1]], outer: [["garden", 2], ["field", 3], ["woodpile", 1], ["haystack", 2]]};
 

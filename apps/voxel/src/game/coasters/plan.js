@@ -241,8 +241,9 @@ export function planOfCourse(gen, course, opts = {}) {
       draw: bld => {
         for (const g of mine) drawReturnGate(bld, g); // before the rest: the stations' own deck and the bore are drawn over it where they meet
         if (hell) hell.drawSegment(bld, k); // its own stops, the bore, the seal of the bore in water and lava and the posts (hell_draw.js)
-        else carve(bld, trackOf(k, [a, b]), topOf);
-        if (bld.era >= ERA_COASTER_FIT && bld.standing) sealBuildings(bld, track, a, b, standing.get(k) ?? standing.set(k, bld.standing(rectOf(track, a, b))).get(k)); // where the bore meets a building, its wall closes round the tunnel
+        const seal = bld.era >= ERA_COASTER_FIT && bld.standing ? sealBuildings(bld, track, a, b, standing.get(k) ?? standing.set(k, bld.standing(rectOf(track, a, b))).get(k)) : null; // where the bore meets a building, its wall closes round the tunnel: read before the carve, which removes a tower's roof in the bore
+        if (!hell) carve(bld, trackOf(k, [a, b]), topOf);
+        seal?.();
         if (hell) return;
         if (opts.hoops) drawHoops(bld, track, {...HOOPS_RUN, from: HOOPS_RUN.at * track.length}); // a forced request that asks for them (R276); natural coasters have none, so no world changes
         supportsHere().draw(bld);

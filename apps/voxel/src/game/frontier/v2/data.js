@@ -1,0 +1,170 @@
+// Frontier v2 constants. Every number here is invented and NOT approved by the owner (report section 16).
+// v2 design (report section 18): towns allocate labor from shortages; producers are paid on output by the town store;
+// food is rationed from the store (money buys comforts, not survival); births follow smooth bed and food slack.
+
+/** Goods are integer centi-units (Q per unit) so the goods ledger balances exactly. */
+export const Q = 100;
+export const DAYS_PER_YEAR = 12;
+/** Season of a day of the year (4 seasons of 3 days). */
+export const SEASON_DAYS = 3;
+
+// ---- goods: base price (coin per unit), food value (meals per unit), spoil share per day, stock target in days of use
+export const GOODS = ["grain", "fish", "bread", "wood", "plank", "stone", "ore", "tools", "paper", "fireworks"];
+export const G = Object.fromEntries(GOODS.map((g, i) => [g, i]));
+export const GOOD = {
+  grain:     {base: 2,  food: 1,   spoil: 0.005, cover: 8},
+  fish:      {base: 3,  food: 1.2, spoil: 0.04,  cover: 6},
+  bread:     {base: 6,  food: 2.5, spoil: 0.03,  cover: 4},
+  wood:      {base: 2,  food: 0,   spoil: 0,     cover: 8},
+  plank:     {base: 5,  food: 0,   spoil: 0,     cover: 8},
+  stone:     {base: 3,  food: 0,   spoil: 0,     cover: 8},
+  ore:       {base: 4,  food: 0,   spoil: 0,     cover: 8},
+  tools:     {base: 15, food: 0,   spoil: 0,     cover: 10},
+  paper:     {base: 4,  food: 0,   spoil: 0,     cover: 8},
+  fireworks: {base: 20, food: 0,   spoil: 0,     cover: 12},
+};
+export const FOODS = [G.grain, G.fish, G.bread];
+/** Smallest use per resident per day a stock target is computed from (a good nobody uses yet still keeps a little stock). */
+export const USE_FLOOR = {grain: 0.1, fish: 0.05, bread: 0.05, wood: 0.1, plank: 0.05, stone: 0.05, ore: 0.02, tools: 0.01, paper: 0.01, fireworks: 0};
+
+// ---- jobs: out good, inputs per unit out, site resource, base units per worker-day, workplace kind, uses tools
+export const JOBS = ["farmer", "fisher", "baker", "woodcutter", "sawyer", "quarrier", "miner", "smith", "papermaker", "scribe", "pyrotechnist",
+  "builder", "trader", "guard", "musician", "idle"];
+export const J = Object.fromEntries(JOBS.map((j, i) => [j, i]));
+export const JOB = {
+  farmer:       {out: "grain", inputs: {}, site: "fertile", base: 5.0, tools: true},
+  fisher:       {out: "fish", inputs: {}, site: "fish", base: 4.0, tools: true},
+  baker:        {out: "bread", inputs: {grain: 2}, site: null, base: 3.0, tools: false},
+  woodcutter:   {out: "wood", inputs: {}, site: "forest", base: 5.0, tools: true},
+  sawyer:       {out: "plank", inputs: {wood: 1}, site: null, base: 4.0, tools: true},
+  quarrier:     {out: "stone", inputs: {}, site: "stone", base: 4.0, tools: true},
+  miner:        {out: "ore", inputs: {}, site: "ore", base: 3.0, tools: true},
+  smith:        {out: "tools", inputs: {ore: 1, wood: 0.5}, site: null, base: 1.0, tools: false},
+  papermaker:   {out: "paper", inputs: {wood: 1}, site: null, base: 3.0, tools: false},
+  scribe:       {out: null, inputs: {paper: 0.5}, site: null, base: 0, tools: false},
+  pyrotechnist: {out: "fireworks", inputs: {paper: 1, ore: 0.5}, site: null, base: 1.0, tools: false},
+  builder:      {out: null, service: true},
+  trader:       {out: null, service: true},
+  guard:        {out: null, service: true},
+  musician:     {out: null, service: true},
+  idle:         {out: null, service: true},
+};
+/** Producing job of each good (one maker per good in v2). */
+export const MAKER = Object.fromEntries(JOBS.filter(j => JOB[j].out).map(j => [JOB[j].out, J[j]]));
+/**
+ * Site capacity: a site job's output per worker falls as 1 / (1 + workers / SITE_K), so a field or fishing ground has a natural
+ * carrying capacity (total output tends to base x richness x SITE_K; no hard cap). SITE_K = workers at which each yields half.
+ */
+export const SITE_K = 15;
+/** A town with no such site at all still works it at this richness (gathering, small pits): every chain has a bootstrap path. */
+export const POOR_SITE = 0.15;
+/** Output multiplier for a worker in a workplace slot (others work by hand at 1). */
+export const WORKPLACE_MULT = 1.4;
+export const WORKPLACE_SLOTS = 4;
+/** Tool wear per tool-using worker-day and the output bonus while the town has tools. */
+export const TOOL_WEAR = 1 / 30, TOOL_BONUS = 1.25;
+/** Farm output by season (spring, summer, autumn, winter); averages 1. */
+export const FARM_SEASON = [1.0, 1.3, 1.2, 0.5];
+/** Skill factor 0.6 + 0.8 x skill / 100 (a master yields about 2.3x a novice). */
+export const SKILL_BASE = 0.6, SKILL_SPAN = 0.8;
+export const SKILL_GAIN = 0.35, BOOK_MULT = 3;
+
+// ---- labor allocation (the town's job board)
+/** Days over which a town wants to close a stock gap (a slow controller: no overshoot). */
+export const ADJUST_DAYS = 10;
+/** Workers moved to a new job per town per day: at least 1, else this share of the workforce (damping). */
+export const MOVE_SHARE = 0.03;
+/** Days of backlog builders aim to clear. */
+export const BUILD_HORIZON = 12;
+export const WORK_AGE = [16, 70];
+
+// ---- people
+export const ADULT_AGE = 18;
+/** Meals per day by age group: child, adult, elder (70+). */
+export const MEALS = {child: 0.6, adult: 1, elder: 0.8};
+/** Firewood per resident per day by season (winter burns more). */
+export const HEAT_WOOD = [0.08, 0.04, 0.08, 0.2];
+/** Death hazard per year: DEATH_BASE + DEATH_AGE * (age - 30)^2 past age 30. */
+export const DEATH_BASE = 0.003, DEATH_AGE = 0.00006;
+export const STARVE_DAYS = 3, STARVE_P = 0.25;
+/** Births per married woman of 18-42 per year at full bed and food slack; falls with each living child. */
+export const BIRTH_RATE = 0.45, FERTILE = [18, 42], KID_DAMP = 0.35;
+/** Slack: factor = clamp01(0.5 + (ratio - 1) / SLACK_SPAN); ratio = beds / residents or food stock / target. A probability factor, so 0..1. */
+export const SLACK_SPAN = 0.2;
+export const MARRY_RATE = 0.6, MARRY_GAP = 12;
+export const START_COIN = 30;
+/**
+ * Coin a person keeps, and the share of coin above it a household spends each day at the town's market and inns (back to the treasury).
+ * The town pays for public works out of what people spend, so this is what keeps money going round.
+ */
+export const COMFORT_BUFFER = 20, SPEND = 0.15;
+/** Days of food in store at which births are no longer held back by food (half rate at half of it). */
+export const BIRTH_FOOD_DAYS = 4;
+/** Treasury per resident at which the town price level is 1 (level = 0.5 + T / (T + target), so 0.5..1.5). */
+export const TREASURY_PER_HEAD = 40;
+/** Moving between towns: chance per household-year to look, and the attraction edge needed to go. */
+export const MOVE_P = 0.08, MOVE_EDGE = 0.25;
+/** Years a household stays after moving before it looks again (no ping-pong between two towns). */
+export const MOVE_STAY_YEARS = 5;
+
+// ---- buildings (cost in units, labor in builder-days, plots)
+export const HOUSE_BEDS = 5;
+export const BUILD = {
+  house:     {plots: 1, cost: {plank: 10, stone: 4}, labor: 6},
+  workplace: {plots: 1, cost: {plank: 12, stone: 6}, labor: 8},
+  tavern:    {plots: 1, cost: {plank: 15, stone: 5}, labor: 10},
+  hall:      {plots: 1, cost: {plank: 30, stone: 40, tools: 2}, labor: 30},
+  library:   {plots: 2, cost: {plank: 20, stone: 20}, labor: 20},
+};
+/** Repairs cost this share of a new building. */
+export const REPAIR_SHARE = 0.5;
+export const BASE_PLOTS = 20, RING_PLOTS = 12;
+/** Wall ring n (1, 2, ...) costs n times this. */
+export const RING_COST = {stone: 40, labor: 30};
+/** Town stages by residents, with a step down at STAGE_DOWN of the threshold (hysteresis). */
+export const STAGES = ["hamlet", "village", "town", "city"];
+export const STAGE_AT = [0, 15, 35, 70], STAGE_DOWN = 0.75;
+/** Musician places per venue. */
+export const VENUE_SLOTS = {tavern: 1, hall: 2};
+
+// ---- roads and trade
+export const SEG_BLOCKS = 25, SEG_LABOR = 2, SEG_STONE = 1;
+/** Walking speed in blocks per day on a trail and on a built road; carry per trip on foot and by cart (all segments built). */
+export const TRAIL_SPEED = 150, ROAD_SPEED = 300, CARRY_FOOT = 25, CARRY_CART = 120;
+/** A trip is taken when its margin is at least this many days of the trader's wage. */
+export const TRADE_MIN_DAYS = 1;
+/** Share of the price gap the trader keeps as a fee (paid by the buying town). */
+export const TRADER_CUT = 0.3;
+/** Margin a buying town needs over the selling town's price to bother (handling and spoilage). */
+export const TRADE_MARGIN = 0.15;
+
+// ---- danger
+/** Camp formation per edge per year, scaled up by traffic; raid chance per caravan trip at full camp strength. */
+export const CAMP_P = 0.06, TRAFFIC_REF = 50, CAMP_STRENGTH = 6, RAID_P = 0.35;
+/** Camp strength removed per guard-day of patrol by the two end towns. */
+export const CLEAR_RATE = 0.08;
+/** Threat (coin value lost to raids) per guard a town wants, and its decay per day. */
+export const THREAT_PER_GUARD = 40, THREAT_DECAY = 0.97;
+/** Hazards per year by biome. Severity is a heavy-tailed share of buildings destroyed. */
+export const HAZARDS = [
+  {kind: "tornado", biome: "plains", rate: 0.3},
+  {kind: "storm", biome: "coast", rate: 0.3},
+];
+/** Fire chance per workplace per year. */
+export const FIRE_P = 0.01;
+/** Zombie nights per year by biome (each may hurt one person; every wall ring halves it). */
+export const ZOMBIE_RATE = {plains: 0.2, forest: 0.4, hills: 0.5, coast: 0.2, desert: 0.6, snow: 0.6};
+
+// ---- culture
+export const MUSIC_TRAIT_P = 0.12, PRACTICE_GAIN = 0.25, HIRE_SKILL = 30, MILESTONES = [30, 50, 70];
+/** Ticket per evening show, and the share of residents with spare coin who go. */
+export const TICKET = 1, ATTEND_P = 0.25, PERFORMANCE_EVERY = 6;
+/** Days of a scribe's work per book at skill factor 1; libraries want a book per this many residents. */
+export const BOOK_DAYS = 10, BOOK_PER_RESIDENTS = 4;
+export const FESTIVAL_GAP = 12, FESTIVAL_NOTICE = 3, SHOW_FIREWORKS = 3, TRIP_COST = 6, TRIP_P = 0.35, TRIP_MAX_DAYS = 4;
+/** Founding a new town: residents a town needs before a group leaves, people in the group, years between foundings. */
+export const FOUND_POP = 70, FOUND_GROUP = 10, FOUND_GAP_YEARS = 8;
+
+/** Random channels (one per kind of draw). */
+export const CH = {world: 1, town: 2, npc: 3, trait: 4, death: 5, birth: 6, marry: 7, move: 8, hazard: 9, fire: 10, zombie: 11, camp: 12,
+  raid: 13, trip: 14, attend: 15, alloc: 16, found: 17};

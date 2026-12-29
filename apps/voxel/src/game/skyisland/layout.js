@@ -23,6 +23,8 @@ const LAND_MARGIN = 14, MAX_GROUND = 72;
 const BIG_CLEARANCE = 36, SMALL_CLEARANCE = 28, MIN_TOP = 76;
 /** Tallest island top the world allows: the town stands up to 20 blocks above it and the world is 128 tall. */
 const MAX_TOP = 100;
+/** Each tethered island hangs its own distance above the ground: the base clearance above plus up to this many blocks (a hashed draw per site, so the stream that picks the centre is untouched). MAX_TOP (above) still caps the top: the town on a tethered island builds up to 20 blocks higher and structures write up to kit.js Y_MAX. */
+const CLEARANCE_SPREAD = 34, CLEARANCE_SALT = 78;
 /** Chains of the big kind (one climbable, the rest steep) and the small kind. */
 const BIG_CHAINS = 5, SMALL_CHAINS = 1;
 /** Slope (rise over run) of the chain that can be climbed (jump height is about 1.5 and a link is about 2.4 apart, with the sag adding to the slope near the ends), and of the others. */
@@ -118,7 +120,7 @@ export function siteOfCell(terrain, ix, iz) {
     const ground = groundAround(terrain, cx, cz, radius + LAND_MARGIN);
     if (ground === null) continue;
     if (atLeast(terrain, ERA_SUPER) && !clearOfSuper(terrain, cx, cz, radius)) continue; // a super island hangs here: no small island under or beside it (older worlds have no super islands)
-    const top = Math.min(MAX_TOP, Math.max(MIN_TOP, ground + (big ? BIG_CLEARANCE : SMALL_CLEARANCE)));
+    const top = Math.min(MAX_TOP, Math.max(MIN_TOP, ground + (big ? BIG_CLEARANCE : SMALL_CLEARANCE) + Math.round(CLEARANCE_SPREAD * rand01(hash3(seed, attempt, 3, CLEARANCE_SALT)))));
     const centre = [Math.round(cx), top, Math.round(cz)];
     const first = r() * Math.PI * 2, chains = [];
     for (let i = 0; i < wantChains; i++) {

@@ -1,0 +1,44 @@
+/**
+ * The Frontier sim's own Web Worker (simclient.js starts it): the pre-sim to DEMO.years runs here, off the main thread, a year at a time
+ * with a progress message after each, then the sim steps whole days and runs player commands when the runtime asks. Every state message
+ * carries the snapshot, the residents of every town and the events since the last message.
+ *
+ * Messages in:  {kind: "start", iteration, seed, years}  |  {kind: "step", days}  |  {kind: "command", id, cmd}
+ * Messages out: {kind: "progress", year, years}  |  {kind: "state", snap, people, events, presimMs?}  |  {kind: "result", id, value}  |  {kind: "error", text}
+ */
+import {iterations} from "../index.js";
+
+/** Events handed over with the first state: the newest of the pre-sim's history (it holds tens of thousands; the event log shows the latest). */
+const FIRST_EVENTS = 200;
+
+let sim = null, sent = 0;
+
+/** Query. The message of the sim's current state: snapshot, residents per town, events since the last message. */
+function state(extra = {}) {
+  const snap = sim.snapshot(), count = sim.eventCount(), from = sent === 0 ? Math.max(0, count - FIRST_EVENTS) : sent;
+  const events = sim.events(from).map((e, i) => ({...e, index: from + i}));
+  sent = count;
+  return {kind: "state", snap, people: Object.fromEntries(snap.towns.map(t => [t.id, sim.people(t.id)])), events, ...extra};
+}
+
+self.onmessage = ({data}) => {
+  try {
+    if (data.kind === "start") {
+      const t0 = performance.now(), it = iterations[data.iteration];
+      if (!it) throw new Error(`frontier sim worker: no iteration "${data.iteration}"`);
+      sim = it.create(data.seed);
+      const perYear = sim.snapshot().daysPerYear;
+      for (let year = 1; year <= data.years; year++) { sim.step(perYear); self.postMessage({kind: "progress", year, years: data.years}); }
+      self.postMessage(state({presimMs: performance.now() - t0}));
+    } else if (data.kind === "step") {
+      sim.step(data.days);
+      self.postMessage(state());
+    } else if (data.kind === "command") {
+      const value = sim.command(data.cmd); // throws for a bad command: the client rejects its promise with the text
+      self.postMessage({kind: "result", id: data.id, value});
+      self.postMessage(state());
+    } else throw new Error(`frontier sim worker: unknown message "${data.kind}"`);
+  } catch (e) {
+    self.postMessage({kind: "error", id: data.id, text: String(e?.stack ?? e)});
+  }
+};

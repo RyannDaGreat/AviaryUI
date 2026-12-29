@@ -5,7 +5,7 @@
   import {rankTargets} from "../game/warp/rank.js";
   import {VERSION_LABEL} from "../version.js";
   import {CURRENT_ERA} from "../game/world/era.js";
-  let {onstart, onopen, ononline, oncontinue, continueText = "", error = ""} = $props();
+  let {onstart, ondemo, onopen, ononline, oncontinue, onworlds, continueText = "", error = ""} = $props();
   let seed = $state("penguin");
   let mode = $state("survival");
   let showNews = $state(false);
@@ -20,7 +20,7 @@
     <div class="card-body">
       <div class="logo"><iconify-icon icon="mdi:penguin" aria-hidden="true"></iconify-icon><h1>Penguin Voxel</h1><span class="note version">{VERSION_LABEL}</span></div>
       <p>An endless blocky world made from a seed. Dig, build, cross canyons, meet gnomes.</p>
-      {#if continueText}<div class="theme-toolbar framed" aria-label="Continue"><button class="theme-control bar-primary sq-4" type="button" onclick={oncontinue}><iconify-icon icon="mdi:backup-restore"></iconify-icon>{continueText}</button></div>{/if}
+      <div class="theme-toolbar framed" aria-label="Continue">{#if continueText}<button class="theme-control bar-primary sq-4" type="button" onclick={oncontinue}><iconify-icon icon="mdi:backup-restore"></iconify-icon>{continueText}</button>{/if}<button class="theme-control sq-4" type="button" onclick={onworlds}><iconify-icon icon="mdi:folder-multiple"></iconify-icon>Worlds</button></div>
       <div class="section-title">Play online</div>
       <div class="theme-toolbar framed" aria-label="Play online"><button class="theme-control bar-primary sq-4" type="button" onclick={ononline}><iconify-icon icon="mdi:account-multiple"></iconify-icon>Play online</button><span class="bar-text bar-fill">One shared world for everyone. No server: players pass the changes to each other.</span></div>
       <div class="section-title">Play offline: new world</div>
@@ -36,7 +36,7 @@
       <div class="theme-toolbar framed" aria-label="Find a demo"><label class="bar-field bar-fill"><input aria-label="Find a demo" placeholder="Find a demo: coaster, backrooms, linking book, tank..." bind:value={find} spellcheck="false" /></label></div>
       <div class="tiles">
         {#each shown as d (d.id)}
-          <div class="joined-controls"><button class="theme-control tile" type="button" aria-label={d.name} title={d.blurb} onclick={() => onstart(d.spec)}><iconify-icon icon={d.icon}></iconify-icon><span class="tile-name">{d.name}</span></button></div>
+          <div class="joined-controls"><button class="theme-control tile" type="button" aria-label={d.name} title={d.blurb} onclick={() => ondemo(d.spec)}><iconify-icon icon={d.icon}></iconify-icon><span class="tile-name">{d.name}</span></button></div>
         {/each}
       </div>
       {#if !shown.length}<p class="note">No demo matches "{find}".</p>{/if}

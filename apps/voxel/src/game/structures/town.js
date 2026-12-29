@@ -53,6 +53,8 @@ const LOT_HALF_WIDTH = 2, LOT_OFFSET = 3;
 const BIG_HALF_WIDTH = 3, BIG_HOUSE_CHANCE = 0.3, HOUSE_YARD_CHANCE = 0.35, SHOP_NEIGHBOUR_YARD = 0.4, YARD_VARIANTS = 3;
 /** Share of houses that take the look's accent wall instead of its main wall. */
 const ACCENT_WALL_CHANCE = 0.3;
+/** Chance a plain house (no shop) is one cell shallower than HOUSE_DEPTH (variety295: a row of houses of one size was most of what a town showed). */
+const SHORT_HOUSE_CHANCE = 0.35;
 
 /**
  * Pure function. Block rectangle [x0, z0, x1, z1] of block (bi, bj) of a town centred at (cx, cz).
@@ -150,6 +152,8 @@ export function planTown(gen, spec) {
 
   // blocks
   const inTown = (bi, bj) => Math.hypot(bi, bj) <= K + ROUND_OFF;
+  const civicTurn = hash3(gen.seed, cx, cz, SALT + 31) & 3; // variety295: the civic blocks (hall, markets, park, night market) turn together by this many quarter turns about the plaza, so towns differ in which side their hall faces
+  const blocks = []; // what each block is, for the variety measurement (tests/variety295.mjs): {bi, bj, kind}
   const rowBlocks = []; // the blocks of rows (houses and shops): their shops are chosen once all are known, so shops spread out
   for (let bj = -K; bj <= K; bj++) for (let bi = -K; bi <= K; bi++) {
     if (!inTown(bi, bj)) continue;
@@ -157,15 +161,17 @@ export function planTown(gen, spec) {
     const seed = hash3(gen.seed, bx, bz, SALT + 1);
     const ring = Math.max(Math.abs(bi), Math.abs(bj));
     const add = draw => parts.push({rect: brect, draw});
-    if (bi === 0 && bj === 0) { add(b => { drawPlaza(makeFrame(b, bx, bz, 0), L, () => shopDoors.find(d => d.kind === "vet")); // the finger post to the vet reads the shop doors once the plan is whole
+    const [ci, cj] = turnCell(0, 0, bi, bj, (4 - civicTurn) & 3); // this block's place in the unturned layout
+    if (bi === 0 && bj === 0) { blocks.push({bi, bj, kind: "plaza"}); add(b => { drawPlaza(makeFrame(b, bx, bz, 0), L, () => shopDoors.find(d => d.kind === "vet")); // the finger post to the vet reads the shop doors once the plan is whole
        b.prop("poi", bx + 0.5, L + 1, bz + 0.5, {type: K >= 2 ? "town" : "hamlet", name: townName(gen, cx, cz, K)}); }); continue; }
-    if (K >= 2 && bj === 0 && Math.abs(bi) === 1) { add(b => drawMarket(makeFrame(b, bx, bz, 0), L, rng(seed), {a: shopsA, b: shopsB})); continue; }
-    if (bi === 0 && bj === -1 && K >= 2) { add(b => drawHall(makeFrame(b, bx, bz + BLOCK_HALF, 2), L, `town:${cx},${cz}`)); continue; }
-    if (bi === 0 && bj === 1) { add(b => drawPark(b, makeFrame(b, bx, bz, 0), L, seed)); continue; }
-    if (K >= 2 && bi === NIGHT_MARKET_BLOCK[0] && bj === NIGHT_MARKET_BLOCK[1]) { add(b => drawNightMarket(makeFrame(b, bx, bz, 0), L)); continue; }
+    if (K >= 2 && cj === 0 && Math.abs(ci) === 1) { blocks.push({bi, bj, kind: "market"}); add(b => drawMarket(makeFrame(b, bx, bz, civicTurn), L, rng(seed), {a: shopsA, b: shopsB})); continue; }
+    if (ci === 0 && cj === -1 && K >= 2) { blocks.push({bi, bj, kind: "hall"}); add(b => drawHall(makeFrame(b, ...turnCell(bx, bz, bx, bz + BLOCK_HALF, civicTurn), (2 + civicTurn) & 3), L, `town:${cx},${cz}`)); continue; }
+    if (ci === 0 && cj === 1) { blocks.push({bi, bj, kind: "park"}); add(b => drawPark(b, makeFrame(b, bx, bz, civicTurn), L, seed)); continue; }
+    if (K >= 2 && ci === NIGHT_MARKET_BLOCK[0] && cj === NIGHT_MARKET_BLOCK[1]) { blocks.push({bi, bj, kind: "night"}); add(b => drawNightMarket(makeFrame(b, bx, bz, civicTurn), L)); continue; }
     const roll = rng(seed)();
-    if (ring >= 2 && roll < 0.12) { add(b => drawPark(b, makeFrame(b, bx, bz, 0), L, seed)); continue; }
-    if (ring >= 2 && roll < 0.27) { add(b => drawYard(makeFrame(b, bx, bz, 0), L, seed & 1)); continue; }
+    if (ring >= 2 && roll < 0.12) { blocks.push({bi, bj, kind: "park"}); add(b => drawPark(b, makeFrame(b, bx, bz, 0), L, seed)); continue; }
+    if (ring >= 2 && roll < 0.27) { blocks.push({bi, bj, kind: "yard"}); add(b => drawYard(makeFrame(b, bx, bz, 0), L, seed & 1)); continue; }
+    blocks.push({bi, bj, kind: "rows"});
     rowBlocks.push({bx, bz, seed, ring, wantsShops: ring <= 1 || roll < 0.45});
   }
   // shops: one per kind, on a side of a block (north or south row) that may hold one, round the middle first; every other building is a house or a yard
@@ -180,7 +186,7 @@ export function planTown(gen, spec) {
   parts.push(...signalTownParts({L, gates, name: townName(gen, cx, cz, K)}));
   // festive towns (world finds): fairy lights, a lit tree, wreaths; they draw last so a bulb only takes an air cell
   parts.push(...festiveParts({cx, cz, L, K, reach, gates, fest: festiveOf(gen, cx, cz), seed: hash3(gen.seed, cx, cz, SALT + 9), geo: {STREET_GAP, BLOCK_HALF, STREET_HALF, isStreet, isLampSpot, lineDistance}}));
-  return {rect, parts, centre: [cx, cz], radius: full, level: L, K, gates, shrine: {x: cx, y: L + 3, z: cz}, kind: "town", culture, shopKinds: [...new Set(shopDoors.map(d => d.kind))], shopDoors};
+  return {rect, parts, centre: [cx, cz], radius: full, level: L, K, gates, shrine: {x: cx, y: L + 3, z: cz}, kind: "town", culture, blocks, shopKinds: [...new Set(shopDoors.map(d => d.kind))], shopDoors};
 }
 
 /**
@@ -242,7 +248,8 @@ export function planRows(r, bx, bz, shopSides, ring, look, shopPick, turn = 0) {
     const [ox, oz] = turnCell(bx, bz, lx, lz, turn), [ax, az] = turnCell(bx, bz, lrect[0], lrect[1], turn), [cx, cz] = turnCell(bx, bz, lrect[2], lrect[3], turn);
     return {oz, ox, rot: turnFacing(side, turn), side, hw, d, rect: [Math.min(ax, cx), Math.min(az, cz), Math.max(ax, cx), Math.max(az, cz)]};
   };
-  const building = (side, u0, hw, d, kind, paired = false) => {
+  const building = (side, u0, hw, d0, kind, paired = false) => {
+    const d = kind || r() >= SHORT_HOUSE_CHANCE ? d0 : d0 - 1; // variety295: some plain houses are a row shorter
     const {oz, ox, rot, rect} = place(side, u0, hw, d), spec = {...houseSpec(r, hw, kind ? kind.key : false, ring, look), d, noBackEave: side === 2, ...(paired && u0 === PAIR_OFFSET && {noEave: side === 0 ? -1 : 1})}; // back to back, the houses of the second row get no back eave (the first row's covers the gap); of a pair, the one on +u gets no eave on the side facing its neighbour (side: the row before the block was turned; the frame turns the eaves with the house)
     out.push({rect, house: {ox, oz, rot, hw, d}, draw: (b, L) => drawOneHouse(makeFrame(b, ox, oz, rot), {...spec, L}), ...(spec.shop ? {shop: spec.shop, door: [ox + STEP[rot][0], oz + STEP[rot][1]], at: {ox, oz, rot, hw, d, floors: spec.floors}} : {})});
   };

@@ -13,6 +13,7 @@ import {TARDIS_AGE} from "../tardis/catalog.js";
 import {LOWTIDE_AGE} from "../worlds/lowtide/age.js";
 import {CINDER_AGE} from "../worlds/cinder/age.js";
 import {FRONT_AGE} from "../front/age.js";
+import {FRONTIER_AGE} from "../frontier/world/age.js";
 import {AMATERIA_AGE} from "../worlds/amateria/age.js";
 import {GLOAM_ARRIVAL, GLOAM_HUT, GLOAM_NOTE_LEDGE, MOOR_ARRIVAL, MOOR_BOTHY, MOOR_CHANDLERY, KILN_ARRIVAL, KILN_LEDGER, KILN_VAULT,
   HUSH_ARRIVAL, HUSH_RINGER, HUSH_HALL, ROPE_ARRIVAL, ROPE_LEDGE_THINGS,
@@ -188,7 +189,7 @@ export const AGES = [
 ];
 
 /** Pure function. Age by id (or HOME); the cube worlds of the belt (space/ages.js) are Ages too. @example ageById("kettle").name // "Kettle Isles" */
-export const ageById = id => id === "home" ? HOME : AGES.find(a => a.id === id) ?? BELT_AGES.find(a => a.id === id) ?? (id === LOWTIDE_AGE.id ? LOWTIDE_AGE : undefined) ?? (id === CINDER_AGE.id ? CINDER_AGE : undefined) ?? (id === FRONT_AGE.id ? FRONT_AGE : undefined) ?? (id === AMATERIA_AGE.id ? AMATERIA_AGE : undefined) ?? LIMINAL_AGES.find(a => a.id === id) ?? (id === TARDIS_AGE.id ? TARDIS_AGE : undefined); // Low Tide (worlds/lowtide/age.js), the Cinderlands (worlds/cinder/age.js), Amateria (worlds/amateria/age.js), the Yellow Rooms (liminal/catalog.js)
+export const ageById = id => id === "home" ? HOME : AGES.find(a => a.id === id) ?? BELT_AGES.find(a => a.id === id) ?? (id === LOWTIDE_AGE.id ? LOWTIDE_AGE : undefined) ?? (id === CINDER_AGE.id ? CINDER_AGE : undefined) ?? (id === FRONT_AGE.id ? FRONT_AGE : undefined) ?? (id === FRONTIER_AGE.id ? FRONTIER_AGE : undefined) ?? (id === AMATERIA_AGE.id ? AMATERIA_AGE : undefined) ?? LIMINAL_AGES.find(a => a.id === id) ?? (id === TARDIS_AGE.id ? TARDIS_AGE : undefined); // Low Tide (worlds/lowtide/age.js), the Cinderlands (worlds/cinder/age.js), the Frontier demo (frontier/world/age.js), Amateria (worlds/amateria/age.js), the Yellow Rooms (liminal/catalog.js)
 /** Query. Index of an Age in AGES (-1 for home). */
 export const ageIndex = id => AGES.findIndex(a => a.id === id);
 /** Pure function. The seed string of an Age world for a main world seed. @example ageSeed("kettle", "penguin") // "age:kettle:penguin" */

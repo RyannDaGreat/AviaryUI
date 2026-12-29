@@ -9,6 +9,7 @@ import {drawLamp} from "./buildings.js";
 import {drawShaft, SIDE} from "../elevator/shaft.js";
 import {planFloors, directoryLines, drawFloor, drawRoofGarden, FLOOR_KINDS} from "./towerlife.js";
 import {drawCabinetRow, rowCells} from "../arcade/place.js";
+import {Y_MAX} from "./kit.js";
 
 /** Blocks between two floor plates of a tower or the mall, and the highest y a building reaches (the world lid is 127). */
 export const STOREY = 5, TOP_LIMIT = 118;
@@ -101,9 +102,36 @@ export function drawTower(gen, f, s) {
     for (const [u, v] of [[-hw, -hw], [hw, -hw], [-hw, hw], [hw, hw]]) f.set(u, top + 2, v, ID.lumen);
     f.fill(-inner + 1, top + 1, -inner + 1, -inner + 1, top + 6, -inner + 1, ID.fence); f.set(-inner + 1, top + 7, -inner + 1, ID.lantern);
     drawRoofGarden(f, top, {inner, seed: s.seed});
+    if (s.crown) drawCrown(f, top, inner, s.crown);
   }
   drawShaft(f, {cu: 0, vBack, L, step: STOREY, count: floors, pier});
 }
+
+/** Blocks kept free under the highest block a structure may write (kit.js Y_MAX): a crown stops here. */
+const CROWN_HEADROOM = 2;
+
+/**
+ * Command. The crown of a tower (variety295): masts, a water tank or a beacon on the corners of the roof that the garden leaves free (the front-right and back-right corners; the lamp mast
+ * stands front-left). The height is cut so the top stays under kit.js Y_MAX.
+ *
+ * @param {object} f - frame centred on the tower
+ * @param {number} top - y of the roof plate
+ * @param {number} inner - half width of the open floor
+ * @param {{kind: string, mast: number}} crown - skyline.js crownOf
+ */
+function drawCrown(f, top, inner, crown) {
+  const y = top + 1, room = Y_MAX - CROWN_HEADROOM - y, c = inner - 1;
+  const mast = (u, v, h) => { const n = Math.min(h, room); if (n >= 1) { f.fill(u, y, v, u, y + n - 1, v, ID.fence); f.set(u, y + n, v, ID.lantern); } };
+  if (crown.kind === "mast") mast(c, -c, crown.mast);
+  else if (crown.kind === "twin") { mast(c, -c, crown.mast); mast(c, c, Math.max(MAST_TWIN_MIN, crown.mast - MAST_TWIN_DROP)); }
+  else if (crown.kind === "beacon") { mast(c, -c, crown.mast); const n = Math.min(crown.mast, room); if (n >= 3) f.set(c, y + Math.floor(n / 2), -c, ID.lumen); }
+  else if (crown.kind === "tank" && room >= TANK_ROOM) {
+    for (const [u, v] of [[c, c], [c - 1, c], [c, c - 1], [c - 1, c - 1]]) { f.fill(u, y, v, u, y + 2, v, ID.fence); f.set(u, y + 3, v, ID.barrel); f.set(u, y + 4, v, ID.barrel); }
+    f.set(c, y + 5, c, ID.lantern);
+  }
+}
+/** The shorter mast of a pair of twin masts is this much lower (not below MAST_TWIN_MIN); a water tank needs this many blocks of room (3 legs, 2 barrels, a lantern). */
+const MAST_TWIN_DROP = 3, MAST_TWIN_MIN = 3, TANK_ROOM = 6;
 
 /**
  * Command. The directory of a tower: three signs one above the other on the west rail wall of the lift, listing every floor.

@@ -37,10 +37,22 @@ import {moonCover, mushroomTree, moonTreeKind, MOON_TREE_DENSITY, MOON_REACH, ca
 
 /** Island cells are this wide; at most one island per cell, always fully inside it. */
 const ISLAND_CELL = 160;
-/** Lowest and highest island centre heights. */
-const ISLAND_Y_MIN = 86, ISLAND_Y_RANGE = 24;
-/** Probability an island cell holds an island. */
-const ISLAND_CHANCE = 0.4;
+/**
+ * Archipelago field: low-frequency noise over island cells (one feature about 1 / ISLAND_ARCH_SCALE cells = 1300 blocks wide). Where it is under ISLAND_ARCH_FROM the sky is open (no
+ * islands), above ISLAND_ARCH_TO a cell holds an island with probability ISLAND_CHANCE, in between the chance rises smoothly (variety295: a region of sky is either empty or an archipelago,
+ * where it used to be an island in two cells of five everywhere).
+ */
+const ISLAND_ARCH_SCALE = 0.12, ISLAND_ARCH_FROM = 0.05, ISLAND_ARCH_TO = 0.5, ISLAND_CHANCE = 0.45;
+/**
+ * Altitude: each region of sky floats at its own height. The centre height of an island is ISLAND_Y_MIN + ISLAND_Y_SPAN * band ^ ISLAND_Y_CURVE (band 0..1 from a second low-frequency noise
+ * field with the same scale as the archipelago field, a different offset) plus a scatter of -ISLAND_Y_SCATTER_LOW .. +ISLAND_Y_SCATTER_HIGH between neighbours. The curve keeps most regions
+ * low enough to reach (a coaster hops from island to island) and leaves a few regions far above the clouds. The column generator grows a column to its tallest island, so there is no height cap.
+ */
+const ISLAND_Y_MIN = 92, ISLAND_Y_SPAN = 150, ISLAND_Y_CURVE = 2, ISLAND_Y_SCATTER_LOW = 8, ISLAND_Y_SCATTER_HIGH = 22, ISLAND_ALT_OFFSET = [311, -97];
+/** Radius: ISLAND_R_MIN + ISLAND_R_SPAN * u ^ ISLAND_R_CURVE for u in 0..1: many small islands, a few broad ones (a cell is 160 wide, so a radius over 70 would not fit). */
+const ISLAND_R_MIN = 9, ISLAND_R_SPAN = 46, ISLAND_R_CURVE = 2.2;
+/** Rock under the middle: ISLAND_THICK_MIN + ISLAND_THICK_SPAN * u + ISLAND_THICK_PER_R * radius (broad islands are deeper, as real ones taper like a cone). */
+const ISLAND_THICK_MIN = 5, ISLAND_THICK_SPAN = 12, ISLAND_THICK_PER_R = 0.22;
 /** Lava fills caves at and below this y (varies a little with noise). */
 const LAVA_Y = 9;
 /**
@@ -208,16 +220,17 @@ function makeTerrain(seedValue, era) {
     if (islands.has(key)) return islands.get(key);
     const r = rng(hash3(seed, ix, iz, 7001));
     let isl = null;
-    const mask = smoothstep(-0.45, 0.1, N.isl.n2(ix * 0.9, iz * 0.9));
-    if (r() < ISLAND_CHANCE * (0.35 + mask)) {
-      const R = 11 + r() * 21;
+    const arch = smoothstep(ISLAND_ARCH_FROM, ISLAND_ARCH_TO, N.isl.n2(ix * ISLAND_ARCH_SCALE, iz * ISLAND_ARCH_SCALE));
+    if (r() < ISLAND_CHANCE * arch) {
+      const R = ISLAND_R_MIN + ISLAND_R_SPAN * r() ** ISLAND_R_CURVE;
       const cx = ix * ISLAND_CELL + R + 4 + r() * (ISLAND_CELL - 2 * R - 8);
       const cz = iz * ISLAND_CELL + R + 4 + r() * (ISLAND_CELL - 2 * R - 8);
-      const yc = ISLAND_Y_MIN + r() * ISLAND_Y_RANGE;
+      const band = 0.5 + 0.5 * N.isl.n2(ix * ISLAND_ARCH_SCALE + ISLAND_ALT_OFFSET[0], iz * ISLAND_ARCH_SCALE + ISLAND_ALT_OFFSET[1]);
+      const yc = ISLAND_Y_MIN + ISLAND_Y_SPAN * clamp(band, 0, 1) ** ISLAND_Y_CURVE - ISLAND_Y_SCATTER_LOW + r() * (ISLAND_Y_SCATTER_LOW + ISLAND_Y_SCATTER_HIGH);
       const rolled = r() < 0.65 ? "meadow" : r() < 0.5 ? "frost" : "bloom";
       const kind = seasonAt(cx, cz) === "winter" ? "frost" : rolled === "frost" ? "meadow" : rolled; // snowy islands float over winter regions only
       const rim = r() * Math.PI * 2;
-      isl = {cx, cz, R, yc, kind, thick: 7 + r() * 15, id: hash3(seed, ix, iz, 7002), waterfall: r() < 0.6, rim,
+      isl = {cx, cz, R, yc, kind, thick: ISLAND_THICK_MIN + r() * ISLAND_THICK_SPAN + ISLAND_THICK_PER_R * R, id: hash3(seed, ix, iz, 7002), waterfall: r() < 0.6, rim,
         fx: Math.round(cx + Math.cos(rim) * (R - 1.5)), fz: Math.round(cz + Math.sin(rim) * (R - 1.5))};
     }
     islands.set(key, isl);
@@ -480,6 +493,9 @@ function makeTerrain(seedValue, era) {
   /** Height (blocks from y = 0) of the column being generated; the helpers below write only inside it. */
   let colH = GEN_MIN_H;
 
+  /** The callback of the column being generated (generateColumn's `onProgress`), called once per cell of its main loops; null when none was given. The worker uses it to show it is alive. */
+  let progress = null;
+
   /**
    * Query. Height of the flat array a column is generated in: its highest land or island top plus GEN_HEADROOM, in whole
    * sections, never below GEN_MIN_H (so every 2.1 structure still fits).
@@ -488,6 +504,7 @@ function makeTerrain(seedValue, era) {
   function columnHeight(x0, z0, extras) {
     let top = 0;
     for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+      progress?.();
       const p = profile(x0 + x, z0 + z);
       top = Math.max(top, Math.ceil(p.h + 10), p.isl ? p.isl.top : 0);
     }
@@ -502,11 +519,13 @@ function makeTerrain(seedValue, era) {
    * @param {number} cx - column x
    * @param {number} cz - column z
    * @param {Array<object>} [extras] - extra structure requests stamped into the world (see structures.js)
+   * @param {(() => void)|null} [onProgress] - called many times while the column is generated (once per cell of its main loops), so a caller can tell a busy generator from a stuck one; must be cheap
    * @returns {{blocks: Uint16Array, surf: Uint8Array, biomes: Uint8Array, spawns: Array<object>}}
    *   blocks: CS * colH * CS ids from y = 0 (colH: the column's own height, a multiple of CS, at least GEN_MIN_H); surf: top ground y per (x,z)
    *   [CS*CS, index z*CS+x] (NO_GROUND = none); biomes: biome per (x,z); spawns: creature spawn points
    */
-  function generateColumn(cx, cz, extras = []) {
+  function generateColumn(cx, cz, extras = [], onProgress = null) {
+    progress = onProgress;
     const x0 = cx * CS, z0 = cz * CS;
     colH = columnHeight(x0, z0, extras);
     const out = new Uint16Array(CS * colH * CS);
@@ -571,6 +590,7 @@ function makeTerrain(seedValue, era) {
       return fill === FILL_LAVA ? ID.lava_8 : ID.water_8;
     };
     for (let z = 0; z < CS; z++) for (let x = 0; x < CS; x++) {
+      progress?.();
       const wx = x0 + x, wz = z0 + z;
       const p = profile(wx, wz);
       biomes[z * CS + x] = p.biome;

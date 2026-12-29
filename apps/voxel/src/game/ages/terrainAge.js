@@ -17,6 +17,7 @@ import {createLowTideTerrain} from "../worlds/lowtide/terrain.js";
 import {createCinderTerrain} from "../worlds/cinder/terrain.js";
 import {createAmateriaTerrain} from "../worlds/amateria/terrain.js";
 import {createFrontTerrain} from "../front/terrain.js";
+import {createFrontierTerrain} from "../frontier/world/terrain.js";
 import {createCubeTerrain} from "../space/terrain.js";
 import {stampColumn, ageViable, ageGround} from "../vignettes/worlds.js"; // the postcard rack (vignettes/worlds.js)
 import {stationGenerator} from "../space/orbital.js";
@@ -43,6 +44,7 @@ export function createAgeTerrain(seedString, era = ERA_OLD) {
   if (age.tardis) return createTardisTerrain(seedString, age, base); // the inside of the Tardis (tardis/terrain.js)
   if (age.lowtide) return createLowTideTerrain(seedString, base); // Low Tide's own generator (worlds/lowtide/terrain.js)
   if (age.front) return createFrontTerrain(seedString, base); // the Front's own generator (front/terrain.js)
+  if (age.frontier) return createFrontierTerrain(seedString); // the Frontier demo: towns of a pre-simulated economy (frontier/world/terrain.js)
   if (age.cinder) return createCinderTerrain(seedString, base); // the Cinderlands' own generator (worlds/cinder/terrain.js)
   if (age.amateria) return createAmateriaTerrain(seedString, base); // Amateria's own generator (worlds/amateria/terrain.js)
   if (age.cube) return Object.assign(createCubeTerrain(seedString, id, base), {age}); // a cube world of the belt (space/terrain.js); the same object, its methods read its `chart`

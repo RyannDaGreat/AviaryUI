@@ -15,7 +15,7 @@
  */
 import {connect, relayBlocker} from "./transport.js";
 import {cleanName, FLAG, encodePose, roomName, nextRegion, regionOf, connectionText, syncText, clockTimeOfDay} from "./codec.js";
-import {newWorldId, hostRoomName, inviteLink} from "./invite.js";
+import {newWorldId, isWorldId, hostRoomName, inviteLink} from "./invite.js";
 import {Joiner} from "./joiner.js";
 import {ChangeLog} from "./log.js";
 import {Avatars} from "./avatar.js";
@@ -93,7 +93,7 @@ export class Net {
     this.relayUrls = params.get("relays")?.split(",") ?? undefined;
     this.roomTag = params.get("room") ?? ""; // for tests: a private set of rooms, so strangers and the leftovers of earlier runs do not join
     this.role = "solo"; // "solo" | "online" (Penguin Commons) | "host" | "guest"
-    this.worldId = null; this.joiner = null; this.hostName = ""; this.appVersion = "0.0.0"; // appVersion: set by the page (version.js VERSION); "0.0.0" is unknown
+    this.worldId = null; this.onInvite = null; this.joiner = null; this.hostName = ""; this.appVersion = "0.0.0"; // appVersion: set by the page (version.js VERSION); "0.0.0" is unknown
     this.transport = null; this.online = null; this.avatars = null; this.store = null; this.log = null; this.stats = new NetStats();
     this.selfId = null; this.region = null; this.connectId = 0; this.pending = false; this.applying = false;
     this.me = {name: "", display: "", color: "#4a78e8"};
@@ -199,16 +199,18 @@ export class Net {
    * seeded from what the world already holds (clock 0, no author, so every guest edit wins a tie), the session starts, and the room of the world is joined.
    * Throws, with the reason, when the world cannot be hosted (no world yet, or a world of its own such as an Age or a cube world).
    *
-   * @param {{name: string, color: string}} player
+   * @param {{name: string, color: string, inviteId?: string}} player - inviteId: the id of this world's link from an earlier time (worlds/store.js keeps it with the world), so the same link opens it again; a new one is made when absent. The id is also the room's name and secret.
    */
-  startHosting({name, color}) {
+  startHosting({name, color, inviteId}) {
     if (this.active) throw new Error("This game is already online.");
     const g = this.g;
     if (!g.world || g.backdrop) throw new Error("Start or open a world first, then open it to friends.");
     if (g.world.terrain?.age?.id) throw new Error("Only the main world can be opened to friends. Go back to the main world first."); // hard reason: the log holds the main world's edits only
     const cleaned = cleanName(name) || "Penguin";
     this.me = {name: cleaned, display: cleaned, color};
-    this.role = "host"; this.worldId = newWorldId(); this.hostName = cleaned;
+    if (inviteId !== undefined && !isWorldId(inviteId)) throw new Error("This world's saved link id is damaged.");
+    this.role = "host"; this.worldId = inviteId ?? newWorldId(); this.hostName = cleaned;
+    this.onInvite?.(this.worldId);
     this.log = seedLog(g.world.edits, g.containers);
     this.online = new Online(this, this.log);
     this.beginSession();
@@ -260,6 +262,7 @@ export class Net {
   newLink() {
     if (!this.hosting) throw new Error("This game is not open to friends.");
     this.worldId = newWorldId();
+    this.onInvite?.(this.worldId);
     this.say("New link made. The old link no longer works; everyone has to use the new one.");
     this.rejoin();
   }
