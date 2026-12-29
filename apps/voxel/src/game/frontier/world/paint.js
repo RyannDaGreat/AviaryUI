@@ -6,6 +6,7 @@
  * Every shape, block choice and number here is invented and not approved by owner.
  */
 import {ID} from "../../blocks.js";
+import {JOB_GOOD} from "./goods.js";
 import {BIOME} from "../../biomes.js";
 import {makeNoise, fbm2, hash3, rand01, smoothstep, seedToInt} from "../../noise.js";
 
@@ -62,10 +63,12 @@ const GROUND = {plains: ["grass", "dirt"], forest: ["grass", "dirt"], hills: ["g
  * smoking block on the roof, `kind` picks a special shape (field, shed, pit, tower). Every v3 job has a row: an unknown job throws.
  */
 const WORKSHOP = {
-  farmer: {kind: "field", yard: "hay_bale"}, fisher: {roof: "shingle_blue", yard: "barrel"}, baker: {wall: "stone_brick", roof: "shingle_red", yard: "crate", chimney: "campfire"},
-  woodcutter: {kind: "shed", yard: "oak_log"}, sawyer: {kind: "shed", yard: "oak_planks"}, quarrier: {kind: "pit", yard: "cobble"}, miner: {kind: "pit", yard: "iron_ore"},
-  smith: {wall: "stone_brick", roof: "shingle_red", yard: "anvil", chimney: "smokestack"}, papermaker: {roof: "thatch", yard: "crate"}, scribe: {yard: "bookshelf"},
-  pyrotechnist: {wall: "sandstone_brick", yard: "lantern_paper_red"}, builder: {yard: "scaffold"}, trader: {yard: "crate"}, guard: {kind: "tower", yard: "cobble"},
+  farmer: {kind: "field", yard: "hay_bale"}, fisher: {kind: "pond", yard: "barrel"}, baker: {wall: "stone_brick", roof: "shingle_red", yard: "crate", chimney: "campfire", station: {key: "kiln"}},
+  woodcutter: {kind: "shed", yard: "oak_log", station: {key: "oak_log", h: 2}}, sawyer: {kind: "shed", yard: "oak_planks", station: {key: "workbench"}},
+  quarrier: {kind: "pit", yard: "cobble", station: {key: "stone", h: 3}}, miner: {kind: "pit", yard: "iron_ore", station: {key: "iron_ore", h: 3}},
+  smith: {wall: "stone_brick", roof: "shingle_red", yard: "anvil", chimney: "smokestack", station: {key: "anvil"}}, papermaker: {roof: "thatch", yard: "crate", station: {key: "workbench"}},
+  scribe: {yard: "bookshelf", station: {key: "desk_oak"}}, pyrotechnist: {wall: "sandstone_brick", yard: "lantern_paper_red", station: {key: "tinker_table"}}, builder: {yard: "scaffold", station: {key: "fletch_bench"}},
+  trader: {yard: "crate", station: {key: "counter_oak"}}, guard: {kind: "tower", yard: "cobble"},
   musician: {yard: "bell"}, idle: {},
 };
 
@@ -98,6 +101,43 @@ export function doorOf(lot) {
   const mx = (lot.x0 + lot.x1) >> 1, mz = (lot.z0 + lot.z1) >> 1;
   const at = {n: [[mx, lot.z0], [mx, lot.z0 - 1]], s: [[mx, lot.z1], [mx, lot.z1 + 1]], e: [[lot.x1, mz], [lot.x1 + 1, mz]], w: [[lot.x0, mz], [lot.x0 - 1, mz]]}[lot.face];
   return {door: at[0], out: at[1]};
+}
+
+/**
+ * Pure function. A lot in the door's own terms: u runs along the door's wall (0 to w-1, left to right as one stands in the doorway looking in), v runs inward from the door's wall (0 = the wall row,
+ * 1 = the first cell inside). Workshop objects are placed in these terms, so they stand at the back of the room whichever way the door faces.
+ *
+ * @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot
+ * @returns {{w: number, d: number, at: (u: number, v: number) => number[]}} w = cells along the wall, d = cells deep, at(u, v) = block cell [x, z]
+ * @example lotFrame({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}).at(3, 0) // [3, 6] (the door cell, as doorOf)
+ * @example lotFrame({x0: 0, z0: 0, x1: 6, z1: 6, face: "w"}).at(1, 2) // [2, 1]
+ */
+export function lotFrame({x0, z0, x1, z1, face}) {
+  const alongZ = face === "n" || face === "s", at = {s: (u, v) => [x0 + u, z1 - v], n: (u, v) => [x0 + u, z0 + v], e: (u, v) => [x1 - v, z0 + u], w: (u, v) => [x0 + v, z0 + u]}[face];
+  return {w: (alongZ ? x1 - x0 : z1 - z0) + 1, d: (alongZ ? z1 - z0 : x1 - x0) + 1, at};
+}
+
+/**
+ * Pure function. The objects of a workshop room and the places to work at them, in door terms (lotFrame): a bench-type room (a house with a station) has its objects along the back wall,
+ * a shed a row of work objects with its pile behind, a pit a rock face along the back, a pond water behind a bank. One work place per cell along the row: the worker stands on the cell
+ * in front and faces the object.
+ *
+ * @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot @param {string} job
+ * @returns {{blocks: Array<{cell: number[], y: number, h: number, key: string}>, spots: Array<{stand: number[], target: number[]}>}} blocks: y = height above the floor level, h = how many blocks high;
+ *   spots: block cells [x, z]. Empty for a job with no work object (farmers have a field, guards a tower door).
+ * @example stationsOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, "smith").spots[0] // {stand: [1, 2], target: [1, 1]}
+ * @example stationsOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, "farmer").spots // []
+ */
+export function stationsOf(lot, job) {
+  const w = WORKSHOP[job], station = w?.station, f = lotFrame(lot), cols = Array.from({length: f.w - 2}, (_, i) => i + 1);
+  if (!station && w?.kind !== "pond") return {blocks: [], spots: []};
+  const row = (v, key, h = 1, y = 1) => cols.map(u => ({cell: f.at(u, v), y, h, key})), spot = (stand, target) => cols.map(u => ({stand: f.at(u, stand), target: f.at(u, target)}));
+  switch (w.kind ?? "house") {
+    case "pond": return {blocks: Array.from({length: f.d - 3}, (_, i) => row(2 + i, "water_8", 1, 0)).flat(), spots: spot(1, 2)}; // water replaces the floor from the second row to the back wall
+    case "shed": return {blocks: [...row(3, station.key, station.h), ...row(4, w.yard, 2)], spots: spot(2, 3)};
+    case "pit": return {blocks: row(f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2)};
+    default: return {blocks: row(f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2)};
+  }
 }
 
 /** Blanket colours (fluff block colours) of the beds of a house, one per bed in turn. */
@@ -135,6 +175,33 @@ function beds(put, lot) {
 export const pileHeight = units => (units <= 0 ? 0 : Math.ceil(Math.log10(1 + units) * PILE_PER_DECADE));
 
 /**
+ * Pure function. The benches of a town square: a row along its east edge, facing west into the square (where the elders sit).
+ * @param {number} cx @param {number} cz @returns {Array<{at: number[], face: string}>} cells [x, z]
+ * @example benchesOf(100, 200)[0] // {at: [105, 196], face: "w"}
+ */
+export const benchesOf = (cx, cz) => [-4, -2, 0, 2].map(dz => ({at: [cx + 5, cz + dz], face: "w"}));
+
+/** Cells (counter blocks) each market stall is wide, and so how many sellers stand behind it. */
+const STALL_WIDTH = 2;
+
+/**
+ * Pure function. The market stalls of a town square: one counter of STALL_WIDTH blocks for each good a trade sells (JOB_GOOD order), in two rows of counters along the middle of the square's
+ * north and south sides, a seller's cell behind each counter block (towards the nearer edge) and the cell they face.
+ *
+ * @param {number} cx @param {number} cz - the town's centre
+ * @returns {Array<{job: string, counter: number[][], stand: number[][], target: number[][]}>} cells [x, z]; stand[i] faces target[i] (the counter block in front)
+ * @example stallsOf(100, 200)[0] // {job: "farmer", counter: [[94, 195], [95, 195]], stand: [[94, 194], [95, 194]], target: [[94, 195], [95, 195]]}
+ * @example stallsOf(100, 200)[5].stand[0] // [94, 204]
+ */
+export function stallsOf(cx, cz) {
+  const jobs = Object.keys(JOB_GOOD), perRow = Math.ceil(jobs.length / 2);
+  return jobs.map((job, i) => {
+    const south = i >= perRow, z = south ? cz + 3 : cz - 5, behind = south ? z + 1 : z - 1, xs = Array.from({length: STALL_WIDTH}, (_, k) => cx - 6 + (i % perRow) * STALL_WIDTH + k);
+    return {job, counter: xs.map(x => [x, z]), stand: xs.map(x => [x, behind]), target: xs.map(x => [x, z])};
+  });
+}
+
+/**
  * Pure function. Where a town's square puts its things: the town sign, the bounty board, the fire, the lamps, and one stock pile (with
  * its sign) per good. Piles stand along the square's north and west edges, each sign on the open side.
  *
@@ -144,12 +211,12 @@ export const pileHeight = units => (units <= 0 ? 0 : Math.ceil(Math.log10(1 + un
  * @example squareSpots({cx: 100, cz: 200}, ["grain"]).piles[0] // {good: "grain", at: [92, 192], sign: [92, 193], face: "s"}
  */
 export function squareSpots(town, goods) {
-  const {cx, cz} = town;
+  const {cx, cz} = town, stalls = stallsOf(cx, cz), benches = benchesOf(cx, cz);
   const north = [-8, -6, -4, -2, 0, 2, 4].map(dx => ({at: [cx + dx, cz - 8], sign: [cx + dx, cz - 7], face: "s"}));
   const west = [-6, -4, -2, 0, 2].map(dz => ({at: [cx - 8, cz + dz], sign: [cx - 7, cz + dz], face: "e"}));
   const spots = [...north, ...west];
   if (goods.length > spots.length) throw new Error(`frontier paint: ${goods.length} goods but only ${spots.length} pile spots on a square`);
-  return {sign: [cx + 4, cz + 6], board: [cx + 1, cz + 6], fire: [cx - 1, cz - 1], lamps: [[cx - 9, cz - 9], [cx + 6, cz - 9], [cx - 9, cz + 6], [cx + 6, cz + 6]],
+  return {stalls, benches, sign: [cx + 4, cz + 6], board: [cx + 1, cz + 6], fire: [cx - 1, cz - 1], lamps: [[cx - 9, cz - 9], [cx + 6, cz - 9], [cx - 9, cz + 6], [cx + 6, cz + 6]],
     piles: goods.map((good, i) => ({good, ...spots[i]}))};
 }
 
@@ -177,7 +244,7 @@ export const pileLines = (good, units, price) => [good.toUpperCase(), String(Mat
  * columns and the live repaints need to agree on comes from here, so it is built from the year-100 plan only (later plans keep it).
  *
  * @param {{towns: object[], roads: object[]}} plan
- * @returns {{heightAt: Function, biomeAt: Function, waterAt: Function, road: Function, segCells: Function, nearTown: Function, lakes: object[]}}
+ * @returns {{heightAt: Function, naturalHeightAt: Function, addPad: Function, addRoad: Function, biomeAt: Function, waterAt: Function, road: Function, segCells: Function, nearTown: Function, lakes: object[]}}
  * @example makeGround(plan).heightAt(541, 450) // 40 (a town square is flat)
  */
 export function makeGround(plan) {
@@ -206,7 +273,7 @@ export function makeGround(plan) {
     for (const l of lakes) { const d = Math.hypot(x - l.x, z - l.z) / l.r; if (d < 1) depth = Math.max(depth, Math.ceil(LAKE.depth * (1 - d * d))); }
     return depth;
   };
-  const heightAt = (x, z) => {
+  const naturalHeightAt = (x, z) => {
     const depth = lakeDepth(x, z);
     if (depth > 0) return WATER_Y - depth;
     const {out} = nearTown(x, z), fade = smoothstep(FLAT_MARGIN, FLAT_MARGIN + HILL_FADE, out);
@@ -214,30 +281,52 @@ export function makeGround(plan) {
     return GROUND_Y + Math.round(fade * HILL_AMP[biomeAt(x, z)] * Math.max(0, fbm2(hill, x / HILL_SCALE, z / HILL_SCALE, HILL_OCTAVES) + 0.3));
   };
   const waterAt = (x, z) => lakeDepth(x, z) > 0;
+  // pads: flat ground made later for a town founded after the plan (live.js): [x0, z0, x1, z1] rectangles, flat at GROUND_Y over the natural land
+  const pads = [], onPad = (x, z) => pads.some(p => x >= p[0] && x <= p[2] && z >= p[1] && z <= p[3]);
+  const heightAt = (x, z) => (onPad(x, z) ? GROUND_Y : naturalHeightAt(x, z));
+  /** Command. Makes the rectangle [x0, z0, x1, z1] flat ground (heightAt answers GROUND_Y there from now on). */
+  const addPad = rect => { pads.push(rect); };
 
   // roads: cells within ROAD_HALF of each segment's line, outside every town's reach (+ ROAD_STOP); built if any road there is built
   const cells = new Map(), segs = new Map();
   const key = (x, z) => `${x},${z}`;
-  plan.roads.forEach((r, ri) => r.segs.forEach((s, si) => {
+  /** Command. Makes the cells of road `r` (index `ri`; its segments are ri:0, ri:1, ...) except round the towns of `around` (the plan's own towns unless a founded town's road is added). */
+  const addRoad = (r, ri, around = towns) => r.segs.forEach((s, si) => {
     const list = [], len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0), steps = Math.max(1, Math.ceil(len * 2));
     for (let k = 0; k <= steps; k++) {
       const px = s.x0 + (s.x1 - s.x0) * k / steps, pz = s.z0 + (s.z1 - s.z0) * k / steps;
       const along = Math.hypot(px - r.segs[0].x0, pz - r.segs[0].z0), stakeHere = Math.floor(along) % STAKE_EVERY === 0;
       for (let dz = -ROAD_HALF; dz <= ROAD_HALF; dz++) for (let dx = -ROAD_HALF; dx <= ROAD_HALF; dx++) {
         const x = Math.round(px) + dx, z = Math.round(pz) + dz;
-        if (towns.some(t => Math.hypot(x - t.cx, z - t.cz) < t.reach + ROAD_STOP)) continue;
+        if (around.some(t => Math.hypot(x - t.cx, z - t.cz) < t.reach + ROAD_STOP)) continue;
         const k2 = key(x, z), old = cells.get(k2), stake = stakeHere && dx === 0 && dz === 0;
         cells.set(k2, {x, z, built: Math.max(old?.built ?? 0, s.built), stake: !!(old?.stake || stake), roads: [...(old?.roads ?? []), [ri, si]]});
         list.push(k2);
       }
     }
     segs.set(`${ri}:${si}`, [...new Set(list)]);
-  }));
+  });
+  plan.roads.forEach((r, ri) => addRoad(r, ri));
   /** Query. The road cell at (x, z) or undefined. */
   const road = (x, z) => cells.get(key(x, z));
   /** Query. Road cells of segment si of road ri: [{x, z, built, stake, roads}]. */
   const segCells = (ri, si) => (segs.get(`${ri}:${si}`) ?? []).map(k => cells.get(k));
-  return {heightAt, biomeAt, waterAt, road, segCells, nearTown, lakes};
+  return {heightAt, naturalHeightAt, addPad, addRoad, biomeAt, waterAt, road, segCells, nearTown, lakes};
+}
+
+/** Blocks above the pad's ground that are cleared where the land was higher: the tallest tree (trunk and leaves) there can be. */
+const TREE_ROOM = TRUNK[1] + 2 * LEAF_R + 2;
+
+/**
+ * Command. Makes one column flat ground at GROUND_Y: fills a dip with soil, cuts a rise (and the trees on it) away, and puts the biome's top block and soil on top. Water is left alone.
+ * @param {Function} put - (x, y, z, id) @param {object} ground - makeGround result (naturalHeightAt) @param {number} x @param {number} z @param {string} biome - the town's biome (its ground blocks)
+ */
+export function paintPadColumn(put, ground, x, z, biome) {
+  if (ground.waterAt(x, z)) return;
+  const n = ground.naturalHeightAt(x, z), [top, soil] = GROUND[biome];
+  for (let y = Math.max(n, GROUND_Y) + TREE_ROOM; y > GROUND_Y; y--) put(x, y, z, 0);
+  put(x, GROUND_Y, z, idOf(top));
+  for (let y = Math.min(n + 1, GROUND_Y - SOIL); y < GROUND_Y; y++) put(x, y, z, idOf(soil));
 }
 
 /**
@@ -327,7 +416,16 @@ function workshop(put, lot, style, job) {
   if (w.kind === "shed") {
     for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) box(put, x, G + 1, z, x, G + 3, z, idOf("oak_log"));
     box(put, x0, G + 4, z0, x1, G + 4, z1, idOf("oak_planks_slab"));
-    box(put, x0 + 2, G + 1, z0 + 2, x1 - 2, G + 2, z1 - 2, idOf(w.yard));
+    stationBlocks(put, lot, job);
+    return;
+  }
+  if (w.kind === "pond") {
+    shell(put, x0, G + 1, z0, x1, G + 1, z1, idOf("fence"));
+    box(put, x0 + 1, G, z0 + 1, x1 - 1, G, z1 - 1, idOf("sand"));
+    const {door} = doorOf(lot);
+    put(door[0], G + 1, door[1], 0);
+    stationBlocks(put, lot, job);
+    const f = lotFrame(lot), [bx, bz] = f.at(1, f.d - 2); put(bx, G + 1, bz, idOf(w.yard));
     return;
   }
   if (w.kind === "pit") {
@@ -335,8 +433,7 @@ function workshop(put, lot, style, job) {
     shell(put, x0, G + 1, z0, x1, G + 1, z1, idOf("cobble"));
     const {door} = doorOf(lot);
     put(door[0], G + 1, door[1], 0);
-    box(put, x0 + 2, G + 1, z0 + 2, x0 + 3, G + 3, z0 + 3, idOf(w.yard));
-    box(put, x1 - 2, G + 1, z1 - 2, x1 - 2, G + 2, z1 - 2, idOf("stone"));
+    stationBlocks(put, lot, job);
     return;
   }
   if (w.kind === "tower") {
@@ -347,7 +444,13 @@ function workshop(put, lot, style, job) {
   }
   const top = house(put, lot, w.wall ?? style.wall, w.roof ?? style.roof, style.shape);
   if (w.chimney) { box(put, x1 - 1, GROUND_Y + 4, z0 + 1, x1 - 1, top, z0 + 1, idOf("cobble")); put(x1 - 1, top + 1, z0 + 1, idOf(w.chimney)); }
+  stationBlocks(put, lot, job);
   yard(put, lot, w.yard ?? "crate");
+}
+
+/** Command. Puts the work objects of a workshop room (stationsOf) on its floor. */
+function stationBlocks(put, lot, job) {
+  for (const {cell, y, h, key} of stationsOf(lot, job).blocks) for (let k = 0; k < h; k++) put(cell[0], GROUND_Y + y + k, cell[1], idOf(key));
 }
 
 /** Command. A ruin: broken stumps of wall (some blocks kept, one or two high), rubble on the floor, no roof. */
@@ -360,14 +463,18 @@ function ruin(put, lot) {
   }
 }
 
-/** Command. A building under way: a plank floor, the first course of wall, scaffold at the corners, a stack of planks. */
-function underway(put, lot, style) {
-  const G = GROUND_Y, {x0, z0, x1, z1} = lot;
+/**
+ * Command. A building under way, by the sim's stage of the project: 0 pegged out (stakes at the corners and a stack of planks), 1 a plank floor and the first course of wall with scaffold
+ * at the corners (also what a building without a stage looks like), 2 walls three high, 3 walls full height and the scaffold to the roof line, still open at the top.
+ */
+function underway(put, lot, style, stage = 1) {
+  const G = GROUND_Y, {x0, z0, x1, z1} = lot, corners = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]], {door} = doorOf(lot);
+  if (stage === 0) { for (const [x, z] of corners) put(x, G + 1, z, idOf("fence")); put(x0 + 2, G + 1, z0 + 2, idOf("oak_planks")); return; }
+  const wallH = [1, 1, 3, 3][stage], scaffoldH = [0, 4, 4, 6][stage];
   box(put, x0, G, z0, x1, G, z1, idOf("oak_planks"));
-  shell(put, x0, G + 1, z0, x1, G + 1, z1, idOf(style.wall));
-  for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) box(put, x, G + 2, z, x, G + 4, z, idOf("scaffold"));
-  const {door} = doorOf(lot);
-  put(door[0], G + 1, door[1], 0);
+  shell(put, x0, G + 1, z0, x1, G + wallH, z1, idOf(style.wall));
+  for (const [x, z] of corners) box(put, x, G + 2, z, x, G + scaffoldH, z, idOf("scaffold"));
+  box(put, door[0], G + 1, door[1], door[0], G + wallH, door[1], 0);
   put(x0 + 2, G + 1, z0 + 2, idOf("oak_planks"));
 }
 
@@ -380,13 +487,13 @@ function underway(put, lot, style) {
  * @throws {Error} for a lot kind or workshop job with no drawing
  */
 export function paintLot(put, town, lot) {
-  const G = GROUND_Y, {x0, z0, x1, z1} = lot, style = STYLE[town.biome], [kind, what] = lot.kind.split(":");
+  const G = GROUND_Y, {x0, z0, x1, z1} = lot, style = STYLE[town.biome], [kind, what, stage] = lot.kind.split(":");
   box(put, x0 - 1, G + 1, z0 - 1, x1 + 1, G + LOT_TOP, z1 + 1, 0); // the margin holds the yard stack (yard): lanes are two wide, so a neighbour's margin never overlaps
   box(put, x0 - 1, G, z0 - 1, x1 + 1, G, z1 + 1, idOf(GROUND[town.biome][0]));
   if (kind === "plot") { for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) put(x, G + 1, z, idOf("fence")); return; }
   if (kind === "house") { house(put, lot, style.wall, style.roof, style.shape); beds(put, lot); return; }
   if (kind === "ruin") { ruin(put, lot); return; }
-  if (kind === "underway") { underway(put, lot, style); return; }
+  if (kind === "underway") { underway(put, lot, style, stage === undefined ? 1 : Number(stage)); return; }
   if (kind === "workplace") { workshop(put, lot, style, what); return; }
   if (kind === "library") { house(put, lot, "stone_brick", "shingle_blue", "peak"); box(put, x0 + 1, G + 1, z0 + 1, x0 + 1, G + 2, z1 - 1, idOf("bookshelf")); return; }
   if (kind === "venue") {
@@ -443,11 +550,13 @@ export function paintTown(put, sign, town, ground, hits) {
     put(...spotY(spots.board, G + 1), idOf("sign_post_s")); sign(...spotY(spots.board, G + 1), boardLines(town.bounties));
     put(...spotY(spots.fire, G + 1), idOf("campfire"));
     for (const l of spots.lamps) { put(...spotY(l, G + 1), idOf("fence")); put(...spotY(l, G + 2), idOf("lantern")); }
+    for (const s of spots.stalls) for (const c of s.counter) put(...spotY(c, G + 1), idOf("counter_oak"));
     for (const p of spots.piles) {
       paintPile(put, p, town.stock[p.good]);
       put(...spotY(p.sign, G + 1), idOf("sign_post_" + p.face)); sign(...spotY(p.sign, G + 1), pileLines(p.good, town.stock[p.good], town.price[p.good]));
     }
   }
+  for (const b of benchesOf(town.cx, town.cz)) if (hits(b.at[0], b.at[1], b.at[0], b.at[1])) put(...spotY(b.at, G + 1), idOf("bench_oak"));
   for (const lot of town.lots) if (hits(lot.x0 - 1, lot.z0 - 1, lot.x1 + 1, lot.z1 + 1)) paintLot(put, town, lot);
   if (town.wall && hits(town.cx - town.wall, town.cz - town.wall, town.cx + town.wall, town.cz + town.wall)) paintWall(put, town, ground);
 }

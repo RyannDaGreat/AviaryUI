@@ -11,16 +11,16 @@ import {AgeRuntime} from "../../ages/mech/base.js";
 import {SimClient} from "./simclient.js";
 import {FrontierHud} from "./hud.js";
 import {calendar, timeOfDay, nextDawn} from "./calendar.js";
-import {DEMO} from "./age.js";
-import {PLAN} from "./plan.js";
-import {worldPlan} from "./layout.js";
+import {DEMO, foundedOf} from "./age.js";
+import {mindLine} from "./diagnose.js";
+import {worldPlan, withGravestones} from "./layout.js";
 import {LiveWorld} from "./live.js";
 import {Avatars} from "./life.js";
 import {townSignLines, stockSignLines, priceRatios, speechOf} from "./diagnose.js";
 import {boardLines} from "./paint.js";
 import {JOB_GOOD} from "./goods.js";
 import {Player} from "./player.js";
-import {Bandits} from "./camps.js";
+import {Bandits, campStory, banditLine} from "./camps.js";
 import {Caravans} from "./caravans.js";
 import {Chat} from "./chat.js";
 import {FrontierPanel} from "./panel.js";
@@ -35,12 +35,14 @@ export class FrontierRuntime extends AgeRuntime {
   constructor(game, saved) {
     super(game);
     this.player = new Player(this, saved?.player);
+    this.base = game.world.terrain.frontierPlan; // the plan the world was drawn from (its own sim's year-100 state); the sim to run is that plan's
+    this.simId = this.base.sim;
     this.signs = new Map(); // "x,y,z" of every sign and board of every town -> {town id, tab the panel opens on} (useBlock)
-    for (const t of PLAN.towns) { const s = squareSpots(t, Object.keys(t.stock)); for (const [at, tab] of [[s.sign, "town"], [s.board, "board"], ...s.piles.map(p => [p.sign, "store"])]) this.signs.set(spotY(at, GROUND_Y + 1).join(","), {town: t.id, tab}); }
+    for (const t of this.base.towns) { const s = squareSpots(t, Object.keys(t.stock)); for (const [at, tab] of [[s.sign, "town"], [s.board, "board"], ...s.piles.map(p => [p.sign, "store"])]) this.signs.set(spotY(at, GROUND_Y + 1).join(","), {town: t.id, tab}); }
     this.hud = new FrontierHud(game, {onPanel: () => this.togglePanel()});
     this.ground = game.world.terrain.frontierGround;
-    this.goods = Object.keys(PLAN.towns[0].stock); this.plan = PLAN; this.planSig = null;
-    this.live = new LiveWorld(game, this.ground, this.goods);
+    this.goods = Object.keys(this.base.towns[0].stock); this.plan = this.base; this.planSig = null;
+    this.live = new LiveWorld(game, this.ground, this.goods, this.base, foundedOf(location.search));
     this.avatars = new Avatars(this);
     this.bandits = new Bandits(this);
     this.caravans = new Caravans(this);
@@ -52,24 +54,25 @@ export class FrontierRuntime extends AgeRuntime {
       onState: s => this.take(s),
       onError: text => { this.failed = text; this.hud.fail(text); console.error("frontier sim:", text); },
     });
-    this.sim.start(DEMO.iteration, DEMO.seed, DEMO.years).then(s => {
+    this.sim.start(this.simId, DEMO.seed, DEMO.years).then(s => {
       this.presimMs = s.presimMs;
       this.check(s.snap);
       this.ready = true; this.hud.ready();
-      console.log(`frontier: pre-sim of ${DEMO.years} years took ${Math.round(s.presimMs)} ms`);
+      console.log(`frontier: sim ${this.simId}, pre-sim of ${DEMO.years} years took ${Math.round(s.presimMs)} ms`);
     });
     this.onSleep = () => { this.clock = nextDawn(this.clock); this.say("You sleep until the next dawn"); };
     (game.listeners.sleep ??= []).push(this.onSleep);
   }
 
-  /** Query. Throws when the sim in the worker is not the one the world was drawn from (names differ): the plan.js file is stale. */
+  /** Query. Throws unless the sim's towns at the start are exactly the towns the world was drawn with, by id and name (plan.js is stale: run tests/frontier_world.mjs --write). */
   check(snap) {
-    const mine = PLAN.towns.map(t => t.name).join(), theirs = snap.towns.filter(t => t.pop > 0).map(t => t.name).join();
-    if (mine !== theirs) throw new Error(`frontier: the world was drawn from ${mine} but the sim has ${theirs} (run tests/frontier_world.mjs --write)`);
+    const mine = this.base.towns.map(t => `${t.id}:${t.name}`), theirs = snap.towns.filter(t => t.alive !== false && t.pop > 0).map(t => `${t.id}:${t.name}`);
+    if (mine.join() !== theirs.join()) throw new Error(`frontier: the world was drawn from ${mine.join()} but sim ${this.simId} has ${theirs.join()} (run tests/frontier_world.mjs --write)`);
   }
 
   /** Command. Takes a new state from the worker: the live plan, the repaints and the sign texts that follow from it. */
   take(s) {
+    s.snap.towns = withGravestones(s.snap.towns, this.base.towns); // before anyone indexes towns by id
     this.state = s;
     this.events.push(...s.events);
     this.plan = worldPlan(s.snap);
@@ -92,7 +95,7 @@ export class FrontierRuntime extends AgeRuntime {
     const f = mob.frontier, snap = this.state?.snap;
     if (!f || !snap) return null;
     const person = this.state.people[f.town]?.find(p => p.id === f.id);
-    return person ? {name: person.name, job: person.job, line: speechOf(person, snap.towns[f.town], snap, JOB_GOOD), heard: this.avatars.entries.get(f.id)?.heard ?? null, doing: mob.doing} : null;
+    return person ? {name: person.name, job: person.job, line: speechOf(person, snap.towns[f.town], snap, JOB_GOOD), heard: this.avatars.entries.get(f.id)?.heard ?? null, doing: mob.doing, mind: mindLine(person, this.events)} : null;
   }
 
   /** Command. Right click on a block: a sign or board of a town opens its panel. Returns whether it did. */
@@ -108,9 +111,16 @@ export class FrontierRuntime extends AgeRuntime {
 
   /** Command. Right click on a creature: a resident says their line, and what they heard lately from someone else (chat.js). Returns whether it was one of ours. */
   talk(mob) {
+    if (mob.frontierCamp !== undefined) { // a bandit: the story of its camp from the sim's events
+      const snap = this.state.snap, member = snap.camps.find(c => c.edge === mob.frontierCamp)?.members?.find(x => x.id === mob.frontierMember);
+      if (member) { this.g.say(banditLine(member, snap.towns[member.fromTown].name)); return true; }
+      const story = campStory(mob.frontierCamp, this.events, snap.daysPerYear, snap.camps.find(c => c.edge === mob.frontierCamp)?.strength);
+      this.g.say(story ?? "A bandit of a camp whose beginning the sim did not record.");
+      return true;
+    }
     const s = this.speech(mob);
     if (!s) return false;
-    this.g.say(`${s.name}, ${s.job}: "${s.line}"${s.heard ? ` ${s.heard.from} told them: "${s.heard.text}"` : ""}`);
+    this.g.say(`${s.name}, ${s.job}: "${s.line}"${s.heard ? ` ${s.heard.from} told them: "${s.heard.text}"` : ""}${s.mind ? ` On my mind: ${s.mind}` : ""}`);
     return true;
   }
 

@@ -9,6 +9,41 @@
 /** The sim the demo shows: iteration id (frontier/index.js), seed, and how many years are simulated before the world opens. */
 export const DEMO = {iteration: "v3", seed: "frontier-6", years: 100};
 
+/** The iterations the demo can show: those whose snapshot has the demo's view fields (buildings, road segments, people). The first is the default. */
+export const SIM_CHOICES = ["v3", "v6", "v7"];
+
+/**
+ * Pure function. The base seed of the Frontier world for a sim: the sim id itself, so the one setting that picks the sim also picks the plan the terrain is drawn from
+ * (the world workers read the seed, never the URL).
+ * @param {string} baseSeed - the part of "age:frontier:<base>" after the id
+ * @returns {string} a SIM_CHOICES id; any other base seed (the old fixed "penguin") is the default sim, as before when the base seed did not change the world
+ * @example simOfSeed("v6") // "v6"
+ * @example simOfSeed("penguin") // "v3"
+ */
+export const simOfSeed = baseSeed => (SIM_CHOICES.includes(baseSeed) ? baseSeed : DEMO.iteration);
+
+/**
+ * Pure function. Whether towns the sim founds after the start are drawn (a flat pad and a growing camp, founded.js): on, unless the URL says `founded=0` (the kill switch).
+ * @param {string} search - location.search
+ * @example foundedOf("?demo=frontier&founded=0") // false
+ * @example foundedOf("?demo=frontier") // true
+ */
+export const foundedOf = search => new URLSearchParams(search).get("founded") !== "0";
+
+/**
+ * Pure function. The sim iteration to run: the `sim` URL parameter when it names one of SIM_CHOICES, else the default (the one setting that picks the sim; the F8 panel sets it too).
+ * Throws on a name that is not a choice (a typo must not silently run the default).
+ * @param {string} search - location.search
+ * @returns {string}
+ * @example simIdOf("?demo=frontier&sim=v6") // "v6"
+ * @example simIdOf("?demo=frontier") // "v3"
+ */
+export function simIdOf(search) {
+  const id = new URLSearchParams(search).get("sim") ?? DEMO.iteration;
+  if (!SIM_CHOICES.includes(id)) throw new Error(`frontier: sim "${id}" is not one of ${SIM_CHOICES.join(", ")}`);
+  return id;
+}
+
 /** Where the player arrives: in the lane east of Coldfield's middle (the biggest town of the demo seed), looking north up it to the square and its signs. */
 export const START = {spawn: [548.5, 41, 472.5], yaw: 0};
 

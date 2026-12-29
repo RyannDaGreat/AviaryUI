@@ -1,13 +1,12 @@
 /**
- * Talk between the Frontier's residents. Two residents who stand near each other (the market square, a workshop door, the hall in the
- * evening) stop, face each other and say a few lines in turn, shown in a bubble over the speaker's head. The lines are built from the sim's
- * real numbers (prices, stock, bandit camps) and from its recent events (a marriage, a birth, a death, a festival): the sim has no
- * conversation of its own yet, so `convoLines` is the one place to replace when it does. What a resident hears is kept, and they
- * repeat it when the player speaks to them (runtime.js talk).
- * Every number and wording here is invented, not approved by owner.
+ * Talk between the Frontier's residents, only when there is a reason for it: workmates at the same trade talk shop at the workshop, a seller and a buyer haggle at the
+ * stall in market hours, and a guard or trader warns of the road after a raid. Nobody chats just because they stand close. The two stop,
+ * face each other and say three lines in turn, shown in a bubble over the speaker's head. Lines are built from the sim's real numbers (prices, stock) and events (raids, festivals):
+ * the sim has no conversation of its own yet, so `reasonLines` is the one place to replace when it does. What a resident hears is kept, and they repeat it when the player speaks
+ * to them (runtime.js talk). Every number and wording here is invented, not approved by owner.
  *
- * Glossary: convo = one talk between two entries (life.js) of three lines; news = a recent sim event told as gossip; heard = the last line
- * a resident heard from someone else; frozen = a talking resident stands where they were (they pick up the schedule after).
+ * Glossary: reason = why two residents talk (work, haggle, warning); convo = one talk between two entries (life.js) of three lines; news = a recent sim event told as gossip;
+ * heard = the last line a resident heard from someone else; frozen = a talking resident stands where they were (they pick up the schedule after).
  */
 import * as THREE from "three";
 import {hash01, legAt} from "./schedule.js";
@@ -32,7 +31,16 @@ const NEWS_KINDS = ["married", "born", "died", "festival", "building_done", "wal
 const HEAD_HEIGHT = 2.6, LAYER = 4;
 const BUBBLE_CSS = "position:absolute;left:0;top:0;max-width:30ch;padding:2px 8px;background:var(--surface, rgba(16,18,24,0.88));color:var(--text, #e8e8e8);border:1px solid var(--line, #5a6070);font-size:var(--font-size-small, 13px);line-height:1.3;pointer-events:none;z-index:" + LAYER + ";display:none;";
 /** Words that close a talk, and that join one's answer to the other's line. */
-const CLOSERS = ["Hm. Well, back to it.", "So it goes.", "I will think on that.", "Is that so? Good day to you."];
+/** Sim days a raid or a new camp is fresh enough to warn about (one year). */
+const WARN_DAYS = 12;
+/** What a resident at the market does: sellers stand behind a stall, everyone else shops. */
+const AT_MARKET = ["is selling at the stall", "is at the market"];
+/** Blocks within which two workmates, or a seller and a buyer, are at the same workshop or stall. */
+const SAME_PLACE = 6;
+/** The share of the asking price a buyer offers when the good is dear, and the jobs that know the roads and warn others. */
+const HAGGLE_OFFER = 0.8, ROAD_JOBS = ["guard", "trader"];
+/** Game seconds a speech event of the sim waits for both speakers to be near the player and free, and the blocks within which they may be apart (they stop and face each other where they are). */
+const SPEECH_WAIT = 180, SPEECH_APART = 20;
 const JOINERS = ["Mm. ", "True. ", "Aye. ", "Funny you say so. "];
 
 /** Pure function. A coin amount for words. @example coins(1.5) // "1.50 coin" */
@@ -68,26 +76,57 @@ export function topicsOf(person, town, snap, gossip, jobGood) {
 }
 
 /**
- * Pure function. The three lines of a talk between two residents: the first brings up a topic, the second answers with a topic of their own,
- * the third closes. The topics are picked by `seed`, so one pair talks the same way for the same seed.
+ * Pure function. The lines of a talk from one of the sim's own speech events (iterations with minds, v6: kind "speech", data {act, payload, effect, motive}): the words of the act, in
+ * the order they were said. `who` is 0 for actors[0] (the speaker of the act) and 1 for actors[1] (the listener). Acts without words here fall back to the event's own text.
  *
- * @param {{person: object, town: object}} a @param {{person: object, town: object}} b - residents with their snapshot town
- * @param {{snap: object, events: object[], jobGood: Object<string, string>}} ctx @param {number} seed
+ * @param {{text: string, data: {act: string, payload: object, effect: object}}} e
  * @returns {Array<{who: 0|1, text: string}>}
- * @example convoLines({person: {job: "farmer"}, town: t}, {person: {job: "fisher"}, town: t}, {snap, events: [], jobGood}, 3).map(l => l.who) // [0, 1, 0]
+ * @example speechLines({text: "T", data: {act: "inform", payload: {topic: "pay", told: 2}, effect: {job: "smith"}}}).map(l => l.who).join() // "1,0,1"
+ * @example speechLines({text: "A did a thing", data: {act: "offer", payload: {topic: "x"}, effect: {}}})[0].text // "A did a thing"
  */
-export function convoLines(a, b, ctx, seed) {
-  const pick = (xs, k) => xs[Math.floor(hash01(seed, k) * xs.length)];
-  const ta = topicsOf(a.person, a.town, ctx.snap, news(ctx.events, ctx.snap.day, a.town.id), ctx.jobGood);
-  const tb = topicsOf(b.person, b.town, ctx.snap, news(ctx.events, ctx.snap.day, b.town.id), ctx.jobGood);
-  const first = pick(ta.length ? ta : ["Fine weather."], 1), second = pick(tb.filter(t => t !== first).length ? tb.filter(t => t !== first) : ["Fine weather."], 2);
-  return [{who: 0, text: first}, {who: 1, text: pick(JOINERS, 3) + second}, {who: 0, text: pick(CLOSERS, 4)}];
+export function speechLines(e) {
+  const {act, payload: p, effect: f} = e.data;
+  if (act === "inform" && p.topic === "pay") return [{who: 1, text: `What does ${f.job} work pay?`}, {who: 0, text: `About ${p.told.toFixed(1)} coin a day.`}, {who: 1, text: "Thank you."}];
+  if (act === "inform" && p.topic === "town") return [{who: 1, text: "How is work in the other towns?"}, {who: 0, text: `In ${p.townName} it pays about ${p.pay.toFixed(1)} coin a day.`}, {who: 1, text: "Good to know."}];
+  if (act === "inform" && p.topic === "goal") return [{who: 0, text: p.text}, {who: 1, text: "I wish you luck."}];
+  if (act === "warn" && p.topic === "road") return [{who: 0, text: `Take care: the road between ${p.a} and ${p.b} is held by ${p.water ? "pirates" : "bandits"}.`}, {who: 1, text: "Thank you. I will think twice."}, {who: 0, text: "Mind how you go."}];
+  if (act === "request" && p.topic === "loan") return [{who: 1, text: `Can you lend me ${p.coin} coin? I will repay it within ${p.days} days.`}, {who: 0, text: "Agreed."}];
+  if (act === "thank" && p.topic === "repay") return [{who: 0, text: `Thank you for paying back the ${p.coin} coin on time.`}, {who: 1, text: "A debt is a debt."}];
+  return [{who: 0, text: e.text}];
+}
+
+/**
+ * Pure function. Why two residents who stand near each other would talk, and what they say (three lines, speakers 0, 1, 0), or null when they have no reason. Tried both ways round
+ * by the caller (the warner is `a`, the seller is `a`).
+ *
+ * @param {{person: object, town: object, doing: string, x: number, z: number}} a @param {{person: object, town: object, doing: string, x: number, z: number}} b - residents with their snapshot town, schedule word and place
+ * @param {{snap: object, events: object[], jobGood: Object<string, string>}} ctx @param {number} seed
+ * @returns {{reason: string, lines: Array<{who: 0|1, text: string}>}|null}
+ * @example reasonLines({person: {job: "baker"}, town: t, doing: "is selling at the stall", x: 0, z: 0}, {person: {job: "farmer"}, town: t, doing: "is at the market", x: 2, z: 0}, {snap, events: [], jobGood: {baker: "bread"}}, 1).reason // "haggle"
+ * @example reasonLines({person: {job: "farmer"}, town: t, doing: "is out and about", x: 0, z: 0}, {person: {job: "farmer"}, town: t, doing: "is out and about", x: 1, z: 0}, {snap, events: [], jobGood: {}}, 1) // null
+ */
+export function reasonLines(a, b, ctx, seed) {
+  const {snap, events, jobGood} = ctx, pick = (xs, k) => xs[Math.floor(hash01(seed, k) * xs.length)], near = Math.hypot(a.x - b.x, a.z - b.z) <= SAME_PLACE;
+  const fresh = (kinds, days) => events.filter(e => kinds.includes(e.kind) && e.town === a.town.id && e.day <= snap.day && snap.day - e.day <= days).at(-1);
+  const say = (...texts) => texts.map((text, i) => ({who: i === 1 ? 1 : 0, text}));
+  const raid = fresh(["raid", "camp_formed"], WARN_DAYS);
+  if (raid && ROAD_JOBS.includes(a.person.job) && a.doing !== "is asleep") return {reason: "warning", lines: say(`Take care on the roads. ${raid.text}.`, pick(["Thank you. I will keep to the town.", "Then I will not take that road.", "I had heard. Stay safe too."], 1), "Mind how you go.")};
+  const good = jobGood[a.person.job], price = a.town.price[good];
+  if (a.doing === "is selling at the stall" && AT_MARKET.includes(b.doing) && near && good && price !== undefined && b.person.job !== a.person.job) {
+    const dear = priceRatios(a.town, snap.towns)[good] >= DEAR, offer = coins(Math.round(price * HAGGLE_OFFER * 100) / 100);
+    return {reason: "haggle", lines: say(`${cap(good)}, ${coins(price)} a unit.`, dear ? `That is dear. ${offer}?` : `A fair price. I will take some.`, dear ? "Done, but only for you." : "Gladly.")};
+  }
+  if (a.doing === "works" && b.doing === a.doing && near && a.person.job === b.person.job) {
+    const trouble = diagnose(a.town, snap).find(l => !l.startsWith("Nothing is wrong")), shop = good && price !== undefined ? `${cap(good)} is ${coins(price)} here, and ${Math.floor(a.town.stock[good])} in store.` : trouble;
+    if (shop) return {reason: "work", lines: say(shop, pick(JOINERS, 3) + (trouble && trouble !== shop ? trouble : "We work on."), "Back to it.")};
+  }
+  return null;
 }
 
 export class Chat {
   /** @param {object} rt - the FrontierRuntime (g, state, events, avatars, speed, timeOfDay) */
   constructor(rt) {
-    this.rt = rt; this.g = rt.g; this.convos = []; this.lookT = 0; this.rest = new Map(); // person id -> time they may talk again
+    this.rt = rt; this.g = rt.g; this.convos = []; this.lookT = 0; this.pending = []; this.seen = 0; this.sawSpeech = false; this.rest = new Map(); // person id -> time they may talk again
     this.host = rt.g.canvas.parentElement ?? document.body;
     this.v = new THREE.Vector3();
   }
@@ -115,34 +154,52 @@ export class Chat {
       free.push({e, w});
     }
     const taken = new Set();
+    const fresh = this.rt.events.slice(this.seen).filter(e => e.kind === "speech"); // the sim's own talk, when the iteration has any (v6): it replaces the templates
+    this.seen = this.rt.events.length;
+    if (fresh.length) this.sawSpeech = true;
+    this.pending = [...this.pending.filter(q => this.now - q.at < SPEECH_WAIT), ...fresh.map(e => ({e, at: this.now}))];
+    for (const q of [...this.pending]) {
+      if (this.convos.length >= MAX_TALKS) break;
+      const a = free.find(f => f.e.person.id === q.e.actors[0] && !taken.has(f.e)), b = free.find(f => f.e.person.id === q.e.actors[1] && !taken.has(f.e));
+      if (!a || !b || Math.hypot(a.w.x - b.w.x, a.w.z - b.w.z) > SPEECH_APART) continue;
+      taken.add(a.e); taken.add(b.e); this.pending.splice(this.pending.indexOf(q), 1);
+      this.start(a, b, {reason: `${q.e.data.motive.kind}: ${q.e.data.motive.ref}`, lines: speechLines(q.e)});
+    }
+    if (this.sawSpeech) return;
+    const ctx = {snap: this.rt.state.snap, events: this.rt.events, jobGood: JOB_GOOD}, snapTown = e => ctx.snap.towns[e.town.id];
+    const view = f => ({person: f.e.person, town: snapTown(f.e), doing: f.w.doing, x: f.w.x, z: f.w.z});
     for (const a of free) {
       if (taken.has(a.e) || this.convos.length >= MAX_TALKS) continue;
-      const b = free.find(o => o.e !== a.e && !taken.has(o.e) && Math.hypot(o.w.x - a.w.x, o.w.z - a.w.z) <= PAIR_RADIUS);
-      if (!b || hash01(a.e.person.id * 7919 + b.e.person.id, Math.floor(this.now / LOOK_EVERY)) > TALK_CHANCE) continue;
-      taken.add(a.e); taken.add(b.e);
-      this.start(a, b, day);
+      for (const b of free) {
+        if (b.e === a.e || taken.has(b.e) || taken.has(a.e) || Math.hypot(b.w.x - a.w.x, b.w.z - a.w.z) > PAIR_RADIUS) continue;
+        const seed = a.e.person.id * 31 + b.e.person.id + day, talk = reasonLines(view(a), view(b), ctx, seed);
+        const swapped = talk ? null : reasonLines(view(b), view(a), ctx, seed), first = swapped ? b : a, second = swapped ? a : b, found = talk ?? swapped;
+        if (!found || hash01(a.e.person.id * 7919 + b.e.person.id, Math.floor(this.now / LOOK_EVERY)) > TALK_CHANCE) continue;
+        taken.add(a.e); taken.add(b.e);
+        this.start(first, second, found);
+      }
     }
   }
 
   /** Command. Begins a talk: both residents stand where they are and face each other. */
-  start(a, b, day) {
-    const rt = this.rt, snap = rt.state.snap, face = (from, to) => ({x: from.w.x, z: from.w.z, dx: to.w.x - from.w.x, dz: to.w.z - from.w.z});
+  start(a, b, talk) {
+    const face = (from, to) => ({x: from.w.x, z: from.w.z, dx: to.w.x - from.w.x, dz: to.w.z - from.w.z});
     a.e.chat = {...face(a, b), with: b.e}; b.e.chat = {...face(b, a), with: a.e};
-    const lines = convoLines({person: a.e.person, town: snap.towns[a.e.town.id]}, {person: b.e.person, town: snap.towns[b.e.town.id]}, {snap, events: rt.events, jobGood: JOB_GOOD}, a.e.person.id * 31 + b.e.person.id + day);
+    const lines = talk.lines;
     const bubble = Object.assign(document.createElement("div"), {style: BUBBLE_CSS});
     this.host.appendChild(bubble);
-    this.convos.push({pair: [a.e, b.e], lines, t0: this.now, said: -1, bubble});
+    this.convos.push({pair: [a.e, b.e], reason: talk.reason, lines, t0: this.now, said: -1, bubble});
   }
 
   /** Command. Advances one talk: shows the line due, remembers what each heard, ends it when done or when a resident left the world. */
   step(c) {
     const i = Math.floor((this.now - c.t0) / LINE_SECONDS), [a, b] = c.pair;
-    if (i >= LINES || !a.mob || !b.mob) { this.end(c); return; }
+    if (i < 0 || i >= c.lines.length || !a.mob || !b.mob) { this.end(c); return; } // i < 0: the clock went back (a test, or a loaded state)
     const line = c.lines[i], speaker = c.pair[line.who], hearer = c.pair[1 - line.who];
     speaker.chat.speaking = true; hearer.chat.speaking = false; // the figure's gestures follow who is talking (activities.js)
     if (i !== c.said) {
       c.said = i; c.bubble.textContent = line.text;
-      if (i < LINES - 1) hearer.heard = {from: speaker.person.name, text: line.text}; // the closing line is no news
+      if (i < c.lines.length - 1) hearer.heard = {from: speaker.person.name, text: line.text}; // the closing line is no news
     }
     const m = speaker.mob, p = this.v.set(m.body.x, m.body.y + HEAD_HEIGHT, m.body.z).project(this.g.renderer.camera);
     const box = this.g.canvas.getBoundingClientRect();

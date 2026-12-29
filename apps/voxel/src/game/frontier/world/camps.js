@@ -85,6 +85,45 @@ export function campItems(snap, ground, seen) {
   });
 }
 
+/** Events of a bandit's own story walked back from the one that made them join: the cause chain shown in one line. */
+const CHAIN_LENGTH = 4;
+
+/**
+ * Pure function. One line of a camp member's history from the sim: who they were and the chain of events that led them to the camp, oldest first (the sim's own events, walked back from the
+ * one where they joined through each event's cause).
+ *
+ * @param {{name: string, job: string, joined: number, story?: Array<{event: number, text: string, cause: number}>}} member - snapshot camps[i].members[j] (story attached by the worker)
+ * @param {string} townName - the town they came from
+ * @returns {string}
+ * @example banditLine({name: "Ivo Carter", job: "idle", joined: 3, story: [{event: 1, text: "Ivo Carter lost his savings", cause: -1}, {event: 3, text: "Ivo Carter took to the road", cause: 1}]}, "Coldfield")
+ *   // "Ivo Carter, once an idler of Coldfield: Ivo Carter lost his savings, then Ivo Carter took to the road."
+ */
+export function banditLine(member, townName) {
+  const story = member.story ?? [], byIndex = new Map(story.map(e => [e.event, e])), chain = [];
+  for (let e = byIndex.get(member.joined); e && chain.length < CHAIN_LENGTH; e = byIndex.get(e.cause)) chain.unshift(e.text);
+  const was = member.job === "idle" ? "an idler" : /^[aeiou]/.test(member.job) ? `an ${member.job}` : `a ${member.job}`;
+  return `${member.name}, once ${was} of ${townName}: ${chain.length ? chain.join(", then ") : "the sim does not say why"}.`;
+}
+
+/**
+ * Pure function. The story of the camp on an edge, from the sim's own events (no invented names: the sim does not name its bandits): when and where it formed,
+ * how many caravans it has robbed since (events caused by its formation) and the latest robbery.
+ *
+ * @param {number} edge @param {Array<{index: number, day: number, kind: string, cause: number, text: string, data?: object}>} events - the sim's events
+ * @param {number} daysPerYear @param {number} strength - the camp's strength now
+ * @returns {string|null} null when the camp's formation is not in the events
+ * @example campStory(3, [{index: 0, day: 600, kind: "camp_formed", cause: -1, text: "Bandits made camp on the road between A and B", data: {edge: 3}}, {index: 1, day: 700, kind: "raid", cause: 0, text: "Bandits robbed Tam of A on the road to B"}], 12, 6)
+ *   // "Bandits made camp on the road between A and B in year 50. Since then they have robbed 1 trader (latest in year 58: Bandits robbed Tam of A on the road to B). The camp is at strength 6."
+ */
+export function campStory(edge, events, daysPerYear, strength) {
+  const here = events.filter(e => (e.kind === "camp_formed" || e.kind === "camp_moved") && e.data?.edge === edge).at(-1);
+  const root = here && (here.kind === "camp_formed" ? here : events.find(e => e.index === here.cause));
+  if (!root) return null;
+  const raids = events.filter(e => e.kind === "raid" && e.cause === root.index), year = e => Math.floor(e.day / daysPerYear), last = raids.at(-1);
+  const moved = here.kind === "camp_moved" ? ` They moved to this road in year ${year(here)}: ${here.text}.` : "";
+  return `${root.text} in year ${year(root)}.${moved} Since then they have robbed ${raids.length} trader${raids.length === 1 ? "" : "s"}${last ? ` (latest in year ${year(last)}: ${last.text})` : ""}. The camp is at strength ${strength}.`;
+}
+
 export class Bandits {
   /**
    * @param {object} rt - the FrontierRuntime (game, ground, state, player)
@@ -118,6 +157,8 @@ export class Bandits {
         const x = site.x + 0.5 + (i % 3 - 1) * 2, z = site.z + 0.5 + (Math.floor(i / 3) - 0.5) * 3, y = this.rt.ground.heightAt(Math.floor(x), Math.floor(z)) + 1;
         const m = this.g.mobs.spawn(banditKind(i), x, y, z, {home: [site.x, site.z]});
         m.frontierCamp = camp.edge; c.mobs.push(m);
+        const member = camp.members?.[i]; // v7 names the people of a camp: the i-th bandit is its i-th member (the rest of a big camp are not named by the sim)
+        if (member) { m.gnomeName = member.name; m.frontierMember = member.id; }
       }
     }
   }

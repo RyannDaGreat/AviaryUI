@@ -5,6 +5,11 @@
  * Every number here is invented, not approved by owner.
  */
 import {calendar, SPEEDS} from "./calendar.js";
+import {mindLine} from "./diagnose.js";
+import {SIM_CHOICES} from "./age.js";
+
+/** People shown in their own words in the inspector (the panel is a corner box: two fit). */
+const SAMPLE_MINDS = 2;
 
 /** Seconds between refreshes of the open panel (the text is rebuilt from the latest state). */
 const REFRESH_SECONDS = 0.5;
@@ -31,6 +36,21 @@ export function inspectText(t) {
   const stock = Object.keys(t.stock).map(g => `${g} ${Math.floor(t.stock[g])} at ${t.price[g].toFixed(2)}`);
   const bounties = t.bounties.map(b => `bounty: ${b.text} (${Math.round(b.reward)} coin)`);
   return [`${t.name}, ${t.stage}, ${t.pop} people, treasury ${Math.round(t.treasury)}`, `jobs: ${jobs}`, ...stock, ...bounties].join("\n");
+}
+
+/**
+ * Pure function. What is on the minds of a town's people (iterations with minds, v6; empty text for the others): how many have each kind of plan, and two of them in their own words.
+ * @param {Array<{name: string, mind?: object}>} people - the town's residents (sim.people) @param {Array<{index: number, text: string}>} events
+ * @returns {string}
+ * @example mindsText([{name: "A"}], []) // ""
+ */
+export function mindsText(people, events) {
+  const minded = people.filter(p => p.mind);
+  if (!minded.length) return "";
+  const kinds = {};
+  for (const p of minded) { const k = p.mind.plan?.kind ?? "no plan"; kinds[k] = (kinds[k] ?? 0) + 1; }
+  const planned = minded.filter(p => p.mind.plan).slice(0, SAMPLE_MINDS).map(p => `${p.name}: ${mindLine(p, events)}`);
+  return [`on their minds: ${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(", ")}`, ...planned].join("\n");
 }
 
 /**
@@ -62,11 +82,18 @@ export class FrontierPanel {
     const go = el("button", BOX_CSS + "cursor:pointer;", "Jump years"); go.type = "button";
     go.onclick = () => rt.jump(Number(this.years.value));
     jump.append(this.years, go);
+    const sims = el("div", "display:flex;gap:4px;align-items:center;");
+    sims.append(el("span", "", "Sim:"));
+    for (const id of SIM_CHOICES) { // the one setting that picks the sim is the `sim` URL parameter: a button sets it and reloads
+      const b = el("button", BOX_CSS + "cursor:pointer;" + (id === rt.simId ? "outline:2px solid var(--accent, #c8a96a);" : ""), id); b.type = "button";
+      b.onclick = () => { const u = new URL(location.href); u.searchParams.set("sim", id); location.href = u.href; };
+      sims.appendChild(b);
+    }
     this.select = el("select", BOX_CSS);
     this.select.onchange = () => { this.town = Number(this.select.value); this.refresh(); };
     this.inspect = el("div", BOX_CSS + "white-space:pre;overflow:auto;max-height:22vh;");
     this.feed = el("div", BOX_CSS + "white-space:pre-wrap;overflow:auto;max-height:22vh;");
-    this.root.append(speeds, jump, this.select, this.inspect, this.feed);
+    this.root.append(speeds, jump, sims, this.select, this.inspect, this.feed);
     host.appendChild(this.root);
     this.onKey = e => { if (e.key === "F8") { e.preventDefault(); this.toggle(); } };
     window.addEventListener("keydown", this.onKey);
@@ -84,7 +111,7 @@ export class FrontierPanel {
       this.select.value = this.town;
     }
     for (const [s, b] of this.buttons) b.style.outline = s === this.rt.speed ? "2px solid var(--accent, #c8a96a)" : "none";
-    this.inspect.textContent = inspectText(snap.towns[this.town]);
+    this.inspect.textContent = [inspectText(snap.towns[this.town]), mindsText(this.rt.state.people[this.town] ?? [], this.rt.events)].filter(Boolean).join("\n");
     this.feed.textContent = this.rt.events.slice(-FEED_LINES).reverse().map(e => eventLine(e, snap.daysPerYear)).join("\n");
   }
 

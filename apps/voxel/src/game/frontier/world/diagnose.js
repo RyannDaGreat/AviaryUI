@@ -34,6 +34,25 @@ export function priceRatios(town, towns) {
 }
 
 /**
+ * Pure function. What is on a resident's mind, in plain words, from the sim's view field `person.mind` (iterations with minds, v6; null for the others): their plan and the sim's
+ * reason for it (the plan's event text), the job they believe pays best, and how many roads they fear.
+ *
+ * @param {{mind?: {plan: object|null, bestJob: string, bestJobPay: number, payHere: number, roads: object[]}}} person @param {Array<{index: number, text: string}>} events - the event log (plan.ev is an index)
+ * @returns {string|null}
+ * @example mindLine({mind: {plan: {kind: "tools", ev: 7}, bestJob: "baker", bestJobPay: 7.2, payHere: 1.5, roads: [{edge: 1, danger: 0.6}]}}, [{index: 7, text: "Mara is saving for her own tools (5 of 20 coin)"}])
+ *   // "saving for my own tools (Mara is saving for her own tools (5 of 20 coin)). I hear baker pays 7.2 a day, my work pays 1.5. I fear 1 road."
+ * @example mindLine({}, []) // null
+ */
+export function mindLine(person, events) {
+  const m = person.mind;
+  if (!m) return null;
+  const words = {tools: "saving for my own tools", apprentice: "learning a craft from a master", job: "changing my trade"}, plan = m.plan;
+  const why = plan && events.find(e => e.index === plan.ev)?.text, goal = plan ? `${words[plan.kind] ?? plan.kind}${why ? ` (${why})` : ""}` : "no plan in particular";
+  const roads = m.roads.length ? ` I fear ${m.roads.length} road${m.roads.length > 1 ? "s" : ""}.` : "";
+  return `${goal}. I hear ${m.bestJob} pays ${m.bestJobPay} a day, my work pays ${m.payHere}.${roads}`;
+}
+
+/**
  * Pure function. The diagnosis of a town: up to DIAGNOSIS_LINES short sentences, most urgent first.
  *
  * @param {object} town - snapshot town (with optional buildings) @param {object} snap - snapshot
@@ -51,7 +70,7 @@ export function diagnose(town, snap) {
   if (short) out.push(`Short of ${short}: ${coins(town.price[short])}.`);
   const b = town.buildings;
   if (b?.ruinedHouses > 0) out.push(`${b.ruinedHouses} ${b.ruinedHouses === 1 ? "house stands" : "houses stand"} ruined.`);
-  if (b?.underway?.length) out.push(`Building ${b.underway.slice(0, 2).map(workWords).join(" and ")}.`);
+  if (b?.underway?.length) out.push(`Building ${b.underway.slice(0, 2).map(workWords).join(" and ")}${b.progress?.length ? ` (${b.progress.filter(p => p.kind !== "repair" && p.kind !== "road").slice(0, 2).map(p => `${p.daysDone} of ${p.daysTotal} days`).join(", ")})` : ""}.`);
   const glut = goods.filter(g => ratio[g] <= CHEAP && town.stock[g] > town.pop).sort((a, b2) => ratio[a] - ratio[b2])[0];
   if (glut) out.push(`${glut[0].toUpperCase()}${glut.slice(1)} piles up unsold.`);
   if (town.plots && town.plots.used >= town.plots.cap) out.push("No room left to grow.");

@@ -10,14 +10,18 @@ import {iterations} from "../index.js";
 
 /** Events handed over with the first state: the newest of the pre-sim's history (it holds tens of thousands; the event log shows the latest). */
 const FIRST_EVENTS = 200;
+/** Kinds of event that tell a camp's story: handed over from the whole history with the first state, so a bandit can be asked how its camp came to be even when that was decades ago. */
+const CAMP_EVENTS = new Set(["camp_formed", "camp_moved", "camp_cleared", "raid"]);
 
 let sim = null, sent = 0;
 
 /** Query. The message of the sim's current state: snapshot, residents per town, events since the last message. */
 function state(extra = {}) {
   const snap = sim.snapshot(), count = sim.eventCount(), from = sent === 0 ? Math.max(0, count - FIRST_EVENTS) : sent;
-  const events = sim.events(from).map((e, i) => ({...e, index: from + i}));
+  const older = sent === 0 ? sim.events(0).flatMap((e, index) => (index < from && CAMP_EVENTS.has(e.kind) ? [{...e, index}] : [])) : [];
+  const events = [...older, ...sim.events(from).map((e, i) => ({...e, index: from + i}))];
   sent = count;
+  if (typeof sim.person === "function") snap.camps = snap.camps.map(c => ({...c, members: c.members?.map(m => ({...m, story: sim.person(m.id).story}))})); // iterations that name their bandits: each one's own events come along (camps.js banditLine)
   return {kind: "state", snap, people: Object.fromEntries(snap.towns.map(t => [t.id, sim.people(t.id)])), events, ...extra};
 }
 

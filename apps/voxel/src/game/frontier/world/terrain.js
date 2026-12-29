@@ -5,9 +5,9 @@
  * Runs in the world workers and on the main thread: no DOM, no three.js.
  */
 import {makeColumn} from "../../ages/kit.js";
-import {FRONTIER_AGE} from "./age.js";
+import {FRONTIER_AGE, simOfSeed} from "./age.js";
 import {makeGround, paintGround, paintTown, SIM_BIOME, GROUND_Y} from "./paint.js";
-import {PLAN} from "./plan.js";
+import {PLANS} from "./plan.js";
 
 /** Region id of the world (the finds code uses `id & 255`; the Ages take 1000 and up, Low Tide 1100, the Cinderlands 1130, the Front 1160). */
 const REGION_ID = 1190;
@@ -17,11 +17,11 @@ const WATER_SURFACE = GROUND_Y - 1;
 /**
  * Query. Terrain of the Frontier seed.
  *
- * @param {string} seedString - "age:frontier:<base seed>" (the base seed does not change the world: it is the demo sim's year-100 plan)
+ * @param {string} seedString - "age:frontier:<sim id>": the world is that sim's own year-100 plan (plan.js PLANS), so towns, roads and sim always agree
  * @returns {object} terrain API: seed, age, frontierPlan, frontierGround, generateColumn(cx, cz), surfaceY, biomeAt, regionAt, regionName, profile, region, islandAt, regions
  */
 export function createFrontierTerrain(seedString) {
-  const ground = makeGround(PLAN);
+  const PLAN = PLANS[simOfSeed(seedString.split(":").slice(2).join(":"))], ground = makeGround(PLAN);
   const biomeId = (x, z) => SIM_BIOME[ground.biomeAt(x, z)];
   const surfaceY = (x, z) => Math.max(ground.heightAt(x, z), ground.waterAt(x, z) ? WATER_SURFACE : 0);
   const regionOf = (x, z) => { const t = ground.nearTown(x, z).town; return {id: REGION_ID + t.id, biome: SIM_BIOME[t.biome], size: t.reach * 2, tier: 0, town: t}; };

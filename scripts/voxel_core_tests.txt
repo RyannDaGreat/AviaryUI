@@ -14,5 +14,7 @@ tests/frontier_v3.mjs
 tests/frontier_v4.mjs
 tests/frontier_v5.mjs
 tests/frontier_v6.mjs
+tests/frontier_v7.mjs
+tests/frontier_v8.mjs
 tests/frontier_world.mjs
 tests/frontier_play.mjs

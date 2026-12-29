@@ -8,8 +8,8 @@
  * Glossary: baseline = the plan the generator draws (plan.js); live plan = the plan of the newest snapshot; item = one repaintable thing
  * (a lot, a pile, a town's wall, a road segment) with its rectangle and a paint function; dirty item = one whose live drawing differs from the baseline.
  */
+import {foundedItems, foundedRoadItems} from "./founded.js";
 import {paintLot, paintPile, paintWall, paintRoadCell, pileHeight, squareSpots, spotY, GROUND_Y} from "./paint.js";
-import {PLAN} from "./plan.js";
 
 /** Items repainted per game step: a repaint writes about a thousand blocks, and each write schedules a remesh, so a year jump spreads over frames. */
 const ITEMS_PER_STEP = 4;
@@ -76,12 +76,20 @@ export function diffRoads(baseRoads, liveRoads, ground, touched = new Set()) {
   return items;
 }
 
+/**
+ * Pure function. A town as it looks after its people left: every built lot a ruin, the piles gone (plots stay plots, the wall stands).
+ * @param {{lots: Array<{kind: string}>, stock: object, wall: number}} base - baseline plan town @returns {object} plan town
+ * @example abandoned({lots: [{kind: "house"}, {kind: "plot"}, {kind: "workplace:smith"}], stock: {grain: 5}, wall: 40}).lots.map(l => l.kind).join() // "ruin:house,plot,ruin:smith"
+ */
+export const abandoned = base => ({...base, lots: base.lots.map(l => (l.kind === "plot" || l.kind.startsWith("ruin") ? l : {...l, kind: "ruin:" + (l.kind.split(":")[1] ?? l.kind)})), stock: {}, wallUnderway: false});
+
 export class LiveWorld {
   /**
    * @param {object} game @param {object} ground - makeGround result (the wall paint asks where roads are) @param {string[]} goods
    */
-  constructor(game, ground, goods) {
-    this.g = game; this.ground = ground; this.goods = goods;
+  constructor(game, ground, goods, base, founded) {
+    this.g = game; this.ground = ground; this.goods = goods; this.base = base; // base: the plan the terrain was drawn from
+    this.founded = founded; this.padded = new Map(); this.newRoads = new Map(); // founded: whether towns the sim founds later are drawn (founded.js); padded: town id -> its flat rectangle
     this.todo = []; this.dirty = new Map(); this.signText = new Map();
     this.planItems = new Map(); this.campItems = new Map(); // current items by id, from the live plan and from the camps
     this.applied = new Map(); // id -> sig of what was last painted over the baseline (only items away from the baseline)
@@ -98,11 +106,13 @@ export class LiveWorld {
   setPlan(plan) {
     const items = new Map(), touched = new Set(this.applied.keys());
     for (const live of plan.towns) {
-      const base = PLAN.towns.find(t => t.id === live.id);
-      if (!base) continue; // a town founded after the baseline has no ground drawn for it
+      const base = this.base.towns.find(t => t.id === live.id);
+      if (!base) { if (this.founded) for (const item of foundedItems(live, this.goods, this.ground, touched, this.padded)) items.set(item.id, item); continue; } // a town founded after the baseline: drawn on a pad of its own (founded.js), or not at all when that is off
       for (const item of diffTown(base, live, this.goods, this.ground, touched)) items.set(item.id, item);
     }
-    for (const item of diffRoads(PLAN.roads, plan.roads, this.ground, touched)) items.set(item.id, item);
+    for (const item of diffRoads(this.base.roads, plan.roads, this.ground, touched)) items.set(item.id, item);
+    for (const base of this.base.towns) if (!plan.towns.some(t => t.id === base.id)) for (const item of diffTown(base, abandoned(base), this.goods, this.ground, touched)) items.set(item.id, item); // a town the sim lost
+    if (this.founded) for (const item of foundedRoadItems(plan, this.base, this.ground, this.newRoads)) items.set(item.id, item); // roads to and from founded towns
     this.planItems = items;
     this.refresh();
   }

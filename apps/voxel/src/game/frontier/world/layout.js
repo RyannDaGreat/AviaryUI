@@ -32,24 +32,58 @@ export function spiralCells(count) {
 }
 
 /**
- * Pure function. Lot kinds of a town in order from the square outward: venue and library first, then workshops, houses, ruins,
- * buildings under way, and staked empty plots up to the town's plot capacity.
+ * Pure function. How far along each building under way is (the sim's stage 0..3 of its project), in the order of `b.underway`, or null when the sim does not say (then every building
+ * under way is drawn at the same early stage). Projects are matched to the entries by name, each used once; repairs and roads are projects but not buildings under way.
+ *
+ * @param {{underway: string[], progress?: Array<{kind: string, name: string, stage: number}>}} b - TOWN.buildings
+ * @returns {number[]|null}
+ * @example stagesOf({underway: ["baker", "granary"], progress: [{kind: "repair", name: "repair venue", stage: 2}, {kind: "works", name: "granary", stage: 3}, {kind: "workplace", name: "baker", stage: 1}]}) // [1, 3]
+ * @example stagesOf({underway: ["baker"]}) // null
+ */
+export function stagesOf(b) {
+  if (!b.progress) return null;
+  const left = b.progress.filter(p => p.kind !== "repair" && p.kind !== "road");
+  return b.underway.map(k => { const i = left.findIndex(p => p.name === k); return i < 0 ? 1 : left.splice(i, 1)[0].stage; });
+}
+
+/**
+ * Pure function. Lot kinds of a town in order from the square outward: venue and library first, then each trade's workshops, then houses,
+ * buildings under way, and staked empty plots up to the town's plot capacity. A ruin stays in the group of the building it was (a burned
+ * smithy is the last smith lot, a burned house the last house lot), so a fire changes the kind of exactly one lot and nobody else's building
+ * moves to another plot.
  *
  * @param {object} b - TOWN.buildings
- * @returns {string[]} kinds such as "venue:hall", "library", "workplace:smith", "house", "ruin:house", "underway:house", "plot"
+ * @returns {string[]} kinds such as "venue:hall", "library", "workplace:smith", "ruin:smith", "house", "ruin:house", "underway:house" ("underway:house:2" when the sim gives the stage), "plot"
  * @example lotKinds({houses: 2, ruinedHouses: 0, workplaces: {smith: 1}, ruinedWorkplaces: {}, venue: "tavern", venueRuined: false, library: false, rings: 0, plotCap: 6, underway: []})
  *   // ["venue:tavern", "workplace:smith", "house", "house", "plot", "plot"]
+ * @example lotKinds({houses: 1, ruinedHouses: 1, workplaces: {smith: 1}, ruinedWorkplaces: {smith: 1}, venue: null, venueRuined: false, library: false, rings: 0, plotCap: 0, underway: []})
+ *   // ["workplace:smith", "ruin:smith", "house", "ruin:house"]
  */
 export function lotKinds(b) {
-  const out = [];
+  const out = [], repeat = (n, kind) => { for (let i = 0; i < n; i++) out.push(kind); };
   if (b.venue) out.push((b.venueRuined ? "ruin:" : "venue:") + b.venue);
   if (b.library) out.push("library", "library"); // a library takes two plots in the sim
-  for (const [job, n] of Object.entries(b.workplaces).sort(([a], [c]) => (a < c ? -1 : 1))) for (let i = 0; i < n; i++) out.push("workplace:" + job);
-  for (let i = 0; i < b.houses; i++) out.push("house");
-  for (const [job, n] of Object.entries(b.ruinedWorkplaces).sort(([a], [c]) => (a < c ? -1 : 1))) for (let i = 0; i < n; i++) out.push("ruin:" + job);
-  for (let i = 0; i < b.ruinedHouses; i++) out.push("ruin:house");
-  for (const k of b.underway) if (!PLOTLESS.has(k)) out.push("underway:" + k);
+  for (const job of [...new Set([...Object.keys(b.workplaces), ...Object.keys(b.ruinedWorkplaces)])].sort()) { repeat(b.workplaces[job] ?? 0, "workplace:" + job); repeat(b.ruinedWorkplaces[job] ?? 0, "ruin:" + job); }
+  repeat(b.houses, "house"); repeat(b.ruinedHouses, "ruin:house");
+  const stages = stagesOf(b);
+  b.underway.forEach((k, i) => { if (!PLOTLESS.has(k)) out.push("underway:" + k + (stages ? ":" + stages[i] : "")); });
   while (out.length < b.plotCap) out.push("plot");
+  return out;
+}
+
+/**
+ * Pure function. The snapshot's towns as an array indexed by town id, with a gravestone (pop 0, alive false) for every baseline town the sim no longer lists (v6 drops the towns
+ * that died), so that `snap.towns[id]` is the town with that id for everyone who reads it.
+ *
+ * @param {Array<{id: number}>} towns - snapshot towns @param {Array<{id: number, name: string, cx: number, cz: number}>} baseline - plan.js towns
+ * @returns {object[]}
+ * @example withGravestones([{id: 1, name: "B"}], [{id: 0, name: "A", cx: 40, cz: 20}, {id: 1, name: "B", cx: 0, cz: 0}])[0] // {id: 0, name: "A", x: 100, z: 50, stage: "abandoned", pop: 0, alive: false, jobs: {}, stock: {}, price: {}, treasury: 0, bounties: [], plots: {cap: 0, used: 0}}
+ */
+export function withGravestones(towns, baseline) {
+  const out = [];
+  for (const t of towns) out[t.id] = t;
+  for (const b of baseline) out[b.id] ??= {id: b.id, name: b.name, x: b.cx / MAP_SCALE, z: b.cz / MAP_SCALE, stage: "abandoned", pop: 0, alive: false, jobs: {}, stock: {}, price: {}, treasury: 0, bounties: [], plots: {cap: 0, used: 0}};
+  if (out.some(t => !t)) throw new Error("frontier: the snapshot's town ids leave a gap");
   return out;
 }
 

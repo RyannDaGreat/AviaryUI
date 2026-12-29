@@ -16,7 +16,7 @@ import {JOB_GOOD} from "./goods.js";
 
 /** Seconds one pass of each act lasts; the act repeats after it (the figure's pose is a function of time into the cycle). */
 export const CYCLE = {hammer: 1.2, mine: 20, write: 4, cast: 8, bake: 6, plant: 5, hand: 4, tidy: 6.4, eat: 3.5, play_lute: 4, stir: 4, repair: 8,
-  reap: 3.6, offer: 4, sow: 4.2, chop: 3.2, saw: 2.4, guard: 12, read: 20, rest: 30, talk: 6, idle: 12, sing: 80, sleep: 12};
+  reap: 3.6, offer: 4, sow: 4.2, chop: 3.2, saw: 2.4, guard: 12, read: 20, rest: 30, talk: 6, idle: 12, sing: 80, sleep: 12, play: 3.2, bucket: 2.4};
 /** Acts of the game's own poses (poses.js `poseOf`); the others are posed here. */
 const GAME_ACTS = new Set(["mine", "plant", "hand", "tidy", "eat", "repair", "sing"]);
 /** Game tools (gear.js TOOLS) each act shows, and the goods (GOODS keys) it may carry; props made here are in PROPS. */
@@ -34,6 +34,7 @@ export const PROPS = {
   saw: [{size: [0.07, 0.12, 0.07], at: [0, -0.04, 0], hex: "#7a5a34"}, {size: [0.02, 0.7, 0.16], at: [0, -0.45, 0], hex: "#c8ccd4"}, {size: [0.03, 0.7, 0.03], at: [0, -0.45, 0.09], hex: "#6a6e78"}],
   spear: [{size: [0.04, 1.7, 0.04], at: [0, 0.45, 0], hex: "#7a5a34"}, {size: [0.07, 0.22, 0.04], at: [0, 1.38, 0], hex: "#d0d4da"}, {size: [0.16, 0.05, 0.04], at: [0, 1.25, 0], hex: "#b04a3a"}],
   seedbag: [{size: [0.3, 0.36, 0.2], at: [0, 0, 0], hex: "#c8a860"}, {size: [0.32, 0.06, 0.22], at: [0, 0.2, 0], hex: "#8a6a34"}, {size: [0.2, 0.05, 0.12], at: [0, 0.25, 0], hex: "#e8c84a"}],
+  bucket: [{size: [0.22, 0.2, 0.22], at: [0, -0.12, 0], hex: "#5a7a9a"}, {size: [0.26, 0.03, 0.26], at: [0, -0.02, 0], hex: "#8a8f98"}],
   bighammer: [{size: [0.05, 0.7, 0.05], at: [0, -0.3, 0], hex: "#7a5a34"}, {size: [0.3, 0.2, 0.2], at: [0, -0.68, 0], hex: "#4a4e58"}],
   anvil: [{size: [0.3, 0.3, 0.3], at: [0, -0.15, 0], hex: "#3a3e46"}, {size: [0.7, 0.12, 0.26], at: [0, 0.06, 0], hex: "#5a5e68"}, {size: [0.3, 0.06, 0.1], at: [0.05, 0.14, 0], hex: "#ff8a2a"}],
   longrod: [{size: [0.05, 0.25, 0.05], at: [0, -0.05, 0], hex: "#6a4a2a"}, {size: [0.03, 1.7, 0.03], at: [0, -1.0, 0], hex: "#a8844a"}, {size: [0.012, 0.012, 1.5], at: [0, -1.85, 0.75], hex: "#e8e8e8"}, {size: [0.1, 0.1, 0.1], at: [0, -1.85, 1.5], hex: "#e83a2a"}],
@@ -55,7 +56,7 @@ export const PROPS = {
 /** Where a prop hangs when not in the right hand: the part and the offset from its origin [x, y, z] in blocks (body parts face -z; y is up). */
 const MOUNT = {seedbag: {part: "body", at: [0.45, 0, 0.05]}, anvil: {part: "body", at: [0, -0.2, -0.7]}, oven: {part: "body", at: [0, 0.05, -0.85]}, pot: {part: "body", at: [0, -0.1, -0.7]}, lute: {part: "body", at: [-0.2, 0.25, -0.42]}, bubble: {part: "head", at: [0, 0.8, -0.15]}, desk: {part: "body", at: [0, -0.1, -0.6]}, wheat: {part: "body", at: [0, -0.7, -0.9]}, log: {part: "body", at: [0, 0.05, -0.55]}, vat: {part: "body", at: [0, 0.05, -0.6]}, tome: {part: "body", at: [0, 0.45, -0.4]}, crate: {part: "body", at: [0, 0.1, -0.5]}};
 /** Which props (PROPS keys) each act made here shows. */
-const PROPS_FOR = {reap: ["scythe", "wheat"], sow: ["seedbag"], chop: ["axe"], saw: ["saw", "log"], guard: ["spear"], stir: ["paddle", "pot"], hammer: ["bighammer", "anvil"], cast: ["longrod"], bake: ["peel2", "oven"], play_lute: ["lute"], write: ["quill", "desk"], mine: ["pickaxe"], read: ["tome"], offer: ["crate"]};
+const PROPS_FOR = {reap: ["scythe", "wheat"], sow: ["seedbag"], chop: ["axe"], saw: ["saw", "log"], guard: ["spear"], bucket: ["bucket"], stir: ["paddle"], hammer: ["bighammer"], cast: ["longrod"], bake: ["peel2"], play_lute: ["lute"], write: ["quill"], mine: ["pickaxe"], read: ["tome"], offer: ["crate"]};
 /** Game goods carried on the left hand (gear.js carries) by act. */
 const GAME_CARRY = {eat: ["bread"], hand: ["bread"]};
 
@@ -65,7 +66,7 @@ const WORK = {
   quarrier: "mine", builder: "hammer", scribe: "write", papermaker: "stir", pyrotechnist: "stir", trader: "hand", guard: "guard", musician: "play_lute",
 };
 /** What a resident without a workplace, or on a break, does: acts picked by a hash of the person so a crowd is not one pose. */
-const LOITER = ["idle", "idle", "rest", "idle", "read"];
+const LOITER = ["idle"];
 
 /**
  * Pure function. The act of a resident now.
@@ -81,11 +82,18 @@ export function actOf(person, leg, doing, season) {
   const work = WORK[person.job], act = typeof work === "object" ? work[season] : work;
   if (doing === "works" && act) return act;
   if (doing === "is asleep") return "sleep";
-  if (doing === "is at the market") return JOB_GOOD[person.job] || person.job === "trader" ? "offer" : "idle";
-  if (leg === "evening") return person.job === "musician" ? "play_lute" : hash01(person.id, 21) < 0.4 ? "eat" : hash01(person.id, 22) < 0.5 ? "rest" : "idle";
+  if (doing === "is reading") return "read";
+  if (doing === "is selling at the stall") return "offer";
+  if (DOING_ACT[doing]) return DOING_ACT[doing];
+  if (doing === "is at the market") return "idle"; // a shopper: no act (only a seller behind a counter offers goods)
+  if (doing === "is out for the evening") return "play_lute"; // musicians play at the hall in the evening
+  if (doing === "is at home for the evening") return hash01(person.id, 21) < 0.5 ? "eat" : "idle"; // supper on the doorstep
   if (doing === "is out and about" || doing === "works") return LOITER[Math.floor(hash01(person.id, 23) * LOITER.length)];
   return null;
 }
+
+/** The act of each doing that is not work: where a resident has a purpose (schedule.js whereIn, alarmPlace). */
+const DOING_ACT = {"plays at the hall": "play_lute", "sits on a bench": "rest", "reads the bounty board": "read", "is at school": "read", "is playing": "play", "is eating at home": "eat", "sleeps outside": "sleep", "fights the fire": "bucket", "stands watch": "guard"};
 
 /** Pure function. A blank pose (every limb at rest, nothing shown). @example restPose().show // [] */
 const restPose = () => poseOf(null, 0, 0);
@@ -125,7 +133,7 @@ export function poseOf2(act, t, {speaking = false} = {}) {
     case "hammer": { // raises a heavy hammer over the head, brings it down on the anvil, the other hand holds the work
       const k = (t % CYCLE.hammer) / CYCLE.hammer, up = smooth(0, 0.5, k) * (1 - smooth(0.5, 0.62, k));
       p.body[0] = 0.2 + 0.2 * smooth(0.5, 0.62, k) * (1 - smooth(0.7, 1, k)); p.head[0] = 0.35;
-      p.armR = [1.1 + 1.7 * up, 0, 0.15]; p.armL = [1.0, 0, -0.3]; p.show = ["bighammer", "anvil"]; p.legL[0] = 0.2; p.legR[0] = -0.2;
+      p.armR = [1.1 + 1.7 * up, 0, 0.15]; p.armL = [1.0, 0, -0.3]; p.show = ["bighammer"]; p.legL[0] = 0.2; p.legR[0] = -0.2;
       break;
     }
     case "cast": { // stands with a long rod: a whip back and forward to throw the line, then holds it out, the tip bobbing
@@ -136,12 +144,12 @@ export function poseOf2(act, t, {speaking = false} = {}) {
     }
     case "bake": { // slides a board of loaves into a glowing oven and draws it out again
       const k = (t % CYCLE.bake) / CYCLE.bake, reach = smooth(0.2, 0.45, k) * (1 - smooth(0.55, 0.8, k));
-      p.body[0] = 0.12 + 0.2 * reach; p.head[0] = 0.2; p.armR = [1.45 + 0.1 * reach, 0, 0.15]; p.armL = [1.3, 0, -0.2]; p.show = ["peel2", "oven"]; p.tilt.peel2 = 0.1 * reach; p.legL[0] = 0.2 * reach; p.legR[0] = -0.1;
+      p.body[0] = 0.12 + 0.2 * reach; p.head[0] = 0.2; p.armR = [1.45 + 0.1 * reach, 0, 0.15]; p.armL = [1.3, 0, -0.2]; p.show = ["peel2"]; p.tilt.peel2 = 0.1 * reach; p.legL[0] = 0.2 * reach; p.legR[0] = -0.1;
       break;
     }
     case "stir": { // both hands turn a long paddle in a pot, round and round
       const a = (t / CYCLE.stir) * Math.PI * 2;
-      p.body[0] = 0.3; p.head[0] = 0.4; p.armR = [1.2 + 0.1 * Math.sin(a), 0.25 * Math.cos(a), 0.15 + 0.2 * Math.cos(a)]; p.armL = [1.1, 0.2 * Math.cos(a), -0.15]; p.show = ["paddle", "pot"];
+      p.body[0] = 0.3; p.head[0] = 0.4; p.armR = [1.2 + 0.1 * Math.sin(a), 0.25 * Math.cos(a), 0.15 + 0.2 * Math.cos(a)]; p.armL = [1.1, 0.2 * Math.cos(a), -0.15]; p.show = ["paddle"];
       break;
     }
     case "play_lute": { // a lute across the chest: the right hand strums, the left slides on the neck, the head nods with the beat
@@ -152,7 +160,7 @@ export function poseOf2(act, t, {speaking = false} = {}) {
     }
     case "write": { // bent over a desk, the quill hand makes small strokes, the other holds the page
       const a = (t / CYCLE.write) * Math.PI * 10;
-      p.body[0] = 0.3; p.head[0] = 0.5; p.armR = [1.3 + 0.07 * Math.sin(a), 0.1 * Math.sin(a * 0.5), 0.15]; p.armL = [1.1, 0, -0.35]; p.show = ["quill", "desk"];
+      p.body[0] = 0.3; p.head[0] = 0.5; p.armR = [1.3 + 0.07 * Math.sin(a), 0.1 * Math.sin(a * 0.5), 0.15]; p.armL = [1.1, 0, -0.35]; p.show = ["quill"];
       break;
     }
     case "chop": { // both hands raise the axe overhead, bring it down hard, rest an instant
@@ -183,6 +191,16 @@ export function poseOf2(act, t, {speaking = false} = {}) {
     }
     case "sleep": { // lies on the back, hands on the chest, the chest rising and falling
       p.body[0] = -1.5 + 0.02 * Math.sin(t * 0.6); p.drop = 0.3; p.head[0] = 0.05; p.legL[0] = 1.5; p.legR[0] = 1.5; p.armL = [0.3, 0, -0.1]; p.armR = [0.3, 0, 0.1];
+      break;
+    }
+    case "play": { // a child hops about, arms up
+      const hop = Math.abs(Math.sin(t / CYCLE.play * Math.PI * 2 * 2));
+      p.drop = -0.2 * hop; p.armL = [2.4 - hop, 0, -0.5]; p.armR = [2.4 - hop, 0, 0.5]; p.legL[0] = -0.5 * hop; p.legR[0] = 0.5 * hop; p.head[0] = -0.1;
+      break;
+    }
+    case "bucket": { // leans to pass a bucket along the line to the fire
+      const a = t / CYCLE.bucket * Math.PI * 2, swing = Math.sin(a);
+      p.body[0] = 0.25 + 0.15 * swing; p.armR = [1.1 + 0.6 * swing, 0, 0.15]; p.armL = [1.1 + 0.6 * swing, 0, -0.15]; p.show = ["bucket"]; p.legL[0] = 0.2; p.legR[0] = -0.2;
       break;
     }
     case "rest": { // sits low on the ground, hands in the lap, head bowed
