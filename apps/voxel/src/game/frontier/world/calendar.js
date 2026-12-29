@@ -46,3 +46,61 @@ export function nextDawn(days) {
   const tod = timeOfDay(days);
   return days + (tod < DAWN ? DAWN - tod : 1 + DAWN - tod);
 }
+
+/**
+ * Pure function. The next speed on the ladder 0 (paused), then SPEEDS, one step slower or faster; the ends stay where they are.
+ *
+ * @param {number} speed - the current speed (0 or one of SPEEDS)
+ * @param {-1|1} direction - -1 slower, 1 faster
+ * @returns {number}
+ * @example stepSpeed(10, 1) // 100
+ * @example stepSpeed(1, -1) // 0 (paused)
+ * @example stepSpeed(1000, 1) // 1000 (the top of the ladder)
+ */
+export function stepSpeed(speed, direction) {
+  const ladder = [0, ...SPEEDS], at = ladder.indexOf(speed);
+  if (at < 0) throw new Error(`frontier: speed ${speed} is not on the ladder ${ladder.join(", ")}`);
+  return ladder[Math.min(ladder.length - 1, Math.max(0, at + direction))];
+}
+
+/**
+ * Pure function. The date and the speed as the clock shows them.
+ *
+ * @param {{year: number, dayOfYear: number, season: string}} cal - calendar() of the sim day
+ * @param {number} speed - 0 paused, else times real time
+ * @returns {{date: string, speed: string}}
+ * @example dateText({year: 100, dayOfYear: 6, season: "Summer"}, 10) // {date: "Year 100, Summer day 6", speed: "x10"}
+ * @example dateText({year: 0, dayOfYear: 1, season: "Spring"}, 0) // {date: "Year 0, Spring day 1", speed: "paused"}
+ */
+export const dateText = (cal, speed) => ({date: `Year ${cal.year}, ${cal.season} day ${cal.dayOfYear}`, speed: speed === 0 ? "paused" : `x${speed}`});
+
+/** Seconds in a minute and in an hour, for durationText. */
+const MINUTE = 60, HOUR = 3600;
+
+/**
+ * Pure function. A length of time in plain words, rounded to whole seconds: hours and minutes, minutes and seconds, or seconds.
+ *
+ * @param {number} seconds
+ * @returns {string}
+ * @example durationText(8640) // "2 h 24 min"
+ * @example durationText(86.4) // "1 min 26 s"
+ * @example durationText(1.44) // "1 s"
+ */
+export function durationText(seconds) {
+  const total = Math.round(seconds), h = Math.floor(total / HOUR), m = Math.floor((total % HOUR) / MINUTE), s = total % MINUTE;
+  if (h > 0) return `${h} h ${m} min`;
+  return m > 0 ? `${m} min ${s} s` : `${s} s`;
+}
+
+/**
+ * Pure function. How long one sim year takes to pass at a speed, in plain words, from the real clock constants.
+ *
+ * @param {number} speed - 0 paused, else times real time
+ * @param {number} daysPerYear - sim days in a year (the snapshot's daysPerYear)
+ * @param {number} daySeconds - real seconds one sim day takes at x1 (the game's day length)
+ * @returns {string}
+ * @example yearText(1, 12, 720) // "a year takes 2 h 24 min"
+ * @example yearText(100, 12, 720) // "a year takes 1 min 26 s"
+ * @example yearText(0, 12, 720) // "time stands still"
+ */
+export const yearText = (speed, daysPerYear, daySeconds) => (speed === 0 ? "time stands still" : `a year takes ${durationText(daysPerYear * daySeconds / speed)}`);

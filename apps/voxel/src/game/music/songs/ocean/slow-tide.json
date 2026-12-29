@@ -2,5 +2,6 @@
   "title": "Slow Tide",
   "theme": "ocean",
   "pool": "day",
-  "exclusive": true
+  "exclusive": true,
+  "moods": ["day"]
 }

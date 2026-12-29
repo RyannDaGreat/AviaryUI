@@ -33,7 +33,7 @@ export class SeasonClock {
   update(dt) {
     const g = this.g, w = g.world;
     if (!w) return;
-    this.phase = yearPhase(g.sundries.days, g.timeOfDay, g.settings.seasonClock);
+    this.phase = g.ages?.run?.seasonPhase?.() ?? yearPhase(g.sundries.days, g.timeOfDay, g.settings.seasonClock); // an Age with its own calendar (the Frontier) gives its own year
     const b = g.player.body, base = w.terrain.profile(Math.floor(b.x), Math.floor(b.z)).season;
     this.here = seasonNow(base, this.phase);
     const follows = followsClock(base);

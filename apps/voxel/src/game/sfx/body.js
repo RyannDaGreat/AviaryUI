@@ -13,7 +13,15 @@ const BITES = [0.36, 0.58, 0.8], SWALLOW_AT = 0.94;
 /** Level of the swallow against the bites. */
 const SWALLOW_G = 0.45;
 
-/** Food kind -> the layer of one bite. Soup is sipped. */
+/**
+ * Somebody else eating (`eat_soft`: Frontier residents, village gnomes, workers at a break): ONE bite of the player's own soft-food
+ * recordings, not the squelch takes the name had before (owner, 2026-12-29: residents eating made "the most disgusting, nasty, awful
+ * noises"; the player's eating "was just fine"). How often it sounds, how many copies together and how far it carries: sfx/mix.js.
+ */
+const OTHER_BITES = ["bite_bread", "bite_chewy"];
+/** Low-pass range of another's bite (Hz, a new corner each bite): heard from across a table, not from inside the mouth. */
+const OTHER_LP = [3500, 6000];
+
 const BITE_LAYER = {crunchy: "bite_crunchy", juicy: "bite_juicy", chewy: "bite_chewy", bread: "bite_bread", soup: "sip"};
 
 /**
@@ -58,7 +66,7 @@ function playEating(v, bite) {
 }
 
 /**
- * Command. Registers eating by kind (`eat_<kind>`, plus `eat` as chewy and `drink`) and the voice sounds. Each falls back to the
+ * Command. Registers eating by kind (`eat_<kind>`, plus `eat` as chewy and `drink`), another's bite (`eat_soft`) and the voice sounds. Each falls back to the
  * sound of its name registered before (or, for new names, to `eat` and `hurt`) until the body group is decoded.
  *
  * @param {Function} sfx - `sfx(name, run, wet, trim, extra)`
@@ -72,6 +80,10 @@ export function registerBodySfx(sfx, table) {
   }
   const eat = fallbackOf("eat");
   sfx("eat", v => (layerReady(v, "bite_chewy") ? playEating(v, "bite_chewy") : eat(v)), 0.1);
+  sfx("eat_soft", v => { // until the body group is decoded nothing plays: the old fallbacks are the squelch and a synthesized blip
+    const layer = v.pick(OTHER_BITES);
+    if (layerReady(v, layer)) playLayer(v, layer, {g: levelFor(undefined, v.rand), lp: v.r(...OTHER_LP)});
+  }, 0.1);
   const drink = fallbackOf("drink");
   sfx("drink", v => (layerReady(v, "sip") ? (playLayer(v, "sip"), playLayer(v, "swallow", {at: 0.3, g: SWALLOW_G})) : drink(v)), 0.1);
   for (const [mat, [layer, rate]] of Object.entries(STEP_LAYER)) {

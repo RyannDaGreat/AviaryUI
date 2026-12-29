@@ -1,11 +1,13 @@
 // Frontier demo, the parts that are not the world's plan: calendar and clock helpers. Run: node tests/frontier_play.mjs
-import {calendar, timeOfDay, nextDawn} from "../src/game/frontier/world/calendar.js";
+import {calendar, timeOfDay, nextDawn, stepSpeed, dateText, durationText, yearText} from "../src/game/frontier/world/calendar.js";
 import {iterations} from "../src/game/frontier/index.js";
 import {DEMO, simIdOf} from "../src/game/frontier/world/age.js";
 import {mindLine} from "../src/game/frontier/world/diagnose.js";
 import {mindsText} from "../src/game/frontier/world/panel.js";
 import {PLANS} from "../src/game/frontier/world/plan.js";
-const PLAN = PLANS.v3; // the default sim's plan; v6 has its own (PLANS.v6)
+import {GOD_TOOLS, discCells, weatherReason, capabilityReason, aimText} from "../src/game/frontier/world/godtools.js";
+import {fishSite} from "../src/game/frontier/world/sites.js";
+const PLAN = PLANS.v3; // these checks are about v3 (its camps, minds, unbuilt roads, plan baseline), not the default sim (v7, DEMO.iteration): v6 and v7 have their own plans (PLANS.v6, PLANS.v7)
 import {worldPlan, withGravestones, stagesOf, lotKinds} from "../src/game/frontier/world/layout.js";
 import {GROUND_Y, makeGround, pileHeight, bedSlots, stationsOf, squareSpots, paintLot} from "../src/game/frontier/world/paint.js";
 import {LEGS, legAt, placesOf, doorSpot, whereIn, townOpen, stallOf, ownTime, alarmOf, alarmPlace} from "../src/game/frontier/world/schedule.js";
@@ -17,11 +19,16 @@ import {JOB_GOOD, GOOD_ITEM} from "../src/game/frontier/world/goods.js";
 import {levelOf, nextLevel, pointsFor, buyCost, sellGain, offersOf, contractState} from "../src/game/frontier/world/contracts.js";
 import {campSite, campItems, banditCount, banditKind, paintCamp, campStory, banditLine} from "../src/game/frontier/world/camps.js";
 import {inspectText, eventLine} from "../src/game/frontier/world/panel.js";
-import {originOf, routeOf, caravanAt, sackBoxes, walkerTime, stillWalking} from "../src/game/frontier/world/caravans.js";
+import {sackBoxes, cartBoxes, doingText, gearLight} from "../src/game/frontier/world/wayfarers.js";
+import {layOrder, stageOf, workShare, atWork, laidFraction} from "../src/game/frontier/world/roadwork.js";
+import {crewOf, RoadCrews} from "../src/game/frontier/world/roadcrews.js";
+import {progressAt, movingShare, roadLine, pointAt, polyLength, stopText, hash3, STRIDE, WINDOW, FOOT_SPEED, CART_SPEED} from "../src/game/frontier/world/travel.js";
 import {news, topicsOf, reasonLines, speechLines} from "../src/game/frontier/world/chat.js";
 import {actOf, poseOf2, soundsBetween, CYCLE, PROPS} from "../src/game/frontier/world/activities.js";
 import {faceOf, Avatars, routeBetween} from "../src/game/frontier/world/life.js";
-import {workFaceOf, bedRouteOf, whereIn as whereIn2, fieldSpot, readSpot, spreadOut, separate, placesOf as placesOf2, UNSNAPPED_PLACES} from "../src/game/frontier/world/schedule.js";
+import {showActOf, Performances, DANCE_MIN_GAIN} from "../src/game/frontier/world/performances.js";
+import {occasionOn, occasionSite, weddingGuests, gatheringFor, attends, whoGathers, shellsDue, shellAt, OCCASION_DOING, SHELL_FROM, SHELL_TO} from "../src/game/frontier/world/occasions.js";
+import {callsOf, visitsOn, workFaceOf, bedRouteOf, whereIn as whereIn2, fieldSpot, readSpot, spreadOut, separate, placesOf as placesOf2, UNSNAPPED_PLACES} from "../src/game/frontier/world/schedule.js";
 import {ITEM} from "../src/game/items.js";
 
 let failed = 0;
@@ -31,14 +38,17 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
 check(JSON.stringify(calendar(1205, 12)) === JSON.stringify({year: 100, dayOfYear: 6, season: "Summer"}), "calendar(1205) is year 100, day 6, Summer");
 check(JSON.stringify(calendar(0, 12)) === JSON.stringify({year: 0, dayOfYear: 1, season: "Spring"}), "calendar(0) is the first spring day");
 check(calendar(1199, 12).season === "Winter" && calendar(1200, 12).season === "Spring", "winter turns to spring at the year change");
+check(stepSpeed(10, 1) === 100 && stepSpeed(1, -1) === 0 && stepSpeed(0, 1) === 1 && stepSpeed(1000, 1) === 1000 && stepSpeed(0, -1) === 0, "the speed ladder steps one rung and stops at both ends");
+check(yearText(1, 12, 720) === "a year takes 2 h 24 min" && yearText(100, 12, 720) === "a year takes 1 min 26 s" && yearText(0, 12, 720) === "time stands still" && durationText(1.44) === "1 s", "a year's length at a speed is told in plain words from the clock constants");
+check(JSON.stringify(dateText(calendar(1205, 12), 10)) === JSON.stringify({date: "Year 100, Summer day 6", speed: "x10"}) && dateText(calendar(0, 12), 0).speed === "paused", "the clock text shows the date and the speed or paused");
 check(near(timeOfDay(0), 0.1) && near(timeOfDay(0.95), 0.05) && near(timeOfDay(-0.2), 0.9), "timeOfDay wraps both ways");
 check(near(nextDawn(0), 0.91) && near(timeOfDay(nextDawn(0.4)), 0.01), "nextDawn lands on the morning");
 check(nextDawn(0.95) > 0.95 && nextDawn(0.95) - 0.95 < 1, "nextDawn never goes back or more than a day on");
 
 // the sim at the demo's year, the way the worker makes it
-const sim = iterations[DEMO.iteration].create(DEMO.seed);
+const sim = iterations.v3.create(DEMO.seed);
 sim.step(DEMO.years * 12);
-const snap = sim.snapshot(), goods = Object.keys(snap.towns[0].stock), ground = makeGround(PLAN);
+const snap = sim.snapshot(), goods = Object.keys(snap.towns[0].stock), ground = makeGround(PLAN), sitesOf = town => ({fish: fishSite(town, ground)}); // the demo ground: the towns of the sim at its start are the plan towns
 const isRoad = (x, z) => !!ground.road(x, z);
 
 // schedule and paths
@@ -114,15 +124,33 @@ check(eventLine({day: 1199, text: "x"}, 12) === "Y99 d12  x", "event line");
 check(snap.towns.every(t => inspectText(t).startsWith(t.name)), "inspector reads every real town");
 
 // caravans
-const caravanEvents = sim.events(0).filter(e => e.kind === "caravan_arrived"), nowTowns = sim.snapshot().towns; // the sim has run on since `snap`: later towns exist
-check(caravanEvents.length > 100 && caravanEvents.every(e => originOf(e, nowTowns)?.to === e.town), `every one of ${caravanEvents.length} caravan events names its origin town`);
-const rt1 = routeOf({cx: 0, cz: 0, reach: 20}, {cx: 400, cz: 0, reach: 30}, 300);
-check(rt1.len === 300 && Math.abs(rt1.x1 - 368) < 1e-9 && Math.abs(rt1.x0 - 68) < 1e-9, "route ends at the destination's gate and starts a lead before it");
-check(routeOf({cx: 0, cz: 0, reach: 20}, {cx: 100, cz: 0, reach: 30}, 300).len === 46, "a short road shortens the lead");
-check(caravanAt(rt1, 10).phase === "in" && caravanAt(rt1, 300 / 1.7 + 5).phase === "inside" && caravanAt(rt1, 300 / 1.7 + 25).phase === "out" && caravanAt(rt1, 1e5).phase === "done", "caravan phases in time order");
-check(caravanAt(rt1, 300 / 1.7 + 20 + 100 / 1.7).x < rt1.x1 && caravanAt(rt1, 300 / 1.7 + 25).dx < 0, "the way back runs against the way in");
+// travellers: the sim's journeys, and where the world puts a party at a clock
+{ const snapNow = sim.snapshot(), tr = snapNow.travellers;
+  check(Array.isArray(tr) && tr.length > 0 && tr.every(j => j.legs.length > 0 && j.people.length > 0 && j.legs.every(l => l.end > l.start)), `the snapshot lists ${tr.length} journeys under way, each with people and legs`);
+  check(tr.every(j => j.legs.every(l => snapNow.edges.some(e => e.id === l.edge && ((e.a === l.from && e.b === l.to) || (e.b === l.from && e.a === l.to))))), "every leg runs over a real road between its two towns");
+  check(snapNow.edges.every(e => e.days >= 1), "every road tells its trip days");
+  check(tr.some(j => j.kind === "trade" && j.good && j.qty > 0), "some caravans carry a good"); }
+// the play-god hook: damage_road sets segments back to unbuilt; the sim's own road building lays them again
+{ const s2 = iterations[DEMO.iteration].create(DEMO.seed); s2.step(DEMO.years * 12);
+  const road = s2.snapshot().edges.find(e => e.progress >= 1), hit = s2.command({kind: "damage_road", edge: road.id, segments: [5, 6, 5000 > road.segments.length ? 7 : 5]}), after = s2.snapshot().edges[road.id];
+  check(hit.reset.join() === "5,6,7" && after.segments[5] === 0 && after.segments[7] === 0 && after.progress < 1, "damage_road tears up the named segments");
+  check(s2.events(0).some(e => e.kind === "road_damaged" && e.data.edge === road.id), "the sim logs road_damaged");
+  let threw = false; try { s2.command({kind: "damage_road", edge: road.id, segments: [-1]}); } catch (e) { threw = /no segment -1/.test(e.message); }
+  check(threw, "damage_road names a bad segment loudly");
+  s2.step(12 * 60); check(s2.snapshot().edges[road.id].progress >= 1, "the sim's own road building lays the torn stretch again"); }
+check(progressAt(500, 5, 0, CART_SPEED, 1).s === 0 && Math.abs(progressAt(500, 5, 1, CART_SPEED, 1).s - 100) < 1e-9, "a party stands where the sim's progress puts it at every day start");
+check(progressAt(500, 5, 5, CART_SPEED, 1).done && progressAt(500, 5, 0.9, CART_SPEED, 1).night && progressAt(500, 5, 4.39, CART_SPEED, 1).arrived > 0 && progressAt(500, 5, 3.2, CART_SPEED, 1).arrived === null, "a party camps at night and has arrived (not camping) on the last day");
+{ let last = -1, jump = 0, still = 0, moving = 0, back = 0, N = 20000;
+  for (let i = 0; i < N; i++) { const p = progressAt(560, 5, 5 * i / N, CART_SPEED, 3); if (last >= 0 && Math.abs(p.s - last) > 1) jump++; if (p.s < last - 1e-9) back++; if (p.moving) moving++; else still++; last = p.s; }
+  check(jump === 0 && back === 0, "a party never jumps or walks backwards over a leg");
+  check(Math.abs(moving / N - movingShare(560, 5, CART_SPEED)) < 0.01, `the share of time moving matches movingShare (${(moving / N).toFixed(3)})`); }
+check(JSON.stringify(roadLine({a: 0, b: 1, segs: [{x0: 0, z0: 0, x1: 50, z1: 0}, {x0: 50, z0: 0, x1: 100, z1: 0}]}, 1, [{id: 0, cx: 0, cz: 0, reach: 10}, {id: 1, cx: 100, cz: 0, reach: 10}], 2)) === "[[88,0],[50,0],[12,0]]", "a leg's road runs from the gate of its first town to the gate of the other");
+check(polyLength([[0, 0], [3, 4], [3, 10]]) === 11 && pointAt([[0, 0], [10, 0], [10, 10]], 15).z === 5, "polyline length and position");
 check(sackBoxes("grain", 1000)[0].size[0] > sackBoxes("grain", 1)[0].size[0], "bigger loads have bigger sacks");
-check(goods.every(g => sackBoxes(g, 5).length === 2), "sacks have a colour for every good");
+check(goods.every(g => sackBoxes(g, 5).length === 2 && cartBoxes(g, 100).length > cartBoxes(g, 0).length), "sacks and carts have a colour for every good");
+check(cartBoxes(null, 0).length === 8 && cartBoxes("grain", 60).filter(b => b.hex === "#d8b84a").length === 3 && cartBoxes("grain", 9999).filter(b => b.hex === "#d8b84a").length === 6, "a cart shows a crate per 20 units, six at most (a full load)");
+check(Math.abs(gearLight(0.25) - 1) < 1e-9 && Math.abs(gearLight(0.75) - 0.35) < 1e-9, "cargo is dark at night and bright at noon");
+check(doingText({moving: true, night: false, stop: null, arrived: null}, "X", 1, false) === "is walking to X" && doingText({moving: false, night: true, stop: null, arrived: null}, "X", 1, true) === "sits by the camp fire" && doingText({moving: false, night: false, stop: null, arrived: 2}, "X", 1, true) === "unloads at the store of X", "what a party is doing in words");
 
 // talk between residents (the sim is 30 years on from `snap` here, so use its present)
 const snapNow = sim.snapshot(), eventsNow = sim.events(0), peopleNow = snapNow.towns.filter(t => t.pop > 0).map(t => ({t, ps: sim.people(t.id)}));
@@ -135,7 +163,10 @@ check(peopleNow.every(({t, ps}) => ps.every(p => topicsOf(p, snapNow.towns[t.id]
   const at = (j, doing, x) => ({person: {id: 1, job: j}, town, doing, x, z: 0});
   const haggle = reasonLines(at(job, "is selling at the stall", 0), at("scribe", "is at the market", 2), ctx, 1), work = reasonLines(at(job, "works", 0), at(job, "works", 2), ctx, 1);
   check(haggle?.reason === "haggle" && haggle.lines.map(l => l.who).join() === "0,1,0" && haggle.lines.every(l => l.text && !/undefined|NaN/.test(l.text)), "a seller and a buyer at the market haggle: " + haggle?.lines.map(l => l.text).join(" / "));
-  check(work?.reason === "work" && work.lines.length === 3, "two workmates at one workshop talk shop: " + work?.lines.map(l => l.text).join(" / "));
+  const lived = (id, goalText) => ({id, name: "Ann Holt" + id, job, age: 40, kin: {spouse: null, mother: null, father: null, kids: []}, mind: {traits: {bold: 0.5, greed: 0.5, social: 0.5}, goal: {kind: "master", step: 0, since: 0, text: goalText}, plan: null, roads: [], bestJob: job, bestJobPay: 1, payHere: 1}});
+  const workmates = reasonLines({...at(job, "works", 0), person: lived(1, "to become a master " + job)}, {...at(job, "works", 2), person: lived(2, "to put by 60 coin for old age")}, ctx, 1);
+  check(work === null, "workmates the sim holds nothing about have nothing to tell each other: no talk, no filler");
+  check(workmates?.reason === "work" && workmates.lines.length === 3 && workmates.lines[0].text.includes("master " + job) && workmates.lines[1].text.includes("put by 60 coin"), "two workmates at one workshop each tell what the sim holds of them: " + workmates?.lines.map(l => l.text).join(" / "));
   check(reasonLines(at(job, "is out and about", 0), at("scribe", "is out and about", 1), ctx, 1) === null && reasonLines(at(job, "is at the market", 0), at(job, "is at the market", 1), ctx, 1) === null, "standing close is no reason: no talk when out and about, or when two sellers of the same trade meet");
   check(reasonLines(at(job, "works", 0), at(job, "works", 30), ctx, 1) === null && reasonLines(at(job, "is at the market", 0), at("scribe", "is at the market", 30), ctx, 1) === null, "a talk needs the same workshop or stall: far apart there is none");
   const raid = [{kind: "raid", day: snapNow.day - 2, town: town.id, text: "Bandits raided the road to Dunfell"}], warned = reasonLines(at("guard", "is out and about", 0), at("scribe", "is out and about", 2), {...ctx, events: raid}, 1);
@@ -158,12 +189,12 @@ const DAY_SECONDS = 720, STEP_PATTERNS = {x1: [1], x100: [8, 5, 7], jump: [Infin
 /** The drawn-world description at a snapshot and clock: each town's lot kinds, wall and pile heights, the road segments built, and every resident's place on the schedule. */
 function drawn(sim, clock) {
   const snap = sim.snapshot(), plan = worldPlan(snap), tod = timeOfDay(clock);
-  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: Object.fromEntries(plan.towns.map(t => [t.id, sim.people(t.id)]))}, goods: Object.keys(snap.towns[0].stock), ground: {road: () => false}}, av = new Avatars(rt);
+  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: Object.fromEntries(plan.towns.map(t => [t.id, sim.people(t.id)]))}, goods: Object.keys(snap.towns[0].stock), ground: {road: () => false}, sitesOf}, av = new Avatars(rt);
   const people = plan.towns.flatMap(t => sim.people(t.id).map(person => { const w = av.placeAt(av.entry(person, t), tod); return [person.id, Math.round(w.x * 100) / 100, Math.round(w.z * 100) / 100, w.doing]; }));
   return JSON.stringify({day: snap.day, towns: plan.towns.map(t => [t.id, t.lots.map(l => l.kind), t.wall, t.wallUnderway, Object.entries(t.stock).map(([g, n]) => g + pileHeight(n))]), roads: plan.roads.map(r => r.segs.map(g => g.built).join("")), people});
 }
 function runTo(pattern, days) {
-  const sim = iterations[DEMO.iteration].create(DEMO.seed); sim.step(DEMO.years * 12);
+  const sim = iterations.v3.create(DEMO.seed); sim.step(DEMO.years * 12);
   let left = days; for (let i = 0; left > 0; i++) { const n = Math.min(pattern[i % pattern.length], left); sim.step(n); left -= n; }
   return sim;
 }
@@ -171,12 +202,37 @@ const T_DAYS = 40, T_CLOCK = DEMO.years * 12 + T_DAYS + 0.3;
 const drawnBy = Object.fromEntries(Object.entries(STEP_PATTERNS).map(([k, pat]) => [k, drawn(runTo(pat, T_DAYS), T_CLOCK)]));
 check(drawnBy.x1 === drawnBy.x100 && drawnBy.x1 === drawnBy.jump, "the drawn world at one time is the same stepped by x1, x100 or Jump");
 check(JSON.parse(drawnBy.x1).people.length > 50 && JSON.parse(drawnBy.x1).towns.length === 8, "the description holds every resident and town");
-{ const w = {route: routeOf(PLAN.towns[0], PLAN.towns[1], 300), e: {day: 10}}, d = caravanAt(w.route, walkerTime(w, 10.2, DAY_SECONDS));
-  check(Math.abs(walkerTime(w, 10.2, DAY_SECONDS) - 144) < 1e-6 && stillWalking(w, 10.01, DAY_SECONDS) && !stillWalking(w, 40, DAY_SECONDS) && d.phase !== "done", "a caravan's place is a function of the clock (no walker timer)"); }
 { const base = [{a: 0, b: 1, segs: [{built: 0}, {built: 1}]}], live = [{a: 0, b: 1, segs: [{built: 1}, {built: 1}]}], cells = [{x: PLAN.towns[0].cx + 200, z: PLAN.towns[0].cz, stake: false, roads: [[0, 0]]}];
   const g2 = {...ground, segCells: () => cells}, items = diffRoads(base, live, g2), put = [];
   items[0]?.paint((x, y, z, id) => put.push([x, y, z, id]));
   check(items.length === 1 && items[0].id === "road:0:0" && put.length === 2 &&  diffRoads(base, base, g2).length === 0, "a road segment that got built is one repaint item; an unchanged road none"); }
+
+// Road crews: laying order, stages, the day's work share, holes repainted alone.
+{ const seg = {x0: 0, z0: 0, x1: 10, z1: 0}, cells = [8, 2, 5, 1].map(x => ({x, z: 0}));
+  check(layOrder(cells, seg, "a").map(c => c.x).join() === "1,2,5,8" && layOrder(cells, seg, "b").map(c => c.x).join() === "8,5,2,1", "a crew lays a stretch from the end it starts at");
+  check(stageOf(0, 3) === 3 && stageOf(3, 3) === 2 && stageOf(6, 3) === 1 && stageOf(9, 3) === 0, "a stretch is laid, then levelled, then cleared, then untouched, away from the front");
+  check(workShare(0) === 0 && Math.abs(workShare(1) - 1) < 1e-9 && workShare(0.3) > 0 && workShare(0.3) < 1, "the day's work share runs from none to all over the sim day");
+  check(atWork(0.15) && !atWork(0.5), "crews are at the road in the work legs only");
+  check(laidFraction({done: 0, labor: 2, ready: false}, 2, 1) === 0 && laidFraction({done: 1, labor: 2, ready: true}, 1, 0) === 0.5, "no road is laid before the stone arrives; labor done is laid share");
+  const people = [{id: 1, job: "builder", age: 30, away: false}, {id: 2, job: "builder", age: 30, away: false}, {id: 3, job: "farmer", age: 30, away: false}, {id: 4, job: "builder", age: 9, away: false}];
+  check(crewOf({crew: [2, 99]}, people, 0, 0, 1).join() === "2" && crewOf({crew: []}, people, 0, 0, 1).join() === "1,2" && crewOf({crew: []}, people, 1, 0, 1).join() === "2", "a road crew is the sim's crew, else the town's grown builders shared with its buildings");
+  const base = [{a: 0, b: 1, segs: [{x0: 0, z0: 0, x1: 10, z1: 0, built: 0}]}], live = [{a: 0, b: 1, segs: [{x0: 0, z0: 0, x1: 10, z1: 0, built: 1}]}];
+  const g3 = {...ground, segCells: () => cells.map(c => ({...c, roads: [[0, 0]]}))}, idsOf = (work, holes) => { const put = []; diffRoads(base, live, g3, new Set(), work, holes)[0].paint((x, y, z, id) => put.push([x, z, id])); return put; };
+  const walk = new Map([["road:0:0", {f: 0.5, from: "a"}]]), mid = idsOf(walk, new Map());
+  check(mid.length > 0 && new Set(mid.map(p => p[2])).size > 1, "a stretch with a crew is partly laid: some cells path, the rest not");
+  const holeBase = [{a: 0, b: 1, segs: [{x0: 0, z0: 0, x1: 10, z1: 0, built: 1}]}], holeLive = [{a: 0, b: 1, segs: [{x0: 0, z0: 0, x1: 10, z1: 0, built: 0}]}], holes = new Map([["road:0:0", {cells: new Set(["5,0"]), reset: true}]]);
+  const hs = diffRoads(holeBase, holeLive, g3, new Set(), new Map(), holes);
+  check(hs.length === 1 && hs[0].sig !== "0|-|-", "a stretch the sim tore up after a hole is repainted as its holes only"); }
+
+// RoadCrews.take reads a real snapshot: every stretch under way gets its road index, a crew of real residents and the town names; the laid shares are between 0 and the cap.
+for (const id of ["v3", "v7"]) {
+  const sim = iterations[id].create(DEMO.seed); sim.step(DEMO.years * 12 + 30); sim.command({kind: "damage_road", edge: 0, segments: [3, 4]});
+  const snap = sim.snapshot(), plan = PLANS[id], crews = new RoadCrews({g: {}, base: plan, clock: 0});
+  crews.take({snap, people: Object.fromEntries(snap.towns.map(tn => [tn.id, sim.people(tn.id)]))});
+  const fr = crews.fractions();
+  check(snap.roadworks.length > 0 && crews.works.length > 0 && crews.works.some(x => x.crew.length > 0) && crews.works.every(x => x.people.length === x.crew.length), id + ": a road crew takes every stretch the sim is laying");
+  check([...fr.values()].every(v => v.f >= 0 && v.f <= 0.95) && crews.works.every(x => typeof x.townName === "string" && typeof x.toName === "string"), id + ": laid shares stay within the cap and the towns are named");
+}
 
 // Beds: every house has beds, every resident a bed of their house, and they walk in through the door at night.
 { const town = PLAN.towns[1], houses = town.lots.filter(l => l.kind === "house"), people = sim.people(town.id), routes = people.map(p => bedRouteOf(houses, p, people));
@@ -187,7 +243,7 @@ check(JSON.parse(drawnBy.x1).people.length > 50 && JSON.parse(drawnBy.x1).towns.
   check(!w.hidden && w.doing === "is asleep" && p.length === 4 && p.at(-1).join() === routes[0].at(-1).join(), "at night a resident walks through their door to the bed and is drawn there"); }
 
 // v6: the sim is picked by one setting; minds and real speech events come through the adapter
-{ check(simIdOf("") === "v3" && simIdOf("?demo=frontier&sim=v6") === "v6", "the sim is the `sim` URL parameter, default v3");
+{ check(simIdOf("") === "v7" && simIdOf("?demo=frontier&sim=v6") === "v6" && simIdOf("?sim=v3") === "v3", "the sim is the `sim` URL parameter, default v7");
   let threw = false; try { simIdOf("?sim=v9"); } catch (e) { threw = true; } check(threw, "an unknown sim name throws");
   const v6 = iterations.v6.create(DEMO.seed); v6.step(12 * 40);
   const town = v6.snapshot().towns.find(t => t.pop > 0), people = v6.people(town.id), events = v6.events(0).map((e, i) => ({...e, index: i}));
@@ -225,7 +281,7 @@ check(JSON.parse(drawnBy.x1).people.length > 50 && JSON.parse(drawnBy.x1).towns.
   const crowd = spreadOut(Array.from({length: 30}, (_, i) => [i % 3 * 0.1, Math.floor(i / 3) * 0.1])), tooClose = crowd.flatMap((p, i) => crowd.slice(i + 1).filter(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.5));
   check(tooClose.length === 0, "a crowd on one spot is spread out, nobody on top of another");
   // a day of the biggest town, every 5 game minutes: nobody stands on top of anybody (stationary pairs closer than half a block); crossing walkers are counted
-  const town = worldPlan(snap).towns.find(x => x.id === 1), people = sim.people(1), rt2 = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {1: people}}, goods, ground: {road: isRoad}}, av2 = new Avatars(rt2);
+  const town = worldPlan(snap).towns.find(x => x.id === 1), people = sim.people(1), rt2 = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {1: people}}, goods, ground: {road: isRoad}, sitesOf}, av2 = new Avatars(rt2);
   const kinds = {}; let overlaps = 0, displaced = 0, samples = 0, pairs = 0;
   for (const rate of ["x1", "x100"]) for (let step = 0; step < 288; step++) { // the positions are a function of the clock alone: x1 and x100 reach each time of day the same way, so one pass per speed shows it
     const tod = step / 288, pos = people.map(p => av2.placeAt(av2.entry(p, town), tod)), apart = separate(pos);
@@ -237,6 +293,35 @@ check(JSON.parse(drawnBy.x1).people.length > 50 && JSON.parse(drawnBy.x1).towns.
   check(overlaps === 0, `a day of ${people.length} residents sampled ${samples} times (x1 and x100): ${overlaps} overlaps after stepping aside; ${displaced} resident-moments displaced by more than 0.05 blocks (${(displaced / (samples * people.length) * 100).toFixed(1)}%)`);
   { const [stand, walk] = separate([{x: 0, z: 0, moving: false}, {x: 0.2, z: 0, moving: true}]); check(Math.abs(stand[0]) < 0.2 && walk[0] > 0.6, "a walker steps aside, the one standing leans back only a little"); } }
 
+{ // Play god tools: cells, reasons, and that every tool says plainly why it is unavailable (no tool is faked)
+  check(JSON.stringify(discCells(0, 0, 1)) === JSON.stringify([[0, 0], [0, -1], [-1, 0], [1, 0], [0, 1]]), "discCells(0,0,1) is the middle and its four neighbours, nearest first");
+  check(weatherReason({active: false}) !== null && weatherReason({active: true}) === null, "weather tools are unavailable, with a reason, when the weather system is off");
+  check(capabilityReason([], "sicken", "illness") === "this simulation has no illness yet" && capabilityReason(["sicken"], "sicken", "illness") === null, "the sneeze bottle needs the sim to list `sicken`");
+  const rt = {g: {weather: {active: false}}, state: {capabilities: []}};
+  const reasons = Object.fromEntries(GOD_TOOLS.map(t => [t.id, t.reason(rt)]));
+  check(reasons.explode === null && reasons.road === null && reasons.tornado === null && reasons.storm === null && ["fire", "rain", "blizzard", "hurricane", "sneeze"].every(id => reasons[id]), "weather off and no illness: blow up, dig road and the sim's tornado and storm are available; fire, the three weather spells and sneeze say why not");
+  check(["rain", "blizzard", "hurricane"].every(id => GOD_TOOLS.find(x => x.id === id).reason({g: {weather: {active: true}}}) === null) && GOD_TOOLS.find(x => x.id === "fire").reason({g: {weather: {active: true}}}), "with the weather on the three spells are available, fire still says why not");
+  check(["v3", "v6", "v7"].every(id => !(iterations[id].create(DEMO.seed).capabilities ?? []).includes("sicken")), "v3, v6 and v7 list no illness command, so the sneeze bottle is off for them");
+  check(aimText({label: "Sneeze bottle", aim: "person"}) === "Sneeze bottle: right click a person.", "aimText names what to point at");
+}
+{ // the road tool digs the top block of road cells only, round the pointed block, and says so when there is none
+  const ground = makeGround(PLANS.v7);
+  let cell = null; for (let x = 0; x < 1000 && !cell; x++) for (let z = 0; z < 1000 && !cell; z += 3) if (ground.road(x, z)) cell = [x, z];
+  const edits = [], rt = {ground, g: {world: {getBlock: (x, y, z) => (y <= ground.heightAt(x, z) ? 1 : 0)}, sim: {set: (x, y, z, id) => edits.push([x, y, z, id])}}};
+  const road = GOD_TOOLS.find(t => t.id === "road"), msg = road.use(rt, {x: cell[0], y: ground.heightAt(cell[0], cell[1]), z: cell[1]});
+  check(edits.length > 0 && edits.every(([x, y, z, id]) => id === 0 && !!ground.road(x, z) && y === ground.heightAt(x, z)) && msg === `Dug up ${edits.length} blocks of road.`, `the road tool removed the top block of ${edits.length} road cells and nothing else`);
+  edits.length = 0; const off = road.use(rt, {x: -500, y: 40, z: -500});
+  check(edits.length === 0 && /not a road/.test(off), "pointed away from any road it changes nothing and says so");
+}
+{ // tornado and storm act where the player points: the hook gets the pointed x, z; ground outside every town's reach is refused with one plain line
+  const calls = [], rt = {ground: {nearTown: (x, z) => ({town: {name: "Coldfield"}, out: x > 100 ? 7 : 0})}, spawnWeather: (kind, x, z) => { calls.push([kind, x, z]); }};
+  const tornado = GOD_TOOLS.find(t => t.id === "tornado");
+  const msg = await tornado.use(rt, {x: 50, y: 40, z: 60});
+  check(JSON.stringify(calls) === JSON.stringify([["tornado", 50, 60]]) && msg === "A tornado is coming down on Coldfield.", "the tornado is sent to the pointed x, z and names the town");
+  const refused = await tornado.use(rt, {x: 500, y: 40, z: 60}).then(() => null, e => e);
+  check(refused !== null && calls.length === 1 && /no town where you point/.test(refused.message), "pointed far from every town: refused in one plain line, nothing sent");
+  check(tornado.aim === "block" && GOD_TOOLS.find(t => t.id === "storm").aim === "block", "tornado and storm are aimed at a block");
+}
 console.log("all frontier play checks pass");
 
 // A bandit tells its camp's story from the sim's own events (no invented names)
@@ -251,7 +336,7 @@ console.log("all frontier play checks pass");
   const open = townOpen(t, goods, isRoad), people = sim.people(t.id), sellers = people.map(p => ({p, st: stallOf(t, p, people)})).filter(x => x.st);
   check(sellers.length > 5 && sellers.every(({p, st}) => open(Math.floor(st.spot[0]), Math.floor(st.spot[1])) && counters.some(k => key(k) === key([Math.floor(st.target[0]), Math.floor(st.target[1])])) && Math.abs(st.target[1] - st.spot[1]) === 1 && sp.stalls.find(x => x.job === p.job)), `${sellers.length} of ${people.length} residents sell behind their trade's stall, on an open cell facing its counter (the counters are not walkable)`);
   check(!open(counters[0][0], counters[0][1]) && stallOf(t, {id: 1, job: "trader", age: 30}, []) === null, "a counter is solid; a trade with no good has no stall");
-  check(["baker", "smith", "woodcutter", "sawyer", "miner", "quarrier", "fisher", "papermaker", "scribe", "pyrotechnist", "builder", "trader"].every(j => stationsOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "n"}, j).spots.length >= 5) && stationsOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "e"}, "baker").spots.every(({stand, target}) => stand[0] === target[0] + 1), "every trade with a room has five work places, in the door's terms whichever way the door faces"); }
+  check(["baker", "smith", "woodcutter", "sawyer", "miner", "quarrier", "papermaker", "scribe", "pyrotechnist", "builder", "trader"].every(j => stationsOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "n"}, j).spots.length >= 5) && stationsOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "e"}, "baker").spots.every(({stand, target}) => stand[0] === target[0] + 1), "every trade with a room has five work places, in the door's terms whichever way the door faces"); }
 
 // Purposes of the people without a workshop, meals, the baker's hours and emergencies
 { const t = worldPlan(snap).towns[1], people = sim.people(t.id), open = townOpen(t, goods, isRoad), doings = {}, acts = new Set(), sp = squareSpots(t, goods);
@@ -259,10 +344,36 @@ console.log("all frontier play checks pass");
     const pl = placesOf2(tn, person, sim.people(tn.id));
     for (const leg of LEGS) { const w = whereIn2(pl, leg.name, false); doings[w.doing] = (doings[w.doing] ?? 0) + 1; acts.add(w.doing + "=" + actOf(person, leg.name, w.doing, "Spring")); }
   }
-  check(["is eating at home", "plays at the hall", "sits on a bench", "is at school", "is playing", "reads the bounty board", "works"].every(d => doings[d] > 0), "the day has meals at home, musicians at the hall, elders on benches, children at school or at play, traders at the board: " + JSON.stringify(doings));
-  check([...acts].every(a => !a.endsWith("=null") || /waits|asleep|walking|heading|out and about|away/.test(a)), "every purpose has an act (or is waiting): " + [...acts].filter(a => a.endsWith("=null")).join(", "));
-  const elders = people.filter(p => p.age >= 65).map(p => placesOf2(t, p, people)), seated = elders.filter(p => p.benchRoute).map(p => p.benchRoute.at(-1).map(Math.floor).join());
-  check(elders.length > 0 && new Set(seated).size === seated.length && seated.every(k => sp.benches.some(b => b.at.join() === k)), `${seated.length} of ${elders.length} elders sit on a bench each, on a bench cell of the square`);
+  check(["is eating at home", "plays at the hall", "sits at their door", "is at lessons in the library", "is playing", "reads the bounty board", "works"].every(d => doings[d] > 0), "the day has meals at home, a performer the sim has at the hall, elders at their own door, children at school or at play, traders at the board: " + JSON.stringify(doings));
+  check([...acts].every(a => !a.endsWith("=null") || /waits|asleep|walking|heading|called home|out and about|away/.test(a)), "every purpose has an act (or is waiting): " + [...acts].filter(a => a.endsWith("=null")).join(", "));
+  const elders = people.filter(p => p.age >= 65), perfs = people.filter(p => p.performer), plays = p => whereIn2(placesOf2(t, p, people), "evening", false, false).doing;
+  check(elders.length > 0 && elders.every(p => placesOf2(t, p, people).elder), `${elders.length} elders stay at their own door (no bench gathering)`);
+  // gathering needs a cause: nobody is at the hall or the square in free hours unless the sim gives them a reason
+  const free = ["market", "evening", "work"].flatMap(leg => people.filter(p => !p.performer).map(p => whereIn2(placesOf2(t, p, people), leg, false, false).doing));
+  check(!free.some(d => /market|hall|bench/.test(d.replace("is selling at the stall", ""))), "without a performer the sim has, nobody is at the market, the hall or a bench in free hours");
+  check(perfs.length > 0 && perfs.every(p => plays(p) === "plays at the hall") && people.filter(p => p.job === "musician" && !p.performer).every(p => plays(p) !== "plays at the hall"), `${perfs.length} performers of ${people.length} play at the hall in the evening; musicians who are not performers do not`);
+  check(whereIn2(placesOf2(t, perfs[0], people), "work", false, false).doing !== "plays at the hall", "a performer plays at the evening show only, not from dawn");
+  { const kin = people.find(p => callsOf(p).length), pl = placesOf2(t, kin, people), home = whereIn2(pl, "evening", false, false), call = whereIn2(pl, "evening", false, true);
+    check(kin && home.doing === "is at home for the evening" && (pl.visit ? /^is visiting (family|a friend)$/.test(call.doing) && call.spot !== home.spot : call.doing === home.doing), "a resident with kin in town is at home in the evening, and calls on them on the days they visit: " + JSON.stringify(call)); }
+  check(JSON.stringify(callsOf({id: 1, kin: {spouse: {id: 2, alive: true}, mother: {id: 9, alive: false}, father: null, kids: [], sibs: []}, friends: [3, 1]})) === '[[2,"family"],[3,"a friend"]]' && visitsOn({id: 1, friends: [2], social: 1}, 1203) && !visitsOn({id: 1, friends: [2], social: 0}, 1203) && !visitsOn({id: 1, social: 1}, 1203), "visits: kin and friends are who one calls on; sociability and the day decide whether today");
+  { const days = Array.from({length: 200}, (_, d) => visitsOn({id: 5, friends: [2], social: 0.5}, 1200 + d)).filter(Boolean).length; check(days > 70 && days < 130, `a resident with sociability 0.5 calls on kin on about half the days (${days} of 200)`); }
+  { // occasions: only the sim's festival and marriage events bring people together; dancing needs a song heard
+    const fest = [{index: 7, day: 1201, kind: "festival", town: t.id, actors: [], data: {phase: "show"}}], ann = [{index: 6, day: 1201, kind: "festival", town: t.id, actors: [], data: {phase: "announce"}}];
+    const kin = people.find(p => !p.performer && callsOf(p).length), mate = callsOf(kin)[0][0], wed = [{index: 9, day: 1202, kind: "married", town: t.id, actors: [kin.id, mate], data: {}}];
+    const f = occasionOn(t, fest, 1.4, 1200, people), w = occasionOn(t, wed, 2.4, 1200, people), non = people.find(p => !p.performer && !w.guests.has(p.id));
+    check(f?.kind === "festival" && f.guests === null && occasionOn(t, fest, 2.4, 1200, people) === null && occasionOn(t, fest, 0.4, 1200, people) === null && occasionOn(t, ann, 1.4, 1200, people) === null && occasionOn({...t, id: t.id + 1}, fest, 1.4, 1200, people) === null, "a festival day (the show of a festival event) is an occasion of that town on that day only; the announcement and other towns' days are not");
+    check(w?.kind === "wedding" && w.guests.has(kin.id) && w.guests.has(mate) && weddingGuests(people, [kin.id, mate]).size > 2 && occasionOn(t, [...wed, ...fest.map(e => ({...e, day: 1202}))], 2.4, 1200, people).kind === "festival", `a wedding gathers the couple and the kin and friends they may call on (${w.guests.size} of ${people.length}); a festival of the same day wins`);
+    const site = occasionSite(t, people, f), bare = {id: 1, cx: 10, cz: 20, lots: [{kind: "house", x0: 0, z0: 0, x1: 4, z1: 4, face: "s"}]};
+    check(site.kind === "hall" && occasionSite(bare, [], {kind: "festival", couples: []}).kind === "square" && occasionSite(bare, [{id: 1, job: "farmer", age: 30}], {kind: "wedding", couples: [[1, 2]]}).kind !== "hall", "the occasion is at the town's hall, else the square, else (a wedding) the bride's house");
+    const pl = placesOf2(t, non, people), g = gatheringFor(pl, non, f), perf = perfs[0];
+    check(g.doing === OCCASION_DOING.festival && JSON.stringify(g.spot) === JSON.stringify(pl.evening) && gatheringFor(pl, non, w) === null && whereIn2(pl, "evening", false, false, {}, g).doing === "is at the festival" && whereIn2(pl, "work", false, false, {}, g).doing !== "is at the festival" && whereIn2(pl, "evening", true, false, {}, g).hidden, "a festival-goer is at the hall in the evening only (not at work, not when away); a wedding does not take a stranger");
+    check(whereIn2(placesOf2(t, perf, people), "evening", false, false, {}, gatheringFor(placesOf2(t, perf, people), perf, f)).doing === "plays at the hall" && attends(kin, w) && !attends(non, w) && whoGathers([{id: 1}, {id: 2, away: true}], {guests: null}).join() === "1", "the performer plays at a festival, the guests of a wedding attend, the others stay home, those away do not come");
+    const due = shellsDue(SHELL_FROM - 0.001, SHELL_TO + 0.001), a = shellAt([10, 10], 7, 0), b = shellAt([10, 10], 7, 0);
+    check(due.length > 5 && due[0] === 0 && shellsDue(0.3, 0.4).length === 0 && shellsDue(0.7, 0.8).length === 0 && shellsDue(SHELL_FROM - 0.001, SHELL_FROM + 0.001).join() === "0" && JSON.stringify(a) === JSON.stringify(b) && a.up > 0, `${due.length} fireworks shells go up in the evening of a festival, none by day, and the same shell bursts in the same place`);
+    const perfs2 = new Performances({g: {}}, {songs: []}), at = [{x: 0, y: 1, z: 0}];
+    check(!perfs2.heardAt(0, 1, 0) && (perfs2.stages = at, perfs2.heardAt(3, 1, 0)) && !perfs2.heardAt(60, 1, 0) && DANCE_MIN_GAIN > 0, "nobody hears a song when none is playing; a song is heard near its stage and not far from it (dancing needs the song heard)");
+  }
+  check(showActOf({song: {act: "play_lute"}, started: true}) === "play_lute" && showActOf({song: {act: "sing"}, started: false}) === null && showActOf(null) === null, "a performer shows the instrument only while the song plays");
   check(legAt(0.05).name === "breakfast" && legAt(0.32).name === "lunch" && ownTime({job: "baker"}, 0.95) < 0.1 && ownTime({job: "smith"}, 0.95) === 0.95, "breakfast and lunch are legs of the day; the baker's day starts before dawn (own time ahead of the clock)");
   // an alarm: a fire in a workshop of the town on sim day 1201 at clock 1.3 (fire starts at clock day + 0.3)
   const fireLot = t.lots.find(l => l.kind.startsWith("workplace:")), job = fireLot.kind.split(":")[1], ev = [{index: 0, day: 1201, kind: "hazard", town: t.id, text: `Fire in the ${job}s' workshop of ${t.name}`, data: {hazard: "fire"}}];
@@ -273,17 +384,35 @@ console.log("all frontier play checks pass");
   check(fighters.length > 10 && sheltered.length > 0 && ring.every(([x, z]) => Math.hypot(x - on.at[0], z - on.at[1]) >= 5 && Math.hypot(x - on.at[0], z - on.at[1]) <= 7), `${fighters.length} adults fight the fire in a ring round the lot, ${sheltered.length} shelter at home`);
   check(people.every((p, i) => alarmPlace(places[i], p, {id: 1, kind: "storm", at: null})?.hidden) && people.filter(p => p.job === "guard").every((p, i) => alarmPlace(placesOf2(t, p, people), p, {id: 1, kind: "zombies", at: null})?.doing === "stands watch") && alarmPlace(places[0], people.find(p => p.job !== "guard"), {id: 1, kind: "zombies", at: null}) === null, "a storm sends everyone indoors; zombies and raids call out the guards and nobody else");
   // placeAt through an alarm and back: same at any time reached, normal again afterwards
-  const rt3 = {events: ev, clock: 1.35, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {[t.id]: people}}, goods, ground: {road: isRoad}}, av3 = new Avatars(rt3), person = people.find((p, i) => alarmPlace(places[i], p, on)?.doing === "fights the fire"), e3 = av3.entry(person, t);
+  const rt3 = {events: ev, clock: 1.35, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {[t.id]: people}}, goods, ground: {road: isRoad}, sitesOf}, av3 = new Avatars(rt3), fighterAt = (p, i) => alarmPlace(places[i], p, on)?.doing === "fights the fire", arrives = p => { const e = av3.entry(p, t); e.delay = 0; rt3.clock = 1.4; return av3.placeAt(e, ((1.4 % 1) + 0.1) % 1).doing === "fights the fire"; },
+    person = people.filter(fighterAt).find(arrives), e3 = av3.entry(person, t); // a fighter who can reach the fire within a tenth of a day (the town is spread out, so not every resident can)
   e3.delay = 0;
   const at = clock => { rt3.clock = clock; return av3.placeAt(e3, ((clock % 1) + 0.1) % 1); }, early = at(1.31), mid = at(1.3 + 0.1), end = at(1.3 + 0.2), over = at(1.3 + 0.3), plain = av3.placeNormal(e3, ((1.6 % 1) + 0.1) % 1);
   check(mid.doing === "fights the fire" && Math.abs(mid.x - on.at[0]) < 8 && early.moving && !end.moving === true && Math.abs(over.x - plain.x) < 1e-9 && over.doing === plain.doing, `a resident walks to the fire (${early.doing} at +0.01 d), fights it (${mid.doing}), and the ordinary day shows again afterwards (${over.doing})`); }
 
 // v7: construction stages, households' homes and beds, named bandits
 { check(simIdOf("?sim=v7") === "v7", "v7 is a sim choice");
-  const b = {underway: ["baker", "granary"], progress: [{kind: "repair", name: "repair venue", stage: 2}, {kind: "works", name: "granary", stage: 3}, {kind: "workplace", name: "baker", stage: 0}], houses: 0, ruinedHouses: 0, workplaces: {}, ruinedWorkplaces: {}, venue: null, venueRuined: false, library: false, rings: 0, plotCap: 0};
-  check(JSON.stringify(stagesOf(b)) === "[0,3]" && JSON.stringify(lotKinds(b)) === '["underway:baker:0","underway:granary:3"]' && stagesOf({underway: ["baker"]}) === null && lotKinds({...b, progress: undefined})[0] === "underway:baker", "the sim's stage of a project is in the lot kind (3 stages and the old look without stages)");
-  const drawn = stage => { const set = new Map(); paintLot((x, y, z, id) => set.set(`${x},${y},${z}`, id), {biome: "plains"}, {kind: "underway:house:" + stage, x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}); return [...set.values()].filter(id => id !== 0).length; };
-  check(drawn(0) < drawn(1) && drawn(1) < drawn(2) && drawn(2) < drawn(3), `a building under way grows by stage (${[0, 1, 2, 3].map(drawn).join(" < ")} blocks)`);
+  const b = {underway: ["baker", "granary"], progress: [{kind: "repair", name: "repair venue", stage: 2}, {kind: "works", name: "granary", stage: 3, daysDone: 5, daysTotal: 10}, {kind: "workplace", name: "baker", stage: 0, daysDone: 0, daysTotal: 8}], houses: 0, ruinedHouses: 0, workplaces: {}, ruinedWorkplaces: {}, venue: null, venueRuined: false, library: false, rings: 0, plotCap: 0};
+  check(JSON.stringify(stagesOf(b)) === "[0,3]" && JSON.stringify(lotKinds(b)) === '["underway:baker:0","underway:granary:50"]' && stagesOf({underway: ["baker"]}) === null && lotKinds({...b, progress: undefined})[0] === "underway:baker:0", "the share of a project's labor done is in the lot kind (percent; a staked site without progress)");
+  const drawn = pct => { const set = new Map(); paintLot((x, y, z, id) => set.set(`${x},${y},${z}`, id), {biome: "plains"}, {kind: "underway:house:" + pct, x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}); return [...set.values()].filter(id => id !== 0).length; };
+  check(drawn(20) < drawn(50) && drawn(50) < drawn(80) && drawn(20) < drawn(99), `a building under way grows with the labor done (${[20, 50, 80, 99].map(drawn).join(", ")} blocks; scaffolding stands while the roof is laid and comes down for the fittings, so the last step may drop; at 0 only stakes and the material pile are drawn)`);
+// construction shows only where the sim works: every month of years 100 to 125, in v3 and v7, the lots drawn begun (stage over 0) are exactly the buildings the sim has done work on
+for (const id of ["v3", "v7"]) {
+  const sim = iterations[id].create(DEMO.seed); sim.step(100 * 12);
+  let months = 0, begunSeen = 0, wrong = 0, stakesOnly = 0;
+  for (let m = 0; m < 25 * 12; m++) {
+    sim.step(1); months++;
+    const sn = sim.snapshot(), plan = worldPlan(sn);
+    for (const t of sn.towns) {
+      if (!t.buildings) continue;
+      const drawn = plan.towns[t.id].lots.filter(l => l.kind.startsWith("underway:")), begun = drawn.filter(l => Number(l.kind.split(":")[2]) > 0).length;
+      const worked = t.buildings.progress.filter(p => p.kind !== "repair" && p.kind !== "road" && !["clearing", "ring", "hall"].includes(p.kind) && p.daysDone > 0).length;
+      begunSeen += begun; stakesOnly += drawn.length - begun;
+      if (begun !== worked) wrong++;
+    }
+  }
+  check(wrong === 0 && begunSeen > 0 && stakesOnly > 0, `${id}: over ${months} months (years 100 to 125) scaffold-stage lots are exactly the buildings the sim has done work on (${begunSeen} town-months of work shown, ${stakesOnly} staked-only, ${wrong} wrong)`);
+}
   const v7 = iterations.v7.create(DEMO.seed); v7.step(100 * 12);
   const sn = v7.snapshot(), towns = worldPlan(sn).towns; let households = 0, shared = 0, bad = 0;
   for (const t of towns) {

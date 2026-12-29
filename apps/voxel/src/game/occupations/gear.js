@@ -135,11 +135,13 @@ const TIP = new THREE.Vector3(), END = new THREE.Vector3(), DIRECTION = new THRE
  * Call after the arm and rod are posed. Untested away from the browser (needs a model with world matrices).
  *
  * @param {Record<string, THREE.Object3D>} P - parts of a gnome model that has the rod gear (ensureGear)
+ * @param {number} [drop] - blocks the water is below the angler's feet (0: level, as a gnome on a bank at the water's height); the bobber sits that far lower (the Frontier's anglers stand a block above the lake)
  */
-export function aimLine(P) {
+export function aimLine(P, drop = 0) {
+  P.g_line.position.y = LINE_AT[1] - drop;
   P.root.updateMatrixWorld(true);
   TIP.set(0, ROD_TIP_Y, 0); P.g_rod.localToWorld(TIP); P.root.worldToLocal(TIP);
-  END.set(...LINE_AT); END.y += BOBBER_TOP;
+  END.set(LINE_AT[0], LINE_AT[1] - drop, LINE_AT[2]); END.y += BOBBER_TOP;
   DIRECTION.subVectors(END, TIP);
   const length = DIRECTION.length();
   P.g_string.position.copy(TIP);

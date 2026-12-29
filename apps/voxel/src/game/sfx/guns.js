@@ -13,7 +13,7 @@
  * (`samples/layers.js`), decoded the first time a gun is held or fired, and of the "blast" group (explosions), decoded at the first
  * explosion; until then the synthesized sound of the same name plays.
  */
-import {groupOfLayer, playLayer, sampleOf, wantGroup} from "./samples.js";
+import {groupOfLayer, playLayer, sampleOf, waitFor} from "./samples.js";
 import {smoothstep} from "../sound/analysis.js";
 
 /** Blocks at which a shot starts to lose its crack, and where only the distant boom is left. */
@@ -133,8 +133,9 @@ export function playShot(v, d, {tone}) {
 }
 
 /**
- * Query (starts decoding). Whether a layer's takes are decoded; when not, and the game is live (not an offline render), starts decoding
- * its group so a later play has it.
+ * Command (starts decoding, marks the voice). Whether a layer's takes are decoded; when not, and the game is live (not an offline render),
+ * starts decoding its group and marks the voice to wait for it (samples.js `waitFor`: audio.js makes the play again once it is decoded, so
+ * the fallback the caller plays now is not heard).
  *
  * @param {object} v - the voice (audio.js play)
  * @param {string} key - layer name
@@ -142,7 +143,7 @@ export function playShot(v, d, {tone}) {
  */
 export function layerReady(v, key) {
   if (sampleOf(key)) return true;
-  if (typeof OfflineAudioContext === "undefined" || !(v.k.ctx instanceof OfflineAudioContext)) wantGroup(v.k.ctx, groupOfLayer(key));
+  waitFor(v, groupOfLayer(key));
   return false;
 }
 

@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import {keepAcrossWorlds} from "../scope.js";
 import {blocks} from "../blocks.js";
+import {withSceneFog} from "./fog.js";
 import {blobAlpha, blobRadius, blobSlide, directLight, groundBelow, BLOB_FADE_HEIGHT} from "./creaturelight.js";
 
 /** The disc floats this far above the ground so it does not z-fight with it; polygon offset does the rest. */
@@ -45,7 +46,7 @@ export class BlobShadows {
   constructor(scene) {
     this.entries = new Map(); // owner -> {x, y, z, radius, height, sky}
     this.capacity = 0;
-    this.material = new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2});
+    this.material = withSceneFog(new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2})); // fog mixes the disc's black toward the fog colour: a far shadow fades out with the creature
     const quad = new THREE.PlaneGeometry(1, 1);
     quad.rotateX(-Math.PI / 2); // flat on the ground, facing up
     this.geometry = quad;

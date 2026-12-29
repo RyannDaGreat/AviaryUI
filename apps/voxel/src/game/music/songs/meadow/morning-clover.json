@@ -2,5 +2,6 @@
   "title": "Morning Clover",
   "theme": "meadow",
   "pool": "day",
+  "moods": ["dawn", "day"],
   "exclusive": true
 }

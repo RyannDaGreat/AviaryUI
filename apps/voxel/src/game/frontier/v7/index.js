@@ -1,16 +1,33 @@
 // Frontier iteration v7 (report section 24; copied from v6, report section 23) behind the adapter (../adapter.js): create, step, snapshot, events, hash, save/load, command.
 import {createWorld, ageOf} from "./world.js";
-import {dayOf, allocate, residents, roadProgress, plotsUsed, want, householdsOf, prehistory, houseIds} from "./sim.js";
+import {stallOf, damageBuilding, dayOf, allocate, residents, roadProgress, plotsUsed, want, householdsOf, prehistory, houseIds, tripDays} from "./sim.js";
+import {travellersOf} from "../travellers.js";
+import {damageRoad, roadworksOf} from "../roads.js";
 import {possessCommand, sheetOf} from "./possess.js";
 import {playerCommand} from "./player.js";
+import {kinOf} from "../viewkin.js";
 import {roadDanger, goalText} from "./mind.js";
-import {GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS, FAMINE_STORM_U, FOOD_WORKS} from "./data.js";
+import {GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS, FAMINE_STORM_U, FOOD_WORKS, MIND, FESTIVAL_NOTICE} from "./data.js";
 
 /** Starting skill: years in the job since WORK_AGE times this, at most START_SKILL_MAX (an old hand, not yet a master). */
 const SKILL_PER_YEAR = 1.2, START_SKILL_MAX = 60;
 
 /** Kind of each job for the harness's goods-trade metrics (adapter SNAPSHOT.jobKinds; idle is never listed in town.jobs). */
 const JOB_KINDS = {woodcutter: "goods", sawyer: "goods", quarrier: "goods", miner: "goods", smith: "goods", papermaker: "goods", pyrotechnist: "goods", farmer: "food", fisher: "food", baker: "food", scribe: "service", builder: "service", trader: "service", guard: "service", musician: "service"};
+
+/**
+ * Pure function. Who lives where in a town, for the demo world's houses: each resident with the id of the house they live in (null: no house), their bed slot there (null: no bed),
+ * age in whole years, the id of their spouse and their coin.
+ * @param {object} w - world @param {object} t - town @param {object[]} res - the town's living residents
+ * @returns {Array<{id: number, age: number, house: number|null, bed: number|null, partner: number|null, coin: number}>}
+ */
+function residentsOf(w, t, res) {
+  const ids = houseIds(t);
+  return res.map(n => ({id: n.id, age: Math.floor(ageOf(w, n)), house: n.home >= 0 ? ids[n.home] ?? null : null, bed: n.bed >= 0 ? n.bed : null, partner: n.spouse >= 0 && w.npcs[n.spouse].alive ? n.spouse : null, coin: n.coin}));
+}
+
+/** Pure function. The living people of their own town a person trusts (a tie at or over MIND.masterTrust, the sim's own bar for "trusted enough"): who they may call on in free time. untested outside the Frontier tests. */
+const friendsOf = (w, n) => Object.entries(n.ties).filter(([id, trust]) => trust >= MIND.masterTrust && w.npcs[id]?.alive && w.npcs[id].town === n.town).map(([id]) => +id);
 
 /** Pure function. Generic snapshot (adapter SNAPSHOT) of a v3 world. Jobs count working-age residents and leave out idle people. */
 export function snapshotOf(w) {
@@ -30,19 +47,22 @@ export function snapshotOf(w) {
       want: Object.fromEntries(GOODS.map((g, i) => [g, +want(t, i).toFixed(3)])), // v4 optional view field: units the town wants in store
       bounties: t.bounties.filter(b => !b.filled).map(b => ({id: b.id, kind: b.kind, text: b.text, reward: b.reward})),
       ...rolesOf(w, t, res), // v6 optional view fields: specialization (mean main-role share), distinct roles, finer role counts
-      wealth, produced: Object.fromEntries(GOODS.map((g, i) => [g, t.produced[i] / Q])), beds: t.houses * HOUSE_BEDS, workplaces: work,
+      wealth, produced: Object.fromEntries(GOODS.map((g, i) => [g, t.produced[i] / Q])), beds: t.houses * HOUSE_BEDS, ...(t.blightUntil >= 0 ? {blightUntil: t.blightUntil} : {}), workplaces: work, // blightUntil is absent while there is no blight (the sweep's hard-fail check flags a negative number)
       venue: t.venue, library: t.library, shelf: t.shelf.length, performers: t.performers.length, level: +t.level.toFixed(3),
       households: householdsOf(w, res).map(f => ({head: f[0].id, members: f.map(n => n.id), home: f[0].home >= 0 ? houseIds(t)[f[0].home] ?? null : null, beds: f.map(n => (n.bed >= 0 ? n.bed : null))})), // v7 H1 optional view field (home: building id; bed null: sleeps outside)
+      residents: residentsOf(w, t, res), // v7 optional view field for the demo world's houses: who lives where (see residentsOf)
       buildings: {houses: t.houses, ruinedHouses: t.ruinedHouses, workplaces: jobCounts(t.workplaces), ruinedWorkplaces: jobCounts(t.ruinedWork),
         venue: t.venue, venueRuined: t.venueRuined, library: t.library, rings: t.rings, plotCap: t.plotCap, works: FOOD_WORKS.slice(0, t.works).map(x => x.name), // v5 optional view field
         underway: t.projects.filter(p => p.kind !== "road" && p.kind !== "repair").map(p => (p.kind === "workplace" ? JOBS[p.job] : p.kind === "works" ? FOOD_WORKS[p.tier].name : p.kind)),
-        progress: t.projects.map(projectView), // v7 optional view field: every project's stage (repairs and road stretches included)
-        list: t.built.filter(b => !b.ruined).map(b => ({id: b.id, kind: b.kind, job: b.job >= 0 ? JOBS[b.job] : null, event: b.ev}))}, // v7 N1 optional view field: standing buildings, each with the event that built it
+        progress: t.projects.map(p => projectView(p, stallOf(w, t, p))), // v7 optional view field: every project's stage (repairs and road stretches included)
+        list: t.built.filter(b => !b.ruined).map(b => ({id: b.id, kind: b.kind, job: b.job >= 0 ? JOBS[b.job] : null, event: b.ev, damage: b.damage || 0}))}, // v7 N1 optional view field: standing buildings, each with the event that built it
       status: t.alive ? "alive" : "abandoned", abandonedDay: t.abandoned ?? null}; // v7 optional view fields: dead towns stay listed with their id
   });
   const coins = w.living.filter(n => n.alive).map(n => n.coin);
   return {iteration: "v7", day: w.day, daysPerYear: DAYS_PER_YEAR, towns, jobKinds: JOB_KINDS,
-    edges: w.edges.map(e => ({id: e.id, a: e.a, b: e.b, length: e.length, progress: roadProgress(e), traffic: e.trafficEma, segments: e.built.slice(), water: e.water})),
+    edges: w.edges.map(e => ({id: e.id, a: e.a, b: e.b, length: e.length, progress: roadProgress(e), traffic: e.trafficEma, segments: e.built.slice(), water: e.water, days: tripDays(e)})), // days: trip days at the road as it is now (the sim's own tripDays)
+    roadworks: roadworksOf(w), // optional view field: the road stretches under construction (roads.js)
+    travellers: travellersOf(w, {GOODS, JOBS, Q, tripDays, ageOf, noticeDays: FESTIVAL_NOTICE}), // optional view field: every journey under way (travellers.js)
     people: {alive: coins.length, births: w.stats.births, deaths: w.stats.deaths, starved: w.stats.starved, coins},
     camps: w.camps.filter(c => c.cleared < 0).map(c => ({id: c.id, edge: c.edge, strength: +Math.max(0, c.strength).toFixed(2), event: c.event, leader: c.leader >= 0 ? c.leader : null, // v7 P1 optional view fields: the bandits
       members: c.members.map(id => { const n = w.npcs[id]; return {id, name: n.name + " " + n.fam, fromTown: n.origin, job: JOBS[n.jobBefore ?? J.idle], joined: n.joinEv, why: n.joinWhy >= 0 ? n.joinWhy : null}; })})),
@@ -50,17 +70,28 @@ export function snapshotOf(w) {
     money: moneyOf(w)};
 }
 
+/** Stage thirds: a project is begun below this share done, under way below the next, nearly done after. */
+const STAGE_THIRDS = [1 / 3, 2 / 3];
+
+/**
+ * Pure function. The demo's stage of a project: 0 while no work is done, then 1, 2, 3 by thirds of its labor done.
+ * @example stageOf({done: 0, labor: 6}) // 0
+ * @example stageOf({done: 4, labor: 6}) // 3
+ */
+function stageOf(p) { return p.done <= 0 ? 0 : p.done < p.labor * STAGE_THIRDS[0] ? 1 : p.done < p.labor * STAGE_THIRDS[1] ? 2 : 3; }
+
 /**
  * Pure function. A project as the demo draws it rising (v7): kind, labor days done and needed, share of materials gathered, stage
- * 0 staked (materials short) | 1 materials in, work not begun | 2 under way (under half done) | 3 nearly done.
- * @example projectView({id: 3, kind: "house", labor: 10, done: 6, ready: true, need: {plank: 0}}) // {..., daysDone: 6, daysTotal: 10, stage: 3}
+ * 0 staked (no work done yet: materials short, or in but no builder has begun) | 1 begun (under a third done) | 2 under way (under two thirds) | 3 nearly done.
+ * `stalled` is why nothing is being built on it (sim.js stallOf: "no planks", "no builders", "no builder knows how"), or null.
+ * @example projectView({id: 3, kind: "house", labor: 10, done: 6, ready: true, need: {plank: 0}}, null) // {..., daysDone: 6, daysTotal: 10, stage: 2, stalled: null}
  */
-function projectView(p) {
+function projectView(p, stalled) {
   const name = p.kind === "workplace" ? JOBS[p.job] : p.kind === "works" ? FOOD_WORKS[p.tier].name : p.kind === "repair" ? "repair " + p.what : p.kind;
   let left = 0, all = 0; for (const g in p.need) left += Math.max(0, p.need[g]);
   for (const g in p.cost0 || {}) all += p.cost0[g];
-  const stage = !p.ready ? 0 : p.done <= 0 ? 1 : p.done < p.labor / 2 ? 2 : 3;
-  return {id: p.id, kind: p.kind, name, edge: p.edge ?? null, daysDone: +p.done.toFixed(2), daysTotal: p.labor, materialsLeft: left / Q, materials: all ? +(1 - left / all).toFixed(3) : 1, stage};
+  const stage = stageOf(p);
+  return {id: p.id, kind: p.kind, name, edge: p.edge ?? null, daysDone: +p.done.toFixed(2), daysTotal: p.labor, materialsLeft: left / Q, materials: all ? +(1 - left / all).toFixed(3) : 1, stage, stalled, mend: p.mend ?? null};
 }
 
 /**
@@ -119,6 +150,22 @@ export function loadWorld(json) {
 }
 
 /**
+ * Pure function. Where a person's belief about job j's pay came from: the source word of the sim (own, market, notice, gap, gossip, asked, order, guess) and, for words
+ * heard from someone, that person's name.
+ * @example sourceOf(w, n, 4) // {src: "gossip", who: "Tomas Weaver"}
+ */
+function sourceOf(w, n, j) {
+  const why = n.why[j] || {src: "guess"};
+  return {src: why.src, who: why.who >= 0 ? w.npcs[why.who].name + " " + w.npcs[why.who].fam : null, whoId: why.who >= 0 ? why.who : null};
+}
+
+/** Pure function. The person's most trusted living tie (trust above zero), as {name, trust}, or null. @example friendOf(w, n) // {name: "Lotte Carter", trust: 0.62} */
+function friendOf(w, n) {
+  const ids = Object.keys(n.ties).filter(id => w.npcs[+id].alive && n.ties[id] > 0).sort((a, b) => n.ties[b] - n.ties[a] || a - b);
+  return ids.length ? {id: +ids[0], name: w.npcs[+ids[0]].name + " " + w.npcs[+ids[0]].fam, trust: +n.ties[ids[0]].toFixed(2)} : null;
+}
+
+/**
  * Pure function. What a person has on their mind (v6 view field for the demo's speech and inspector): traits, control group or not,
  * current plan, the job they believe pays best and what they believe it pays, the roads they fear, ties, latest memories (event index
  * and kind), own tools (days left), trust in the player.
@@ -130,6 +177,7 @@ function mindOf(w, n) {
     plan: n.plan ? {...n.plan, job: n.plan.job >= 0 ? JOBS[n.plan.job] : undefined} : null, bestJob: JOBS[bj], bestJobPay: +n.bp[bj].toFixed(2),
     payHere: n.job !== J.idle ? +n.bp[n.job].toFixed(2) : 0, roads, ties: Object.keys(n.ties).length, memories: n.mem.slice(), tools: n.tool, player: +n.pt.toFixed(2),
     goal: n.goal ? {kind: n.goal.kind, step: n.goal.step, since: n.goal.since, text: goalText(n.goal), event: n.goal.ev ?? -1} : null, // v7 V1
+    believedFrom: sourceOf(w, n, bj), debts: Object.entries(n.debts).map(([id, d]) => ({id: +id, to: w.npcs[+id].name + " " + w.npcs[+id].fam, coin: d.coin, by: d.by})), friend: friendOf(w, n), // view fields for what a resident says (world/thoughts.js)
     lastReason: n.reason >= 0 ? {text: w.events[n.reason].text, event: n.reason, kind: w.events[n.reason].kind, day: w.events[n.reason].day} : null};
 }
 
@@ -184,17 +232,22 @@ function wrap(w) {
     eventCount: () => w.events.length,
     hash: () => hashWorld(w),
     save: () => { if (day) throw new Error("frontier v7: cannot save in the middle of a day (a possessed person is waiting for an order)"); return saveWorld(w); },
-    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: n.name + " " + n.fam, job: JOBS[n.job], age: Math.floor(ageOf(w, n)), away: n.away >= 0 || n.away === -2, hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3),
+    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: n.name + " " + n.fam, job: JOBS[n.job], age: Math.floor(ageOf(w, n)), away: n.away >= 0 || n.away === -2, performer: w.towns[n.town].performers.includes(n.id), friends: friendsOf(w, n), social: +n.tr.social.toFixed(2), hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3),
       roles: n.job === J.idle ? [] : [{role: n.finer || JOBS[n.job], share: +(n.side ? 1 - n.side.share : 1).toFixed(2)}, ...(n.side ? [{role: JOBS[n.side.job], share: +n.side.share.toFixed(2)}] : [])],
-      possessed: !!(w.possessed && w.possessed[n.id]), mind: mindOf(w, n), home: homeOf(w, n), income: {earned: n.earned, workDays: n.workDays, coin: n.coin}})), // v6 optional view fields: roles (time budget) and what is on their mind; v7: home and bed, lifetime income
+      possessed: !!(w.possessed && w.possessed[n.id]), mind: mindOf(w, n), home: homeOf(w, n), kin: kinOf(n, w.npcs, r => ageOf(w, r)), income: {earned: n.earned, workDays: n.workDays, coin: n.coin}})), // v6 optional view fields: roles (time budget) and what is on their mind; v7: home and bed, lifetime income
+    capabilities: ["damage_building"], // commands a tool can rely on (simworker.js passes the list to the runtime)
     command(cmd) {
       if (["possess", "turns", "act", "talk", "abandon_plan"].includes(cmd.kind)) return possessCommand(w, cmd); // v7 possession (possess.js)
+      if (cmd.kind === "damage_building") { // play-god and block-loss hook: {kind, town, id, lost} lost = share of the building's blocks gone, in (0, 1]
+        return damageBuilding(w, w.towns[cmd.town], cmd.id, cmd.lost) && true;
+      }
       if (cmd.kind === "famine") { // v4: forced blight plus the worst storm of the town's biome kind, if its biome has one (tornadoes stay in plains)
         const t = w.towns[cmd.town], h = HAZARDS.find(x => x.biome === t.biome && x.kind !== "blight");
         w.forced.push({town: t.id, kind: "blight"});
         if (h) w.forced.push({town: t.id, kind: h.kind, u: FAMINE_STORM_U});
         return true;
       }
+      if (cmd.kind === "damage_road") return damageRoad(w, cmd); // roads.js: {kind, edge, segments}
       if (cmd.kind !== "hazard") return playerCommand(w, cmd); // player_trade, player_pay, player_fill_bounty, player_clear_camp (player.js)
       const t = w.towns[cmd.town];
       if (!HAZARDS.some(h => h.kind === cmd.hazard && h.biome === t.biome)) throw new Error("frontier v5: " + cmd.hazard + " cannot happen in " + t.biome + " town " + t.name);

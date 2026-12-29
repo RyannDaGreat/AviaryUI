@@ -2,5 +2,6 @@
   "title": "Frost Clock",
   "theme": "snow",
   "pool": "night",
+  "moods": ["night", "snow"],
   "exclusive": true
 }

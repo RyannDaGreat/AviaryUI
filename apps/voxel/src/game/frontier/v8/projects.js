@@ -3,7 +3,7 @@
 // done, a real deadline ends it (the subject dies or leaves, the camp is cleared by someone else) or the person gives it up for a
 // logged reason that changes them (a trait or value, a memory). A finished or dropped project is never set again for the same subject.
 // project = {kind, subject: {type: "person" | "thing", id | name}, since, step, ev, ...kind fields}
-import {JOBS, J, ID, MIND, ADULT_AGE, WORK_AGE, DAYS_PER_YEAR, COMFORT_BUFFER, G, MARRY_GAP, MARRY_MAX_AGE, BUILD} from "./data.js";
+import {aJob, JOBS, J, ID, MIND, ADULT_AGE, WORK_AGE, DAYS_PER_YEAR, COMFORT_BUFFER, G, MARRY_GAP, MARRY_MAX_AGE, BUILD} from "./data.js";
 import {ageOf} from "./world.js";
 import {log, nameOf, peopleOf, addProject} from "./sim.js";
 import {remember, tie, comfortCoin} from "./mind.js";
@@ -54,12 +54,21 @@ function pupil(w, t, n, j) {
   return best && best.m;
 }
 
-/** Query. A person in town t whom n knows a little (trust above zero, below MIND.friendTie), not yet a friend, most trusted first. Null if none. */
+/**
+ * Pure function. Whether m is kin of n: spouse, child, parent or a sibling (a shared mother or father).
+ * @example isKin({id: 1, spouse: 2, kids: [], mother: 5, father: 6}, {id: 2, spouse: 1, kids: [], mother: 8, father: 9}) // true
+ * @example isKin({id: 1, spouse: -1, kids: [], mother: 5, father: 6}, {id: 3, spouse: -1, kids: [], mother: 5, father: 7}) // true (half sibling)
+ */
+export function isKin(n, m) {
+  return n.spouse === m.id || n.kids.includes(m.id) || m.kids.includes(n.id) || (n.mother >= 0 && n.mother === m.mother) || (n.father >= 0 && n.father === m.father);
+}
+
+/** Query. A person in town t, not kin (kin are loved already), whom n knows a little (trust above zero, below MIND.friendTie), not yet a friend, most trusted first. Null if none. */
 function acquaintance(w, t, n) {
   let best = null;
   for (const m of peopleOf(w, t.id)) {
     const v = n.ties[m.id] || 0;
-    if (m !== n && v > 0 && v < MIND.friendTie && ageOf(w, m) >= ADULT_AGE && (!best || v > n.ties[best.id])) best = m;
+    if (m !== n && !(ID.fix.kin && isKin(n, m)) && v > 0 && v < MIND.friendTie && ageOf(w, m) >= ADULT_AGE && (!best || v > n.ties[best.id])) best = m;
   }
   return best;
 }
@@ -115,16 +124,16 @@ export function verdicts(w, t, n) {
     } else if (p.kind === "raise") {
       if (!dependants(w, n).length) v("done", "the children are grown");
     } else if (p.kind === "master") {
-      if (n.job !== p.subject.id) v("drop", "now works as a " + JOBS[n.job] + " instead", true);
+      if (n.job !== p.subject.id) v("drop", "now works as " + aJob(n.job) + " instead", true);
       else if (n.skill[p.subject.id] >= MIND.masterGoal) v("done", "became a master " + JOBS[p.subject.id] + " (skill " + Math.floor(n.skill[p.subject.id]) + ")");
     } else if (p.kind === "workshop") {
       if (n.coin >= p.coin) v("done", "has the " + p.coin + " coin");
-      else if (n.job !== p.subject.id) v("ended", "no longer works as a " + JOBS[p.subject.id]);
+      else if (n.job !== p.subject.id) v("ended", "no longer works as " + aJob(p.subject.id));
       else if (years(p) >= ID.shopYears) v("drop", "could not put by " + p.coin + " coin in " + ID.shopYears + " years (has " + n.coin + ")", true);
     } else if (p.kind === "teach") {
       if (s.skill[p.job] >= MIND.apprenticeDone) v("done", nameOf(s) + " has learned the " + JOBS[p.job] + "'s craft");
       else if (s.town !== n.town) v("ended", nameOf(s) + " moved away");
-      else if (n.job !== p.job) v("ended", "no longer works as a " + JOBS[p.job]);
+      else if (n.job !== p.job) v("ended", "no longer works as " + aJob(p.job));
       else if (years(p) >= ID.teachYears) v("drop", nameOf(s) + " did not take to it in " + ID.teachYears + " years", true);
     } else if (p.kind === "avenge") {
       const camp = w.camps[p.subject.id];

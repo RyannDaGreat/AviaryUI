@@ -2,5 +2,6 @@
   "title": "Cloud Steps",
   "theme": "sky",
   "pool": "day",
+  "moods": ["day"],
   "exclusive": true
 }

@@ -1,23 +1,30 @@
 /**
  * Recorded sound effects. The effect library (`index.js`) was synthesized; the sounds a player hears most are now built from recordings
  * (CC0 packs, cut, levelled and processed offline by `agents/.scratchpad/voxel2/sfx/build.py`, sources in `agents/.scratchpad/voxel2/sfx/sources.md`).
- * The build writes a few opus atlases (one file per group, many takes each) and `samples/index.js` (where each take lives). An atlas is
- * fetched and decoded when its group is first wanted: the groups of the first seconds of play (`EAGER_GROUPS`) when the audio starts, the
- * others when a sound of the group is first asked for (all 8 base groups decoded are about 176 MB of samples, the creature group alone 78 MB,
- * so a session that never hears a creature never pays for it). A take is played straight out of its decoded atlas (start offset and length), so
- * no take is copied and each atlas sits in memory once. A play picks a take (never the same twice in a row), then adds a small random rate and
- * low-pass change, so ten steps never sound like one file ten times.
+ * The build writes a few opus atlases (one file per group, many takes each) and `samples/index.js` (where each take lives). When the audio
+ * starts, the groups of the first seconds of play (`EAGER_GROUPS`) are decoded, then every small group (`START_GROUPS`); the two large groups
+ * (creature, weapon) are decoded when the thing that makes their sounds comes near (`warmGroups`: a creature within hearing range and a bit,
+ * a gun in the hand), so a session that never meets a creature never pays for its 74 MB. A take is played straight out of its decoded atlas
+ * (start offset and length), so no take is copied and each atlas sits in memory once. A play picks a take (never the same twice in a row),
+ * then adds a small random rate and low-pass change, so ten steps never sound like one file ten times.
  *
- * Layers (`samples/layers.js`, built by `agents/.scratchpad/voxel_sound/tools/build_layers.py`) are recorded parts that layered designs
- * combine (a gun's crack and body, a magazine going in, an outdoor tail). They are not sounds by themselves; `playLayer` plays one. Their
- * atlases are decoded only when a group is first wanted (`wantGroup`: the first gun sound, or the player picking up a gun).
+ * Layers (`samples/layers.js`, built by `agents/.scratchpad/voxel_sound/tools/build_layers.py`, and `samples/town.js`) are recorded parts
+ * that layered designs combine (a gun's crack and body, a magazine going in, an outdoor tail). They are not sounds by themselves; `playLayer`
+ * plays one.
  *
- * Until the atlases are decoded (or when they cannot be: tests, offline contexts), the synthesized version of the same name plays. Names
- * that only exist as recordings are registered by `registerSamples` too.
+ * A recorded sound is never silent the first time it is asked for. If its group is still being decoded (a group released after a while
+ * unplayed, a large group asked for before anything warmed it), the run marks the voice with `waitFor` and audio.js holds the play back and
+ * makes it again when the decode is done, up to FIRST_PLAY_LATE (audio.js) later; past that it plays the fallback of the sound (its
+ * synthesized version, where it has one). Offline contexts (tests, renders) never decode on demand: they decode the groups they need first.
+ *
+ * Decode cost measured in headless Chrome at 48 kHz (agents/.scratchpad/sfx2/tools/decode_cost.mjs, a loaded 64-core server): decoded
+ * memory is 192 KB per second of atlas (mono float32). creature 74.4 MB / 698 ms, material 36.2 MB / 324 ms, weapon 23.6 MB / 252 ms; every
+ * other group 1.3 to 11.1 MB and 12 to 103 ms. All 17 groups: 234 MB; the later "retake" group (8.8 s) adds 1.7 MB.
  */
 import {pickRound} from "./vary.js";
 import {SAMPLE_ATLASES} from "./samples/index.js";
 import {LAYER_ATLASES} from "./samples/layers.js";
+import {TOWN_ATLASES} from "./samples/town.js"; // town work and life (sfx/town.js), built by agents/.scratchpad/sfx2/tools/build_town.py
 
 /** Semitones of random pitch change when the recipe does not say (a tenth of a semitone is about what a listener can hear). */
 const DEFAULT_PITCH_JITTER = 0.5;
@@ -49,20 +56,31 @@ const BANK = new Map();
 const LAST_USED = new Map();
 /**
  * Seconds of audio clock a decoded group may go unplayed before `releaseIdleGroups` lets it go. A group is up to 78 MB of decoded samples (the creature group), and a long
- * flight over several biomes decoded 150 MB more than the start held; the sound plays from its synthesized version for a moment when the group is wanted again.
+ * flight over several biomes decoded 150 MB more than the start held; a play of the group waits for the decode when the group is wanted again (`waitFor`).
  */
 export const IDLE_RELEASE_SECONDS = 300;
 /** Groups being decoded or decoded (base recordings and layers): group -> Promise. */
 const GROUPS = new Map();
-/** Every atlas file: the base recordings (samples/index.js) and the layers (samples/layers.js). Group names are unique across both. */
-const ATLASES = [...SAMPLE_ATLASES, ...LAYER_ATLASES];
+/** Every atlas file: the base recordings (samples/index.js), the layers (samples/layers.js) and the town layers (samples/town.js). Group names are unique across all three. */
+const ATLASES = [...SAMPLE_ATLASES, ...LAYER_ATLASES, ...TOWN_ATLASES];
 /** Base recorded sound name -> the group of its atlas. */
 const GROUP_OF_SOUND = new Map(SAMPLE_ATLASES.flatMap(a => Object.keys(a.takes).map(name => [name, a.group])));
 /**
- * Groups decoded as soon as the audio starts: what is heard in the first seconds of play (menu clicks, steps, digging and placing). Every other
- * group decodes when a sound of it is first asked for; until then (a fraction of a second) the synthesized version of the sound plays.
+ * Groups decoded as soon as the audio starts and never released: what is heard in the first seconds of play and all the time after (menu
+ * clicks, steps, digging and placing; "retake" holds the cleaned takes of digging stone and of the work sounds of a town, sfx/town.js). 48 MB.
  */
-export const EAGER_GROUPS = ["ui", "material"];
+export const EAGER_GROUPS = ["ui", "material", "retake"];
+/**
+ * Groups decoded at audio start right after EAGER_GROUPS (so they do not slow the first ones down): every group of at most 11.1 MB decoded
+ * (12 to 103 ms each to decode, measured), together 100 MB at 48 kHz. Like any group they are released after IDLE_RELEASE_SECONDS unplayed;
+ * the next play then waits for the decode (about a tenth of a second) instead of playing a stand-in.
+ */
+export const START_GROUPS = ["item", "world", "machine", "door", "sky", "body", "water", "workshop", "town", "townbed", "beasts", "blast", "arms"];
+/**
+ * Blocks from the listener within which a creature makes the game decode the creature group (and keeps it decoded): the default reach of
+ * a sound (audio.js MAX_DISTANCE, 48) and 16 more, so a creature walking in has its sounds decoded (698 ms measured) before it can be heard.
+ */
+export const CREATURE_AHEAD = 64;
 /** The live audio context and file fetcher that `loadSamples` was given: only plays on that context start decoding groups (offline renders and tests never do). */
 let live = null;
 
@@ -231,7 +249,7 @@ async function fetchBytesOf(url) {
 }
 
 /** Layer name -> its group (from the generated atlas list). */
-const LAYER_GROUP = new Map(LAYER_ATLASES.flatMap(a => Object.keys(a.takes).map(key => [key, a.group])));
+const LAYER_GROUP = new Map([...LAYER_ATLASES, ...TOWN_ATLASES].flatMap(a => Object.keys(a.takes).map(key => [key, a.group])));
 
 /**
  * Pure function (reads the generated atlas list, a constant). The group whose atlas holds a layer, or undefined.
@@ -268,8 +286,8 @@ export function wantGroup(ctx, group, fetchBytes = fetchBytesOf) {
 
 /**
  * Command (frees memory). Lets go of the decoded atlases of every group that was decoded or played more than `idle` seconds of audio clock ago, except the groups of
- * the first seconds of play (EAGER_GROUPS: steps, clicks, digging go on all the time). A sound of a released group asks for its group again (`wantSound`) and plays
- * its synthesized version meanwhile, as at its first play. A voice that is playing from a released atlas goes on to its end (it holds the buffer).
+ * the first seconds of play (EAGER_GROUPS: steps, clicks, digging go on all the time). A sound of a released group asks for its group again (`waitFor`) and its play
+ * waits for the decode (about a tenth of a second for a small group). A voice that is playing from a released atlas goes on to its end (it holds the buffer).
  *
  * @param {number} now - the audio clock, seconds (ctx.currentTime)
  * @param {number} [idle] - seconds a group may stay unplayed
@@ -295,24 +313,61 @@ export function releaseIdleGroups(now, idle = IDLE_RELEASE_SECONDS) {
  * @param {string[]} [groups] - groups to decode now (default `EAGER_GROUPS`)
  * @returns {Promise<number>} number of recorded sounds in the bank
  */
-export async function loadSamples(ctx, fetchBytes = fetchBytesOf, groups = EAGER_GROUPS) {
+export async function loadSamples(ctx, fetchBytes = fetchBytesOf, groups = EAGER_GROUPS, later = START_GROUPS) {
   live = {ctx, fetchBytes};
   await Promise.all(groups.map(group => wantGroup(ctx, group, fetchBytes)));
+  await Promise.all(later.map(group => wantGroup(ctx, group, fetchBytes)));
   return sampleCount();
 }
 
 /**
- * Command. A recorded sound was asked for while its take is not in the bank: starts decoding its group (live context only). The caller plays
- * the synthesized version this time.
+ * Pure function. The large groups that should be decoded now, from what is near the listener (the small ones are decoded at start).
  *
- * @param {BaseAudioContext} ctx - the context of the play
- * @param {string} name - recorded sound name
+ * @param {number} creaturesNear - creatures within CREATURE_AHEAD blocks of the listener
+ * @param {boolean} gunInHand - the player holds a gun (or the portal gun)
+ * @returns {string[]}
+ * @example warmGroups(3, false) // ["creature"]
+ * @example warmGroups(0, true) // ["weapon"]
+ * @example warmGroups(0, false) // []
  */
-function wantSound(ctx, name) { if (ctx === live?.ctx) wantGroup(ctx, GROUP_OF_SOUND.get(name), live.fetchBytes); }
+export function warmGroups(creaturesNear, gunInHand) {
+  return [...(creaturesNear > 0 ? ["creature"] : []), ...(gunInHand ? ["weapon"] : [])];
+}
 
 /**
- * Command. Makes every recorded name play its recording (the synthesized `run` of the same name, when there is one, stays as the
- * fallback until the takes are loaded). Names without a synthesized version are registered here.
+ * Command. Decodes a group if it is not decoded and keeps it from being released while its sounds may come (audio clock `now`): the game
+ * calls it for `warmGroups` every second. Live context only.
+ *
+ * @param {string} group
+ * @param {number} now - the audio clock, seconds
+ * @returns {Promise<number>|undefined} the decode of the group, or undefined before `loadSamples`
+ */
+export function keepGroup(group, now) {
+  if (!live) return undefined;
+  const decode = wantGroup(live.ctx, group, live.fetchBytes);
+  LAST_USED.set(group, now);
+  return decode;
+}
+
+/**
+ * Command. A recording a run needs is not decoded: on the live context, starts decoding its group and marks the voice to wait for it
+ * (`v.wait`, read by audio.js `play`, which holds the play back and makes it again when the decode is done). Returns whether the run should
+ * wait (false offline, or when the voice is already the late retry of a held play: then the run plays its fallback).
+ *
+ * @param {object} v - the voice (audio.js play)
+ * @param {string} group - the group of the missing take
+ * @returns {boolean}
+ */
+export function waitFor(v, group) {
+  if (v.k.ctx !== live?.ctx || v.noWait) return false;
+  v.wait = wantGroup(v.k.ctx, group, live.fetchBytes);
+  return true;
+}
+
+/**
+ * Command. Makes every recorded name play its recording. While its group is being decoded the play waits for it (`waitFor`); the
+ * synthesized `run` of the same name, when there is one, is the fallback of a play that waited too long and of offline contexts that did not
+ * decode the group. Names without a synthesized version are registered here.
  *
  * @param {Function} sfx - audio.js `sfx(name, run, wet, trim)`
  * @param {object} table - audio.js `SFX` table (`{name: {run, wet, trim}}`)
@@ -323,7 +378,7 @@ export function registerSamples(sfx, table) {
       const old = table[name], fallback = old?.run ?? (() => {});
       // the recorded take carries its own level (set by the build, or by METER_TARGETS), so the trim of the synthesized sound does not apply
       const {run, wet: oldWet, trim, ...extra} = old ?? {}; // keep range, choke and duck of the synthesized entry
-      sfx(name, v => { const entry = BANK.get(name); if (entry) return playTake(v, name, entry); wantSound(v.k.ctx, name); return fallback(v); }, oldWet ?? wet, 1, extra);
+      sfx(name, v => { const entry = BANK.get(name); if (entry) return playTake(v, name, entry); if (!waitFor(v, GROUP_OF_SOUND.get(name))) fallback(v); }, oldWet ?? wet, 1, extra);
     }
   }
 }

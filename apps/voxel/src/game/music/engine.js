@@ -18,9 +18,9 @@ import {LOADERS} from "./scores/index.js";
 import {CALIBRATION} from "./calibration.js";
 import {reportLoadFailure} from "../health.js";
 import {STINGERS, degreeNote} from "./stingers.js";
-import {mergePool, songsFor} from "./songs.js";
+import {mergePool, songsFor, kinSongs} from "./songs.js";
 import {FileSong} from "./filesong.js";
-import {pickIndex, restSeconds, variation} from "./pick.js";
+import {pickFromBag, EMPTY_BAG, pieceId, restSeconds, variation} from "./pick.js";
 
 /** Seconds of music scheduled ahead of the audio clock. */
 export const LOOKAHEAD = 0.5;
@@ -37,11 +37,15 @@ export const DWELL = 6;
 export const SWITCH_PAUSE = 2.5;
 /** How many times a piece is played in one performance. */
 export const PASSES = 2;
-/** Frequency presets: seconds before the first performance, and the silence between performances: [min, max]. */
+/**
+ * Frequency presets: seconds before the first performance, and the silence between performances: [min, max]. 2.3.31: longer silences, closer to the calm game this
+ * music is styled after (its own gaps are 10 to 20 minutes, which is "rarely" now); "sometimes" was 60 to 180 s, so a small pool came round again within minutes.
+ * Not approved by owner.
+ */
 export const FREQUENCY = {
   always: {first: [1, 3], gap: [2, 6]},
-  sometimes: {first: [8, 25], gap: [60, 180]},
-  rarely: {first: [40, 120], gap: [240, 600]},
+  sometimes: {first: [8, 25], gap: [120, 360]},
+  rarely: {first: [40, 120], gap: [600, 1200]},
 };
 /** Share of the colour stem's level in the first pass. */
 const COLOR_FIRST_PASS = 0.5;
@@ -59,6 +63,8 @@ const CURVE_POINTS = 64;
 export const RING_OUT = 6;
 /** Level of a stinger relative to the music bus. */
 const STINGER_LEVEL = 1;
+/** How many of the last performances, in any place, a pick passes over while another piece is open (a piece shared by two themes, Clair de Lune, waits). */
+export const RECENT_ANYWHERE = 4;
 
 /**
  * Pure function. Whether a performance in progress is left to play to its end although the wish has moved to another theme. Owner R247 ("the song always gets cut off early"):
@@ -151,7 +157,7 @@ export class MusicEngine {
     this.wish = {theme: "meadow", variant: "day", danger: 0, urgent: false, loop: false, explicit: false};
     this.candidate = null; this.candidateSince = 0; this.stableTheme = null;
     this.current = null; this.fading = []; this.nextStart = null; this.tension = 0; this.loadError = null;
-    this.cache = new Map(); this.last = {}; this.history = new Map(); this.starting = null; this.pauseUntil = 0; this.duckUntil = 0;
+    this.cache = new Map(); this.last = {}; this.history = new Map(); this.recent = []; this.starting = null; this.pauseUntil = 0; this.duckUntil = 0;
     this.lastTheme = null; this.out = null; this.lastKey = {tonic: 0, mode: "major"}; this.stingerLog = [];
     this.stingerDucked = false; this.performerDuck = 1; // the two ducks of the output gains: a stinger's (DUCK_LEVEL) and a performance's (performers/mix.js duckLevel); the gains hold their product
   }
@@ -184,8 +190,11 @@ export class MusicEngine {
     return true;
   }
 
-  /** Query. The arrangements of a theme's pool: the generated ones and the song files (see songs.js mergePool). */
-  poolOf(themeId, set) { return mergePool(THEMES[themeId][set], songsFor(this.songs, themeId, set)); }
+  /** Query. The arrangements of a theme's pool: the generated ones and the song files (see songs.js mergePool), and the songs a small pool borrows from its kin (songs.js kinSongs). */
+  poolOf(themeId, set) {
+    const own = mergePool(THEMES[themeId][set], songsFor(this.songs, themeId, set));
+    return [...own, ...kinSongs(own, this.songs, themeId, set)];
+  }
 
   /**
    * Command. Starts loading the pieces of a theme in the background (so a performance can start the moment it is wanted). A song file is not
@@ -223,7 +232,7 @@ export class MusicEngine {
   }
 
   /**
-   * Query. Picks the arrangement for a theme and variant (pick.js pickIndex): not one of the last half of the pool, by the moods of the moment (the history is kept when the performance starts). An arrangement with a
+   * Query. Picks the arrangement for a theme and variant (pick.js pickFromBag): a shuffle bag per pool, by the moods of the moment, passing over pieces heard lately anywhere (the bag is kept when the performance starts). An arrangement with a
    * `world` is played only in that world, and alone there when the pool has one for it; the others play in every world. The pool holds the song files too.
    * `calibration` is the index the calibration table uses: the place among the generated arrangements of the pool.
    */
@@ -231,8 +240,8 @@ export class MusicEngine {
     const theme = THEMES[themeId];
     const set = theme.pick === "single" ? "day" : theme.pick === "chance" && !explicit ? (this.last[themeId]?.set === "day" ? "night" : "day") : variant;
     const all = this.poolOf(themeId, set), own = all.filter(a => a.world === world), pool = own.length ? own : all.filter(a => !a.world);
-    const historyKey = `${themeId}.${set}.${world}`, index = pickIndex(pool, this.history.get(historyKey) ?? [], moods, this.rand());
-    return {set, index, historyKey, poolSize: pool.length, arrangement: pool[index], calibration: pool.filter(a => !a.file).indexOf(pool[index])};
+    const historyKey = `${themeId}.${set}.${world}`, {index, bag} = pickFromBag(pool, this.history.get(historyKey) ?? EMPTY_BAG, moods, this.rand(), this.recent);
+    return {set, index, historyKey, bag, poolSize: pool.length, arrangement: pool[index], calibration: pool.filter(a => !a.file).indexOf(pool[index])};
   }
 
   /**
@@ -271,7 +280,8 @@ export class MusicEngine {
     }
     this.fadeIn(perf, t);
     this.last[themeId] = {set, index};
-    this.history.set(picked.historyKey, [...(this.history.get(picked.historyKey) ?? []), index].slice(-picked.poolSize)); // a window longer than the pool would never be read
+    this.history.set(picked.historyKey, picked.bag); // the shuffle bag of this pool after the pick (pick.js pickFromBag)
+    this.recent = [...this.recent, pieceId(picked.arrangement)].slice(-RECENT_ANYWHERE);
     this.lastKey = built.key;
     this.current = perf; this.nextStart = null;
     return true;

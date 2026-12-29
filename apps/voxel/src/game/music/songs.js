@@ -92,6 +92,43 @@ export function mergePool(generated, songs) {
 export const songsFor = (songs, theme, pool) => songs.filter(s => s.theme === theme && s.pool === pool);
 
 /**
+ * A pool with fewer pieces than this (that play in every world) borrows the songs of its kin themes. Taste, not a hard limit: five songs of two to four minutes
+ * with the "sometimes" silences last about forty minutes before a round of the shuffle bag starts again (pick.js pickFromBag). Not approved by owner.
+ */
+export const MIN_POOL = 5;
+/**
+ * Themes whose songs suit each other's places, nearest first (invented, not approved by owner). The Age theme (every Age, the Frontier on its roads) had one
+ * song by day and one piece by night; it borrows the open-country songs.
+ */
+export const KIN = {
+  age: ["meadow", "forest", "sky"], title: ["meadow"], meadow: ["forest"], forest: ["meadow"], wild: ["meadow", "forest"], swamp: ["forest"], mushroom: ["forest"],
+  snow: ["mountain"], mountain: ["snow", "sky"], sky: ["mountain"], dinoland: ["forest"], cave: ["deep"], deep: ["cave"], crystal: ["nookCrystal"], town: ["meadow"],
+};
+
+/**
+ * Pure function. The songs a pool borrows: when the pool has fewer than MIN_POOL pieces for every world, the songs of the same pool of each kin theme in KIN order
+ * (only songs for every world, none it holds already) until it has MIN_POOL. They are appended, so the calibration keys of the generated pieces do not move.
+ *
+ * @param {object[]} pool - the theme's own pool (mergePool)
+ * @param {object[]} songs - all parsed sidecars
+ * @param {string} theme @param {string} pool name ("day" | "night")
+ * @returns {object[]} arrangements (songArrangement) to append
+ * @example kinSongs([], [{key: "meadow/a", theme: "meadow", pool: "day", file: "meadow/a.opus", loop: {start: 0, end: null}, gain: 1, world: null}], "age", "day").map(a => a.piece) // ["file:meadow/a"]
+ * @example kinSongs([1, 2, 3, 4, 5].map(i => ({piece: i, world: null})), [], "age", "day") // [] (five pieces: nothing borrowed)
+ */
+export function kinSongs(pool, songs, theme, poolName) {
+  const out = [], have = new Set(pool.map(a => String(a.piece)));
+  let open = pool.filter(a => !a.world).length;
+  for (const kin of KIN[theme] ?? []) for (const song of songsFor(songs, kin, poolName)) {
+    if (open >= MIN_POOL) return out;
+    const a = songArrangement(song);
+    if (song.world || have.has(a.piece)) continue;
+    out.push(a); have.add(a.piece); open++;
+  }
+  return out;
+}
+
+/**
  * Pure function. The line for Settings, About.
  *
  * @param {object} song - a parsed sidecar

@@ -1,18 +1,36 @@
 // Frontier iteration v7 (report section 24; copied from v6, report section 23) behind the adapter (../adapter.js): create, step, snapshot, events, hash, save/load, command.
 import {createWorld, ageOf} from "./world.js";
-import {nameOf, dayOf, allocate, residents, roadProgress, plotsUsed, want, householdsOf, prehistory, houseIds} from "./sim.js";
-import {possessCommand, sheetOf} from "./possess.js";
+import {nameOf, dayOf, allocate, residents, roadProgress, plotsUsed, want, householdsOf, prehistory, startMarriages, houseIds, tripDays} from "./sim.js";
+import {travellersOf} from "../travellers.js";
+import {damageRoad, roadworksOf} from "../roads.js";
+import {possessCommand, sheetOf, practisingIn} from "./possess.js";
+import {setJobSkill} from "./skills.js";
 import {playerCommand} from "./player.js";
+import {kinOf} from "../viewkin.js";
 import {roadDanger} from "./mind.js";
 import {projectText} from "./projects.js";
 import {TRAITS} from "./identity.js";
-import {GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS, FAMINE_STORM_U, FOOD_WORKS} from "./data.js";
+import {reviveActivities, KINDS} from "./activity.js";
+import {tasteView} from "./taste.js";
+import {split, practisedIn, knowTrades, inheritBeliefs} from "./beliefs.js";
+import {ADULT_AGE, GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS, FAMINE_STORM_U, FOOD_WORKS, FESTIVAL_NOTICE} from "./data.js";
 
 /** Starting skill: years in the job since WORK_AGE times this, at most START_SKILL_MAX (an old hand, not yet a master). */
 const SKILL_PER_YEAR = 1.2, START_SKILL_MAX = 60;
 
 /** Kind of each job for the harness's goods-trade metrics (adapter SNAPSHOT.jobKinds; idle is never listed in town.jobs). */
 const JOB_KINDS = {woodcutter: "goods", sawyer: "goods", quarrier: "goods", miner: "goods", smith: "goods", papermaker: "goods", pyrotechnist: "goods", farmer: "food", fisher: "food", baker: "food", scribe: "service", builder: "service", trader: "service", guard: "service", musician: "service"};
+
+/**
+ * Pure function. Who lives where in a town, for the demo world's houses: each resident with the id of the house they live in (null: no house), their bed slot there (null: no bed),
+ * age in whole years, the id of their spouse and their coin.
+ * @param {object} w - world @param {object} t - town @param {object[]} res - the town's living residents
+ * @returns {Array<{id: number, age: number, house: number|null, bed: number|null, partner: number|null, coin: number}>}
+ */
+function residentsOf(w, t, res) {
+  const ids = houseIds(t);
+  return res.map(n => ({id: n.id, age: Math.floor(ageOf(w, n)), house: n.home >= 0 ? ids[n.home] ?? null : null, bed: n.bed >= 0 ? n.bed : null, partner: n.spouse >= 0 && w.npcs[n.spouse].alive ? n.spouse : null, coin: n.coin}));
+}
 
 /** Pure function. Generic snapshot (adapter SNAPSHOT) of a v3 world. Jobs count working-age residents and leave out idle people. */
 export function snapshotOf(w) {
@@ -32,9 +50,10 @@ export function snapshotOf(w) {
       want: Object.fromEntries(GOODS.map((g, i) => [g, +want(t, i).toFixed(3)])), // v4 optional view field: units the town wants in store
       bounties: t.bounties.filter(b => !b.filled).map(b => ({id: b.id, kind: b.kind, text: b.text, reward: b.reward})),
       ...rolesOf(w, t, res), // v6 optional view fields: specialization (mean main-role share), distinct roles, finer role counts
-      wealth, produced: Object.fromEntries(GOODS.map((g, i) => [g, t.produced[i] / Q])), beds: t.houses * HOUSE_BEDS, workplaces: work,
+      wealth, produced: Object.fromEntries(GOODS.map((g, i) => [g, t.produced[i] / Q])), beds: t.houses * HOUSE_BEDS, ...(t.blightUntil >= 0 ? {blightUntil: t.blightUntil} : {}), workplaces: work, // blightUntil is absent while there is no blight (the sweep's hard-fail check flags a negative number)
       venue: t.venue, library: t.library, shelf: t.shelf.length, performers: t.performers.length, level: +t.level.toFixed(3),
       households: householdsOf(w, res).map(f => ({head: f[0].id, members: f.map(n => n.id), home: f[0].home >= 0 ? houseIds(t)[f[0].home] ?? null : null, beds: f.map(n => (n.bed >= 0 ? n.bed : null))})), // v7 H1 optional view field (home: building id; bed null: sleeps outside)
+      residents: residentsOf(w, t, res), // v7 optional view field for the demo world's houses: who lives where (see residentsOf)
       buildings: {houses: t.houses, ruinedHouses: t.ruinedHouses, workplaces: jobCounts(t.workplaces), ruinedWorkplaces: jobCounts(t.ruinedWork),
         venue: t.venue, venueRuined: t.venueRuined, library: t.library, rings: t.rings, plotCap: t.plotCap, works: FOOD_WORKS.slice(0, t.works).map(x => x.name), // v5 optional view field
         underway: t.projects.filter(p => p.kind !== "road" && p.kind !== "repair").map(p => (p.kind === "workplace" ? JOBS[p.job] : p.kind === "works" ? FOOD_WORKS[p.tier].name : p.kind)),
@@ -44,10 +63,12 @@ export function snapshotOf(w) {
   });
   const coins = w.living.filter(n => n.alive).map(n => n.coin);
   return {iteration: "v8", day: w.day, daysPerYear: DAYS_PER_YEAR, towns, jobKinds: JOB_KINDS,
-    edges: w.edges.map(e => ({id: e.id, a: e.a, b: e.b, length: e.length, progress: roadProgress(e), traffic: e.trafficEma, segments: e.built.slice(), water: e.water})),
+    edges: w.edges.map(e => ({id: e.id, a: e.a, b: e.b, length: e.length, progress: roadProgress(e), traffic: e.trafficEma, segments: e.built.slice(), water: e.water, days: tripDays(e)})), // days: trip days at the road as it is now (the sim's own tripDays)
+    roadworks: roadworksOf(w), // optional view field: the road stretches under construction (roads.js)
+    travellers: travellersOf(w, {GOODS, JOBS, Q, tripDays, ageOf, noticeDays: FESTIVAL_NOTICE}), // optional view field: every journey under way (travellers.js)
     people: {alive: coins.length, births: w.stats.births, deaths: w.stats.deaths, starved: w.stats.starved, coins},
     camps: w.camps.filter(c => c.cleared < 0).map(c => ({id: c.id, edge: c.edge, strength: +Math.max(0, c.strength).toFixed(2), event: c.event, leader: c.leader >= 0 ? c.leader : null, // v7 P1 optional view fields: the bandits
-      members: c.members.map(id => { const n = w.npcs[id]; return {id, name: n.name + " " + n.fam, fromTown: n.origin, job: JOBS[n.jobBefore ?? J.idle], joined: n.joinEv, why: n.joinWhy >= 0 ? n.joinWhy : null}; })})),
+      members: c.members.map(id => { const n = w.npcs[id]; return {id, name: nameOf(n), fromTown: n.origin, job: JOBS[n.jobBefore ?? J.idle], joined: n.joinEv, why: n.joinWhy >= 0 ? n.joinWhy : null}; })})),
     homesteads: [], // v7 H2 optional view field: households outside any town (none are founded yet; the list exists for the harness)
     money: moneyOf(w)};
 }
@@ -116,23 +137,32 @@ export function saveWorld(w) {
 /** Pure function. A world back from saveWorld JSON. */
 export function loadWorld(json) {
   const w = JSON.parse(JSON.stringify(json));
+  reviveActivities(w);
   w.living = w.npcs.filter(n => n.alive);
   return w;
 }
 
 /**
+ * Pure function. How a person spends their time (v8 step A view): the current block {kind, did, with, place, reason, numbers}, the kinds of the month's blocks in
+ * time order, blocks by kind so far, joy (1 = usual), recent company (share of blocks with someone), the share of the month's work they did. Null before their first month.
+ * @example activityOf(n) // {now: {kind: "game", did: "played dice with Emil Reed", with: 7, place: "at home", reason: "...", numbers: {...}}, week: ["work", "game", "work", "rest"], blocks: {work: 40, ...}, joy: 1.02, company: 0.4, timeShare: 1}
+ */
+function activityOf(n) {
+  return n.activity ? {now: n.activity.view(), week: n.week.map(k => KINDS[k]), blocks: Object.fromEntries(KINDS.map((k, i) => [k, n.blocks[i]])), joy: +n.joy.toFixed(2), company: +n.company.toFixed(2), timeShare: n.timeShare} : null;
+}
+
+/**
  * Pure function. What a person has on their mind (v6 view field for the demo's speech and inspector): traits, control group or not,
- * current plan, the job they believe pays best and what they believe it pays, the roads they fear, ties, latest memories (event index
+ * current plan, the job they believe pays best and what they believe it pays, the roads they fear (roads: [{edge, danger}], danger 0.05 or more), who else practises each trade in their town (practising), ties, latest memories (event index
  * and kind), own tools (days left), trust in the player.
  */
 function mindOf(w, n) {
-  let bj = -1; for (let j = 0; j < JOBS.length; j++) if (j !== J.idle && (bj < 0 || n.bp[j] > n.bp[bj])) bj = j;
+  const beliefs = split(n), best = beliefs.known.reduce((a, b) => (!a || b.pay > a.pay ? b : a), null); // only what they know
   const roads = Object.keys(n.br).map(e => ({edge: +e, danger: +roadDanger(n.br[e], w.day).toFixed(2)})).filter(r => r.danger >= 0.05);
   return {traits: Object.fromEntries(TRAITS.map(k => [k, +n.tr[k].toFixed(2)])), naive: n.naive, identity: identityOf(w, n),
-    plan: n.plan ? {...n.plan, job: n.plan.job >= 0 ? JOBS[n.plan.job] : undefined} : null, bestJob: JOBS[bj], bestJobPay: +n.bp[bj].toFixed(2),
+    activity: activityOf(n), food: tasteView(n), plan: n.plan ? {...n.plan, job: n.plan.job >= 0 ? JOBS[n.plan.job] : undefined} : null, bestJob: best ? best.job : null, bestJobPay: best ? best.pay : null, beliefs,
     goal: n.projects.length ? ownProjectView(w, n.projects[0]) : null, projects: n.projects.map(p => ownProjectView(w, p)), // v7 V1: goal = the first project; v8: all of them
-    goal: n.goal ? {kind: n.goal.kind, step: n.goal.step, since: n.goal.since, text: goalText(n.goal), event: n.goal.ev ?? -1} : null, // v7 V1
-    lastReason: n.reason >= 0 ? {text: w.events[n.reason].text, event: n.reason, kind: w.events[n.reason].kind, day: w.events[n.reason].day} : null};
+    roads, practising: n.town >= 0 ? practisingIn(w, w.towns[n.town], n) : {}, lastReason: n.reason >= 0 ? {text: w.events[n.reason].text, event: n.reason, kind: w.events[n.reason].kind, day: w.events[n.reason].day} : null};
 }
 
 /**
@@ -142,7 +172,7 @@ function mindOf(w, n) {
 function personOf(w, n, keep = 40) {
   const story = [];
   for (let i = 0; i < w.events.length; i++) if (w.events[i].actors.includes(n.id)) story.push(i);
-  return {id: n.id, name: n.name + " " + n.fam, alive: n.alive, town: n.town, camp: n.camp, origin: n.origin, job: JOBS[n.job], age: Math.floor(((n.alive ? w.day : n.died) - n.born) / DAYS_PER_YEAR),
+  return {id: n.id, name: nameOf(n), alive: n.alive, town: n.town, camp: n.camp, origin: n.origin, job: JOBS[n.job], age: Math.floor(((n.alive ? w.day : n.died) - n.born) / DAYS_PER_YEAR),
     coin: n.coin, hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3), mind: n.bp.length ? mindOf(w, n) : null, home: homeOf(w, n), income: {earned: n.earned, workDays: n.workDays},
     story: story.slice(-keep).map(i => ({event: i, day: w.events[i].day, kind: w.events[i].kind, text: w.events[i].text, cause: w.events[i].cause}))};
 }
@@ -186,17 +216,18 @@ function wrap(w) {
     eventCount: () => w.events.length,
     hash: () => hashWorld(w),
     save: () => { if (day) throw new Error("frontier v8: cannot save in the middle of a day (a possessed person is waiting for an order)"); return saveWorld(w); },
-    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: n.name + " " + n.fam, job: JOBS[n.job], age: Math.floor(((n.alive ? w.day : n.died) - n.born) / DAYS_PER_YEAR), away: n.away >= 0 || n.away === -2, hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3),
+    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: nameOf(n), job: JOBS[n.job], age: Math.floor(((n.alive ? w.day : n.died) - n.born) / DAYS_PER_YEAR), away: n.away >= 0 || n.away === -2, performer: w.towns[n.town].performers.includes(n.id), hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3), kin: kinOf(n, w.npcs, r => ((r.alive ? w.day : r.died) - r.born) / DAYS_PER_YEAR),
       roles: n.job === J.idle ? [] : [{role: n.finer || JOBS[n.job], share: +(n.side ? 1 - n.side.share : 1).toFixed(2)}, ...(n.side ? [{role: JOBS[n.side.job], share: +n.side.share.toFixed(2)}] : [])],
       possessed: !!(w.possessed && w.possessed[n.id]), mind: mindOf(w, n), home: homeOf(w, n), income: {earned: n.earned, workDays: n.workDays, coin: n.coin}})), // v6 optional view fields: roles (time budget) and what is on their mind; v7: home and bed, lifetime income
     command(cmd) {
-      if (["possess", "turns", "act", "talk", "abandon_plan"].includes(cmd.kind)) return possessCommand(w, cmd); // v7 possession (possess.js)
+      if (["possess", "turns", "act", "talk", "abandon_plan", "intent"].includes(cmd.kind)) return possessCommand(w, cmd); // v7 possession (possess.js)
       if (cmd.kind === "famine") { // v4: forced blight plus the worst storm of the town's biome kind, if its biome has one (tornadoes stay in plains)
         const t = w.towns[cmd.town], h = HAZARDS.find(x => x.biome === t.biome && x.kind !== "blight");
         w.forced.push({town: t.id, kind: "blight"});
         if (h) w.forced.push({town: t.id, kind: h.kind, u: FAMINE_STORM_U});
         return true;
       }
+      if (cmd.kind === "damage_road") return damageRoad(w, cmd); // roads.js: {kind, edge, segments}
       if (cmd.kind !== "hazard") return playerCommand(w, cmd); // player_trade, player_pay, player_fill_bounty, player_clear_camp (player.js)
       const t = w.towns[cmd.town];
       if (!HAZARDS.some(h => h.kind === cmd.hazard && h.biome === t.biome)) throw new Error("frontier v5: " + cmd.hazard + " cannot happen in " + t.biome + " town " + t.name);
@@ -218,10 +249,23 @@ function settle(w) {
     for (const n of res[t.id]) {
       if (n.job === J.idle) continue;
       L[n.job]++;
-      n.skill[n.job] = Math.min(START_SKILL_MAX, (ageOf(w, n) - WORK_AGE[0]) * SKILL_PER_YEAR);
+      setJobSkill(n, n.job, Math.min(START_SKILL_MAX, (ageOf(w, n) - WORK_AGE[0]) * SKILL_PER_YEAR));
     }
     for (let j = 0; j < JOBS.length; j++) if (JOB[JOBS[j]].out && L[j] >= 2) t.workplaces[j] = Math.floor(L[j] / WORKPLACE_SLOTS);
   }
+}
+
+/**
+ * Command (mutates w, world creation). Gives the first people their beliefs: adults know the trades their town's residents practise
+ * (source start); children take over their parents' beliefs at ID.familyShare of their confidence (source family).
+ */
+function seedBeliefs(w) {
+  const res = residents(w);
+  for (const t of w.towns) {
+    const practised = practisedIn(res[t.id]);
+    for (const n of res[t.id]) if (ageOf(w, n) >= ADULT_AGE) knowTrades(w, t, n, practised);
+  }
+  for (const n of w.npcs) if (ageOf(w, n) < ADULT_AGE && (n.mother >= 0 || n.father >= 0)) inheritBeliefs(n, [n.mother, n.father].filter(id => id >= 0).map(id => w.npcs[id]));
 }
 
 /** Frontier iteration v3 (report agents/reports/frontier295.md section 20). */
@@ -232,6 +276,8 @@ export const v8 = {
     const w = createWorld(seed, options);
     w.living = w.npcs.filter(n => n.alive);
     settle(w);
+    seedBeliefs(w);
+    startMarriages(w);
     prehistory(w); // v7 N1/N2: who built what is there at year 0, and who knows how
     return wrap(w);
   },
@@ -240,11 +286,11 @@ export const v8 = {
 
 /**
  * Pure function. v8 identity as the inspector and the sheet show it: gender and attraction, values, calling, likes, the people they
- * love (ranked) and their defining memories (each with its event text), family group (line = the founding ancestor's id).
+ * love (ranked; each with id, name and age: names come from a pool so two people can share one) and their defining memories (each with its event text), family group (line = the founding ancestor's id).
  */
 export function identityOf(w, n) {
   return {sex: n.sex, gender: n.gender, orientation: n.orient, values: n.values.slice(), calling: n.calling >= 0 ? JOBS[n.calling] : null, likes: n.likes.slice(), line: n.line, town: n.town, homeTown: n.homeTown,
-    loved: n.loved.map(l => ({...l, name: nameOf(w.npcs[l.id])})), defining: n.defining.map(d => ({kind: d.kind, event: d.ev, day: d.day, text: d.ev >= 0 ? w.events[d.ev].text : null}))};
+    loved: n.loved.map(l => ({...l, name: nameOf(w.npcs[l.id]), age: Math.floor(ageOf(w, w.npcs[l.id]))})), defining: n.defining.map(d => ({kind: d.kind, event: d.ev, day: d.day, text: d.ev >= 0 ? w.events[d.ev].text : null}))};
 }
 
 /** Pure function. A project as the inspector shows it: kind, subject, step, since, text and the event that set it. */

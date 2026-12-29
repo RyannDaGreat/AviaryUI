@@ -34,7 +34,7 @@
  * - Deep underground (more than UNDERGROUND_DEPTH under the sampled surface) far land is hidden: caves are closed.
  * - A cube world (the Moon, space/terrain.js) has `lodPoint` and `setExtras`: its land depends on the chart (which face lies where in x, z), which the worker
  *   gets in `init` (the world's extras). A new chart (the player walked over a face edge: `world.extras` was replaced) restarts the far land.
- * - A generator with neither `lodSample` (the overworld's rules in sample.js) nor `lodPoint` (its own, sample.js) draws nothing (the Ages).
+ * - A generator with neither `lodSample` (the overworld's rules in sample.js) nor `lodPoint` (its own, sample.js) draws nothing (most Ages; the Frontier has a `lodPoint`, frontier/world/paint.js farPoint).
  *
  * Toward cube worlds (later, space flight): the level stack, the worker protocol and the mesh builder work on a 2D grid of heights.
  * A face of a cube world would be one more stack whose cells are sampled in the face's own (u, v) and whose heights run along the face
@@ -43,7 +43,7 @@
  */
 import * as THREE from "three";
 import {LOD_VERT, LOD_FRAG} from "./shader.js";
-import {levelLayout, sameLayout} from "./layout.js";
+import {levelLayout, sameLayout, edgeReach} from "./layout.js";
 import {columnMask, levelCovered, surfaceMeshed, fadeByte, MASK_ON} from "./mask.js";
 import {buildPalette} from "./palette.js";
 import {VERTEX_BYTES} from "./mesh.js";
@@ -185,7 +185,7 @@ export class FarTerrain {
     this.reach = reach;
     this.shared.uFarPlane.value = this.renderer.camera.far;
     this.setShown(shown);
-    if (this.ownsFog) this.renderer.setFarView(shown ? reach : 0);
+    if (this.ownsFog) this.renderer.setFarView(shown ? this.drawnReach(x, z, reach) : 0);
     if (!shown) { this.last.updateMs = performance.now() - t0; return; }
     if (this.renderer.opaqueMaterial.defines !== this.defines) {
       this.defines = this.renderer.opaqueMaterial.defines;
@@ -209,6 +209,19 @@ export class FarTerrain {
       lv.mesh.visible = !levelCovered(lv.spec, ccx, ccz, this.solid);
     }
     this.last.updateMs = performance.now() - t0;
+  }
+
+  /**
+   * Query. How far the fog may reach: the wanted reach, or less while the levels in place do not fill it yet (a new setting, a climb, the first build in
+   * flight): the fog ends where the far land that is drawn ends, so it never hides land that is drawn and never shows the edge of a missing level.
+   * The last level's square is cut to `fogged` (weather fog scales fog.far by renderer.fogCut), so its radius counts at its own scale.
+   * @param {number} x @param {number} z - eye in blocks @param {number} wanted - the reach asked for
+   * @returns {number} blocks (0 until the first levels arrive)
+   */
+  drawnReach(x, z, wanted) {
+    const last = this.built?.at(-1);
+    if (!last) return 0;
+    return Math.min(wanted, edgeReach(last, x, z) / (this.ownsFog ? this.renderer.fogCut ?? 1 : 1));
   }
 
   /** Command. Shows or hides all far land. */

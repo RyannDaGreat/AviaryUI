@@ -3,6 +3,8 @@
  * and tiring it's the same song every time"). Cause, found in the code: nearly every song sidecar says `exclusive: true`, which drops the generated pieces
  * from the pool (songs.js mergePool), so most overworld pools hold ONE or TWO songs, and `pickArrangement` walked a fixed circle through them.
  * Here the pick keeps a history, never repeats the piece just played, leans toward pieces whose moods fit the moment, and a play is varied in key and tempo.
+ * 2.3.31 (owner: "the same song plays over and over and over"): the pick is a shuffle bag (pickFromBag): no fitting piece plays twice before the others have
+ * played, pieces heard lately in another place wait, and the half-pool window of 2.3.29 is gone (it walked a pool of three in a fixed circle).
  * All functions are pure (they take the random source).
  */
 
@@ -20,15 +22,15 @@ export const SEMITONE = 2 ** (1 / 12);
 export const MAX_TEMPO = 0.06;
 
 /**
- * Pure function. How many of the last picks of a pool are not allowed again: half the pool, at least the last one. A pool of one has nothing to avoid.
+ * Pure function. The id of a piece in a pool, as a string: the bag and the recent list hold ids, not pool indices, so a pool that changes (a world filter,
+ * borrowed kin songs) cannot make a stale index point at another piece.
  *
- * @param {number} size - pieces in the pool
- * @returns {number}
- * @example recentWindow(2) // 1 (the piece just played)
- * @example recentWindow(6) // 3 (three others come before any of the last three again)
- * @example recentWindow(1) // 0 (one piece: it has to repeat)
+ * @param {{piece: number|string}} a - an arrangement
+ * @returns {string}
+ * @example pieceId({piece: 218}) // "218"
+ * @example pieceId({piece: "file:meadow/first-light"}) // "file:meadow/first-light"
  */
-export const recentWindow = size => (size <= 1 ? 0 : Math.max(1, Math.floor(size / 2)));
+export const pieceId = a => String(a.piece);
 
 /**
  * Pure function. The weight of one piece for the moods of the moment: untagged 1, tagged and fitting MOOD_MATCH, tagged and not fitting MOOD_MISS.
@@ -41,26 +43,41 @@ export const recentWindow = size => (size <= 1 ? 0 : Math.max(1, Math.floor(size
  */
 export const moodWeight = (tags, moods) => (!tags?.length ? 1 : tags.some(t => moods.includes(t)) ? MOOD_MATCH : MOOD_MISS);
 
+/** An empty shuffle bag: nothing played in this round yet, no last piece. */
+export const EMPTY_BAG = Object.freeze({played: [], last: null});
+
 /**
- * Pure function. The index of the next piece in a pool: not one of the last `recentWindow` picks (history holds pool indices, newest last), drawn at random by mood weight.
- * Every piece can come up (a piece leaves the allowed set only while it is recent, and weights are above zero).
+ * Pure function. The next piece of a pool, drawn like a shuffle bag (owner, 2.3.30: "the same song plays over and over and over"): a piece that fits the moment
+ * (untagged, or tagged with one of the moment's moods) is not played again until every other fitting piece of the pool has played in this round; then a new
+ * round starts, and its first piece is never the one just played (when only that piece fits the moment, one that does not fit plays instead). Pieces heard lately in other places (`avoid`, the engine's recent list across themes) are
+ * passed over while another piece is open; the piece that played last anywhere is never picked while the pool has another piece, even one played in this round
+ * (a borrowed kin song can be open in two pools at once). Among the open pieces the draw leans to the ones whose moods fit (moodWeight).
  *
- * @param {{moods?: string[]}[]} pool - arrangements
- * @param {number[]} history - indices picked before, oldest first
+ * @param {{piece: number|string, moods?: string[]}[]} pool - arrangements
+ * @param {{played: string[], last: string|null}} bag - this pool's round so far (EMPTY_BAG at first)
  * @param {string[]} moods - the moods of the moment
  * @param {number} u - a uniform random number in [0, 1)
- * @returns {number}
- * @example pickIndex([{}, {}, {}, {}], [1, 2], [], 0) // 0 (1 and 2 are recent)
- * @example pickIndex([{}, {}], [0], [], 0.99) // 1 (never the piece just played)
- * @example pickIndex([{moods: ["rain"]}, {}], [], ["rain"], 0.7) // 0 (weights 3 and 1: 0.7 falls in the first three quarters)
+ * @param {string[]} [avoid=[]] - piece ids played lately anywhere
+ * @returns {{index: number, bag: {played: string[], last: string|null}}} the pool index and the bag after this pick
+ * @example pickFromBag([{piece: 1}, {piece: 2}, {piece: 3}], {played: ["1", "2"], last: "2"}, [], 0).index // 2 (only 3 is left in this round)
+ * @example pickFromBag([{piece: 1}, {piece: 2}, {piece: 3}], {played: ["1", "2", "3"], last: "3"}, [], 0.99).bag // {played: ["2"], last: "2"} (a new round, never 3 first)
+ * @example pickFromBag([{piece: 1, moods: ["dusk"]}, {piece: 2}], EMPTY_BAG, ["day"], 0).index // 1 (the dusk song does not fit the day)
+ * @example pickFromBag([{piece: 1}, {piece: 2}, {piece: 3}], EMPTY_BAG, [], 0, ["1"]).index // 1 (1 was just heard in another place)
+ * @example pickFromBag([{piece: 1}, {piece: 2}], {played: ["2"], last: "2"}, [], 0, ["1"]).index // 1 (1 is the only piece left in this round, but it just played in another place)
  */
-export function pickIndex(pool, history, moods, u) {
-  const window = recentWindow(pool.length), recent = new Set(window ? history.slice(-window) : []); // slice(-0) would be the whole history
-  const allowed = pool.map((_, i) => i).filter(i => !recent.has(i));
-  const weights = allowed.map(i => moodWeight(pool[i].moods, moods)), total = weights.reduce((a, b) => a + b, 0);
-  let x = u * total;
-  for (let k = 0; k < allowed.length; k++) { x -= weights[k]; if (x < 0) return allowed[k]; }
-  return allowed[allowed.length - 1];
+export function pickFromBag(pool, bag, moods, u, avoid = []) {
+  const all = pool.map((_, i) => i), ids = pool.map(pieceId);
+  const fitting = moods.length ? all.filter(i => moodWeight(pool[i].moods, moods) >= 1) : all, fit = fitting.length ? fitting : all; // no moods known, or nothing fits: every piece is fair
+  const fresh = fit.filter(i => !bag.played.includes(ids[i])), newRound = !fresh.length;
+  const notLast = fit.filter(i => ids[i] !== bag.last), otherwise = all.filter(i => ids[i] !== bag.last);
+  const open = fresh.length ? fresh : notLast.length ? notLast : otherwise.length ? otherwise : all; // the one fitting piece just played: a piece that does not fit beats a repeat; a pool of one repeats
+  const unheard = open.filter(i => !avoid.includes(ids[i])), justHeard = avoid.at(-1);
+  const notJustHeard = open.filter(i => ids[i] !== justHeard), anyOther = all.filter(i => ids[i] !== justHeard);
+  const choice = unheard.length ? unheard : notJustHeard.length ? notJustHeard : anyOther.length ? anyOther : open; // the piece that just played anywhere (a kin pool borrows it) never plays again next
+  const weights = choice.map(i => moodWeight(pool[i].moods, moods)), total = weights.reduce((a, b) => a + b, 0);
+  let x = u * total, index = choice[choice.length - 1];
+  for (let k = 0; k < choice.length; k++) { x -= weights[k]; if (x < 0) { index = choice[k]; break; } }
+  return {index, bag: {played: [...(newRound ? [] : bag.played), ids[index]], last: ids[index]}};
 }
 
 /**

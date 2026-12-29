@@ -8,6 +8,12 @@
  * Every hour and number here is invented, not approved by owner.
  */
 import {doorOf, squareSpots, bedSlots, stationsOf} from "./paint.js";
+import {hash01} from "./hash.js";
+import {parentOf} from "./ages.js";
+import {shelterPlace} from "./shelter.js";
+import {kidOptions, kidPick, groupKey, SCHOOL_AGE} from "./kids.js";
+import {roundOf} from "./workrounds.js";
+import {farmersPerField} from "./farming.js";
 
 /** Legs of the day as [start, end) times of day, in order; the last wraps past 1 to the first. */
 export const LEGS = [
@@ -25,26 +31,26 @@ const SPREAD = {home: 1.5, work: 4, wander: 3, evening: 6}, LANE_DEPTH = 0.9;
 /** Residents under this age stay about the square and lanes (children do not work); at or over RETIRED they do not work either. */
 export const CHILD_AGE = 14, RETIRED_AGE = 65;
 /** The share of residents without a workplace who spend the working day reading in a library (when the town has one; the rest are out and about). */
-const READER_SHARE = 0.35, SCHOOL_SHARE = 0.5; // children: the share who go to school in the library (the rest play)
+const READER_SHARE = 0.35; // children of SCHOOL_AGE and up all go to lessons in the morning (kids.js)
 /** Places (keys of placesOf) that are not spots to snap to open ground: routes, targets and flags. */
-export const UNSNAPPED_PLACES = /Route$|Target$|^(musician|child|trader|post|stall|sleepsOutside)$/;
+export const UNSNAPPED_PLACES = /Route$|Target$|^(performer|elder|child|trader|post|stall|sleepsOutside|visitKind|kidCtx|workRound)$/;
 /** Time of day a trade's whole day is moved by: the baker's starts earlier (they work before dawn, sell their bread early and go to bed early). */
 const JOB_SHIFT = {baker: 0.12};
 /** Sim events that raise an alarm and the clock fraction of their day they start at (a fire in the day, zombies in the night), how long residents respond (days), and how long they take to go back. */
 const ALARM_AT = {fire: 0.3, storm: 0.2, tornado: 0.2, zombies: 0.62, raid: 0.15}, ALARM_DAYS = 0.12, RETURN_DAYS = 0.04;
 /** Share of the adults of a town who fight a fire (the rest shelter), and how far from the burning lot's middle they stand (blocks, plus up to RING_SPREAD more). */
 const FIGHTERS = 0.6, RING_RADIUS = 5.5, RING_SPREAD = 1.5;
-/** Where children play: a ring this far from the square's fire, plus up to PLAY_SPREAD more (blocks). */
-const PLAY_RADIUS = 2.5, PLAY_SPREAD = 1.5;
+/** Where children play: a ring this far from their own door, plus up to PLAY_SPREAD more (blocks). */
+const PLAY_RADIUS = 1, PLAY_SPREAD = 1;
+/**
+ * Visits (not approved by owner, the sim gives the people but not how often they call): a resident with kin or friends in town calls on one of them in the evening on a day when a
+ * hash of the day is under their sociability. The v7 sim records a sociability trait (0..1); a sim without one gets VISIT_CHANCE_WITHOUT_TRAIT.
+ */
+const VISIT_CHANCE_WITHOUT_TRAIT = 0.5, VISIT_PICK_SALT = 16, VISIT_DOOR_SALT = 17, VISIT_DAY_SALT = 18;
 /** Jobs done at the workshop door itself (a guard at the tower), with no work object in the room. */
 const POST_JOBS = new Set(["guard"]);
 
-/** Pure function. A small stable hash of integers to 0..1. @example hash01(7, 3) === hash01(7, 3) // true */
-export function hash01(a, b = 0) {
-  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
-  return (h >>> 0) / 4294967296;
-}
+export {hash01};
 
 /**
  * Pure function. A person's own time of day: trades with their own hours (the baker's) are ahead of the clock.
@@ -271,14 +277,68 @@ export function homeOf(houses, person, people) {
 const hasWork = (town, person) => person.age >= CHILD_AGE && person.age < RETIRED_AGE && town.lots.some(l => l.kind === "workplace:" + person.job);
 
 /**
+ * Pure function. The ids of the living kin in a person's `kin` view (the sim's spouse, parents, children and siblings; viewkin.js).
+ *
+ * @param {{spouse: object|null, mother: object|null, father: object|null, kids: object[], sibs: object[]}} [kin]
+ * @returns {number[]}
+ * @example kinIdsOf({spouse: {id: 2, alive: true}, mother: {id: 3, alive: false}, father: null, kids: [{id: 4, alive: true}], sibs: []}) // [2, 4]
+ * @example kinIdsOf(undefined) // []
+ */
+export const kinIdsOf = kin => (kin ? [kin.spouse, kin.mother, kin.father, ...kin.kids, ...kin.sibs].filter(r => r?.alive).map(r => r.id) : []);
+
+/**
+ * Pure function. The kin and friends a resident may call on: the sim's own records of who is family (spouse, parents, children) and who is a trusted friend, in the town.
+ *
+ * @param {{id: number, kin?: object, friends?: number[]}} person
+ * @returns {Array<[number, string]>} [id, "family" | "a friend"]
+ * @example callsOf({id: 1, kin: {spouse: {id: 2, alive: true}, mother: null, father: null, kids: [], sibs: []}, friends: [3, 1]}) // [[2, "family"], [3, "a friend"]]
+ * @example callsOf({id: 1}) // []
+ */
+export const callsOf = person => [...kinIdsOf(person.kin).map(id => [id, "family"]), ...(person.friends ?? []).map(id => [id, "a friend"])].filter(([id]) => id !== person.id);
+
+/**
+ * Pure function. Whether a resident calls on kin or a friend in the evening of a sim day: they have someone to call on, and a hash of the day is under their sociability.
+ *
+ * @param {{id: number, kin?: object, friends?: number[], social?: number}} person @param {number} day - sim day
+ * @returns {boolean}
+ * @example visitsOn({id: 1, friends: [2], social: 1}, 1203) // true (always sociable)
+ * @example visitsOn({id: 1, friends: [2], social: 0}, 1203) // false
+ * @example visitsOn({id: 1, social: 1}, 1203) // false (nobody to call on)
+ */
+export const visitsOn = (person, day) => callsOf(person).length > 0 && hash01(person.id * 7919 + day, VISIT_DAY_SALT) < (person.social ?? VISIT_CHANCE_WITHOUT_TRAIT);
+
+/**
+ * Pure function. What a child's games need of its town: the square's fire and play ring, its own doorstep, a corner to hide in, the pond bank (when the town has a fisher's pond), and the door of
+ * its parent's workshop to watch at (kids.js kidOptions turns this into the day's options).
+ *
+ * @param {object} town - plan town @param {{id: number, age: number, home?: object}} person - the child @param {Array<{id: number, job: string, age: number}>} people @param {Map<number, number[]>} born
+ * @param {{fire: number[], home: number[], shelter: {lot: object}|null, built: object[]}} at - places placesOf already worked out
+ * @returns {object} kids.js kidOptions input without day, half and group (they change daily)
+ * @example kidContext({cx: 0, cz: 0, lots: []}, {id: 1, age: 8}, [{id: 1, age: 8}], new Map(), {fire: [-1, -1], home: [3, 3], shelter: null, built: []}).ring // about 3
+ */
+function kidContext(town, person, people, born, {fire, home, shelter, built}) {
+  const parent = parentOf(person, people, born), centre = c => [c[0] + 0.5, c[1] + 0.5];
+  const shops = parent ? town.lots.filter(l => l.kind === "workplace:" + parent.job) : [], working = parent && hasWork(town, parent) && shops.length;
+  const watch = working ? {spot: doorSpot(shops[Math.floor(hash01(parent.id, 2) * shops.length)], parent.id, 18, SPREAD.work), target: workFaceOf(town, parent), job: parent.job} : null;
+  const ponds = town.lots.filter(l => l.kind === "workplace:fisher"), pondLot = ponds.length ? ponds[Math.floor(hash01(person.id, 19) * ponds.length)] : null;
+  const banks = pondLot ? stationsOf(pondLot, "fisher").spots : [], bank = banks.length ? banks[Math.floor(hash01(person.id, 20) * banks.length)] : null;
+  const hideLot = built.length ? built[Math.floor(hash01(person.id, 21) * built.length)] : null;
+  return {id: person.id, age: person.age, person: {id: person.id, age: person.age, home: person.home}, fire, ring: PLAY_RADIUS + hash01(person.id, 6) * PLAY_SPREAD, home,
+    hide: hideLot ? [hideLot.x0 - 0.5, hideLot.z0 - 0.5] : null, pond: bank ? {spot: centre(bank.stand), target: centre(bank.target), route: doorRoute(pondLot, centre(bank.stand))} : null,
+    watch, chores: home, homeTarget: shelter ? [(shelter.lot.x0 + shelter.lot.x1) / 2 + 0.5, (shelter.lot.z0 + shelter.lot.z1) / 2 + 0.5] : home};
+}
+
+/**
  * Pure function. The places a resident uses in their town: home door, workplace door (or null), market spot, evening spot.
  *
  * @param {object} town - plan town (layout.js townPlan)
  * @param {{id: number, job: string, age: number}} person @param {Array<{id: number}>} [people] - everyone of the town (they share the beds of the houses; a placeholder assignment: the sim has no household.home yet)
+ * @param {Map<number, number[]>} [born] - baby id -> parent ids from the sim's birth events (ages.js parentsFromEvents); a child's games follow its parent
+ * @param {object|null} [sites] - the town's outdoor sites (sites.js); a worker of a job that works out in the landscape gets a `round` (rounds.js) when the town has the site
  * @returns {{home: number[], work: number[]|null, wander: number[], market: number[], evening: number[]}} spots [x, z]; wander = where someone without a workplace spends the working day (the door of a lot of their choice)
  * @example placesOf({cx: 0, cz: 0, lots: [{kind: "house", x0: 9, z0: 0, x1: 15, z1: 6, face: "w"}]}, {id: 1, job: "idle", age: 30}).home // [8.5, 3.5]
  */
-export function placesOf(town, person, people = [person]) {
+export function placesOf(town, person, people = [person], born = new Map(), sites = null) {
   const houses = lotsOf(town, "house").filter(l => l.kind === "house");
   const shelter = homeOf(houses, person, people), home = shelter ? doorSpot(shelter.lot, person.id, 11, SPREAD.home) : [town.cx + 0.5, town.cz + 0.5];
   const shops = town.lots.filter(l => l.kind === "workplace:" + person.job);
@@ -288,16 +348,19 @@ export function placesOf(town, person, people = [person]) {
   const fire = [town.cx - 1, town.cz - 1], mx = town.cx - 6 + hash01(person.id, 3) * 9, mz = town.cz - 4 + hash01(person.id, 4) * 6; // shoppers stand between the two rows of stalls
   const market = Math.floor(mx) === fire[0] && Math.floor(mz) === fire[1] ? [mx + 2, mz] : [mx, mz]; // the middle of the square, clear of the piles on its north and west edges and of the fire
   const evening = venue ? doorSpot(venue, person.id, 14, SPREAD.evening) : market;
+  const calls = callsOf(person), call = calls.length ? calls[Math.floor(hash01(person.id, VISIT_PICK_SALT) * calls.length)] : null, host = call && people.find(p => p.id === call[0]), hostLot = host && homeOf(houses, host, people)?.lot;
+  const visit = hostLot && hostLot !== shelter?.lot ? doorSpot(hostLot, person.id, VISIT_DOOR_SALT, SPREAD.home) : null; // the door of the house of the one they call on
   const stall = stallOf(town, person, people);
   const crew = people.filter(p => p.job === person.job && hasWork(town, p));
+  const slot = works ? rankSlot(crew, person, shops.length) : null; // which of the trade's workshops, and the turn in it
+  const workRound = works && sites ? roundOf(person, crew.findIndex(p => p.id === person.id), {...sites, field: {lot: shops[slot.at], turn: slot.turn, farmers: farmersPerField(shops.length, crew.length)[slot.at]}}) : null; // sites.field = their field, for the farmer round registered in farmround.js // out in the landscape: a round of walking and doing
   const field = works ? (({at, turn}) => workSpot(shops[at], person.job, turn))(rankSlot(crew, person, shops.length)) : null; // the workers of a trade fill its workshops in turn, a place each (a furrow, a bench, a spot on the bank)
-  const libraries = town.lots.filter(l => l.kind === "library" && l.face !== "w"), readers = people.filter(p => !hasWork(town, p) && hash01(p.id, 64) < (p.age < CHILD_AGE ? SCHOOL_SHARE : READER_SHARE));
+  const libraries = town.lots.filter(l => l.kind === "library" && l.face !== "w"), readers = people.filter(p => !hasWork(town, p) && (p.age < CHILD_AGE ? p.age >= SCHOOL_AGE : hash01(p.id, 64) < READER_SHARE));
   const reads = !works && libraries.length && readers.some(p => p.id === person.id) ? (({at, turn}) => readSpot(libraries[at], turn))(rankSlot(readers, person, libraries.length)) : null; // readers fill the libraries in turn, a place each
-  const elders = people.filter(p => p.age >= RETIRED_AGE), benches = squareSpots(town, []).benches, seat = person.age >= RETIRED_AGE ? rankSlot(elders, person, 1).turn : -1, bench = benches[seat];
   const angle = hash01(person.id, 5) * 2 * Math.PI, round = PLAY_RADIUS + hash01(person.id, 6) * PLAY_SPREAD;
-  return {home, work: works, wander, market, evening, musician: person.job === "musician", hall: venue ? evening : null, child: person.age < CHILD_AGE, trader: person.job === "trader" && person.age >= CHILD_AGE && person.age < RETIRED_AGE,
-    play: [fire[0] + 0.5 + Math.cos(angle) * round, fire[1] + 0.5 + Math.sin(angle) * round], guardPost: [town.cx + 4.5, town.cz - 6.5 + hash01(person.id, 8) * 4], boardSpot: [town.cx + 1.5, town.cz + 5.5], boardTarget: [town.cx + 1.5, town.cz + 6.5],
-    benchRoute: bench ? [[bench.at[0] + 1.5, bench.at[1] + 0.5], [bench.at[0] + 0.5, bench.at[1] + 0.5]] : null, benchTarget: bench ? [bench.at[0] - 0.5, bench.at[1] + 0.5] : null, stall, post: POST_JOBS.has(person.job), sleepsOutside: shelter?.bed === null, bedRoute: bedRouteOf(houses, person, people), workRoute: field?.route ?? null, workTarget: field?.target ?? null, readRoute: reads?.route ?? null, readTarget: reads?.target ?? null};
+  return {home, work: works, wander, market, evening, performer: !!person.performer && !!venue, hall: venue ? evening : null, elder: person.age >= RETIRED_AGE, visit, visitKind: visit ? call[1] : null, child: person.age < CHILD_AGE, kidCtx: person.age < CHILD_AGE ? kidContext(town, person, people, born, {fire, home, shelter, built}) : null, homeIn: shelter ? doorRoute(shelter.lot, [0, 0]).slice(0, 3) : null, venueIn: venue ? doorRoute(venue, [0, 0]).slice(0, 3) : null, trader: person.job === "trader" && person.age >= CHILD_AGE && person.age < RETIRED_AGE,
+    play: [home[0] + Math.cos(angle) * round, home[1] + Math.sin(angle) * round], guardPost: [town.cx + 4.5, town.cz - 6.5 + hash01(person.id, 8) * 4], boardSpot: [town.cx + 1.5, town.cz + 5.5], boardTarget: [town.cx + 1.5, town.cz + 6.5],
+    stall, post: POST_JOBS.has(person.job), sleepsOutside: shelter?.bed === null, bedRoute: bedRouteOf(houses, person, people), workRound, workRoute: field?.route ?? null, workTarget: field?.target ?? null, readRoute: reads?.route ?? null, readTarget: reads?.target ?? null};
 }
 
 /**
@@ -316,29 +379,43 @@ export function workFaceOf(town, person) {
 }
 
 /**
+ * Pure function. The context whereIn needs to pick a child's game: the sim day and which half of the working day a leg is (the morning legs start before the lunch leg, the afternoon ones after it).
+ * @param {number} day - sim day @param {{from: number}} leg - a LEGS row @returns {{day: number, half: number}}
+ * @example dayCtx(1200, LEGS[1]) // {day: 1200, half: 0}
+ * @example dayCtx(1200, LEGS[4]) // {day: 1200, half: 1}
+ */
+export const dayCtx = (day, leg) => ({day, half: leg.from >= LEGS.find(l => l.name === "lunch").to ? 1 : 0});
+
+/**
  * Pure function. Where a person is and what they do in a leg: the spot, whether they are indoors, and a short word for what they do.
  *
  * @param {object} places - placesOf result @param {string} leg - leg name @param {boolean} away - on a trip (not in town)
+ * @param {{day?: number, half?: number}} [ctx] - the sim day and the half of the working day (0 morning, 1 afternoon: dayCtx), which pick a child's game; left out, children play at the square's fire
+ * @param {{spot: number[], doing: string}|null} [gather] - the occasion the resident goes to this evening (occasions.js gatheringFor)
  * @returns {{spot: number[], hidden: boolean, doing: string}}
  * @example whereIn({home: [1, 1], work: [5, 5], wander: [2, 2], market: [3, 3], evening: [4, 4]}, "work", false) // {spot: [5, 5], hidden: false, doing: "works"}
  * @example whereIn({home: [1, 1], work: null, wander: [2, 2], market: [3, 3], evening: [4, 4]}, "sleep", false).hidden // true
  */
-export function whereIn(places, leg, away) {
+export function whereIn(places, leg, away, visiting = false, ctx = {}, gather = null) {
   if (away) return {spot: places.market, hidden: true, doing: "is away on the road"};
   switch (leg) {
     case "work":
+      if (places.workRound) return {spot: places.workRound.morning.loop[0].at, hidden: false, doing: "works", round: places.workRound, route: places.workRound.leave}; // leave: the way out of a fenced place (a field's gate)
       if (places.workRoute) return {spot: places.workRoute.at(-1), hidden: false, doing: "works", route: places.workRoute, target: places.workTarget};
       if (places.work && places.post) return {spot: places.work, hidden: false, doing: "works"}; // a guard stands at the tower door
-      if (places.musician && places.hall) return {spot: places.hall, hidden: false, doing: "plays at the hall"}; // musicians play at the hall from dawn
-      if (places.benchRoute) return {spot: places.benchRoute.at(-1), hidden: false, doing: "sits on a bench", route: places.benchRoute, target: places.benchTarget}; // elders sit on the square's benches
-      if (places.readRoute) return {spot: places.readRoute.at(-1), hidden: false, doing: places.child ? "is at school" : "is reading", route: places.readRoute, target: places.readTarget};
+      if (places.elder && !places.readRoute) return {spot: places.home, hidden: false, doing: "sits at their door"}; // the sim gives elders no work: they sit at their own door
+      if (places.readRoute && !(places.child && ctx.half === 1)) return {spot: places.readRoute.at(-1), hidden: false, doing: places.child ? "is at lessons in the library" : "is reading", route: places.readRoute, target: places.readTarget}; // children have lessons in the morning and play in the afternoon
       if (places.trader) return {spot: places.boardSpot, hidden: false, doing: "reads the bounty board", target: places.boardTarget}; // traders read what the roads need
-      if (places.child) return {spot: places.play, hidden: false, doing: "is playing"};
-      return places.work ? {spot: places.work, hidden: false, doing: "waits for a free place at work"} : {spot: places.wander, hidden: false, doing: "is out and about"};
+      if (places.child) return places.kidCtx && ctx.day !== undefined ? kidPick(kidOptions({...places.kidCtx, day: ctx.day, half: ctx.half ?? 0, group: groupKey(places.kidCtx.person, ctx.day)}), places.kidCtx.id, ctx.day, ctx.half ?? 0).place : {spot: places.play, hidden: false, doing: "is playing"};
+      return places.work ? {spot: places.work, hidden: false, doing: "waits for a free place at work"} : {spot: places.home, hidden: false, doing: "is at home"}; // the sim gives no free-time place: at home
     case "breakfast": case "lunch": return {spot: places.home, hidden: false, doing: "is eating at home"};
-    case "market": return places.stall ? {spot: places.stall.spot, hidden: false, doing: "is selling at the stall", target: places.stall.target} : {spot: places.market, hidden: false, doing: "is at the market"};
-    case "evening": return places.musician ? {spot: places.evening, hidden: false, doing: "is out for the evening"} : {spot: places.home, hidden: false, doing: "is at home for the evening"}; // the hall is for musicians (and events), everyone else is home
-    case "home": return {spot: places.home, hidden: false, doing: "is heading home"};
+    case "market": return places.stall ? {spot: places.stall.spot, hidden: false, doing: "is selling at the stall", target: places.stall.target} : {spot: places.home, hidden: false, doing: "is at home"}; // only sellers go to the square
+    case "evening":
+      if (places.performer) return {spot: places.hall, hidden: false, doing: "plays at the hall"}; // a performer the sim has plays at the venue in the evening show
+      if (gather) return {spot: gather.spot, hidden: false, doing: gather.doing}; // an occasion the sim gives (a festival, a wedding) brings its people together
+      if (visiting && places.visit) return {spot: places.visit, hidden: false, doing: "is visiting " + places.visitKind};
+      return {spot: places.home, hidden: false, doing: "is at home for the evening"}; // the hall is for the performer (and events), everyone else is home
+    case "home": return {spot: places.home, hidden: false, doing: places.child ? "was called home at dusk" : "is heading home"};
     default: if (places.sleepsOutside) return {spot: places.home, hidden: false, doing: "sleeps outside"};
       return places.bedRoute ? {spot: places.bedRoute.at(-1), hidden: false, doing: "is asleep", route: places.bedRoute, target: places.bedRoute.at(-2)} : {spot: places.home, hidden: true, doing: "is asleep"};
   }
@@ -355,36 +432,40 @@ export function whereIn(places, leg, away) {
  * @example alarmOf({id: 1, lots: [], cx: 0, cz: 0}, [{index: 5, day: 1201, kind: "hazard", town: 1, text: "A storm hit X", data: {hazard: "storm"}}], 3, 1200) // null
  */
 export function alarmOf(town, events, clock, baseDay) {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i], kind = e.kind === "raid" ? "raid" : e.kind === "hazard" ? e.data?.hazard : null;
-    if (e.day - baseDay + 1 < clock - ALARM_DAYS - RETURN_DAYS) break; // events are in order: nothing earlier can still be on
-    if (!ALARM_AT[kind] || e.town !== town.id) continue;
-    const since = clock - (e.day - baseDay + ALARM_AT[kind]);
-    if (since < 0 || since >= ALARM_DAYS + RETURN_DAYS) continue;
-    const job = /Fire in the (\w+?)s' workshop/.exec(e.text)?.[1], lot = kind === "fire" && town.lots.find(l => l.kind === "workplace:" + job || l.kind === "ruin:" + job);
-    if (kind === "fire" && !lot) continue;
-    return {id: e.index, kind, since, at: lot ? [(lot.x0 + lot.x1) / 2 + 0.5, (lot.z0 + lot.z1) / 2 + 0.5] : null};
-  }
-  return null;
+  const scan = kindOf => {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i], kind = kindOf(e);
+      if (e.day - baseDay + 1 < clock - ALARM_DAYS - RETURN_DAYS) break; // events are in order: nothing earlier can still be on
+      if (!ALARM_AT[kind] || e.town !== town.id) continue;
+      const since = clock - (e.day - baseDay + ALARM_AT[kind]);
+      if (since < 0 || since >= ALARM_DAYS + RETURN_DAYS) continue;
+      const job = /Fire in the (\w+?)s' workshop/.exec(e.text)?.[1], lot = kind === "fire" && town.lots.find(l => l.kind === "workplace:" + job || l.kind === "ruin:" + job);
+      if (kind === "fire" && !lot) continue;
+      return {id: e.index, kind, since, at: lot ? [(lot.x0 + lot.x1) / 2 + 0.5, (lot.z0 + lot.z1) / 2 + 0.5] : null};
+    }
+    return null;
+  };
+  return scan(e => (e.kind === "raid" ? "raid" : e.kind === "hazard" ? e.data?.hazard : null)); // weddings and funerals are occasions (occasions.js), not alarms
 }
 
 /** Pure function. Whether an alarm is still on (its response lasts ALARM_DAYS; after that they walk back). @example alarmOn({since: 0.05}) // true */
-export const alarmOn = alarm => alarm.since < ALARM_DAYS;
+export const alarmOn = alarm => (alarm.weather ? alarm.over === null : alarm.since < ALARM_DAYS);
 /** Pure function. Game days since an alarm's response ended (the walk back), or 0 while it is on. @example backSince({since: 0.15}) // about 0.03 */
-export const backSince = alarm => Math.max(0, alarm.since - ALARM_DAYS);
+export const backSince = alarm => (alarm.weather ? alarm.over ?? 0 : Math.max(0, alarm.since - ALARM_DAYS));
 /** Pure function. Game days a resident has been responding to an alarm (capped at its length). @example responseSince({since: 0.05}) // 0.05 */
-export const responseSince = alarm => Math.min(alarm.since, ALARM_DAYS);
+export const responseSince = alarm => (alarm.weather ? alarm.since : Math.min(alarm.since, ALARM_DAYS));
 
 /**
  * Pure function. What a resident does in an alarm, or null when it does not touch them: in a fire the adults fight it in a ring round the burning lot and the rest shelter at home; in a storm
  * or tornado everyone shelters; guards stand watch against zombies and raids.
  *
- * @param {object} places - placesOf result @param {{id: number, age: number, job: string}} person @param {{id: number, kind: string, at: number[]|null}} alarm
+ * @param {object} places - placesOf result @param {{id: number, age: number, job: string}} person @param {{id: number, kind: string, at: number[]|null}} alarm @param {string} [doing] - what their day has them doing when the alarm begins (weather alarms only)
  * @returns {{spot: number[], hidden: boolean, doing: string, target?: number[]}|null}
  * @example alarmPlace({home: [1, 1], market: [3, 3]}, {id: 1, age: 30, job: "smith"}, {id: 9, kind: "storm", at: null}).hidden // true
  * @example alarmPlace({home: [1, 1], market: [3, 3]}, {id: 1, age: 30, job: "smith"}, {id: 9, kind: "zombies", at: null}) // null
  */
-export function alarmPlace(places, person, alarm) {
+export function alarmPlace(places, person, alarm, doing = "") {
+  if (alarm.weather) return shelterPlace(places, person, alarm, doing); // rain or hard snow (shelter.js)
   const shelter = {spot: places.home, hidden: true, doing: "is sheltering at home"}, adult = person.age >= CHILD_AGE && person.age < RETIRED_AGE;
   if (alarm.kind === "storm" || alarm.kind === "tornado") return shelter;
   if (alarm.kind === "fire") {

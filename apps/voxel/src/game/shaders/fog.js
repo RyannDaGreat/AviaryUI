@@ -15,8 +15,10 @@ import {FOG_RISE} from "../alive/placefog.js";
 export const HAZE_SKY_FROM = 0.15, HAZE_SKY_TO = 0.6;
 /** Aerial haze per block of distance, and the valley mist: per block of distance, per block above the mist level, and its strongest share. */
 const HAZE_DENSITY = 0.0035, MIST_DENSITY = 0.02, MIST_FALLOFF = 0.09, MIST_MAX = 0.8;
-/** The haze is tuned for the 2.1 view (fog end about 175 blocks); with a longer fog end (far view) it thins in proportion, so land 500 blocks away still shows by day and the near view looks as before. */
+/** The haze and the valley mist are tuned for the 2.1 view (fog end about 175 blocks); with a longer fog end (far view) it thins in proportion, so land 500 blocks away still shows by day and the near view looks as before. */
 const HAZE_REACH = 175;
+/** GLSL. The share of the haze and mist density kept at fog end `uFogFar`: all of it up to HAZE_REACH, thinner in proportion beyond (a 1500 block view is not under 20 times the mist of a 175 block one). */
+const REACH_SCALE_GLSL = `min(1.0, ${HAZE_REACH.toFixed(1)} / uFogFar)`;
 
 /** The renderer's uniforms that `fogAmount` reads (render.js `uniforms`). */
 export const FOG_UNIFORM_NAMES = ["uFogNear", "uFogFar", "uUnder", "uFogDensity", "uMist", "uMistLevel", "uCloudFog", "uPlaceFog", "uFogFloor", "uEyeY"];
@@ -39,9 +41,9 @@ float fogAmount(float dist, float py, float open) {
   float placeAt = mix(uPlaceFog, 1.0, smoothstep(uFogFloor, uFogFloor + ${FOG_RISE.toFixed(1)}, min(py, uEyeY))); // place fog thins with height
   float placeEye = mix(uPlaceFog, 1.0, smoothstep(uFogFloor, uFogFloor + ${FOG_RISE.toFixed(1)}, uEyeY));
   float f = smoothstep(uFogNear, uFogFar, dist * placeEye / placeAt);
-  f = 1.0 - (1.0 - f) * (1.0 - (1.0 - exp(-dist * ${HAZE_DENSITY.toFixed(4)} * min(1.0, ${HAZE_REACH.toFixed(1)} / uFogFar))) * open);
+  f = 1.0 - (1.0 - f) * (1.0 - (1.0 - exp(-dist * ${HAZE_DENSITY.toFixed(4)} * ${REACH_SCALE_GLSL})) * open);
 #if !defined(Q) || Q >= 1
-  float mist = uMist * (1.0 - exp(-dist * ${MIST_DENSITY.toFixed(3)})) * exp(-max(py - uMistLevel, 0.0) * ${MIST_FALLOFF.toFixed(3)}) * open;
+  float mist = uMist * (1.0 - exp(-dist * ${MIST_DENSITY.toFixed(3)} * ${REACH_SCALE_GLSL})) * exp(-max(py - uMistLevel, 0.0) * ${MIST_FALLOFF.toFixed(3)}) * open;
   f = 1.0 - (1.0 - f) * (1.0 - ${MIST_MAX.toFixed(2)} * mist);
 #endif
   return 1.0 - (1.0 - f) * (1.0 - uCloudFog * (1.0 - exp(-dist * ${CLOUD_FOG_DENSITY.toFixed(2)})));

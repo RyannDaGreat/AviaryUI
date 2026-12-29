@@ -2,5 +2,6 @@
   "title": "Moss and Owls",
   "theme": "forest",
   "pool": "night",
+  "moods": ["night"],
   "exclusive": true
 }

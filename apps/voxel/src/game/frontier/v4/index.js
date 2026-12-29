@@ -91,7 +91,7 @@ function wrap(w) {
     eventCount: () => w.events.length,
     hash: () => hashWorld(w),
     save: () => saveWorld(w),
-    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: n.name + " " + n.fam, job: JOBS[n.job], age: Math.floor(ageOf(w, n)), away: n.away >= 0 || n.away === -2, hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3)})),
+    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: n.name + " " + n.fam, job: JOBS[n.job], age: Math.floor(ageOf(w, n)), away: n.away >= 0 || n.away === -2, performer: w.towns[n.town].performers.includes(n.id), hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3)})),
     command(cmd) {
       if (cmd.kind === "famine") { // v4: forced blight plus the worst storm of the town's biome kind, if its biome has one (tornadoes stay in plains)
         const t = w.towns[cmd.town], h = HAZARDS.find(x => x.biome === t.biome && x.kind !== "blight");

@@ -193,7 +193,7 @@ const AGE_EXTRA = {
   cinder: list(["creature", "cn_crawler cn_wisp cn_wretch cn_grazer"], ["sound", "rumbles drips bed_lava"], ["music", "underworld deep crystal mushroom castle cinder"], ["loot", "cinder_keep"], ["place", CINDER_ROWS]), // the Cinderlands: its own generator, creatures, keep loot and themes (worlds/cinder/)
   amateria: list(["creature", "gull"], ["sound", "gulls waves gusts bed_water bed_wind"], ["place", AMATERIA_ROWS]), // Amateria: its own generator and machines, a dusk sea with gulls (worlds/amateria/)
   front: list(["creature", `gnome ${FRONT_KIND_NAMES().join(" ")}`], ["shop", "armory"], ["sound", "waves gusts bed_wind bed_water"], ["music", `castle boss ${FRONT_THEMES.join(" ")}`], ["loot", Object.keys(FRONT_TABLES).join(" ")], ["place", FRONT_ROWS]), // the Front: its own generator, soldiers and crates (front/)
-  frontier: list(["creature", "gnome bandit bandit_slinger"], ["prop", "sign_text"], ["sound", "birds gusts bed_wind"]), // the Frontier demo (frontier/world/): its towns' signs and the residents its runtime walks about
+  frontier: list(["creature", "gnome bandit bandit_slinger"], ["prop", "sign_text"], ["sound", "birds gusts bed_wind bed_rain roofRain leafRain"], ["music", "town fallen meadow forest wild snow mountain desert swamp ocean storm cave deep"], ["weather", "system clear cloudy drizzle rain heavy snow blizzard fog"]), // no thunderstorm: its lightning would set the towns' timber alight, and fire is the sim's (its hazard events), not the sky's // the Frontier demo (frontier/world/): its towns' signs and the residents its runtime walks about
   tardis: list(["prop", "tardis_rotor tardis_scanner tardis_door"], ["creature", "doctor schoolteacher k9"]), // the inside of the Tardis (tardis/): a white pocket with no weather, no wildlife and no music; its crew are placed by its runtime
   yellowrooms: list(["creature", "spk_faceless spk_greeter spk_grin spk_hound spk_pipe"], ["loot", SURVEY_LOOT]), // silent: no music (liminal/catalog.js), no sky sounds, its hum is its own
   // the other Backrooms levels (liminal/levels/): silent too, each with the creatures of its spook level (liminal/spook.js LEVELS: vast, hotel, none)
@@ -293,6 +293,8 @@ export function defaultMusic(worldId) {
  * the humidity field (-0.5..0.6), and `cold`, `arid`, `harbour` (0..1) replace the value the biome would give. A world listed in `AGE_EXTRA` or `CUBE_EXTRA` with the
  * kind `weather:system` and no row here uses the plain climate of its faces.
  */
+/** Added humidity of the Frontier (the same scale as the others: -0.5..0.6). Invented, not approved by owner. */
+const FRONTIER_HUMID = -0.15;
 const WEATHER_CLIMATE = {
   tide: {humid: 0.2, harbour: 0.4},
   ember: {humid: -0.3, arid: 1},
@@ -303,6 +305,7 @@ const WEATHER_CLIMATE = {
   bough: {like: "woods", humid: 0.25},
   moor: {like: "bog", humid: 0.3, harbour: 0.3},
   ropeway: {like: "savanna"},
+  frontier: {humid: FRONTIER_HUMID, seasonal: true}, // the Frontier turns through its own year (frontier/world/runtime.js seasonPhase): snow in winter, wetter spring and autumn
 };
 
 /** The climate used when a world has no row: the biome of the place, no offsets. */

@@ -4,7 +4,7 @@
 // cells against real generated columns (the generator rules that lod/sample.js mirrors must not drift).
 // Run: node tests/lod.mjs
 import assert from "node:assert/strict";
-import {BASE_CELL, MIN_RING, SNAP_KEEP, snapOrigin, keepOrigin, levelLayout, holeOf, changedLevels, seamBox, seamOf} from "../src/game/lod/layout.js";
+import {BASE_CELL, MIN_RING, SNAP_KEEP, snapOrigin, keepOrigin, levelLayout, holeOf, changedLevels, seamBox, seamOf, edgeReach} from "../src/game/lod/layout.js";
 import {buildLevelMesh, toSrgbByte, srgbByteToLinear, KIND, morph, oneCell, parentsOf, coarseAcross, centreOut} from "../src/game/lod/mesh.js";
 import {buildStep, sampleGrid} from "../src/game/lod/build.js";
 import {columnMask, columnLoadedAt, levelCovered, surfaceMeshed, fadeByte, MASK_ON} from "../src/game/lod/mask.js";
@@ -333,6 +333,15 @@ test("a world without far land (an Age: no lodSample, no lodPoint): update draws
   assert.equal(lod.group.visible, false);
   assert.deepEqual(far, [0]);
   lod.stop();
+});
+
+test("edgeReach: the last level of every layout fills a circle of about the wanted distance round the eye", () => {
+  assert.equal(edgeReach({cell: 2, x0: -32, z0: -32, n: 64}, 0, 0), 64);
+  assert.equal(edgeReach({cell: 2, x0: -32, z0: -32, n: 64}, 10, -4), 54);
+  for (const distance of [512, 1536, 16384]) for (const eye of [0, 700, -12345]) {
+    const layout = levelLayout(eye, eye / 2, distance, 128), last = layout.at(-1);
+    assert.ok(edgeReach(last, eye, eye / 2) >= distance - SNAP_KEEP * last.cell, `${distance} at ${eye}: ${edgeReach(last, eye, eye / 2)}`);
+  }
 });
 
 console.log(`lod: ${passed} passed`);

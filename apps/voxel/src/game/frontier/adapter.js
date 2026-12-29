@@ -18,7 +18,7 @@
 //   venue, venueRuined, library, rings, plotCap, underway: [kind]}, edge.segments = [0|1 per road segment, from a to b], edge.water.
 // sim.people?(townId) = [{id, name, job, age, away}] residents for avatars.
 // TOWN = {id, name, x, z, biome, stage, pop, jobs: {job: count}, stock: {good: units}, price: {good: coin per unit},
-//   treasury, plots: {cap, used}, bounties: [{kind, text, reward}], wealth?, produced?}
+//   treasury, plots: {cap, used}, bounties: [{kind, text, reward}], wealth?, produced?, blightUntil? (v4+: the sim day a blight on its fields ends; absent = none, never negative)}
 // Counters are CUMULATIVE since day 0 (births, deaths, starved, edge traffic in goods units carried, town produced {good: units}),
 // so a metric takes differences between two snapshots. Optional fields (?) may be absent; metrics then report null.
 // people.coins = coin held by each living person (for the wealth Gini); town.wealth = treasury + residents' coin.
@@ -61,4 +61,28 @@ export function validateIteration(iteration, seed = "adapter-probe") {
     for (const f of ["day", "kind", "town", "actors", "cause", "text"]) if (!(f in e)) fail("event." + f + " missing (kind " + e.kind + ")");
   }
   return sim;
+}
+
+/**
+ * Pure function. The demo's view of one person record (an entry of sim.people(town) or the return of sim.person(id)), the same call for every iteration:
+ * iterations with identities (v8: the record has mind.identity) get the fields the click card and the stories read lifted out of `mind`; every other iteration's record comes back
+ * unchanged (the same object), so v3 to v7 are not affected. Lifted fields (present only when the sim is v8, so a UI hides what is absent):
+ *   identity {sex, gender, orientation, values, calling, likes, line, town, homeTown, loved: [{id, name, ...}], defining: [{kind, event, day, text}]}
+ *   traits {bold, greed, social, ...6 in v8} | projects [{kind, subject, step, since, text, event}] | beliefs {known: [{job, pay, confidence, src}], unknown: [job]}
+ *   goal = projects[0] or null | reason {text, event, kind, day} or null (why they did what they last did) | activity (below)
+ *   mind.payHere = the pay they believe their own job gives (null when they hold no belief about it)
+ * activity = the sim's `n.activity` {kind, with: [person ids], place, reason, numbers} for the current block of the day, or null (never invented: null until the sim records one).
+ *
+ * @param {object} person - a sim person record  @param {object|null} [npc] - the sim's own record of that person (sim.world.npcs[id]); only its `activity` is read
+ * @returns {object}
+ *
+ * @example personView({name: "Mara", job: "baker"})  // same object back (no mind)
+ * @example personView({name: "Mara", job: "baker", mind: {identity: {calling: "baker"}, traits: {bold: 0.5}, projects: [{kind: "build"}], lastReason: null, beliefs: {known: [{job: "baker", pay: 7.2}]}}}, {activity: {kind: "work", place: "bakery"}}).goal
+ *   // {kind: "build"}
+ */
+export function personView(person, npc = null) {
+  const m = person.mind;
+  if (!m?.identity) return person;
+  const own = m.beliefs?.known.find(b => b.job === person.job);
+  return {...person, mind: {...m, payHere: own ? own.pay : null}, identity: m.identity, traits: m.traits, projects: m.projects, beliefs: m.beliefs, goal: m.projects[0] ?? null, reason: m.lastReason, activity: npc?.activity ?? null};
 }

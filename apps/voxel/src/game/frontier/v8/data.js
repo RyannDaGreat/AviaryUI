@@ -59,6 +59,11 @@ export const SITE_K = 15;
 /** A town with no such site at all still works it at this richness (gathering, small pits): every chain has a bootstrap path. */
 export const POOR_SITE = 0.15;
 /**
+ * Smallest site resource a town can work at all (invented, not approved by owner; owner idea 2026-12-29: no lake, no fishing). Below it the site
+ * job gives no output and nobody may take it. Between SITE_MIN and POOR_SITE the site still works at POOR_SITE richness.
+ */
+export const SITE_MIN = 0.1;
+/**
  * v3 regional goods: forest, stone and ore sites yield richness ^ GOODS_RICH_POWER, so a rich site (0.95 -> 0.9) out-works a poor one
  * (0.3 -> 0.09) ten to one and poor towns buy instead of cutting their own (v2: woodcutting was the trade of 38 of 52 trade towns).
  * Food sites stay linear: towns still feed themselves while small (v2's population criteria passed with that).
@@ -121,6 +126,10 @@ export const TREASURY_PER_HEAD = 40;
 export const MOVE_P = 0.08, MOVE_EDGE = 0.25;
 /** Years a household stays after moving before it looks again (no ping-pong between two towns). */
 export const MOVE_STAY_YEARS = 5;
+/** Share of fear (0..1) a household keeps after it moves town because of fear: the move is the cure, so they do not flee again (invented, not approved by owner). */
+export const FEAR_AFTER_MOVE = 0.2;
+/** Lowest skill level (of the book's subject) at which a scribe can write a book: a book of level L only helps readers below L, so level 0 helps nobody (invented, not approved by owner). */
+export const BOOK_MIN_LEVEL = 1;
 
 // ---- buildings (cost in units, labor in builder-days, plots)
 export const HOUSE_BEDS = 5;
@@ -336,7 +345,7 @@ export const BANDIT = {band: 3, recruitP: 1, returnP: 0.15, reformP: 0.08, catch
 
 /** Random channels (one per kind of draw). */
 export const CH = {world: 1, town: 2, npc: 3, trait: 4, death: 5, birth: 6, marry: 7, move: 8, hazard: 9, fire: 10, zombie: 11, camp: 12,
-  raid: 13, trip: 14, attend: 15, alloc: 16, found: 17, mind: 18, gossip: 19};
+  raid: 13, trip: 14, attend: 15, alloc: 16, found: 17, mind: 18, gossip: 19, activity: 20, weather: 21, taste: 22};
 
 /**
  * v8 identity (report section 25.2 item 1; every number invented, not approved by owner). traitSd: sd of a trait in the population;
@@ -361,4 +370,136 @@ ID.weight = {outlaw: 0.7, arrived: 0.6, wed: 0.9, loss: 0.9, born: 0.8, adopt: 0
 Object.assign(ID, {courtTie: 0.02, courtKind: 0.6, teachKind: 0.6, courtYears: 6, kinTie: 0.3, pupilAge: [12, 30], startShare: 0.5, masterFrom: 20, patientMaster: 0.6, masterUntil: 50,
   shopYears: 5, teachYears: 6, befriendYears: 3, avengeYears: 8, befriendSocial: 0.55, nudge: 0.05});
 ID.courtBoost = 3; // v8: a person courting someone specific marries ID.courtBoost times as often (courtship rate, sim.js life)
+ID.tripTraining = 10; // v8: a finished trade trip trains the trader like this many days of work (invented, not approved by owner: about 2 trips a year, so a trader reaches skill about 30 after about 5 years; traders worked only through caravans and never trained)
 ID.maxValues = 3; // v8: a person holds at most this many values (owner: 2-3)
+
+/**
+ * v8 skill mix (report section 25.2 item 3; invented, not approved by owner): the base skills and the weights each mixed job draws on
+ * them with (normalised in skills.js). Musician and idle are not mixed.
+ */
+export const BASE_SKILLS = ["grain", "wood", "stone", "metal", "craft", "trade", "fight", "word"];
+export const JOB_MIX = {farmer: {grain: 1}, fisher: {grain: 0.4, wood: 0.6}, baker: {grain: 0.6, craft: 0.4}, woodcutter: {wood: 1}, sawyer: {wood: 0.7, craft: 0.3},
+  quarrier: {stone: 1}, miner: {stone: 0.5, metal: 0.5}, smith: {metal: 0.7, craft: 0.3}, papermaker: {wood: 0.4, craft: 0.3, word: 0.3}, scribe: {word: 0.8, craft: 0.2},
+  pyrotechnist: {metal: 0.4, craft: 0.4, word: 0.2}, builder: {wood: 0.3, stone: 0.3, craft: 0.4}, trader: {trade: 0.7, word: 0.3}, guard: {fight: 1}};
+/**
+ * v8 commitment for trades (report section 25.2 item 3; invented, not approved by owner). commitYears: years a new trade is given before
+ * another is thought of (x 0.5 + patience); freedomShort: that x this for people who value freedom; satLow: satisfaction below which a
+ * person may leave; callingHold / callingPull: how much a calling met raises, and a calling unmet lowers, satisfaction (and the
+ * value of the calling's trade rises by callingPull); craftHold: the switching hurdle x (1 + this) for people who value craft;
+ * freedomItch: hurdle x this for people who value freedom; callingStay: hurdle x (1 + this) while in the trade of their calling;
+ * altConf: confidence (from own work, the market, a notice, asking: not hearsay) an alternative needs to count as known; shockFear,
+ * shockPay: fear and pay share (of the usual) that are hard times; chance: pay ratio that is a clear chance alone.
+ */
+Object.assign(ID, {commitYears: 3, freedomShort: 0.6, satLow: 0.9, callingHold: 0.5, callingPull: 0.3, craftHold: 0.5, freedomItch: 0.7, callingStay: 0.5, altConf: 0.5, shockFear: 0.5, shockPay: 0.6, chance: 0.6});
+/** v8: cushion: working adults below this many comfort-coin amounts (comfortCoin) keep their coin: no comforts, no spending (the v7 comfort-saving exemption; invented, not approved by owner; diagnosis: gini 0.758 -> 0.709 at 96 seeds). */
+ID.cushion = 1;
+/** v8 L7 (trait test, report 25.3): giveKind: kindness above which a person gives to poor close kin; giveShare: share of their coin above the cushion they give (invented, not approved by owner). */
+Object.assign(ID, {giveKind: 0.5, giveShare: 0.5});
+
+/**
+ * Pure function. A job with its article for texts: "a baker", "an idler" (idle is a state, not a trade, so "a idle" never appears).
+ * @param {number} j - job index into JOBS
+ * @returns {string}
+ * @example aJob(J.baker) // "a baker"
+ * @example aJob(J.idle) // "an idler"
+ */
+export function aJob(j) {
+  const name = j === J.idle ? "idler" : JOBS[j];
+  return (/^[aeiou]/.test(name) ? "an " : "a ") + name;
+}
+
+/** v8 item 4 life schedule (all invented, not approved by owner). choreAge: age a child starts helping the household's trade; choreGain: base skill gained per month beside the adult (1.4 skill by 16 from age 10). */
+ID.choreAge = 10;
+ID.choreGain = 0.02;
+/** v8 item 4: termYears: length of a term of apprenticeship or service, from a young person's first job before ADULT_AGE (invented, not approved by owner). */
+ID.termYears = 5;
+
+/** v8 item 4: thinGap: when nobody within MARRY_GAP suits, the age gap tolerated is this many times wider (a thin pool lowers standards); invented, not approved by owner. */
+ID.thinGap = 2;
+
+/**
+ * v8 beliefs with a source (report section 25.2 item 5; invented, not approved by owner). callingConf: confidence in a trade a person
+ * likes but has not seen practised (low, under altConf: hearsay level, it only opens the question); familyShare: share of the household's
+ * confidence a child takes over with the household's beliefs (the task asked for half).
+ */
+Object.assign(ID, {callingConf: 0.3, familyShare: 0.5});
+
+/** v8 step A: jobs done outside (rain wets the worker; miners work underground, the rest are indoors or travel by their own rules). */
+export const OUTDOOR_JOBS = ["farmer", "fisher", "woodcutter", "quarrier", "builder", "guard"];
+
+/**
+ * v8 step A activities (report section 25.2 step A; every number invented, not approved by owner). A month is split into `blocks` blocks
+ * (a week each); a person picks an activity for each by imagining it `samples` times from their own beliefs. Value units: about 1 is a
+ * good block. blocks/workNormal: blocks of work that make a month's usual output (less work scales output, pay and skill by worked /
+ * workNormal, at most 1); samples/feelNoise: imagined outcomes per option and the spread of one (work's spread grows with doubt about its
+ * pay); pool: how many of the most loved people a visit or game picks from; repeat: value lost per earlier block of the same kind this
+ * month (a fourth visit in a month is worth less); wet / jobWet: value lost walking out in rain, and the share of it an outdoor job
+ * costs (the job needs it); wetBase / wetSeason: chance of rain in a block by biome, times a factor by season (spring, summer, autumn,
+ * winter; snow counts as wet); duty: work is expected of those with a trade, famine: a food worker works for the town's table in proportion to how short its food is (x 1 + hunger); pay..heart: work (pay x payRatio x (payBase + payGreed x greed), poor: more when below the comfort
+ * buffer, payCap: most a pay ratio counts, heart: its trade is their calling, workTrait: patience); rest / tired / restTrait: rest, more
+ * when unwell, more for the unbold; company / companyBase / lonely / companyRef: company (kin or friend) scaled by sociability and
+ * how much they care for the person, loneliness = how far recent company (an average of blocks) is under companyRef; fun / funBase /
+ * funCurious / gameCompany: a game (curiosity, and company at gameCompany of a visit's weight); market / marketBase / marketCurious:
+ * the market (curiosity, boldness); court / teach / practice / practiceBase: courting, teaching, practising; value: what holding a
+ * matching value adds; tie: share of the gap to full trust a block with someone closes (both ways); restHealth / wetHealth: health
+ * a rest block gives and an outdoor block in rain costs; practiceK / teachK: skill gained by a practice block and by a pupil's block, as
+ * a share of a month's work; joyEma / joyRef / joyHold: joy is the average value of recent blocks, 1 = usual, and satisfaction with the
+ * trade moves by joyHold x (joy - joyRef); companyEma: how fast recent company moves; rainLogYears: a rainy stay-in is news for a
+ * person once in this many years; marketTie: share of tie a market meeting gives.
+ */
+ID.act = {blocks: 4, workNormal: 2, samples: 3, feelNoise: 0.25, pool: 3, repeat: 0.25, wet: 0.4, jobWet: 0.5,
+  wetBase: {plains: 0.25, forest: 0.35, hills: 0.3, coast: 0.4, desert: 0.04, snow: 0.35}, wetSeason: [1.2, 0.6, 1.0, 1.3],
+  duty: 0.6, famine: 4, pay: 1.0, payBase: 0.6, payGreed: 0.8, payCap: 2, poor: 0.5, heart: 0.3, workTrait: 0.4, rest: 0.45, tired: 2, restTrait: 0.4,
+  company: 1.2, companyBase: 0.3, lonely: 0.8, companyRef: 0.4, companyEma: 0.25, kindVisit: 0.3, fun: 0.7, funBase: 0.2, funCurious: 0.6, gameCompany: 0.4,
+  market: 1.0, marketBase: 0.2, marketCurious: 0.6, marketBold: 0.3, court: 1.0, teach: 0.9, practice: 0.8, practiceBase: 0.1, value: 0.3,
+  tie: 0.03, restHealth: 0.03, wetHealth: 0.01, practiceK: 0.5, teachK: 0.5, joyEma: 0.25, joyRef: 1, joyHold: 0.15, rainLogYears: 3, marketTie: 0.5, projectFond: 0.3};
+/**
+ * Food taste and variety (taste.js; all invented, not approved by owner). culture: spread of a town's liking per food; palate: spread of a
+ * person's own liking; wobble: share of a palate added to the culture at the start; startConf / triedConf / toldConf: confidence of a taste by source;
+ * pull: price per meal falls by this much per unit of liking; varietyPull: same for a curious person's craving for a kind they ate little; mixMax:
+ * the most a fully curious person takes from one kind (1 - mixMax of a month's meals); dietEma: memory of the diet (about 4 months); feastEma /
+ * tasteK / varietyK: pleasure of eating and its parts; joyK: share of it that adds to joy; noticed: share of a month's meals that counts as having
+ * eaten a kind; learn: taste moves toward the person's palate by this much per month eaten; talkP: chance a month of a friend's talk about a food;
+ * opinion: least strength of a friend's opinion worth passing on; listen: share of it taken.
+ */
+ID.taste = {culture: 0.5, palate: 0.5, wobble: 0.4, startConf: 0.5, triedConf: 0.3, toldConf: 0.3, pull: 0.15, varietyPull: 0.25, mixMax: 0.25, dietEma: 0.25, feastEma: 0.25,
+  tasteK: 1, varietyK: 0.6, joyK: 0.1, noticed: 0.05, learn: 0.03, talkP: 0.2, opinion: 0.3, listen: 0.3};
+
+/**
+ * SWITCHES (owner rule: every new mechanic has a named on/off switch). 1 = on, 0 = off; all off reproduces the world before step A (digest equal, see
+ * tests/frontier_v8.mjs). act: the activity chooser (activity.js); taste: food taste and variety (taste.js); site: no site, no job (ID.siteMin, SITE_MIN or 0);
+ * likes: a liked trade is known (beliefs.js likedJobs); kin: befriend never aims at kin (projects.js); move: a household with a recently moved member stays put (sim.js); trade: a finished trade trip trains the trader (sim.js sell); blind: the trip home, the founding group and the wish for a bigger house do not look at who is "the wife" (sim.js leads, coupleAge, canBear).
+ * Set at run time with the FRONTIER_V8_SWITCHES environment variable ("act=0,taste=0") or by calling applySwitches.
+ */
+// HOLD: ID.act.on is off by default; it would turn on when the chooser's CPU cost is <= +20% over off (measured +37% to +43%, report 25.3).
+ID.act.every = 1; // a person chooses their blocks every this many months (effects scaled up by it): 2 halves the chooser's cost
+// HOLD: ID.taste.on is off by default; gini in band fell 10-13 points at the landed strengths; see landed_check.
+ID.act.on = 0; ID.taste.on = 0; ID.siteMin = SITE_MIN; ID.fix = {likes: 1, kin: 1, move: 1, trade: 1, blind: 1};
+
+/**
+ * Command. Sets switches from a "name=0,name=1" list (names: act, taste, site, likes, kin, move, trade, blind; "all=0" sets every one); throws on an unknown name.
+ * @example applySwitches("act=0,taste=0") // the chooser and the food taste are off
+ */
+export function applySwitches(spec) {
+  const set = {act: v => { ID.act.on = v; }, taste: v => { ID.taste.on = v; }, site: v => { ID.siteMin = v ? SITE_MIN : 0; }, likes: v => { ID.fix.likes = v; }, kin: v => { ID.fix.kin = v; }, move: v => { ID.fix.move = v; }, trade: v => { ID.fix.trade = v; }, blind: v => { ID.fix.blind = v; }};
+  for (const part of spec.split(",").filter(Boolean)) {
+    const [name, value] = part.split("="), v = +value;
+    if (name === "all") Object.values(set).forEach(f => f(v));
+    else if (set[name] && (v === 0 || v === 1)) set[name](v);
+    else throw new Error("frontier v8: bad switch " + JSON.stringify(part) + " (names " + Object.keys(set).join(", ") + ", all; values 0 or 1)");
+  }
+}
+if (typeof process !== "undefined" && process.env && process.env.FRONTIER_V8_SWITCHES) applySwitches(process.env.FRONTIER_V8_SWITCHES);
+
+/**
+ * Command. Sets constants from a "group.name=value" list, for experiments (group: act, taste); throws on an unknown group or name.
+ * @example applyOverrides("taste.mixMax=0.25,taste.pull=0") // the curious take at most 0.75 of their meals from one kind, and taste no longer steers price
+ */
+export function applyOverrides(spec) {
+  for (const part of spec.split(",").filter(Boolean)) {
+    const [path, value] = part.split("="), [group, name] = path.split(".");
+    if (!["act", "taste"].includes(group) || !(name in ID[group]) || !Number.isFinite(+value)) throw new Error("frontier v8: bad override " + JSON.stringify(part));
+    ID[group][name] = +value;
+  }
+}
+if (typeof process !== "undefined" && process.env && process.env.FRONTIER_V8_SET) applyOverrides(process.env.FRONTIER_V8_SET);

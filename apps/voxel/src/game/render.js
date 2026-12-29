@@ -124,8 +124,8 @@ const AURORA_ANYWHERE = 0.3;
 const WATER_ABSORB = [0.22, 0.065, 0.035];
 /** Lava fog: colour, density. */
 const LAVA_FOG = [0.95, 0.25, 0.04], LAVA_DENSITY = 0.9;
-/** Fog band as a share of the far plane: fog starts at this share of the fog distance. */
-const FOG_START_SHARE = 0.72;
+/** Fog band as a share of the fog distance: fog starts at this share of it, so the land is clear nearly to the end of what is drawn (was 0.72: fog took a quarter of the far view). Not approved by owner. */
+const FOG_START_SHARE = 0.9;
 /**
  * How far the tone mapper pulls over-bright colours toward white. three.js uses 0.15, which turns a flame at about 1.5 in linear light
  * into pale pink (the dark channels jump after sRGB encoding). A small value keeps flames and lava orange.

@@ -26,6 +26,7 @@ import {registerTankArenaSfx} from "./tankarena/sounds.js";
 import {createSpace} from "./sound/space.js";
 import {registerSundrySfx} from "./sundries/sounds.js";
 import {registerAliveSfx} from "./alive/sounds.js";
+import {MIX, crowdVerdict} from "./sfx/mix.js"; // crowd mixing: share, copies together and range per sound name
 
 const MAX_VOICES = 32; // spec: at most 32 sound effects at once (the quietest or oldest is dropped)
 const SPACE_SEND = 0.5; // send of an effect with no `wet` of its own to the dynamic room reverb (the room itself decides how much comes back)
@@ -34,6 +35,12 @@ const EMIT_SPACE_SEND = 0.3; // send of the emitters to the dynamic room reverb
 const MAX_DISTANCE = 48; // blocks; spec: positional sounds are silent past this
 const MIN_AUDIBLE = 0.003; // linear level under which a sound is not worth a voice (-50 dB)
 const START_DELAY = 0.005; // s; live sounds start slightly ahead of the audio clock so they never start in the past
+/**
+ * Seconds a play whose recording is still being decoded may wait for it (sfx/samples.js `waitFor`): it is made again when the decode is
+ * done, if that is within this time; past it the play is made with the sound's fallback (its synthesized version, where it has one). A
+ * small group decodes in 12 to 103 ms (measured); the two large ones are decoded ahead, when what makes their sounds comes near.
+ */
+const FIRST_PLAY_LATE = 0.4;
 const VOICE_LINGER = 0.05; // s; a voice is released this long after its last scheduled sample
 const DROP_RELEASE = 0.04; // s; fade-out of a voice dropped by the voice cap
 const ATTACK_MIN = 0.002; // s; any shorter and a hard onset clicks
@@ -560,9 +567,10 @@ const SFX = {};
 /**
  * Command. Adds or replaces an effect. `extra` (all optional): range (blocks it carries, default MAX_DISTANCE; a ranged sound also arrives
  * late by the speed of sound), choke (group name: a new play of the group fades the group's last voice, so a held trigger does not stack
- * tails), duck (0..1: how far a play at full level pushes the ambience down).
+ * tails), duck (0..1: how far a play at full level pushes the ambience down). The crowd row of the name (sfx/mix.js MIX: share, poly,
+ * range) is merged last, so it holds whichever file registers the sound and whenever.
  */
-const sfx = (name, run, wet = 0, trim = 1, extra = {}) => { SFX[name] = {run, wet, trim, ...extra}; };
+const sfx = (name, run, wet = 0, trim = 1, extra = {}) => { SFX[name] = {run, wet, trim, ...extra, ...MIX[name]}; };
 
 for (const mat of Object.keys(MATERIALS)) {
   for (const mode of Object.keys(MODES)) sfx(`${mode}_${mat}`, v => matSound(v, mat, mode), MATERIALS[mat].wet || 0);
@@ -1927,12 +1935,15 @@ export function createAudio({context = null, seed = null, dynamics = true, fadeS
    *
    * @param {string} name - one of `audio.names`; unknown names throw
    * @param {object} [o] - {x, y, z: world position (positional when x is given), volume = 1, pitch = 1}
+   * @param {{late: boolean}|null} [held] - internal: the play is the second try of a play held back for a decode (`holdPlay`); late = it
+   *   waited FIRST_PLAY_LATE, so the run plays its fallback if the recording is still missing
    */
-  function play(name, o = {}) {
+  function play(name, o = {}, held = null) {
     const def = SFX[name];
     if (!def && !libraryLoaded) return; // the effect library is still arriving (it starts loading at boot, before any click can unlock audio)
     if (!def) throw new Error(`audio.play: unknown sound "${name}"`);
     if (!isLive()) return;
+    if (!held && def.share !== undefined && rand() >= def.share) return; // a crowd sound: only this share of plays is heard (sfx/mix.js); a held play already passed
     const t = now();
     let level = (o.volume ?? 1) * def.trim, cutoff = 0, pan = 0, dist = 0;
     if (o.x !== undefined) {
@@ -1950,6 +1961,11 @@ export function createAudio({context = null, seed = null, dynamics = true, fadeS
     if (level < MIN_AUDIBLE) return;
     sweepVoices(t);
     const live = voices.filter(v => !v.dropping);
+    if (def.poly) { // copies of one sound together are capped (sfx/mix.js says why); the nearest win
+      const same = live.filter(v => v.name === name), {play: room, drop} = crowdVerdict(same.map(v => v.level), level, def.poly);
+      if (!room) return;
+      if (drop >= 0) dropVoice(same[drop], t);
+    }
     if (live.length >= MAX_VOICES) {
       const quietest = live.reduce((a, b) => (b.level < a.level ? b : a)); // ties keep the older one
       if (quietest.level > level) return; // everything playing is louder than this one
@@ -1965,9 +1981,15 @@ export function createAudio({context = null, seed = null, dynamics = true, fadeS
       chokeOut: null, keep: 0, // a choke group's voice: layers sent to `chokeOut` fade when the next play of the group starts; `keep` = end of the rest
     };
     v.end = v.t;
+    v.noWait = held?.late ?? false;
     const nodes = [head];
     if (def.choke) { v.chokeOut = ctx.createGain(); v.chokeOut.connect(head); nodes.push(v.chokeOut); }
     def.run(v);
+    if (v.wait) { // a recording of the sound is being decoded: nothing of this voice reaches the mix (head is not connected); the play is made again
+      for (const n of nodes) n.disconnect();
+      holdPlay(name, o, v.wait);
+      return null;
+    }
     let tail = head;
     const chain = node => { tail.connect(node); nodes.push(node); tail = node; };
     const lowpassHz = cutoff ? Math.min(cutoff, v.lowpass || cutoff) : v.lowpass;
@@ -1976,11 +1998,27 @@ export function createAudio({context = null, seed = null, dynamics = true, fadeS
     tail.connect(bus.sfx);
     if (def.wet) { const w = ctx.createGain(); w.gain.value = def.wet; tail.connect(w); w.connect(bus.sfxWet); nodes.push(w); }
     if (dynamicReverb) { const s = ctx.createGain(); s.gain.value = (def.wet || SPACE_SEND) * (o.reverb ?? 1) * v.send; tail.connect(s); s.connect(bus.spaceWet); nodes.push(s); } // the room decides how much of it comes back
-    const voice = {head, nodes, end: v.end, level, dropping: false, chokeGain: v.chokeOut, keep: v.keep};
+    const voice = {name, head, nodes, end: v.end, level, dropping: false, chokeGain: v.chokeOut, keep: v.keep};
     voices.push(voice);
     if (def.choke) { const last = chokes.get(def.choke); if (last && last.end > v.t) stopVoice(last, v.t); chokes.set(def.choke, voice); }
     if (def.duck) duckAmbience(def.duck * Math.min(1, level), v.t);
     return voice;
+  }
+
+  /**
+   * Command. Holds back a play whose recording is being decoded and makes it again once: when the decode is done (the recording plays, late
+   * by the decode time), or after FIRST_PLAY_LATE seconds if it is not done by then (the sound's fallback plays). A decode that fails
+   * rejects `decode` unhandled: the error reaches the console, and the late try plays the fallback.
+   *
+   * @param {string} name
+   * @param {object} o - the options of the play
+   * @param {Promise} decode - the decode of the missing group (sfx/samples.js wantGroup)
+   */
+  function holdPlay(name, o, decode) {
+    let done = false;
+    const again = late => { if (!done) { done = true; play(name, o, {late}); } };
+    decode.then(() => again(false));
+    setTimeout(() => again(true), FIRST_PLAY_LATE * 1000);
   }
 
   /**
@@ -2164,7 +2202,7 @@ export function createAudio({context = null, seed = null, dynamics = true, fadeS
     if (ctx === null) {
       ctx = virtual ? context : new (window.AudioContext || window.webkitAudioContext)({latencyHint: "interactive"});
       kit = buildKit(ctx, rand);
-      if (!virtual) loadSfxLibrary().then(lib => lib.loadSamples(ctx)); // recorded effects: until they are decoded the synthesized versions play (a failure rejects loudly, in the console)
+      if (!virtual) loadSfxLibrary().then(lib => lib.loadSamples(ctx)); // recorded effects: the first-seconds groups, then the small ones; a play that needs one still decoding waits for it (sfx/samples.js; a failure rejects loudly, in the console)
       bus = buildGraph();
       applyVolumes(true);
     }

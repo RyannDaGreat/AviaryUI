@@ -22,7 +22,7 @@ import {lifeKind, headingTo} from "../alive/lifefind.js";
 import {newStall, deliver, sell, nearestStall, whatToBuy, stallOffers, stockLine, displayList, makesLine} from "./economy.js";
 import {newSearch, stepSearch, standSpot, clearWalk, occupationAt} from "./find.js";
 import {ensureGear, boxGroup, goodBoxes, lightGear, aimLine} from "./gear.js";
-import {poseOf, applyPose, contactsBetween, waterTilt, breath, BODY_PIVOT_Y} from "./poses.js";
+import {poseOf, applyPose, contactsBetween, waterTilt, breath, sinkTo} from "./poses.js";
 import {Tags, TAG_POOL} from "./tags.js";
 import {bookOf} from "./books.js";
 import {gnomeName} from "../alive/villages.js";
@@ -545,7 +545,7 @@ export class Jobs {
     if (Math.hypot(b.x - p.x, b.z - p.z) > ANIM_RANGE) return;
     if (job.act) { applyPose(P, poseOf(job.act, t, dur, {carry: job.carry}), job.gear, set, now); job.shown = job.act; job.posed = true; if (job.act === "cast" && P.g_string?.visible) aimLine(P); } // `shown` remembers that the act showed its tool
     else {
-      if (job.posed) { P.body.position.y = BODY_PIVOT_Y; job.posed = false; } // up from a kneel
+      if (job.posed) { sinkTo(P, 0); job.posed = false; } // up from a kneel
       const pose = poseOf(null, 0, 0, {carry: job.carry});
       if (job.carry) set("armL", ...pose.armL);
       if (job.shown !== job.carry) { for (const n of job.gear) { const on = pose.show.includes(n); P[`g_${n}`].visible = on; P[`g_${n}`].rotation.x = pose.tilt[n] ?? 0; } job.shown = job.carry; } // the gear parts only change when what is carried changes

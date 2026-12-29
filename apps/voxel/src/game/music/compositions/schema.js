@@ -4,12 +4,16 @@
  *
  *   {id: "meadow/first-light", title, theme, pool: "day"|"night", moods: ["dawn"], bpm, beatsPerBar, key: {tonic: "D", mode: "major"},
  *    form: [{name: "intro", beat: 0, bars: 4}, ...],
- *    tracks: [{name, instrument, pan, level, reverb, notes: [{beat, dur, pitch, vel, lyric?, ph?}]}]}
+ *    tracks: [{name, instrument, pan, level, reverb, filter?, delay?, wobble?, notes: [{beat, dur, pitch, vel, lyric?, ph?}]}]}
  *
  * Times are in BEATS from the start of the song (a quarter note is one beat); `pitch` is a MIDI note number; `vel` is 0..1. A track of the instrument
  * "voice" is sung: every note has `lyric` (one syllable) and `ph` (its ARPAbet phonemes, [] for a held syllable written "_"). `level` is the track's
  * trim in dB (the renderer peak-normalizes every instrument stem before mixing, so `level` is the loudness of the track's loudest note relative to the other tracks' loudest notes; velocities still shape the track's own dynamics) and `reverb` its send to the room (0..1), `pan` is -1 (left) to 1 (right). The renderer (tools/music/compose_render.mjs) plays every other instrument with a
  * sampled sound bank (GM program from INSTRUMENTS) and the sung tracks with the Penguin Voice of Penguin Beats.
+ *
+ * Optional track effects (applied by tools/music/master.py before the room): `filter` a low-pass cutoff in Hz, or automation
+ * [[beat, hz], ...] that moves it (a slow opening sweep, a muffled verse); `delay` {send 0..1, beats, feedback 0..<0.95} a tempo echo
+ * whose repeats grow darker and alternate left/right; `wobble` 0..1 tape pitch drift (0.3 is a gentle old-cassette sway).
  *
  * Node-safe: no browser globals.
  */
@@ -19,8 +23,14 @@ export const INSTRUMENTS = {
   piano: 0, "bright-piano": 1, "electric-piano": 4, celesta: 8, glockenspiel: 9, "music-box": 10, vibraphone: 11, marimba: 12, "tubular-bells": 14,
   accordion: 21, harmonica: 22, "nylon-guitar": 24, "steel-guitar": 25, "acoustic-bass": 32, "fretless-bass": 35, violin: 40, viola: 41, cello: 42, contrabass: 43,
   pizzicato: 45, harp: 46, timpani: 47, strings: 48, "slow-strings": 49, choir: 52, "voice-oohs": 53, horn: 60, trumpet: 56, trombone: 57, oboe: 68, bassoon: 70, clarinet: 71,
-  flute: 73, recorder: 74, "pan-flute": 75, ocarina: 79, "warm-pad": 89, "bowed-pad": 92, "halo-pad": 94, fiddle: 110, bagpipe: 109, "steel-drums": 114, voice: null,
+  flute: 73, recorder: 74, "pan-flute": 75, ocarina: 79, "warm-pad": 89, "bowed-pad": 92, "halo-pad": 94, fiddle: 110, bagpipe: 109, "steel-drums": 114,
+  "harpsichord": 6, "xylophone": 13, "dulcimer": 15, "church-organ": 19, "reed-organ": 20, "tremolo-strings": 44, "synth-strings": 50, "brass-section": 61, "english-horn": 69, "piccolo": 72, "blown-bottle": 76, "shakuhachi": 77, "whistle": 78, "new-age-pad": 88, "space-voice": 91, "sweep-pad": 95, "crystal": 98, "atmosphere": 99, "echo-drops": 102, "sitar": 104, "banjo": 105, "shamisen": 106, "koto": 107, "kalimba": 108,
+  voice: null,
 };
+/** The audible range a filter cutoff may take, Hz (a hard limit: a cutoff outside hearing, or above half the 48 kHz render rate, breaks the filter design). */
+const CUTOFF_HZ = [20, 20000];
+/** Echo feedback must stay under this: at 0.95 and above the repeats ring for minutes and the echo tail is cut off at the song's end (master.py echo). */
+const MAX_FEEDBACK = 0.95;
 /** The note names of a pitch class, sharps. */
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
@@ -91,6 +101,7 @@ export function validateSong(song) {
     names.add(track.name);
     if (!(track.instrument in INSTRUMENTS)) fail(`${at}: unknown instrument "${track.instrument}" (use ${Object.keys(INSTRUMENTS).join(", ")})`);
     for (const f of ["pan", "level", "reverb"]) if (typeof track[f] !== "number") fail(`${at}: ${f} must be a number`);
+    checkEffects(track, why => fail(`${at}: ${why}`));
     if (!Array.isArray(track.notes) || !track.notes.length) fail(`${at}: no notes`);
     track.notes.forEach((n, i) => {
       const note = `${at} note ${i} (beat ${n.beat})`;
@@ -101,6 +112,33 @@ export function validateSong(song) {
     });
   }
   return song;
+}
+
+/**
+ * Pure function. Calls `fail` with the first mistake in a track's optional effects (filter, delay, wobble); a track without them passes.
+ *
+ * @param {object} track - a composition track
+ * @param {(why: string) => never} fail - throws
+ * @example checkEffects({filter: [[0, 400], [16, 3000]], delay: {send: 0.3, beats: 0.75, feedback: 0.4}, wobble: 0.2}, e => { throw new Error(e); }) // undefined
+ * @example checkEffects({filter: 5}, e => { throw new Error(e); }) // throws "filter 5 Hz is outside 20..20000"
+ */
+export function checkEffects(track, fail) {
+  const hz = v => { if (!(v >= CUTOFF_HZ[0] && v <= CUTOFF_HZ[1])) fail(`filter ${v} Hz is outside ${CUTOFF_HZ[0]}..${CUTOFF_HZ[1]}`); };
+  if (track.filter != null) {
+    if (typeof track.filter === "number") hz(track.filter);
+    else if (!Array.isArray(track.filter) || !track.filter.length) fail("filter must be Hz or a list of [beat, hz]");
+    else track.filter.forEach(([beat, v], i) => {
+      if (!(beat >= 0) || (i && beat < track.filter[i - 1][0])) fail(`filter point ${i}: beats must be 0 or more and in order`);
+      hz(v);
+    });
+  }
+  const d = track.delay;
+  if (d != null) {
+    if (!(d.send >= 0 && d.send <= 1)) fail(`delay send ${d.send} is not in 0..1`);
+    if (!(d.beats > 0)) fail(`delay beats ${d.beats} must be above 0`);
+    if (!(d.feedback >= 0 && d.feedback < MAX_FEEDBACK)) fail(`delay feedback ${d.feedback} is not in 0..<${MAX_FEEDBACK}`);
+  }
+  if (track.wobble != null && !(track.wobble >= 0)) fail(`wobble ${track.wobble} must be 0 or more`);
 }
 
 /**

@@ -16,7 +16,7 @@ import {stormsNear, stageStorm, tornadoWindIn, tornadoGale, STORM_COUNTRY, SUPER
 import {Funnels} from "./funnel.js";
 import {SPECTATOR} from "../spectator.js";
 import {skyState} from "../render.js";
-import {BIOMES} from "../biomes.js";
+import {BIOMES, BIOME} from "../biomes.js";
 
 /** How far from the player storms are looked for (blocks): the weather map's reach (48 cells of 64 blocks around the player). */
 const VIEW_RADIUS = 1500;
@@ -55,7 +55,7 @@ export class StormRun {
   /** @param {object} weather - the Weather (game, model, clock) */
   constructor(weather) {
     this.w = weather; this.funnels = new Funnels(weather.g.renderer.scene);
-    this.biomeFn = (x, z) => this.w.g.world.terrain.biomeAt(Math.floor(x), Math.floor(z)); // one function for the life of the run: storms.js memoises the paths per function
+    this.biomeFn = (x, z) => (this.w.stormCountry?.(x, z) ? BIOME.FLATS : this.w.g.world.terrain.biomeAt(Math.floor(x), Math.floor(z))); // a world may name its own storm country (Weather.stormCountry) // one function for the life of the run: storms.js memoises the paths per function
     this.reset();
   }
 
@@ -69,7 +69,7 @@ export class StormRun {
   toJSON() { return this.staged; }
 
   /** Query. Whether this world has storms: the home world only (`Weather.kinds` is null there). */
-  get here() { return this.w.kinds === null; }
+  get here() { return this.w.kinds === null || !!this.w.stormCountry; }
 
   /** Query. The biome id at a point of this world. @param {number} x @param {number} z */
   biomeAt(x, z) { return this.biomeFn(x, z); }
@@ -89,10 +89,22 @@ export class StormRun {
    * @returns {object} the storm
    */
   stage(word, yaw) {
+    const b = this.w.g.player.body;
+    return this.stageAt(word, b.x, b.z, yaw);
+  }
+
+  /**
+   * Command. Makes a storm by hand that passes a given point (a town the sim sent a hazard to, a Play-god tool). Same rule as `stage`: it throws when there is no room in storm country.
+   *
+   * @param {string} word - "tornado" or "supercell"
+   * @param {number} x @param {number} z - the point the storm passes near
+   * @param {number} yaw - the way the storm comes from (it starts ahead of this heading); the player's yaw for a visit
+   * @returns {object} the storm
+   */
+  stageAt(word, x, z, yaw) {
     if (!STORM_WORDS.includes(word)) throw new Error(`storm: unknown storm "${word}" (use ${STORM_WORDS.join(", ")})`);
     if (!this.here) throw new Error("storm: this world has no storm country");
-    const b = this.w.g.player.body;
-    const s = stageStorm({x: b.x, z: b.z, facing: facingOf(yaw), t: this.w.t, tornado: word === "tornado"}, this.biomeFn);
+    const s = stageStorm({x, z, facing: facingOf(yaw), t: this.w.t, tornado: word === "tornado"}, this.biomeFn);
     this.staged.push(s);
     this.timer = 0; // look again now
     return s;
@@ -111,7 +123,7 @@ export class StormRun {
   /** Command. Looks at the storms near the player (and their ground height) and updates the fronts. */
   refresh() {
     const b = this.w.g.player.body, terrain = this.w.g.world.terrain;
-    this.list = stormsNear(this.w.seed, this.w.t, b.x, b.z, VIEW_RADIUS, this.biomeFn, this.staged);
+    this.list = stormsNear(this.w.seed, this.w.t, b.x, b.z, VIEW_RADIUS, this.biomeFn, this.staged, !this.w.stormCountry); // with a named storm country only the storms made by hand stand
     for (const s of this.list) if (s.tornado) s.ground = terrain.surfaceY(Math.floor(s.tornado.x), Math.floor(s.tornado.z));
     this.syncFronts();
   }

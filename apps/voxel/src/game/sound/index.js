@@ -28,12 +28,15 @@ import {slapbackEchoes} from "./echoes.js";
 import {blocks} from "../blocks.js";
 import {BIRDY, FROGGY, NO_CRICKETS, OWLISH, FALL_MIN, birdRate, humLevel, scanNear, scanSea, surfLevel} from "./scene.js";
 import {lifeless} from "../space/air.js";
+import {CREATURE_AHEAD, keepGroup, warmGroups} from "../sfx/samples.js"; // the large recorded groups, decoded ahead
 import {allows, worldIdOf} from "../universe/profiles.js"; // the World Profile: which sounds a world has (universe/profiles.js)
 
 /** Seconds between pushes of the environment to the audio graph (the graph glides between them). */
 const APPLY_PERIOD = 0.1;
 /** Seconds between near scans (fires, falls, glass), between sea scans, and between emitter updates. */
 const NEAR_PERIOD = 1, SEA_PERIOD = 2, EMITTER_PERIOD = 0.25;
+/** Seconds between looks at what is near for the large recorded groups (sfx/samples.js warmGroups): a creature walks a few blocks in that time, well inside CREATURE_AHEAD - MAX_DISTANCE. */
+const WARM_PERIOD = 1;
 /** Frames between the building of one more reverb impulse response during idle time. */
 const WARM_FRAMES = 20;
 /**
@@ -80,7 +83,7 @@ export class Soundscape {
   constructor(game) {
     this.g = game; this.tables = null; this.world = null; this.env = null; this.occ = null;
     this.rain = 0; this.rainSmooth = 0;
-    this.weaponWanted = false; this.acousticsFrame = -1; this.acousticsCache = null;
+    this.acousticsFrame = -1; this.acousticsCache = null;
     this.reset();
     game.chat.commands.register({
       name: "rainsound", usage: "/rainsound [0..1]", help: "Rain on the ground, leaves or the roof you stand under, 0 to 1 (0 = off). A stand-in until the world has weather.",
@@ -95,7 +98,7 @@ export class Soundscape {
 
   /** Command. Forgets all running parts (new world, or the audio context restarted). */
   reset() {
-    this.t = 0; this.applyTimer = 0; this.nearTimer = 0; this.seaTimer = 0; this.emitterTimer = 0; this.frames = 0; this.snap = true;
+    this.t = 0; this.applyTimer = 0; this.nearTimer = 0; this.seaTimer = 0; this.emitterTimer = 0; this.warmTimer = 0; this.frames = 0; this.snap = true;
     this.scene = {campfires: [], fall: {n: 0, x: 0, y: 0, z: 0}, glass: 0, sea: {count: 0, nearest: Infinity, dx: 0, dz: 0}};
     this.beds = {}; this.emitters = new Map(); this.next = {}; this.fired = {}; this.later = [];
     this.cover = NO_COVER; this.coverTimer = 0; // what covers the listener: {open, roof, leaf} from game.weather.coverAt
@@ -178,10 +181,11 @@ export class Soundscape {
     for (const e of this.emitters.values()) e.tick?.(now);
     this.runEvents(I, now);
     const held = g.interact.held;
-    if (!this.bodyWanted) { this.bodyWanted = true; audio.ready.then(lib => lib.wantGroup(I.ctx, "body")); } // eating and the voice (sfx/body.js), small and needed at once
-    if (!this.weaponWanted && (held?.kind === "gun" || held?.mil || held?.hold === "portalgun")) {
-      this.weaponWanted = true;
-      audio.ready.then(lib => { lib.wantGroup(I.ctx, "weapon"); lib.wantGroup(I.ctx, "arms"); });
+    this.warmTimer -= dt;
+    if (this.warmTimer <= 0) { // the large recorded groups: decoded before what makes their sounds can be heard, kept while it is near (sfx/samples.js)
+      this.warmTimer = WARM_PERIOD;
+      const creatures = g.mobs?.near([b.x, b.y, b.z], CREATURE_AHEAD).length ?? 0, gun = held?.kind === "gun" || !!held?.mil || held?.hold === "portalgun";
+      for (const group of warmGroups(creatures, gun)) keepGroup(group, I.ctx.currentTime);
     }
   }
 

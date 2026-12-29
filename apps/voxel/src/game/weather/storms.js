@@ -226,16 +226,17 @@ export function evaluate(s, t, ends) {
  * @param {object[]} [staged] - storms made by hand (`stageStorm`)
  * @returns {object[]} `evaluate` results, nearest first
  *
+ * @param {boolean} [natural] - false for a world whose storms are all made by hand (the Frontier: only the sim's own tornado hazard makes one)
  * @example stormsNear(1, 0, 0, 0, 2000, () => BIOME.DUNES).length // 0 (no storm country, no storms)
  */
-export function stormsNear(seed, t, x, z, radius, biomeAt, staged = []) {
+export function stormsNear(seed, t, x, z, radius, biomeAt, staged = [], natural = true) {
   const slot = Math.floor(t / SLOT), travel = LIFE[1] * SPEED[1], pad = radius + travel + SUPER_RADIUS;
   const out = [];
   const take = s => {
     const e = evaluate(s, t, trackEnds(s, biomeAt));
     if (e && Math.hypot(e.x - x, e.z - z) <= radius + SUPER_RADIUS) out.push(e);
   };
-  for (let cz = Math.floor((z - pad) / CELL); cz <= Math.floor((z + pad) / CELL); cz++) {
+  for (let cz = Math.floor((z - pad) / CELL); natural && cz <= Math.floor((z + pad) / CELL); cz++) {
     for (let cx = Math.floor((x - pad) / CELL); cx <= Math.floor((x + pad) / CELL); cx++) { const s = cellPick(seed, cx, cz, slot, biomeAt); if (s) take(s); }
   }
   for (const s of staged) take(s);

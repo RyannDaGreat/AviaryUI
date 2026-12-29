@@ -38,12 +38,14 @@
   import {headline, reportText} from "../game/hangwatch/report.js";
   import {bindingLabel, chordOf} from "../game/input.js";
   import Hud from "./Hud.svelte";
+  import FrontierTime from "./FrontierTime.svelte"; // the Frontier's date, speed and time buttons (game/frontier/world/)
   import ItemTip from "./ItemTip.svelte";
   import {lookup, closeLookup} from "./itemtip.svelte.js";
   import {showInGuide, showJournal} from "./guidenav.svelte.js";
   import {planView, closePlan} from "./planview.svelte.js";
   import VgHint from "./VgHint.svelte";
   import SignHint from "./SignHint.svelte";
+  import FrontierDock from "./FrontierDock.svelte"; // the Frontier demo's name plate and story buttons (game/frontier/world/storydesk.js)
   import Captions from "./Captions.svelte"; // the overseer of the test facility (game/testlab/)
   import WeaponWheel from "./WeaponWheel.svelte";
   import ArenaBoard from "./ArenaBoard.svelte";
@@ -85,8 +87,9 @@
   let theme = $state(params.get("theme") ?? "dark");
   let family = $state(params.get("family") ?? "loam");
   let playing = $state(false);
+  let frontierOn = $state(false); // a Frontier demo is running (its runtime tells: game/frontier/world/runtime.js); the story window and its key exist only then
   /** Sound a dialog makes when it opens (null = none: the thing that opened it already made one); the others make `ui_open`. */
-  const DIALOG_SOUND = {pack: "pack_open", book: "book_open", note: "page_flip", crate: null, trade: null, townboard: null, frontiertown: null, gatedial: null, elevator: null, talk: null};
+  const DIALOG_SOUND = {pack: "pack_open", book: "book_open", note: "page_flip", crate: null, trade: null, townboard: null, frontiertown: null, frontierstories: null, frontierperson: null, gatedial: null, elevator: null, talk: null};
   const DIALOG_SOUND_VOLUME = 0.5;
   /** Volume of the click of a button. */
   const CLICK_VOLUME = 0.5;
@@ -387,6 +390,7 @@
     {id: "new", label: "New world", group: "World", icon: "mdi:earth-plus", run: () => newWorld()},
     {id: "open", label: "Open world file", group: "World", icon: "mdi:folder-open", keys: ["Mod", "O"], run: openFile, when: ctx => !ctx.locked},
     {id: "save", label: "Save world to file", group: "World", icon: "mdi:content-save", keys: ["Mod", "S"], enabled: ctx => ctx.playing, run: saveFile, when: ctx => !ctx.locked},
+    {id: "frontier-stories", label: "Frontier: towns and stories", hint: "Stories", group: "World", icon: "mdi:book-open-page-variant", keys: ["Shift", "J"], run: () => openDialog("frontierstories", {tab: "towns"}), enabled: ctx => ctx.playing && frontierOn, palette: true},  // ui/FrontierStories.svelte
     {id: "locate", label: "Find: guide me to a place", hint: "Find", group: "World", icon: "mdi:map-search", keys: ["O"], run: () => { if (playing) openDialog("locate"); }, enabled: ctx => ctx.playing, palette: true},
     {id: "places", label: "Warp: teleport to any place or player", hint: "Warp", group: "World", icon: "mdi:map-marker-star", keys: ["J"], run: openPlaces, palette: true},
     {id: "online", label: "Play online", group: "World", icon: "mdi:account-multiple", run: () => openDialog("online"), when: ctx => !ctx.locked},
@@ -473,6 +477,8 @@
     game.on("open-station", () => openDialog("pack", {tab: "pack"}));  // a station only changes what the crafting list can make (it reads the stations in reach)
     game.on("open-crate", c => openDialog("crate", {crate: c}));
     game.on("trade", t => openDialog("trade", t));
+    game.on("frontier-ui", on => { frontierOn = on; });
+    game.on("frontier-person", d => openDialog("frontierperson", d)); // right click on a resident of the Frontier demo (frontier/world/runtime.js talk)
     game.on("frontier-town", t => openDialog("frontiertown", t)); // a town of the Frontier demo (game/frontier/world/runtime.js)
     game.on("townboard", t => openDialog("townboard", t)); // the notice board of a settlement (shops/runtime.js openBoard)
     game.on("gatedial", () => openDialog("gatedial")); // the dial panel of a Gate Dialer (gates/runtime.js use)
@@ -681,8 +687,10 @@
     {#if rotateHint && hud && !hud.loading && !dialog}<div class="rotate-hint" role="status"><iconify-icon icon="mdi:phone-rotate-landscape"></iconify-icon><span>Turn the phone sideways for more room.</span><button class="icon-button theme-control" type="button" aria-label="Dismiss" onclick={() => rotateHintDismissed = true}><iconify-icon icon="mdi:close"></iconify-icon></button></div>{/if}
     {#if playing && hud && !hud.loading && sheet}<Hud {hud} {sheet} reloadKey={bindingLabel(bindings.sprint ?? "KeyR")} onselect={i => { game.inventory.selected = i; }} oncopyreport={() => game.copyPerfReport()} onsavereport={() => game.savePerfReport()} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<Waypoint {game} />{/if}
+    {#if playing && hud && !hud.loading && !hud.photo}<FrontierTime {game} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<VgHint hint={vgHint} searching={vgSearching} />{#if !dialog}<SignHint hint={signHint} />{/if}{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<Captions {game} />{/if}
+    {#if playing && hud && !hud.loading && !hud.photo && !dialog}<FrontierDock {game} onopen={(tab, data) => openDialog("frontierstories", {tab, ...data})} />{/if}
     {#if playing && hud && !hud.loading && hud.wheel && sheet}<WeaponWheel wheel={hud.wheel} {sheet} />{/if}
     {#if playing && hud && !hud.loading && hud.arena}<ArenaBoard arena={hud.arena} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<NetOverlay net={netState} />{/if}
@@ -731,6 +739,8 @@
 {#if dialog === "trade" && game && sheet}{#await import("./Trade.svelte") then {default: Trade}}<Trade bind:this={tradeRef} {game} {sheet} offers={dialogData.offers} shop={dialogData.shop} card={dialogData.card} readables={dialogData.readables} ontalk={dialogData.talkWith ? () => game.talks.open(dialogData.talkWith) : null} onclose={closed} />{/await}{/if}
 {#if dialog === "townboard" && game}{#await import("./TownBoard.svelte") then {default: TownBoard}}<TownBoard bind:this={townBoardRef} {game} boardId={dialogData.id} onclose={closed} />{/await}{/if}
 {#if dialog === "frontiertown" && game}{#await import("./FrontierTown.svelte") then {default: FrontierTown}}<FrontierTown game={game} townId={dialogData.town} tab={dialogData.tab} onclose={closed} />{/await}{/if}
+{#if dialog === "frontierstories" && game}{#await import("./FrontierStories.svelte") then {default: FrontierStories}}<FrontierStories {game} tab={dialogData.tab} person={dialogData.person} town={dialogData.town} onclose={closed} />{/await}{/if}
+{#if dialog === "frontierperson" && game}{#await import("./FrontierPerson.svelte") then {default: FrontierPerson}}<FrontierPerson {game} data={dialogData} onclose={closed} onstory={id => openDialog("frontierstories", {tab: "person", person: id})} />{/await}{/if}
 {#if dialog === "gatedial" && game}{#await import("./GateDial.svelte") then {default: GateDial}}<GateDial bind:this={gateDialRef} {game} onclose={closed} />{/await}{/if}
 {#if dialog === "elevator" && game}{#await import("./Elevator.svelte") then {default: Elevator}}<Elevator bind:this={elevatorRef} floors={dialogData.floors} pick={dialogData.pick} onclose={closed} />{/await}{/if}
 {#if dialog === "cabinet" && game}{#await import("./Cabinet.svelte") then {default: Cabinet}}<Cabinet bind:this={cabinetRef} cabinet={dialogData} onclose={closed} />{/await}{/if}

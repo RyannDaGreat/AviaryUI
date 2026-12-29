@@ -1,5 +1,5 @@
 /**
- * The Frontier demo world: an Age whose towns, roads and people come from a Frontier economy sim (frontier/v3) pre-simulated to year
+ * The Frontier demo world: an Age whose towns, roads and people come from a Frontier economy sim (frontier/v7 by default, v3 and v6 by `?sim=`) pre-simulated to year
  * 100. Plain data shared by the generator (world workers), the Ages catalog, the runtime and the demos, so it holds no DOM or three.js code.
  *
  * Glossary: sim = the Frontier economy simulation (frontier/<iteration>/); plan = the block-space layout of the sim's towns and roads
@@ -7,10 +7,10 @@
  * the player can watch it (simworker.js). Every name and number here is invented and not approved by owner.
  */
 /** The sim the demo shows: iteration id (frontier/index.js), seed, and how many years are simulated before the world opens. */
-export const DEMO = {iteration: "v3", seed: "frontier-6", years: 100};
+export const DEMO = {iteration: "v7", seed: "frontier-6", years: 100};
 
-/** The iterations the demo can show: those whose snapshot has the demo's view fields (buildings, road segments, people). The first is the default. */
-export const SIM_CHOICES = ["v3", "v6", "v7"];
+/** The iterations the demo can show: those whose snapshot has the demo's view fields (buildings, road segments, people). The default is DEMO.iteration (v7: the newest). */
+export const SIM_CHOICES = ["v3", "v6", "v7", "v8"];
 
 /**
  * Pure function. The base seed of the Frontier world for a sim: the sim id itself, so the one setting that picks the sim also picks the plan the terrain is drawn from
@@ -18,7 +18,7 @@ export const SIM_CHOICES = ["v3", "v6", "v7"];
  * @param {string} baseSeed - the part of "age:frontier:<base>" after the id
  * @returns {string} a SIM_CHOICES id; any other base seed (the old fixed "penguin") is the default sim, as before when the base seed did not change the world
  * @example simOfSeed("v6") // "v6"
- * @example simOfSeed("penguin") // "v3"
+ * @example simOfSeed("penguin") // "v7"
  */
 export const simOfSeed = baseSeed => (SIM_CHOICES.includes(baseSeed) ? baseSeed : DEMO.iteration);
 
@@ -36,7 +36,8 @@ export const foundedOf = search => new URLSearchParams(search).get("founded") !=
  * @param {string} search - location.search
  * @returns {string}
  * @example simIdOf("?demo=frontier&sim=v6") // "v6"
- * @example simIdOf("?demo=frontier") // "v3"
+ * @example simIdOf("?demo=frontier") // "v7"
+ * @example simIdOf("?demo=frontier&sim=v3") // "v3"
  */
 export function simIdOf(search) {
   const id = new URLSearchParams(search).get("sim") ?? DEMO.iteration;
@@ -44,15 +45,15 @@ export function simIdOf(search) {
   return id;
 }
 
-/** Where the player arrives: in the lane east of Coldfield's middle (the biggest town of the demo seed), looking north up it to the square and its signs. */
-export const START = {spawn: [548.5, 41, 472.5], yaw: 0};
+/** Where the player arrives: on the east street of Coldfield (the biggest town of the demo seed), looking west along it to the square and its signs. */
+export const START = {spawn: [550.5, 41, 450.5], yaw: Math.PI / 2};
 
 /**
  * The Age row (the shape ages/catalog.js uses). `frontier` routes the terrain to frontier/world/terrain.js. The look's clock is not
  * used: the runtime hands the sky the sim's own time of day (runtime.js timeOfDay).
  */
 export const FRONTIER_AGE = {
-  id: "frontier", name: "The Frontier", frontier: true, cover: "#6a7a4a", trim: "#e0c890", music: "age", fauna: [],
+  id: "frontier", name: "The Frontier", frontier: true, placeMusic: true /* the music follows the place (town, meadow, forest, rain...), not the one Age theme: music/rules.js */, cover: "#6a7a4a", trim: "#e0c890", music: "age", fauna: [],
   look: {time: 0.3, rate: 1, zenith: [0.36, 0.56, 0.86], horizon: [0.78, 0.84, 0.9], mix: 0.85, fog: 1, mist: 0.2, sunTilt: 0.4, light: [1, 0.97, 0.92]},
   blurb: "A hundred years of a living frontier: towns that grew from camps, roads still being laid, and the people who work them.",
   pages: [

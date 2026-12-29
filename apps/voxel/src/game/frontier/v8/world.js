@@ -4,9 +4,12 @@ import {hashString, rand, mix} from "./rng.js";
 import {townName, givenName, familyName} from "./names.js";
 import {startPop} from "./econ.js";
 import {startBeliefs} from "./mind.js";
+import {inheritBeliefs} from "./beliefs.js";
+import {startTaste} from "./taste.js";
+import {KINDS} from "./activity.js";
 import {traitsOf, orientationOf, likesOf, valuesOf, mutual} from "./identity.js";
-import {GOODS, G, GOOD, JOBS, J, Q, DAYS_PER_YEAR, START_COIN, ADULT_AGE, CH, DEATH_BASE, DEATH_AGE, MARRY_GAP, FERTILE, HOUSE_BEDS,
-  BASE_PLOTS, RING_PLOTS, SEG_BLOCKS, TREASURY_PER_HEAD, MUSIC_TRAIT_P, USE_FLOOR, FOOD_WORKS, WORKS_START_YEARS, MIND} from "./data.js";
+import {BASE_SKILLS, GOODS, G, GOOD, JOBS, J, Q, DAYS_PER_YEAR, START_COIN, ADULT_AGE, CH, DEATH_BASE, DEATH_AGE, MARRY_GAP, FERTILE, HOUSE_BEDS,
+  BASE_PLOTS, RING_PLOTS, SEG_BLOCKS, TREASURY_PER_HEAD, MUSIC_TRAIT_P, USE_FLOOR, FOOD_WORKS, WORKS_START_YEARS, MIND, ID} from "./data.js";
 
 /** Side of the finite world in blocks (owner: the Frontier world is FINITE); sites keep TOWN_GAP apart. */
 export const WORLD_SIZE = 2400;
@@ -54,7 +57,7 @@ export function createWorld(seedText, options = {}) {
   // outside: coin newcomers brought from beyond the frontier, as a negative balance, so all coin (moneyOf) stays constant
   const w = {version: 3, seedText: String(seedText), seed, day: 0, nextNpc: 0, towns: [], edges: [], npcs: [], caravans: [], camps: [], orders: [], nextOrder: 0,
     sites: [], events: [], books: [], ledger: {produced: zeros(GOODS.length), used: zeros(GOODS.length), spoiled: zeros(GOODS.length)},
-    stats: {births: 0, deaths: 0, starved: 0}, forced: [], lastFound: -999, outside: 0, start: couple ? "couple" : "towns"};
+    stats: {births: 0, deaths: 0, starved: 0}, acts: {kinds: zeros(KINDS.length), rain: [0, 0, 0, 0]}, forced: [], lastFound: -999, outside: 0, start: couple ? "couple" : "towns"};
   const spots = placeSpots(seed, Math.round(mapTowns * (1 + FREE_SITES_PER_TOWN)));
   if (spots.length < nTowns) throw new Error("frontier v3: only " + spots.length + " town sites fit for " + nTowns + " towns");
   const biomes = biomeOrder(seed, spots.length, nTowns);
@@ -202,17 +205,19 @@ export function newNpc(w, townId, sex, age, fam, mother, father) {
   const tr = traitsOf(w.seed, id, mom && dad ? mom.tr : null, mom && dad ? dad.tr : null), orient = orientationOf(w.seed, id, sex);
   const taste = likesOf(w.seed, id, [...(mom ? mom.likes : []), ...(dad ? dad.likes : [])]);
   const n = {id, name: givenName(w.seed, id, orient.gender === "x" ? sex : orient.gender), fam, sex, born: w.day - Math.round(age * DAYS_PER_YEAR), town: townId, alive: true,
-    job: J.idle, skill: zeros(JOBS.length), musical: (traits % 1000) / 1000 < MUSIC_TRAIT_P, 
+    job: J.idle, skill: zeros(JOBS.length), base: zeros(BASE_SKILLS.length), musical: (traits % 1000) / 1000 < MUSIC_TRAIT_P, 
     // v8 identity (identity.js): traits, values, calling (a trade or -1), gender and attraction, likes; family group; loved people and defining memories (mind.js keeps them)
     values: valuesOf(w.seed, id, tr), calling: taste.calling, likes: taste.likes, gender: orient.gender, orient: orient.orient, attract: orient.attract, queer: orient.queer,
-    line: dad ? dad.line : mom ? mom.line : id, loved: [], defining: [], guardian: -1, projects: [], finished: [], mastered: [],
+    line: dad ? dad.line : mom ? mom.line : id, loved: [], defining: [], guardian: -1, timeShare: 1, joy: ID.act.joyRef, company: ID.act.companyRef, blocks: zeros(KINDS.length), week: [], together: {}, rainDay: -1e9, activity: null, projects: [], finished: [], mastered: [], chores: -1, termed: false, term: null, leftHome: false,
     coin: age >= ADULT_AGE ? START_COIN : 0, spouse: -1, mother, father, kids: [], hungry: 0, health: 1, away: -1, trip: -1,
     reading: -1, bookProgress: 0, milestone: -1, died: -1, cause: "", hunger: 0, fear: 0, fearEvent: -1,
     // v6 mind (mind.js): traits, control group, beliefs (pay per job, towns, roads), why a belief changed, ties, memories, plan, own tools
     tr,
     naive: rand(w.seed, CH.mind, id, 0, 0) < MIND.naive, bp: [], bp0: [], bt: {}, br: {}, why: {}, ties: {}, mem: [], plan: null, tool: 0,
-    pt: 0, earned: 0, workDays: 0, jobSince: -1e9, conf: [], debts: {}, goal: null, need: null, taught: 0, asked: {}, side: null, finer: null, lastLoss: -1, fireDay: -1, reason: -1, home: -1, homeTown: -1, bed: -1, head: -1, outside: false, camp: -1, origin: -1, joinEv: -1, brokeEv: -1, debtEv: -1, know: [], grown: false, jobBefore: -1, joinWhy: -1, selfShare: 0};
+    pt: 0, earned: 0, workDays: 0, jobSince: -1e9, conf: [], debts: {}, goal: null, need: null, taught: 0, asked: {}, side: null, finer: null, wonder: null, lastLoss: -1, fireDay: -1, reason: -1, home: -1, homeTown: -1, bed: -1, head: -1, outside: false, camp: -1, origin: -1, joinEv: -1, brokeEv: -1, debtEv: -1, know: [], grown: false, jobBefore: -1, joinWhy: -1, selfShare: 0};
   startBeliefs(w, n, w.towns[townId]);
+  if (mom || dad) inheritBeliefs(n, [mom, dad].filter(Boolean)); // v8 item 5: a baby takes over the household's beliefs at ID.familyShare of their confidence
+  startTaste(w, w.towns[townId], n, [mom, dad].filter(Boolean));
   w.npcs.push(n);
   return n;
 }

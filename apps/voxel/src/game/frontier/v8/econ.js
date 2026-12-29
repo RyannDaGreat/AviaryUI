@@ -1,15 +1,17 @@
 // Frontier v4 (copied from v3; v4 adds the blight factor) production function, shared by world creation (starting size) and the day step (job board, work).
 import {G, JOBS, JOB, SITE_K, POOR_SITE, WORKPLACE_MULT, WORKPLACE_SLOTS, TOOL_BONUS, GOOD, MEALS, GOODS_RICH_POWER, GOODS_SITES, GOODS_SITE_K, GUILD_GAIN,
-  GUILD_HALF, GUILD_JOBS, FOOD_WORKS} from "./data.js";
+  GUILD_HALF, GUILD_JOBS, FOOD_WORKS, ID} from "./data.js";
 
 /**
- * Pure function. Site yield factor of a job in a town: richness (at least POOR_SITE), raised to GOODS_RICH_POWER on forest, stone and ore sites; 1 for workshop jobs.
+ * Pure function. Site yield factor of a job in a town: richness (0 under SITE_MIN: no such site, no such work; else at least POOR_SITE), raised to GOODS_RICH_POWER on forest, stone and ore sites; 1 for workshop jobs.
  * @example richness({res: {forest: 0.3}}, J.woodcutter) // 0.09
+ * @example richness({res: {fish: 0.02}}, J.fisher) // 0
  * @example richness({res: {fertile: 0.3}}, J.farmer) // 0.3
  */
 export function richness(t, j) {
   const site = JOB[JOBS[j]].site;
   if (!site) return 1;
+  if (t.res[site] < ID.siteMin) return 0;
   const r = Math.max(POOR_SITE, t.res[site]);
   return GOODS_SITES.includes(site) ? r ** GOODS_RICH_POWER : r;
 }

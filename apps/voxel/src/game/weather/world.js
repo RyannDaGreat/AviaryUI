@@ -18,6 +18,9 @@ import {clamp} from "../noise.js";
 const homeBiome = key => { const id = BIOMES.findIndex(b => b?.key === key); if (id < 0) throw new Error(`weather: no home biome "${key}"`); return id; };
 
 /** The `like` key of every cube face biome row, by biome id. */
+/** The base season a seasonal world has: one that follows the season clock (seasons.js followsClock), so it turns through all four. */
+const SEASONAL_BASE = "summer";
+
 const FACE_LIKE = new Map(SPACE_BIOMES.map(r => [r.id, r.like]));
 
 /**
@@ -40,7 +43,7 @@ const FACE_LIKE = new Map(SPACE_BIOMES.map(r => [r.id, r.like]));
 export function siteForWorld(worldId, profile, y, phase) {
   if (worldId === HOME) return siteOf(profile, y, phase);
   const climate = climateOf(worldId), like = FACE_LIKE.get(profile.biome) ?? climate.like;
-  const site = siteOf({biome: homeBiome(like), humid: climate.humid ?? 0}, y);
+  const site = climate.seasonal ? siteOf({biome: homeBiome(like), humid: climate.humid ?? 0, season: SEASONAL_BASE}, y, phase) : siteOf({biome: homeBiome(like), humid: climate.humid ?? 0}, y); // a seasonal world's year follows the clock like a temperate home region
   for (const k of ["cold", "arid", "harbour"]) if (climate[k] !== undefined) site[k] = climate[k];
   return site;
 }

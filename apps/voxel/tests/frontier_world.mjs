@@ -6,7 +6,9 @@ import {writeFileSync} from "node:fs";
 import {iterations} from "../src/game/frontier/index.js";
 import {DEMO, FRONTIER_AGE, SIM_CHOICES, simOfSeed} from "../src/game/frontier/world/age.js";
 import {spiralCells, lotKinds, worldPlan} from "../src/game/frontier/world/layout.js";
-import {doorOf, pileHeight, squareSpots, townSignLines, boardLines, pileLines, spotY, makeGround, paintLot, paintTown, GROUND_Y, idOf} from "../src/game/frontier/world/paint.js";
+import {doorOf, pileHeight, squareSpots, townSignLines, boardLines, pileLines, spotY, makeGround, farPoint, paintLot, paintTown, GROUND_Y, idOf} from "../src/game/frontier/world/paint.js";
+import {makeFarTowns} from "../src/game/frontier/world/farland.js";
+import {blocks, BLOCK_COUNT} from "../src/game/blocks.js";
 import {createAgeTerrain} from "../src/game/ages/terrainAge.js";
 import {ageById, ageSeed} from "../src/game/ages/catalog.js";
 import {CS, colIndex} from "../src/game/constants.js";
@@ -30,7 +32,8 @@ if (process.argv.includes("--write")) {
   console.log("wrote", PLAN_FILE.pathname);
 }
 const {PLANS} = await import(PLAN_FILE.href);
-const PLAN = PLANS[DEMO.iteration];
+const PLAN = PLANS.v3; // the checks below on its roads are v3's; every sim gets the plan checks in the loop above
+check(!!PLANS[DEMO.iteration], `the default sim ${DEMO.iteration} has a plan`);
 for (const id of SIM_CHOICES) {
   check(same(PLANS[id], fresh[id]), `plan.js matches sim ${id} at year ${DEMO.years} (else run with --write)`);
   const simTowns = sims[id].snapshot().towns.filter(t => t.alive !== false && t.pop > 0).map(t => `${t.id}:${t.name}`).join();
@@ -45,7 +48,7 @@ check(same(spiralCells(5), [[-1, -1], [0, -1], [0, 0], [-1, 0], [-2, -1]]), "spi
 check(same(lotKinds({houses: 2, ruinedHouses: 0, workplaces: {smith: 1}, ruinedWorkplaces: {}, venue: "tavern", venueRuined: false, library: false, rings: 0, plotCap: 6, underway: []}),
   ["venue:tavern", "workplace:smith", "house", "house", "plot", "plot"]), "lotKinds example");
 check(same(lotKinds({houses: 0, ruinedHouses: 0, workplaces: {}, ruinedWorkplaces: {}, venue: null, venueRuined: false, library: false, rings: 0, plotCap: 0, underway: ["ring", "hall", "house"]}),
-  ["underway:house"]), "a wall ring and a hall under way take no lot");
+  ["underway:house:0"]), "a wall ring and a hall under way take no lot");
 { // a fire: exactly one lot changes kind, nobody else's lot moves (on every town of every plan, for every trade and the houses)
   let burns = 0, bad = 0;
   for (const id of SIM_CHOICES) for (const t of sims[id].snapshot().towns) {
@@ -76,7 +79,8 @@ check(PLAN.towns.every(t => ground.heightAt(t.cx, t.cz) === GROUND_Y && ground.h
 
 // the Age, its terrain and its columns
 check(ageById("frontier") === FRONTIER_AGE, "the Age catalog knows the Frontier");
-const terrain = createAgeTerrain(ageSeed("frontier", "penguin"));
+const terrain = createAgeTerrain(ageSeed("frontier", "v3")); // v3's world: the columns below are checked against v3's plan
+check(createAgeTerrain(ageSeed("frontier", "penguin")).frontierPlan === PLANS[DEMO.iteration], "an old or plain Frontier seed gets the default sim's plan");
 check(terrain.age === FRONTIER_AGE && terrain.frontierPlan === PLAN, "the Frontier seed gets the Frontier terrain");
 for (const id of SIM_CHOICES) {
   const t = createAgeTerrain(ageSeed("frontier", id)), g = t.frontierGround;
@@ -91,8 +95,10 @@ for (const id of SIM_CHOICES) {
   const [sx, sz] = spots.sign, sc = colOf(sx, sz);
   check(at(sc, sx, GROUND_Y + 1, sz) === idOf("sign_post_s"), `${t.name}'s town sign stands on its square`);
   check(sc.spawns.some(s => s.prop === "sign_text" && s.x === sx && s.z === sz && s.lines[0] === t.name.toUpperCase()), "the town sign's text names the town");
-  const lot = t.lots.find(l => l.kind === "house"), lc = colOf(lot.x0, lot.z0);
-  check(at(lc, lot.x0, GROUND_Y + 1, lot.z0) === idOf(({plains: "oak_planks", forest: "logwall_oak", hills: "cobble", coast: "oak_planks", desert: "sandstone_brick", snow: "logwall_pine"})[t.biome]), "a house of the biggest town has walls");
+  const lot = t.lots.find(l => l.kind === "house");
+  let walls = 0; // the house stands somewhere on its lot (centred, up to the lot size): count its solid blocks (footing, posts, walls) at the first course
+  for (let z = lot.z0; z <= lot.z1; z++) for (let x = lot.x0; x <= lot.x1; x++) if (at(colOf(x, z), x, GROUND_Y + 1, z) !== 0) walls++;
+  check(walls >= 12, `a house of the biggest town has walls (${walls} wall blocks at the first course)`);
   const built = PLAN.roads.flatMap((r, ri) => r.segs.flatMap((s, si) => (s.built ? ground.segCells(ri, si) : []))).find(c => c.built);
   const rc = colOf(built.x, built.z);
   check(at(rc, built.x, ground.heightAt(built.x, built.z), built.z) === idOf("path") || ground.waterAt(built.x, built.z), "a built road stretch is a path");
@@ -105,6 +111,38 @@ for (const id of SIM_CHOICES) {
   const spot = FRONTIER_AGE.spawn, sp = colOf(Math.floor(spot[0]), Math.floor(spot[2]));
   const clear = [0, 1].every(dy => at(sp, Math.floor(spot[0]), Math.floor(spot[1]) + dy, Math.floor(spot[2])) === 0) && at(sp, Math.floor(spot[0]), Math.floor(spot[1]) - 1, Math.floor(spot[2])) !== 0;
   check(clear, "the arrival spot is open air over ground");
+}
+
+// far land: the terrain answers `lodPoint` (lod/sample.js), so the far view setting draws land in this world too
+{
+  const palette = {top: new Float32Array(BLOCK_COUNT * 3).fill(0.5), side: new Float32Array(BLOCK_COUNT * 3).fill(0.25), water: [0, 0, 1], ice: [1, 1, 1]};
+  const out = {top: 0, ground: 0, rgb: [0, 0, 0], side: [0, 0, 0], water: false, frozen: false, cover: 0};
+  const t = createAgeTerrain(ageSeed(FRONTIER_AGE.id, DEMO.iteration));
+  check(typeof t.lodPoint === "function", "the Frontier terrain has a far land (lodPoint)");
+  const town = PLAN.towns[0], p = farPoint(ground, palette, town.cx, town.cz, makeFarTowns(PLAN, ground), out);
+  check(!p.water && p.top >= GROUND_Y + 1 && p.rgb.every(v => v > 0), "far land at a town middle is ground at the town level");
+  let water = 0, land = 0, treeTop = 0;
+  for (let x = -1500; x < 1500; x += 25) for (let z = -1500; z < 1500; z += 25) { const q = t.lodPoint(x, z, palette); if (q.water) { water++; check(q.top < GROUND_Y + 1 && q.rgb[2] === 1, "a lake cell far away is water below the ground level"); } else { land++; treeTop = Math.max(treeTop, q.top - q.ground); } }
+  check(land > 0 && water > 0, `far land over 3000 blocks has land (${land}) and lakes (${water})`);
+  check(treeTop > 0, "trees add height to the far land in wooded places");
+}
+
+// far towns come from the same painter as the chunks: the far land's top of a town column is the real column's highest solid block
+{
+  const farTowns = makeFarTowns(PLAN, ground), STEP = 3;
+  const at = (col, x, y, z) => col.blocks[colIndex(x - (x >> 4) * CS, y, z - (z >> 4) * CS)];
+  let compared = 0, mismatched = 0, tall = 0, first = null;
+  const cols = new Map(), colOf = (x, z) => { const k = `${x >> 4},${z >> 4}`; if (!cols.has(k)) cols.set(k, terrain.generateColumn(x >> 4, z >> 4)); return cols.get(k); };
+  for (const town of PLAN.towns.slice(0, 2)) for (let z = town.cz - town.reach; z <= town.cz + town.reach; z += STEP) for (let x = town.cx - town.reach; x <= town.cx + town.reach; x += STEP) {
+    const far = farTowns.at(x, z);
+    if (!far) continue;
+    const col = colOf(x, z);
+    let y = GROUND_Y + 31; while (y > GROUND_Y && !(at(col, x, y, z) && blocks[at(col, x, y, z)].solid)) y--;
+    compared++; if (far.y > GROUND_Y) tall++;
+    if (y !== far.y || at(col, x, y, z) !== far.id) { mismatched++; first ??= [x, z, far.y, y]; }
+  }
+  check(compared > 1000 && mismatched === 0, `far town columns equal the real columns' highest solid block (${compared} compared, ${mismatched} differ${first ? ", first " + first : ""})`);
+  check(tall > 100, `the far town has building masses above the ground (${tall} columns)`);
 }
 
 console.log(failed ? `${failed} FAILED` : "all frontier world checks pass");

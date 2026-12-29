@@ -35,6 +35,7 @@ import {registerArmsSfx} from "./arms.js";
 import {registerWaterSfx} from "./water.js";
 import {registerWorkshopSfx} from "./workshop.js";
 import {registerBodySfx} from "./body.js";
+import {registerTownSfx} from "./town.js";
 import {makePrims} from "./prims.js";
 import {SFX_TRIMS} from "./trims.js";
 
@@ -80,7 +81,7 @@ export function registerSfxLibrary(sfx, base) {
 
 /**
  * Command. Registers the layered sounds (sfx/guns.js: gun shots, explosions, reload parts, impacts; sfx/arms.js: portal gun, arsenal, thunder;
- * sfx/body.js: eating, the player's voice). Runs after the recorded takes are registered, so a
+ * sfx/body.js: eating, the player's voice; sfx/town.js: town work and life). Runs after the recorded takes are registered, so a
  * layered sound falls back to the recording (or the synthesized sound) of its name until its layers are decoded.
  *
  * @param {Function} sfx - audio.js `sfx(name, run, wet, trim, extra)`
@@ -95,4 +96,5 @@ export function registerLayeredSfx(sfx, base, table) {
   registerWaterSfx(sfx, table); // splashes and drips (sfx/water.js)
   registerWorkshopSfx(sfx, table); // crafting stations and the anvil (sfx/workshop.js)
   registerBodySfx(sfx, table); // eating by food, the penguin's voice by cause (sfx/body.js)
+  registerTownSfx((name, ...rest) => { sfx(name, ...rest); (SFX_GROUPS.town ??= []).push(name); }, table); // town work and life (scythe, seed, fish, tree fall, lute, hearth, crowd), and the bells and animal calls now played from recordings (sfx/town.js)
 }

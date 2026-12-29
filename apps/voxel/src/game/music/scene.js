@@ -8,7 +8,9 @@ import {blocks} from "../blocks.js";
 import {skyState} from "../render.js";
 import {GROUPS, biomeFlags} from "./counts.js";
 import {landY, isUnderground} from "../alive/height.js";
-import {frontStance, frontLevel, atCarrier, airEnemyNear, mobSite, inWildPlaceFrom, WILD_LOOK_PERIOD} from "./situations.js";
+import {frontStance, frontLevel, atCarrier, airEnemyNear, mobSite, inWildPlaceFrom, WILD_LOOK_PERIOD, frontierFacts} from "./situations.js";
+import {ageById} from "../ages/catalog.js";
+import {calendar} from "../frontier/world/calendar.js";
 import {DINO_NAMES} from "../dinosaurs/creatures.js";
 import {nookTheme} from "./places.js";
 import {UNIVERSE_SEED} from "../universe/seed.js";
@@ -184,7 +186,7 @@ export class SceneReader {
       atCarrier: home && !underground && atCarrier(b.x, b.y, b.z), meteorStorm: !!g.meteors?.skyActive(), coaster: this.onCoaster(), fair: this.fairMusic(b),
       nook: nookTheme(g.deepBiome?.hit?.biome?.id), site: mobSite(g.mobs.list, DINO_KINDS, b.x, b.z) ?? (this.wild ? "wild" : null),
       musicBox, boss: !!boss, fireworks: this.fireworksOn(), rain: g.soundscape.rain ?? 0, outdoors: g.soundscape.env?.description?.sky ?? (underground ? 0 : 1),
-      age: g.ages?.id ?? null, y: b.y, land, above: b.y - land, underground, deep: b.y < DEEP_Y, night: sky.night > 0.5, is, counts: this.counts,
+      age: g.ages?.id ?? null, agePlaces: !!(g.ages?.id && ageById(g.ages.id)?.placeMusic), frontier: frontierFacts(g.ages?.run ?? null, calendar), y: b.y, land, above: b.y - land, underground, deep: b.y < DEEP_Y, night: sky.night > 0.5, is, counts: this.counts,
       region, danger: this.danger(),
     };
   }

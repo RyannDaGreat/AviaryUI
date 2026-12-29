@@ -9,7 +9,10 @@
  * (a lot, a pile, a town's wall, a road segment) with its rectangle and a paint function; dirty item = one whose live drawing differs from the baseline.
  */
 import {foundedItems, foundedRoadItems} from "./founded.js";
-import {paintLot, paintPile, paintWall, paintRoadCell, pileHeight, squareSpots, spotY, GROUND_Y} from "./paint.js";
+import {paintWall} from "./walls.js";
+import {paintLot, paintPile, paintRoadCell, pileHeight, squareSpots, spotY, idOf, GROUND_Y} from "./paint.js";
+import {layOrder, stageOf} from "./roadwork.js";
+import {homeSig} from "./layout.js";
 
 /** Items repainted per game step: a repaint writes about a thousand blocks, and each write schedules a remesh, so a year jump spreads over frames. */
 const ITEMS_PER_STEP = 4;
@@ -17,7 +20,7 @@ const ITEMS_PER_STEP = 4;
 const PILE_CLEAR = 16;
 
 /** Pure function. Signature of a lot: what stands on it and where. @example lotSig({kind: "house", x0: 1, z0: 2, x1: 7, z1: 8, face: "s"}) // "house@1,2,s" */
-export const lotSig = l => `${l.kind}@${l.x0},${l.z0},${l.face}`;
+export const lotSig = l => `${l.kind}@${l.x0},${l.z0},${l.face}${l.home ? "|" + homeSig(l.home) : ""}`;
 
 /**
  * Pure function. The repaint items where a live town plan differs from its baseline (or is one that was changed before, so it must go back):
@@ -42,10 +45,10 @@ export function diffTown(base, live, goods, ground, touched = new Set()) {
     if (same && !touched.has(id)) continue;
     items.push({id, sig: String(h), isBase: same, rect: [p.at[0], p.at[1], p.at[0], p.at[1]], paint: put => paintPile(put, p, live.stock[p.good] ?? 0, PILE_CLEAR)});
   }
-  const sameWall = base.wall === live.wall && base.wallUnderway === live.wallUnderway;
+  const wallSig = t => `${t.wall}${t.wallUnderway}${t.wallStage}${t.wallPct}${t.guards > 0}${JSON.stringify(t.gates)}`, sameWall = wallSig(base) === wallSig(live);
   if (!sameWall || touched.has(`wall:${live.id}`)) {
     const W = Math.max(base.wall, live.wall);
-    items.push({id: `wall:${live.id}`, sig: `${live.wall}${live.wallUnderway}`, isBase: sameWall, rect: [live.cx - W, live.cz - W, live.cx + W, live.cz + W], paint: put => { paintWall(put, {...live, wall: W}, ground); }});
+    items.push({id: `wall:${live.id}`, sig: wallSig(live), isBase: sameWall, rect: [live.cx - W, live.cz - W, live.cx + W, live.cz + W], paint: put => { paintWall(put, {...live, wall: W}, ground); }});
   }
   return items;
 }
@@ -57,20 +60,30 @@ export function diffTown(base, live, goods, ground, touched = new Set()) {
  * @param {Array<{a: number, b: number, segs: Array<{built: number}>}>} baseRoads - baseline plan roads (the ground's indices are theirs)
  * @param {Array<{a: number, b: number, segs: Array<{built: number}>}>} liveRoads - live plan roads
  * @param {object} ground - makeGround result (segCells) @param {Set<string>} [touched] - ids of items painted away from the baseline earlier
+ * @param {Map<string, {f: number, from: "a"|"b"}>} [work] - "road:ri:si" -> a crew at work on the stretch: share laid (0..1) and the end it starts at (roadwork.js)
+ * @param {Map<string, {cells: Set<string>}>} [holes] - "road:ri:si" -> cells ("x,z") of the stretch that were dug up: only these are laid again, the rest of the stretch stays as it is
  * @returns {Array<{id: string, sig: string, isBase: boolean, rect: number[], paint: (put: Function) => void}>}
  * @example diffRoads([{a: 0, b: 1, segs: [{built: 0}]}], [{a: 0, b: 1, segs: [{built: 1}]}], {segCells: () => [{x: 5, z: 6, roads: [[0, 0]]}]})[0].id // "road:0:0"
  */
-export function diffRoads(baseRoads, liveRoads, ground, touched = new Set()) {
+export function diffRoads(baseRoads, liveRoads, ground, touched = new Set(), work = new Map(), holes = new Map()) {
   const items = [];
   baseRoads.forEach((base, ri) => {
     const live = liveRoads.find(r => r.a === base.a && r.b === base.b);
     if (!live) return;
     base.segs.forEach((seg, si) => {
-      const built = live.segs[si].built, id = `road:${ri}:${si}`, same = built === seg.built;
+      const built = live.segs[si].built, id = `road:${ri}:${si}`, w = work.get(id), h = holes.get(id), same = built === seg.built && !w;
       if (same && !touched.has(id)) return;
       const cells = ground.segCells(ri, si), xs = cells.map(c => c.x), zs = cells.map(c => c.z);
       const builtAt = c => Math.max(...c.roads.map(([r, i]) => (r === ri && i === si ? built : (baseRoads[r].segs[i].built))));
-      items.push({id, sig: String(built), isBase: same, rect: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], paint: put => { for (const c of cells) paintRoadCell(put, ground, c, builtAt(c)); }});
+      const mine = h && !built ? cells.filter(c => h.cells.has(`${c.x},${c.z}`)) : cells, order = layOrder(mine, seg, w?.from ?? "a"), laid = w ? Math.floor(w.f * order.length) : 0; // a stretch with holes: only the holes are worked
+      const stage = new Map(order.map((c, rank) => [c, stageOf(rank, laid)])), crewed = !!w || (h && !built);
+      items.push({id, sig: `${built}|${crewed ? laid : "-"}|${h && !built ? order.length : "-"}`, isBase: same, rect: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], paint: put => {
+        for (const c of cells) {
+          const s = crewed && stage.has(c) ? stage.get(c) : null, others = Math.max(...c.roads.filter(([r, i]) => !(r === ri && i === si)).map(([r, i]) => baseRoads[r].segs[i].built), 0);
+          if (s === null) paintRoadCell(put, ground, c, h && !built ? 1 : builtAt(c)); // not worked on: as the sim says (a stretch with holes keeps its other cells built)
+          else paintRoadCell(put, ground, c, s === 3 || others ? 1 : 0, s === 2 ? "levelled" : s === 1 ? "cleared" : null);
+        }
+      }});
     });
   });
   return items;
@@ -89,11 +102,15 @@ export class LiveWorld {
    */
   constructor(game, ground, goods, base, founded) {
     this.g = game; this.ground = ground; this.goods = goods; this.base = base; // base: the plan the terrain was drawn from
+    this.fieldItems = new Map(); // the crop fields' items by id (fieldpaint.js)
     this.founded = founded; this.padded = new Map(); this.newRoads = new Map(); // founded: whether towns the sim founds later are drawn (founded.js); padded: town id -> its flat rectangle
     this.todo = []; this.dirty = new Map(); this.signText = new Map();
-    this.planItems = new Map(); this.campItems = new Map(); // current items by id, from the live plan and from the camps
+    this.workItems = new Map(); // the woods and workings (workview.js)
+    this.planItems = new Map(); this.campItems = new Map(); this.graveItems = new Map(); // current items by id, from the live plan, the camps and the graves
     this.applied = new Map(); // id -> sig of what was last painted over the baseline (only items away from the baseline)
+    this.work = new Map(); this.holes = new Map(); this.livePlan = null; this.painting = false; this.onRoadDamaged = null; // road crews' laid shares, dug-up road cells, the newest plan, whether this class is painting, and who hears of a damaged stretch
     game.world.on("ready", col => this.columnReady(col)); // the listener goes with the world: a new world is a new object
+    game.world.on("block", (x, y, z, old, id) => this.blockChanged(x, y, z, old, id));
   }
 
   /** Command. Writes a block without recording an edit. */
@@ -104,17 +121,56 @@ export class LiveWorld {
    * @param {object} plan - layout.js worldPlan of the newest snapshot
    */
   setPlan(plan) {
+    this.livePlan = plan;
+    this.settleHoles(plan);
     const items = new Map(), touched = new Set(this.applied.keys());
     for (const live of plan.towns) {
       const base = this.base.towns.find(t => t.id === live.id);
       if (!base) { if (this.founded) for (const item of foundedItems(live, this.goods, this.ground, touched, this.padded)) items.set(item.id, item); continue; } // a town founded after the baseline: drawn on a pad of its own (founded.js), or not at all when that is off
       for (const item of diffTown(base, live, this.goods, this.ground, touched)) items.set(item.id, item);
     }
-    for (const item of diffRoads(this.base.roads, plan.roads, this.ground, touched)) items.set(item.id, item);
+    for (const item of diffRoads(this.base.roads, plan.roads, this.ground, touched, this.work, this.holes)) items.set(item.id, item);
     for (const base of this.base.towns) if (!plan.towns.some(t => t.id === base.id)) for (const item of diffTown(base, abandoned(base), this.goods, this.ground, touched)) items.set(item.id, item); // a town the sim lost
     if (this.founded) for (const item of foundedRoadItems(plan, this.base, this.ground, this.newRoads)) items.set(item.id, item); // roads to and from founded towns
     this.planItems = items;
     this.refresh();
+  }
+
+  /**
+   * Command. Takes the stretches a crew is at work on (roadcrews.js): their laid shares. Repaints only the stretches whose number of laid cells changed.
+   * @param {Map<string, {f: number, from: "a"|"b"}>} work - "road:ri:si" -> share laid and the end the crew starts at
+   */
+  setRoadWork(work) { this.work = work; if (this.livePlan) this.setPlan(this.livePlan); }
+
+  /**
+   * Command. Keeps the dug-up cells of stretches the sim has not yet torn up in step: a stretch whose live state is unbuilt is being laid again (its holes are refilled by the crew),
+   * and one that is built again afterwards is whole (its holes are forgotten and it is painted whole).
+   * @param {{roads: object[]}} plan - live plan
+   */
+  settleHoles(plan) {
+    for (const [id, h] of this.holes) {
+      const [, ri, si] = id.split(":").map(Number), base = this.base.roads[ri], live = plan.roads.find(r => r.a === base.a && r.b === base.b);
+      if (!live) continue;
+      if (!live.segs[si].built) h.reset = true;
+      else if (h.reset) this.holes.delete(id);
+    }
+  }
+
+  /**
+   * Command. A block changed anywhere: when a built road cell lost its path block by any cause (the player digging, an explosion), the stretch is marked with that hole and
+   * `onRoadDamaged(roadIndex, segmentIndex)` tells the sim (the world's own repaints are not damage).
+   */
+  blockChanged(x, y, z, old, id) {
+    if (this.painting || !this.livePlan || old !== idOf("path") || id === old) return;
+    const cell = this.ground.road(x, z);
+    if (!cell || y !== this.ground.heightAt(x, z)) return;
+    for (const [ri, si] of cell.roads) {
+      const base = this.base.roads[ri], live = this.livePlan.roads.find(r => r.a === base.a && r.b === base.b), key = `road:${ri}:${si}`;
+      if (!live?.segs[si].built) continue; // the stretch is not built (the crew's own work or an old hole): nothing the sim does not know
+      const h = this.holes.get(key) ?? {cells: new Set(), reset: false};
+      this.holes.set(key, h);
+      if (!h.cells.has(`${x},${z}`)) { h.cells.add(`${x},${z}`); if (h.cells.size === 1) this.onRoadDamaged?.(ri, si); }
+    }
   }
 
   /**
@@ -123,9 +179,24 @@ export class LiveWorld {
    */
   setCamps(items) { this.campItems = new Map(items.map(i => [i.id, i])); this.refresh(); }
 
-  /** Command. Rebuilds the dirty list from the two item groups and queues the items whose picture changed. */
+  /**
+   * Command. Takes the graveyards' items (graves.js graveItems): a headstone for each death the sim logged.
+   * @param {Array<{id: string, sig: string, isBase: false, rect: number[], paint: Function}>} items
+   */
+  setGraves(items) { this.graveItems = new Map(items.map(i => [i.id, i])); this.refresh(); }
+
+  /**
+   * Command. Takes the crop fields' items (fieldpaint.js fieldItems): each field's picture for the sim day.
+   * @param {Array<{id: string, sig: string, isBase: false, rect: number[], paint: Function}>} items
+   */
+  setFields(items) { this.fieldItems = new Map(items.map(i => [i.id, i])); this.refresh(); }
+
+  /** Command. Takes the work items (workview.js): trees felled, quarry and mine advanced. @param {Array<{id: string, sig: string, isBase: boolean, rect: number[], paint: Function}>} items */
+  setWorks(items) { this.workItems = new Map(items.map(i => [i.id, i])); this.refresh(); }
+
+  /** Command. Rebuilds the dirty list from the item groups (plan, camps, graves, fields, work) and queues the items whose picture changed. */
   refresh() {
-    this.dirty = new Map([...this.planItems, ...this.campItems]);
+    this.dirty = new Map([...this.planItems, ...this.campItems, ...this.graveItems, ...this.fieldItems, ...this.workItems]);
     this.todo = this.todo.filter(i => this.dirty.get(i.id) === i); // a queued item that was replaced is stale
     for (const item of this.dirty.values()) if (this.applied.get(item.id) !== item.sig && !this.todo.includes(item) && (!item.isBase || this.applied.has(item.id))) this.todo.push(item);
   }
@@ -143,7 +214,9 @@ export class LiveWorld {
   update() {
     for (let i = 0; i < ITEMS_PER_STEP && this.todo.length; i++) {
       const item = this.todo.shift();
+      this.painting = true;
       item.paint(this.put);
+      this.painting = false;
       if (item.isBase) this.applied.delete(item.id); else this.applied.set(item.id, item.sig);
     }
   }

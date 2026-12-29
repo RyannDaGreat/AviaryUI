@@ -1,6 +1,1 @@
-{
-  "title": "Lamplight Street",
-  "theme": "town",
-  "pool": "night",
-  "exclusive": true
-}
+{"title": "Lamplight Street", "theme": "town", "pool": "night", "moods": ["night", "dusk"], "exclusive": true}

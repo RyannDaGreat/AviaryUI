@@ -47,11 +47,26 @@ export class SimClient {
   }
 
   /** Command. Runs a player or debug command in the sim. @returns {Promise<any>} the command's return, or rejects with the sim's error */
-  command(cmd) {
+  command(cmd) { return this.ask({kind: "command", cmd}); }
+
+  /** Command. Asks the worker for one person's full record with their story (personView of sim.person; v7 on). @returns {Promise<object>} or rejects with the sim's error */
+  person(person) { return this.ask({kind: "person", person}); }
+
+  /** Command. Posts a message that has an answer and waits for its result. */
+  ask(message) {
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       this.waiting.set(id, {resolve, reject});
-      this.worker.postMessage({kind: "command", id, cmd});
+      this.worker.postMessage({...message, id});
+    });
+  }
+
+  /** Query. Asks the worker a question about the sim's whole history (queries.js QUERIES). @param {string} name @param {object} [args] @returns {Promise<any>} the answer, or rejects with the worker's error */
+  query(name, args) {
+    return new Promise((resolve, reject) => {
+      const id = this.nextId++;
+      this.waiting.set(id, {resolve, reject});
+      this.worker.postMessage({kind: "query", id, name, args});
     });
   }
 

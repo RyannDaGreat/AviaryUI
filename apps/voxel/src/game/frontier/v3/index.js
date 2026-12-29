@@ -1,8 +1,11 @@
 // Frontier iteration v3 behind the adapter (../adapter.js): create, step, snapshot, events, hash, save/load, command.
 import {createWorld, ageOf} from "./world.js";
-import {stepDay, allocate, residents, roadProgress, plotsUsed} from "./sim.js";
+import {stepDay, allocate, residents, roadProgress, plotsUsed, tripDays} from "./sim.js";
+import {travellersOf} from "../travellers.js";
+import {damageRoad, roadworksOf} from "../roads.js";
 import {playerCommand} from "./player.js";
-import {GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS} from "./data.js";
+import {kinOf} from "../viewkin.js";
+import {GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS, FESTIVAL_NOTICE} from "./data.js";
 
 /** Starting skill: years in the job since WORK_AGE times this, at most START_SKILL_MAX (an old hand, not yet a master). */
 const SKILL_PER_YEAR = 1.2, START_SKILL_MAX = 60;
@@ -30,14 +33,44 @@ export function snapshotOf(w) {
       venue: t.venue, library: t.library, shelf: t.shelf.length, performers: t.performers.length, level: +t.level.toFixed(3),
       buildings: {houses: t.houses, ruinedHouses: t.ruinedHouses, workplaces: jobCounts(t.workplaces), ruinedWorkplaces: jobCounts(t.ruinedWork),
         venue: t.venue, venueRuined: t.venueRuined, library: t.library, rings: t.rings, plotCap: t.plotCap,
-        underway: t.projects.filter(p => p.kind !== "road" && p.kind !== "repair").map(p => (p.kind === "workplace" ? JOBS[p.job] : p.kind))}};
+        underway: t.projects.filter(p => p.kind !== "road" && p.kind !== "repair").map(p => (p.kind === "workplace" ? JOBS[p.job] : p.kind)),
+        progress: t.projects.map(p => projectView(p, stallOf(w, t, p)))}}; // optional view field (as v7): every project's days done, so the demo draws no scaffolding on a building nobody has begun
   });
   const coins = w.living.filter(n => n.alive).map(n => n.coin);
   return {iteration: "v3", day: w.day, daysPerYear: DAYS_PER_YEAR, towns, jobKinds: JOB_KINDS,
-    edges: w.edges.map(e => ({id: e.id, a: e.a, b: e.b, length: e.length, progress: roadProgress(e), traffic: e.trafficEma, segments: e.built.slice(), water: e.water})),
+    edges: w.edges.map(e => ({id: e.id, a: e.a, b: e.b, length: e.length, progress: roadProgress(e), traffic: e.trafficEma, segments: e.built.slice(), water: e.water, days: tripDays(e)})), // days: trip days at the road as it is now (the sim's own tripDays)
+    roadworks: roadworksOf(w), // optional view field: the road stretches under construction (roads.js)
+    travellers: travellersOf(w, {GOODS, JOBS, Q, tripDays, ageOf, noticeDays: FESTIVAL_NOTICE}), // optional view field: every journey under way (travellers.js)
     people: {alive: coins.length, births: w.stats.births, deaths: w.stats.deaths, starved: w.stats.starved, coins},
     camps: w.camps.filter(c => c.cleared < 0).map(c => ({edge: c.edge, strength: +Math.max(0, c.strength).toFixed(2)})),
     money: moneyOf(w)};
+}
+
+/** What a short good is called in a reason a player reads ("no planks"). */
+const GOOD_WORDS = {plank: "planks", stone: "stone", wood: "wood", tools: "tools", ore: "ore", fireworks: "fireworks", paper: "paper"};
+
+/**
+ * Query. Why project p of town t makes no progress right now, or null: "no planks" (materials not all in the store yet), "no builders" (the town has none).
+ * @example stallOf({living: []}, {id: 0}, {ready: false, need: {plank: 300, stone: 0}}) // "no planks"
+ */
+function stallOf(w, t, p) {
+  if (!p.ready) return "no " + Object.keys(p.need).filter(g => p.need[g] > 0).map(g => GOOD_WORDS[g] ?? g).join(" or ");
+  return w.living.some(n => n.alive && n.town === t.id && n.job === J.builder) ? null : "no builders";
+}
+
+/** Stage thirds: a project is begun below this share done, under way below the next, nearly done after. */
+const STAGE_THIRDS = [1 / 3, 2 / 3];
+
+/**
+ * Pure function. A project as the demo draws it rising: kind, name, labor days done and needed, stage 0 staked (no work done yet) | 1 begun | 2 under way | 3 nearly done (thirds of its labor).
+ * `stalled` is why nothing is being built on it (see stallOf), or null.
+ * @example projectView({id: 3, kind: "house", labor: 6, done: 4, ready: true}, null) // {id: 3, kind: "house", name: "house", edge: null, daysDone: 4, daysTotal: 6, stage: 3, stalled: null}
+ */
+
+function projectView(p, stalled) {
+  const name = p.kind === "workplace" ? JOBS[p.job] : p.kind === "repair" ? "repair " + p.what : p.kind;
+  const stage = p.done <= 0 ? 0 : p.done < p.labor * STAGE_THIRDS[0] ? 1 : p.done < p.labor * STAGE_THIRDS[1] ? 2 : 3;
+  return {id: p.id, kind: p.kind, name, edge: p.edge ?? null, daysDone: +p.done.toFixed(2), daysTotal: p.labor, stage, stalled};
 }
 
 /** Pure function. Workplace counts keyed by job name instead of job index. @example jobCounts({7: 2}) // {smith: 2} */
@@ -90,8 +123,9 @@ function wrap(w) {
     eventCount: () => w.events.length,
     hash: () => hashWorld(w),
     save: () => saveWorld(w),
-    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: n.name + " " + n.fam, job: JOBS[n.job], age: Math.floor(ageOf(w, n)), away: n.away >= 0 || n.away === -2})),
+    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: n.name + " " + n.fam, job: JOBS[n.job], age: Math.floor(ageOf(w, n)), away: n.away >= 0 || n.away === -2, performer: w.towns[n.town].performers.includes(n.id), coin: Math.round(n.coin), kin: kinOf(n, w.npcs, r => ageOf(w, r))})), // kin and coin: optional view fields for what a resident says (world/thoughts.js)
     command(cmd) {
+      if (cmd.kind === "damage_road") return damageRoad(w, cmd); // roads.js: {kind, edge, segments}
       if (cmd.kind !== "hazard") return playerCommand(w, cmd); // player_trade, player_pay, player_fill_bounty, player_clear_camp (player.js)
       const t = w.towns[cmd.town];
       if (!HAZARDS.some(h => h.kind === cmd.hazard && h.biome === t.biome)) throw new Error("frontier v3: " + cmd.hazard + " cannot happen in " + t.biome + " town " + t.name);

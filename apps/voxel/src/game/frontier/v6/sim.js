@@ -788,7 +788,7 @@ function depart(w, t, n, e, homeward, load = null, escort = -1) {
   const q = b ? b.q : 0, g = b ? b.good : 0;
   if (q > 0) { t.stock[g] -= q; t.exportToday[g] += q; e.traffic += q / Q; }
   const c = {id: (w.nextCaravan = (w.nextCaravan || 0) + 1), trader: n.id, home: n.town, from: t.id, to: o.id, edge: e.id, good: g, q,
-    pFrom: t.price[g], arrive: w.day + tripDays(e), order: load ? load.order : -1, escort, robbed: false};
+    pFrom: t.price[g], left: w.day, arrive: w.day + tripDays(e), order: load ? load.order : -1, escort, robbed: false};
   if (homeward && !o.alive) return;
   w.caravans.push(c);
   n.away = c.id;

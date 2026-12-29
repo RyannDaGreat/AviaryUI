@@ -2,5 +2,6 @@
   "title": "Starlight Ladder",
   "theme": "sky",
   "pool": "night",
+  "moods": ["night"],
   "exclusive": true
 }

@@ -360,3 +360,44 @@ Built by `agents/.scratchpad/voxel_sound/tools/build_layers.py` from the recordi
 | fs_512471 | Electric zap.wav | michael_grinnell | CC0 1.0 | https://freesound.org/people/michael_grinnell/sounds/512471/ | zap |
 
 <!-- layers:end -->
+
+## Town sounds and animal calls (`town.js`: the `town`, `townbed` and `beasts` atlases, sfx/town.js)
+
+Retrieved 2026-12-29 by the sfx2 agent: the Freesound high-quality preview (Ogg) of each recording; the licence was read on each sound's page (a link to creativecommons.org/publicdomain/zero/1.0/). Changes for every take, by `agents/.scratchpad/sfx2/tools/build_town.py`: cut to the seconds listed, mixed to mono, 40 Hz high-pass (and a 9 kHz low-pass where noted), faded to zero at both ends (hits: 4 ms in, up to 80 ms out; beds: 0.25 s in, 0.4 s out), levelled on the game's meter (target dB listed), peak held at or under 0.89, Opus mono (town 64 kbps, townbed 32 kbps).
+
+| id | title | author | licence | URL | used for | seconds cut | changes |
+|---|---|---|---|---|---|---|---|
+| fs_251660 | mowing with a scythe | blukotek | CC0 1.0 | https://freesound.org/people/blukotek/sounds/251660/ | town_scythe | 1.62-2.10, 4.60-5.05, 8.84-9.36, 11.68-12.20, 15.12-15.70, 21.43-21.95 | -31 dB, 9 kHz low-pass |
+| fs_415112 | Sweeping Beans.wav | MarianaRA | CC0 1.0 | https://freesound.org/people/MarianaRA/sounds/415112/ | town_sow | 21.47-21.90, 23.25-23.90, 29.36-29.82, 33.05-33.72, 34.78-35.27 | -36 dB, 9 kHz low-pass |
+| fs_679389 | Fish flopping over on sand | adviseme333 | CC0 1.0 | https://freesound.org/people/adviseme333/sounds/679389/ | town_fish_flop | 0.50-0.92, 2.29-2.71, 2.81-3.23 | -32 dB |
+| fs_464697 | fishingreel_throw.wav | BranndyBottle | CC0 1.0 | https://freesound.org/people/BranndyBottle/sounds/464697/ | town_reel | 0.00-0.78 | -33 dB |
+| fs_494071 | Big Tree Fall in Forest | Kinoton | CC0 1.0 | https://freesound.org/people/Kinoton/sounds/494071/ | town_tree_fall | 0.05-6.95 | -24 dB |
+| fs_515313 | timber tree falling 1 | matt_beer | CC0 1.0 | https://freesound.org/people/matt_beer/sounds/515313/ | town_tree_fall | 0.75-4.80 | -24 dB |
+| fs_181774 | rustling paper.wav | keweldog | CC0 1.0 | https://freesound.org/people/keweldog/sounds/181774/ | town_paper | 0.38-1.40, 1.60-2.60, 3.00-4.30 | -36 dB, 9 kHz low-pass |
+| fs_506266 | Medieval Lute Chords | f-r-a-g-i-l-e | CC0 1.0 | https://freesound.org/people/f-r-a-g-i-l-e/sounds/506266/ | town_lute | 0.02-0.60, 1.80-2.38, 2.71-3.29, 5.41-5.99, 7.22-7.80, 8.39-8.97, 9.04-9.62, 10.19-10.77 | -30 dB, each take one note found by onset |
+| fs_563766 | fire crackles | florianreichelt | CC0 1.0 | https://freesound.org/people/florianreichelt/sounds/563766/ | town_hearth | 6.00-10.00, 22.00-26.00 | -40 dB |
+| fs_353124 | Frying Pan Sizzle | BenjaminNelan | CC0 1.0 | https://freesound.org/people/BenjaminNelan/sounds/353124/ | town_sizzle | 5.00-8.50, 15.00-18.50 | -40 dB |
+| fs_456382 | Boiling Pot of Water | monsterthing | CC0 1.0 | https://freesound.org/people/monsterthing/sounds/456382/ | town_stew | 8.30-11.80 | -42 dB |
+| fs_260122 | Indoor adult murmur, medium group.wav | SpliceSound | CC0 1.0 | https://freesound.org/people/SpliceSound/sounds/260122/ | town_crowd | 2.00-6.00, 9.00-13.00 | -40 dB |
+| fs_424790 | Crowded street at medieval market | bolkmar | CC0 1.0 | https://freesound.org/people/bolkmar/sounds/424790/ | town_crowd | 1.00-5.00 | -40 dB |
+| fs_481969 | church bells strike 12 midday | Astounded | CC0 1.0 | https://freesound.org/people/Astounded/sounds/481969/ | bell_tower (town_bell) | 12.77-14.82, 14.84-16.90, 16.92-18.96, 67.17-71.50 | -22 dB; bell takes: 10 ms fade in over the last stroke's ring, 0.6 s fade out |
+| fs_359125 | Cow Bells.wav | schmutz | CC0 1.0 | https://freesound.org/people/schmutz/sounds/359125/ | bell_caravan (caravan_bell) | 62.74-63.40, 27.22-27.80, 55.70-56.30, 65.58-66.10 | -27 dB |
+| fs_158780 | wolves.wav | Paresh | CC0 1.0 | https://freesound.org/people/Paresh/sounds/158780/ | beast_wolf_howl (bst_wolf_howl) | 1.00-4.70, 7.45-10.45, 18.30-20.45, 24.90-27.10 | -22 dB; animal calls (`beasts` atlas, Opus 48 kbps): 60 ms fade in, 0.3 s fade out |
+| fs_519599 | Grizzly Bear growl eating | Nivatius | CC0 1.0 | https://freesound.org/people/Nivatius/sounds/519599/ | beast_bear_roar (bst_bear_roar) | 9.30-12.20, 12.50-14.25, 25.60-28.30, 29.40-31.25 | -20 dB |
+| fs_69570 | Lion loud.mp3 | Bidone | CC0 1.0 | https://freesound.org/people/Bidone/sounds/69570/ | beast_lion_roar (bst_lion_roar) | 3.45-4.50, 6.00-7.50, 8.50-10.45 (the later, louder roars of the file clip and are not used) | -19 dB |
+| fs_69572 | Lion roaring.mp3 | Bidone | CC0 1.0 | https://freesound.org/people/Bidone/sounds/69572/ | beast_lion_roar (bst_lion_roar) | 4.65-6.60, 7.85-9.95 | -19 dB |
+| fs_263115 | Tiger Roar | lauramellis | CC0 1.0 | https://freesound.org/people/lauramellis/sounds/263115/ | beast_tiger_roar (mob_bigcat_roar) | 0.90-2.60 | -19 dB |
+| fs_439280 | Angry tiger.wav | schots | CC0 1.0 | https://freesound.org/people/schots/sounds/439280/ | beast_growl (bst_lion_growl, mob_bigcat_growl) | 10.90-12.30, 12.70-13.85, 15.30-16.15, 16.45-17.85 | -23 dB |
+| fs_759858 | Hippopotamus Sounds | cmp1 | CC0 1.0 | https://freesound.org/people/cmp1/sounds/759858/ | beast_hippo (bst_hippo_bellow) | 0.05-1.88 | -20 dB |
+
+## Retaken work sounds (`town.js`: the `retake` atlas, sfx/town.js RETAKEN)
+
+Made 2026-12-29 by the sfx2 agent with `agents/.scratchpad/sfx2/tools/build_town.py`. No new recording: every take is cut from the game's own recorded atlases (seconds below are positions in those `.ogg` files), whose sources are the CC0 packs of the first table, plus fs_563766 (above). The takes left out were at fault: a ringing take, strikes 65 to 210 ms late, gravel hiss with no strike, a click with flat hiss, a rumble with no fire, rattles of six hits. Every take: 40 Hz high-pass, levelled to the target, 4 ms fade in (50 ms on the fire), fade out over at most 80 ms or a fifth of the take (0.3 s on the fire), Opus 64 kbps.
+
+| sound | cut from | seconds cut | sources (packs of the first table) | changes |
+|---|---|---|---|---|
+| hammer_tap | item.ogg (hammer_tap takes 0, 2, 3, 4) | 57.5907-57.7512, 58.0479-58.1996, 58.2496-58.4286, 58.4787-58.7016 | oga_100-cc0-metal-and-wood-sfx, oga_68-workshop-sounds | -28 dB |
+| dig_stone | material.ogg (dig_stone takes 1, 2, the first 0.1 s of take 4; hit_stone take 3) | 2.5372-2.7478, 2.7978-2.9130, 3.2331-3.3331, 1.5000-1.8373 | oga_80-cc0-rpg-sfx, oga_different-steps-on-wood-stone-leaves-gravel-and-mud, kenney_impact-sounds, oga_100-cc0-sfx-2 | -29 dB; played with the old 5 to 9 kHz low-pass |
+| page_flip | ui.ogg (page_flip takes 0, 1, 3, take 4 from its rustle) | 33.7041-34.0965, 34.1465-34.5185, 34.8141-35.2072, 35.4622-35.6524 | kenney_rpg-audio, oga_100-cc0-sfx | -29 dB |
+| oven_roar | machine.ogg (oven_roar takes 0, 1); fs_563766 | 34.7722-36.1639, 36.2139-37.6063; fs_563766 15.60-16.99 | oga_fire-crackling, oga_rocket-engine; fs_563766 (florianreichelt, CC0 1.0) | -29.5 dB, 50 ms fade in |
+| crate_thump | world.ogg (crate_thump takes 2, 4, trimmed to the strike); material.ogg (place_wood takes 0, 3) | 37.9731-38.2508, 38.6576-38.8284; 58.4092-58.6860, 59.0281-59.3152 | kenney_impact-sounds, oga_100-cc0-metal-and-wood-sfx, oga_80-cc0-rpg-sfx | -31 dB |

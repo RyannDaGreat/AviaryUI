@@ -124,7 +124,7 @@ export class Music {
     this.ambient = this.box ? this.profiled(decide({...scene, musicBox: null})) : this.decision;
     this.watchBoss();
     const {rule, theme, variant, explicit} = this.decision;
-    this.engine.setWish({theme, variant, explicit, danger: scene.danger, urgent: URGENT.has(rule) || theme === "frontCombat", loop: rule === "music-box" || LOOPING.has(theme), world: worldIdOf(this.g.world), moods: moodsOf(skyState(this.g.timeOfDay), {rain: scene.rain, snow: !!scene.is.snow, danger: scene.danger})});
+    this.engine.setWish({theme, variant, explicit, danger: scene.danger, urgent: URGENT.has(rule) || theme === "frontCombat", loop: rule === "music-box" || LOOPING.has(theme), world: worldIdOf(this.g.world), moods: [...moodsOf(skyState(this.g.timeOfDay), {rain: scene.rain, snow: !!scene.is.snow, danger: scene.danger}), ...(scene.frontier?.moods ?? [])]});
   }
 
   /** Query. A snapshot for the debug overlay and tests: the winning rule and what the engine plays. */

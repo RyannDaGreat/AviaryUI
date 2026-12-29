@@ -1,9 +1,12 @@
 // Frontier iteration v6 (report section 23; copied from v5) behind the adapter (../adapter.js): create, step, snapshot, events, hash, save/load, command.
 import {createWorld, ageOf} from "./world.js";
-import {stepDay, allocate, residents, roadProgress, plotsUsed, want} from "./sim.js";
+import {stepDay, allocate, residents, roadProgress, plotsUsed, want, tripDays} from "./sim.js";
+import {travellersOf} from "../travellers.js";
+import {damageRoad, roadworksOf} from "../roads.js";
 import {playerCommand} from "./player.js";
+import {kinOf} from "../viewkin.js";
 import {roadDanger} from "./mind.js";
-import {GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS, FAMINE_STORM_U, FOOD_WORKS} from "./data.js";
+import {GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS, FAMINE_STORM_U, FOOD_WORKS, FESTIVAL_NOTICE} from "./data.js";
 
 /** Starting skill: years in the job since WORK_AGE times this, at most START_SKILL_MAX (an old hand, not yet a master). */
 const SKILL_PER_YEAR = 1.2, START_SKILL_MAX = 60;
@@ -37,7 +40,9 @@ export function snapshotOf(w) {
   });
   const coins = w.living.filter(n => n.alive).map(n => n.coin);
   return {iteration: "v6", day: w.day, daysPerYear: DAYS_PER_YEAR, towns, jobKinds: JOB_KINDS,
-    edges: w.edges.map(e => ({id: e.id, a: e.a, b: e.b, length: e.length, progress: roadProgress(e), traffic: e.trafficEma, segments: e.built.slice(), water: e.water})),
+    edges: w.edges.map(e => ({id: e.id, a: e.a, b: e.b, length: e.length, progress: roadProgress(e), traffic: e.trafficEma, segments: e.built.slice(), water: e.water, days: tripDays(e)})), // days: trip days at the road as it is now (the sim's own tripDays)
+    roadworks: roadworksOf(w), // optional view field: the road stretches under construction (roads.js)
+    travellers: travellersOf(w, {GOODS, JOBS, Q, tripDays, ageOf, noticeDays: FESTIVAL_NOTICE}), // optional view field: every journey under way (travellers.js)
     people: {alive: coins.length, births: w.stats.births, deaths: w.stats.deaths, starved: w.stats.starved, coins},
     camps: w.camps.filter(c => c.cleared < 0).map(c => ({edge: c.edge, strength: +Math.max(0, c.strength).toFixed(2)})),
     money: moneyOf(w)};
@@ -121,7 +126,7 @@ function wrap(w) {
     eventCount: () => w.events.length,
     hash: () => hashWorld(w),
     save: () => saveWorld(w),
-    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: n.name + " " + n.fam, job: JOBS[n.job], age: Math.floor(ageOf(w, n)), away: n.away >= 0 || n.away === -2, hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3),
+    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: n.name + " " + n.fam, job: JOBS[n.job], age: Math.floor(ageOf(w, n)), away: n.away >= 0 || n.away === -2, performer: w.towns[n.town].performers.includes(n.id), hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3), kin: kinOf(n, w.npcs, r => ageOf(w, r)),
       roles: n.job === J.idle ? [] : [{role: n.finer || JOBS[n.job], share: +(n.side ? 1 - n.side.share : 1).toFixed(2)}, ...(n.side ? [{role: JOBS[n.side.job], share: +n.side.share.toFixed(2)}] : [])],
       mind: mindOf(w, n)})), // v6 optional view fields: roles (time budget) and what is on their mind
     command(cmd) {
@@ -131,6 +136,7 @@ function wrap(w) {
         if (h) w.forced.push({town: t.id, kind: h.kind, u: FAMINE_STORM_U});
         return true;
       }
+      if (cmd.kind === "damage_road") return damageRoad(w, cmd); // roads.js: {kind, edge, segments}
       if (cmd.kind !== "hazard") return playerCommand(w, cmd); // player_trade, player_pay, player_fill_bounty, player_clear_camp (player.js)
       const t = w.towns[cmd.town];
       if (!HAZARDS.some(h => h.kind === cmd.hazard && h.biome === t.biome)) throw new Error("frontier v5: " + cmd.hazard + " cannot happen in " + t.biome + " town " + t.name);

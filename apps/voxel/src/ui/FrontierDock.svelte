@@ -1,0 +1,105 @@
+<!-- The Frontier demo's always-on story layer: a name plate with a town's one sentence when you come into it, buttons for the story window (Towns, Stories, Labels), the card of the
+     resident you clicked (who, what they do and why, where they go), the follow panel (camera on a resident: caption, Leave, their story kept open) and a small live log of real
+     events near you, each a link to its person or town. Everything is read from game.ages.run.story (game/frontier/world/storydesk.js); nothing here decides anything.
+     Renders nothing outside the Frontier demo. -->
+<script>
+  import {onMount} from "svelte";
+  import {squares} from "../aviary/bar/squares.js";
+  import StoryLines from "./StoryLines.svelte";
+  import {calendar} from "../game/frontier/world/calendar.js";
+
+  /** `onopen(tab, data)` opens the story window on a tab ("towns", "lives", "person") with {person} or {town}. */
+  let {game, onopen} = $props();
+  let tick = $state(0), storyOpen = $state(true), labelsOn = $state(false);
+  /** Milliseconds between looks at the desk (the card and the log change slowly). */
+  const REFRESH_MS = 250;
+  onMount(() => { const timer = setInterval(() => tick++, REFRESH_MS); return () => clearInterval(timer); });
+  const desk = $derived((void tick, game.ages?.run?.story ?? null));
+  const plate = $derived(desk ? (void tick, desk.plate()) : null);
+  const following = $derived(desk ? (void tick, desk.follow.active) : false);
+  const card = $derived((void tick, desk && desk.selected !== null && !following ? desk.personView(desk.selected) : null));
+  const building = $derived((void tick, desk && !following ? desk.building : null)); // the card of the house or workshop last right-clicked (housecard.js)
+  const ended = $derived((void tick, desk && !following ? desk.follow.ended : null)); // why the camera came back (the resident died): stays until closed or a new follow
+  const watched = $derived((void tick, following ? desk.personView(desk.follow.id) : null));
+  const watchedStory = $derived((void tick, following ? desk.life(desk.follow.id) : null));
+  const log = $derived(desk ? (void tick, [...desk.liveLog()]) : []);
+  const spd = $derived(desk ? (void tick, desk.rt.state.snap.daysPerYear) : 1);
+  /** Pure function. A log line's date. @example stamp(1205, 12) // "Y100 d6" */
+  const stamp = (day, perYear) => { const c = calendar(day, perYear); return `Y${c.year} d${c.dayOfYear}`; };
+  /** Command. Opens what a log line is about: its person's story, else its town. @param {{person: number|null, town: number}} line */
+  const openLine = line => (line.person !== null ? onopen("person", {person: line.person}) : onopen("towns", {town: line.town}));
+  const toggleLabels = () => { desk.labels.on = !desk.labels.on; labelsOn = desk.labels.on; };
+</script>
+
+{#if desk}
+  <div class="frontier-top">
+    {#if ended}
+      <div class="frontier-card" role="status"><p>{ended}</p><div class="joined-controls"><button class="theme-control" type="button" use:squares={{min: 3}} onclick={() => { desk.follow.ended = null; }}>Close</button></div></div>
+    {/if}
+    {#if plate?.card}
+      <div class="frontier-plate hud-pill" role="status"><i class="chip" style:background={plate.card.color}></i><strong>{plate.card.name}</strong><span>{plate.card.sentence}</span></div>
+    {/if}
+    {#if following}
+      <div class="frontier-card" role="status">
+        <p><strong>{desk.follow.mode === "eye" ? "Through the eyes of" : "Following"} {watched?.who ?? "someone"}</strong></p>
+        {#if watched}<p>{watched.now}{#if watched.going}, heading to {watched.going}{/if}.{#if watched.why} <span class="note">{watched.why}.</span>{/if}</p>{/if}
+        <div class="joined-controls">
+          <button class="theme-control" type="button" use:squares={{min: 3}} onclick={() => desk.follow.start(desk.follow.id, desk.follow.mode === "eye" ? "orbit" : "eye")}><iconify-icon icon={desk.follow.mode === "eye" ? "mdi:walk" : "mdi:eye"}></iconify-icon>{desk.follow.mode === "eye" ? "Behind" : "Eyes"}</button>
+          <button class="theme-control" type="button" use:squares={{min: 3}} aria-pressed={storyOpen} onclick={() => { storyOpen = !storyOpen; }}><iconify-icon icon="mdi:book-open-variant"></iconify-icon>Story</button>
+          <button class="theme-control bar-primary" type="button" use:squares={{min: 3}} onclick={() => desk.follow.leave()}><iconify-icon icon="mdi:exit-run"></iconify-icon>Leave<span class="key">Esc</span></button>
+        </div>
+      </div>
+    {:else if card}
+      <div class="frontier-card" role="status">
+        <p><strong>{card.who}</strong></p>
+        <p>Now: {card.now}{#if card.going}, heading to {card.going}{/if}.{#if card.why} <span class="note">{card.why}.</span>{/if}</p>
+        {#if card.facts.length}<p class="note">{card.facts.join(" ")}</p>{/if}
+        <div class="joined-controls">
+          <button class="theme-control" type="button" use:squares={{min: 3}} onclick={() => onopen("person", {person: card.id})}><iconify-icon icon="mdi:book-open-variant"></iconify-icon>Story</button>
+          <button class="theme-control" type="button" use:squares={{min: 3}} onclick={() => desk.follow.start(card.id, "orbit")}><iconify-icon icon="mdi:walk"></iconify-icon>Follow</button>
+          <button class="theme-control" type="button" use:squares={{min: 2}} aria-label="Close" onclick={() => desk.deselect()}><iconify-icon icon="mdi:close"></iconify-icon></button>
+        </div>
+      </div>
+    {:else if building}
+      <div class="frontier-card house-card" role="status">
+        <p><strong>{building.title}</strong></p>
+        {#each building.lines as line}<p>{line}</p>{/each}
+        {#each building.reasons as r}<p class="note"><strong>{r.choice}</strong>: {r.why}.</p>{/each}
+        <div class="joined-controls">
+          <button class="theme-control" type="button" use:squares={{min: 2}} aria-label="Close" onclick={() => desk.deselect()}><iconify-icon icon="mdi:close"></iconify-icon></button>
+        </div>
+      </div>
+    {/if}
+  </div>
+  <nav class="frontier-dock joined-controls" aria-label="Frontier">
+    <button class="theme-control" type="button" use:squares={{min: 3}} onclick={() => onopen("towns", {})}><iconify-icon icon="mdi:home-group"></iconify-icon>Towns<span class="key">Shift J</span></button>
+    <button class="theme-control" type="button" use:squares={{min: 3}} onclick={() => onopen("lives", {})}><iconify-icon icon="mdi:book-open-page-variant"></iconify-icon>Stories</button>
+    <button class="theme-control" type="button" use:squares={{min: 3}} aria-pressed={labelsOn} onclick={toggleLabels}><iconify-icon icon="mdi:tag-text-outline"></iconify-icon>Labels</button>
+  </nav>
+  {#if log.length}
+    <ol class="frontier-log" aria-label="What is happening">
+      {#each log as line (line.index)}
+        <li><button class="theme-control log-line" type="button" onclick={() => openLine(line)}><span class="note">{stamp(line.day, spd)}</span> {line.text}</button></li>
+      {/each}
+    </ol>
+  {/if}
+  {#if following && storyOpen}
+    <aside class="frontier-story plain-body" aria-label="Story of the person you follow"><StoryLines story={watchedStory} onperson={id => onopen("person", {person: id})} /></aside>
+  {/if}
+{/if}
+
+<style>
+  /* over the time control (z-index one above its own): on a phone screen the two meet and the card is what was asked for; its close button clears it */
+  .frontier-top { position: absolute; z-index: calc(var(--sticky-layer) + 3); top: calc(var(--toolbar-height) + var(--space-large)); left: 50%; transform: translateX(-50%); width: max-content; max-width: 60%; display: flex; flex-direction: column; align-items: center; gap: var(--space-medium); font-size: var(--font-size-small); --house-card-height: 55vh; }
+  .frontier-plate { height: auto; min-height: var(--toolbar-height); padding-block: var(--space-medium); gap: var(--space-large); pointer-events: none; }
+  .frontier-card { background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); padding: var(--space-medium) var(--space-large); display: flex; flex-direction: column; gap: var(--space-small); }
+  .frontier-card p { margin: var(--zero); }
+  .house-card { max-height: var(--house-card-height); overflow-y: auto; } /* a house has a reason for every choice: more lines than fit under the toolbar, so the card scrolls */
+  .chip { flex: none; width: var(--space-large); height: var(--space-large); box-shadow: 0 0 0 var(--line-width) var(--strong-line); }
+  .note { color: var(--muted); font-size: var(--font-size-small); }
+  .key { color: var(--muted); font-size: var(--font-size-small); margin-left: var(--space-medium); }
+  .frontier-dock { position: absolute; left: var(--space-large); top: calc(2 * var(--toolbar-height) + var(--space-large)); display: flex; flex-direction: column; }
+  .frontier-log { position: absolute; left: var(--space-large); top: calc(5 * var(--toolbar-height) + var(--space-large)); width: calc(7 * var(--toolbar-height)); max-width: 40%; max-height: calc(4 * var(--toolbar-height)); overflow: hidden; margin: var(--zero); padding: var(--zero); list-style: none; display: flex; flex-direction: column; gap: var(--space-small); font-size: var(--font-size-small); opacity: 0.85; }
+  .log-line { width: 100%; height: auto; justify-content: flex-start; text-align: left; padding: var(--zero) var(--space-medium); background: var(--panel); }
+  .frontier-story { position: absolute; right: var(--space-large); top: calc(5 * var(--toolbar-height)); width: calc(16 * var(--toolbar-height)); max-width: 40%; max-height: 55%; overflow-y: auto; background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); padding: var(--space-medium); font-size: var(--font-size-small); }
+</style>

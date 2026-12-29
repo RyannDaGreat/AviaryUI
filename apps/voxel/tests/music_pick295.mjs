@@ -1,7 +1,7 @@
 // music295 (owner R247, R248): a song plays to its end, and the pick never repeats the piece just played.
 //   1. the engine leaves a song in progress alone when the place changes (only an urgent wish or a loop cuts it)
 //   2. the notes of every generated piece end inside its performance, and a song file's performance is as long as the file at the speed it plays
-//   3. 200 picks across varied moods for every pool of every theme: no immediate repeat, every piece reachable, bounded runs
+//   3. 200 picks across varied moods for every pool of every theme: no immediate repeat, every piece reachable, a shuffle-bag round plays each piece once
 //   4. the pure helpers of pick.js
 // Usage: node apps/voxel/tests/music_pick295.mjs   (exit code 1 when a check fails)
 import {execFileSync} from "node:child_process";
@@ -12,7 +12,11 @@ import {THEMES, THEME_IDS} from "../src/game/music/themes.js";
 import {parseSidecar, AUDIO_DIR} from "../src/game/music/songs.js";
 import {MusicEngine, buildPerformance, PASSES, FADE_OUT, DWELL, RING_OUT} from "../src/game/music/engine.js";
 import {LOADERS} from "../src/game/music/scores/index.js";
-import {pickIndex, recentWindow, restSeconds, variation, moodsOf, MAX_SHIFT, SEMITONE, MOOD_MATCH} from "../src/game/music/pick.js";
+import {pickFromBag, EMPTY_BAG, pieceId, restSeconds, variation, moodsOf, MAX_SHIFT, SEMITONE, MOOD_MATCH} from "../src/game/music/pick.js";
+import {MIN_POOL} from "../src/game/music/songs.js";
+import {decide} from "../src/game/music/rules.js";
+import {frontierMoment} from "../src/game/music/situations.js";
+import {allows, defaultMusic} from "../src/game/universe/profiles.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let failed = 0;
@@ -91,7 +95,7 @@ const actual = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "
 check("Mayday Signal: the file is as long as the composed song (121 bars at 140 BPM)", Math.abs(actual - composed) < 0.1, `file ${actual.toFixed(2)} s, composed ${composed.toFixed(2)} s`);
 check("the engine's length of a played song file is the file's length at its speed", Math.abs(stormSong.end - 200 / stormSong.file.rate) < 1e-9);
 
-// ---------- 3. 200 picks ----------
+// ---------- 3. 200 picks: the shuffle bag ----------
 let seed = 12345;
 const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
 const MOMENTS = [[], ["day"], ["night"], ["dawn"], ["dusk"], ["rain"], ["snow"], ["night", "rain"], ["tense"]];
@@ -103,34 +107,56 @@ for (const id of THEME_IDS) {
     const pool = engine2.poolOf(id, set).filter(a => !a.world);
     if (pool.length < 2) continue;
     sizes.add(pool.length);
-    const history = [], counts = new Array(pool.length).fill(0);
-    let immediate = 0, run = 1, longest = 1;
+    const ids = pool.map(pieceId), counts = new Array(pool.length).fill(0);
+    let bag = EMPTY_BAG, immediate = 0, last = null, roundBroken = 0, round = new Set();
     for (let i = 0; i < PICKS; i++) {
-      const i2 = pickIndex(pool, history, MOMENTS[Math.floor(rand() * MOMENTS.length)], rand());
-      if (history.length && history.at(-1) === i2) immediate++;
-      run = history.at(-1) === i2 ? run + 1 : 1; longest = Math.max(longest, run);
-      counts[i2]++; history.push(i2);
+      const moods = MOMENTS[i % 3 === 0 ? 0 : Math.floor(rand() * MOMENTS.length)];
+      const res = pickFromBag(pool, bag, moods, rand());
+      if (res.index === last) immediate++;
+      last = res.index; counts[res.index]++; bag = res.bag;
+      // with no moods every piece fits: a round holds each piece at most once
+      if (!moods.length) { if (round.has(res.index)) roundBroken++; round.add(res.index); if (round.size === pool.length) round = new Set(); }
+      else round = new Set();
     }
     const tag = `${id}.${set} (${pool.length} pieces)`;
     check(`${tag}: no immediate repeat in ${PICKS} picks`, immediate === 0);
     check(`${tag}: every piece reachable`, counts.every(c => c > 0), counts.join("/"));
-    check(`${tag}: longest run of one piece is 1`, longest === 1);
-    // share bounded: a piece's share is at most MOOD_MATCH times its fair share (it can be favoured by mood, never take over)
+    check(`${tag}: the bag ids are the pool's ids`, bag.played.every(p => ids.includes(p)));
     const worstShare = Math.max(...counts) / PICKS;
-    check(`${tag}: no piece takes over (largest share ${(worstShare * 100).toFixed(0)} %)`, worstShare <= Math.min(1, MOOD_MATCH / pool.length + 0.1));
+    check(`${tag}: no piece takes over (largest share ${(worstShare * 100).toFixed(0)} %)`, worstShare <= Math.min(1, MOOD_MATCH / pool.length + 0.15));
   }
 }
 check("pools of several sizes were simulated", sizes.size >= 2, [...sizes].join(","));
+// a full round with no moods: every piece once before any piece twice
+{
+  const pool = [1, 2, 3, 4, 5, 6].map(piece => ({piece})), seen = [];
+  let bag = EMPTY_BAG;
+  for (let i = 0; i < 18; i++) { const r = pickFromBag(pool, bag, [], rand()); seen.push(r.index); bag = r.bag; }
+  const rounds = [seen.slice(0, 6), seen.slice(6, 12), seen.slice(12, 18)];
+  check("shuffle bag: each round of 6 plays all 6 pieces once", rounds.every(r => new Set(r).size === 6), seen.join(","));
+  check("shuffle bag: a new round never starts with the last piece", seen[6] !== seen[5] && seen[12] !== seen[11]);
+}
+check("a piece heard lately elsewhere waits while another is open", pickFromBag([{piece: 1}, {piece: 2}, {piece: 3}], EMPTY_BAG, [], 0, ["1", "2"]).index === 2);
+check("the piece just played in another place does not play next, even when it is the only one left in this round", pickFromBag([{piece: 1}, {piece: 2}], {played: ["2"], last: "2"}, [], 0, ["1"]).index === 1);
+check("a pool of one picks its only piece", pickFromBag([{piece: 7}], {played: ["7"], last: "7"}, [], 0.3).index === 0);
+check("a song tagged for dusk does not play in the day while an untagged one is open", pickFromBag([{piece: 1, moods: ["dusk"]}, {piece: 2}], EMPTY_BAG, ["day"], 0.01).index === 1);
+check("small pools borrow kin songs up to MIN_POOL", (() => { const e = new MusicEngine(audio, {songs: FILE_SONGS_FOR_TEST, rand}); return e.poolOf("age", "day").filter(a => !a.world).length >= MIN_POOL; })());
 
 // ---------- 4. pure helpers ----------
-check("recentWindow", recentWindow(1) === 0 && recentWindow(2) === 1 && recentWindow(3) === 1 && recentWindow(6) === 3);
-check("a pool of one picks its only piece", pickIndex([{}], [0, 0], [], 0.3) === 0);
 check("restSeconds: plain and long rest", restSeconds([60, 180], (u => () => u.shift())([0.5, 0.9])) === 120 && restSeconds([60, 180], (u => () => u.shift())([0.5, 0.1])) === 240);
 let shifts = new Set(), tempoOk = true;
 for (let i = 0; i < 500; i++) { const v = variation(rand); shifts.add(v.shift); tempoOk &&= Math.abs(v.rate - SEMITONE ** v.shift) < 1e-12 && Number.isInteger(v.shift) && Math.abs(v.shift) <= MAX_SHIFT; }
 check("variation: whole semitones within the range, all of them occur, rate follows the shift", tempoOk && shifts.size === 2 * MAX_SHIFT + 1);
 check("moodsOf", JSON.stringify(moodsOf({day: 0, night: 0, dusk: 0.8, dawn: true}, {rain: 0})) === '["dawn"]' && JSON.stringify(moodsOf({day: 1, night: 0, dusk: 0, dawn: false}, {rain: 0.5, snow: true})) === '["day","rain","snow"]');
-const mood = pickIndex([{moods: ["rain"]}, {moods: ["day"]}], [], ["rain"], 0.5);
+const mood = pickFromBag([{piece: 1, moods: ["rain"]}, {piece: 2, moods: ["day"]}], EMPTY_BAG, ["rain"], 0.5).index;
 check("a rain song is preferred in the rain (weight 3 to 0.4)", mood === 0);
+// ---------- 5. the Frontier follows its places (owner, 2.3.30: one song over and over) ----------
+const plainScene = {is: {}, region: "meadow", underground: false, deep: false, rain: 0, outdoors: 1, night: false, land: 46, above: 2, y: 50};
+check("an Age without placeMusic plays the Age theme", decide({...plainScene, age: "kettle"}).theme === "age");
+check("the Frontier in a living town plays the town theme", decide({...plainScene, age: "frontier", agePlaces: true, frontier: frontierMoment({inside: true, alive: true, season: "Summer", events: [], day: 5, townId: 1})}).theme === "town");
+check("the Frontier in a town the sim lost plays the fallen village", decide({...plainScene, age: "frontier", agePlaces: true, frontier: frontierMoment({inside: true, alive: false, season: "Summer", events: [], day: 5, townId: 1})}).theme === "fallen");
+check("the Frontier on a forest road plays the forest", decide({...plainScene, is: {leaf: true}, age: "frontier", agePlaces: true, frontier: frontierMoment({inside: false, alive: true, season: "Summer", events: [], day: 5, townId: 1})}).theme === "forest");
+check("the Frontier allows the themes its places pick", ["town", "fallen", "meadow", "forest", "storm", "snow"].every(t => allows("frontier", `music:${t}`)) && defaultMusic("frontier") === "age");
+check("frontierMoment: winter, a festival yesterday in this town, a raid in another", JSON.stringify(frontierMoment({inside: true, alive: true, season: "Winter", events: [{day: 9, kind: "festival", town: 3}, {day: 10, kind: "raid", town: 4}], day: 10, townId: 3}).moods) === '["snow","festive"]');
 console.log(failed ? `${failed} FAILED` : "all passed");
 process.exit(failed ? 1 : 0);

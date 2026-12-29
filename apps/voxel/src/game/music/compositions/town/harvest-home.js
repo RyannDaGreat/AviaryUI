@@ -43,7 +43,7 @@ const fiddle = [...line(0, TUNE, 0.4), ...line(at(V2) - 2, [["D5", 0, 0.5], ["G5
   ...refrainTwo.map(({beat, dur, pitch: p, vel}) => ({beat, dur, pitch: p + 12, vel: vel * 0.42})), ...line(at(END), [["G5", 0, 5]], 0.3)];
 
 export const SONG = validateSong({
-  id: "town/harvest-home", title: "Home with the Gold", theme: "town", pool: "day", moods: ["day"], room: "chamber",
+  id: "town/harvest-home", title: "Home with the Gold", theme: "town", pool: "day", moods: ["day", "festive"], room: "chamber",
   bpm: 84, beatsPerBar: 4, key: {tonic: "G", mode: "major"},
   form: [{name: "intro", beat: 0, bars: INTRO}, {name: "verse one", beat: at(V1), bars: VERSE}, {name: "refrain", beat: at(R1), bars: REFRAIN}, {name: "verse two", beat: at(V2), bars: VERSE},
     {name: "refrain", beat: at(R2), bars: REFRAIN}, {name: "outro", beat: at(END), bars: OUTRO}],

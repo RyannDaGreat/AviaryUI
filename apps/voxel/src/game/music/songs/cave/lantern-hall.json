@@ -1,6 +1,1 @@
-{
-  "title": "Lantern Hall",
-  "theme": "cave",
-  "pool": "night",
-  "exclusive": true
-}
+{"title": "Lantern Hall", "theme": "cave", "pool": "night", "moods": [], "exclusive": true}

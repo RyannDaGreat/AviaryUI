@@ -147,6 +147,19 @@ export function levelLayout(eyeX, eyeZ, distance, cover, prev = null) {
 }
 
 /**
+ * Pure function. How far the square of a level reaches from a point inside it: the distance to its nearest edge (the radius of the
+ * biggest circle round the point that the level fills). Negative outside the square.
+ * @param {{cell: number, x0: number, z0: number, n: number}} level
+ * @param {number} x @param {number} z - point in blocks
+ * @example edgeReach({cell: 2, x0: -32, z0: -32, n: 64}, 0, 0) // 64
+ * @example edgeReach({cell: 2, x0: -32, z0: -32, n: 64}, 10, -4) // 54
+ */
+export const edgeReach = (level, x, z) => {
+  const x0 = level.x0 * level.cell, z0 = level.z0 * level.cell, e = level.n * level.cell;
+  return Math.min(x - x0, x0 + e - x, z - z0, z0 + e - z);
+};
+
+/**
  * Pure function. The hole a level leaves for its finer level, in this level's local cells: [x0, z0, x1, z1) or null for level 0.
  *
  * @param {Array<{cell: number, x0: number, z0: number, n: number}>} layout

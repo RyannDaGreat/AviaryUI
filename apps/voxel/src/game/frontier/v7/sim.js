@@ -690,6 +690,38 @@ function ruinBuilding(t, kind, job = -1) {
   throw new Error("frontier v7: " + t.name + " has no standing " + kind + " to ruin");
 }
 
+/**
+ * Command. Play-god and block-loss hook: a standing building loses a share of its blocks. A share of 1 (or more) ruins it like a storm
+ * does (counts move, an urgent repair project of REPAIR_SHARE of a new building is queued). A smaller share leaves it standing and in
+ * use with b.damage = the share lost so far, and queues a "mend" repair project whose cost and labor are REPAIR_SHARE * share of a new
+ * building. Repair is done by builders like any project (materials, a builder who can lead it); nothing is repaired for free.
+ * @param {object} w - World. @param {object} t - Town. @param {number} id - Building id (t.built[i].id). @param {number} lost - Share of the building's blocks lost, in (0, 1].
+ * @returns {object} The building. @throws {Error} unknown or ruined building; a kind the sim cannot ruin yet (library, ring, food works)
+ * @example damageBuilding(w, t, 7, 0.25) // house 7 stays standing, damage 0.25, a mend project of a quarter of a repair is queued
+ */
+export function damageBuilding(w, t, id, lost) {
+  const b = t.built.find(x => x.id === id);
+  if (!b) throw new Error("frontier v7: " + t.name + " has no building " + id);
+  if (b.ruined) throw new Error("frontier v7: building " + id + " of " + t.name + " is already ruined");
+  if (!(lost > 0)) throw new Error("frontier v7: damage must be above 0, got " + lost);
+  const ruinable = b.kind === "house" || b.kind === "workplace" || b.kind === t.venue;
+  if (!ruinable) throw new Error("frontier v7: the sim cannot damage a " + b.kind + " yet (only houses, workplaces and the venue)");
+  b.damage = Math.min(1, (b.damage || 0) + lost);
+  const ev = log(w, "hazard", t.id, [], -1, "A " + (b.kind === "workplace" ? JOBS[b.job] + "s' workshop" : b.kind) + " in " + t.name + " lost " + Math.round(b.damage * 100) + " percent of its blocks", {hazard: "damage", building: id, damage: b.damage});
+  t.projects = t.projects.filter(p => p.mend !== id); // an older mend of this building is replaced by one for the new total
+  const what = b.kind === "workplace" ? "workplace" : b.kind === "house" ? "house" : "venue";
+  const specOf = k => b.kind === "house" ? houseSpec(t, k) : scaled(b.kind === "workplace" ? BUILD.workplace : BUILD[t.venue], k);
+  if (b.damage < 1) { addProject(t, {kind: "repair", what, job: b.job, mend: id, urgent: true, cause: ev}, specOf(REPAIR_SHARE * b.damage)); return b; }
+  b.damage = 0; b.ruined = true; // fully lost: the ordinary ruin path (a full repair project)
+  if (b.kind === "house") { t.houses--; t.ruinedHouses++; }
+  else if (b.kind === "workplace") { t.workplaces[b.job]--; t.ruinedWork[b.job] = (t.ruinedWork[b.job] || 0) + 1; }
+  else t.venueRuined = true;
+  const full = specOf(REPAIR_SHARE);
+  addProject(t, {kind: "repair", what, job: b.job, urgent: true, cause: ev, ...(b.kind === "house" ? {cabin: full.cabin} : {})}, full);
+  log(w, "building_destroyed", t.id, [], ev, "A " + b.kind + " in " + t.name + " was destroyed", {count: 1, building: id});
+  return b;
+}
+
 /** Command. A ruined building of a kind (and job) stands again, moved to the end of the list (it gets the highest house number). */
 function repairBuilding(t, kind, job, ev) {
   const i = t.built.findIndex(b => b.ruined && b.kind === kind && b.job === job);
@@ -725,19 +757,41 @@ export function learnRecipe(w, t, n, r, source, how, cause = -1) {
   log(w, "recipe_learned", t.id, source >= 0 ? [n.id, source] : [n.id], cause, nameOf(n) + " learned how to build a " + r + (source >= 0 ? " from " + nameOf(w.npcs[source]) : "") + " (" + how + ")", {recipe: r, source, how});
 }
 
-/** Query. Whether builder n can work on project p (v7 N2): they know its recipe, or its leader (who knows it) is alive and in town to show them. */
-function canBuild(w, t, p, n) {
-  const r = recipeOf(t, p);
-  if (!r || n.know.includes(r)) return true;
+/**
+ * Query. Who shows the builders how to work on project p (recipe r): its leader when alive and in town, else any resident of the town who knows r (a town starts a building because
+ * someone here knows how, who need not be a builder), else null.
+ */
+function leaderOf(w, t, p, r) {
   const lead = p.leader >= 0 ? w.npcs[p.leader] : null;
-  return !!(lead && lead.alive && lead.town === t.id);
+  return lead && lead.alive && lead.town === t.id ? lead : knowerOf(w, t, r);
 }
 
-/** Command. Builder n works on project p (canBuild holds): the first who knows its recipe leads it; others learn it after MIND.learnDays beside the leader. */
+/** Query. Whether builder n can work on project p (v7 N2): they know its recipe, or someone in town who knows it (its leader, else any resident who does) shows them. */
+function canBuild(w, t, p, n) {
+  const r = recipeOf(t, p);
+  return !r || n.know.includes(r) || !!leaderOf(w, t, p, r);
+}
+
+/** What a short good is called in a reason a player reads ("no planks"). */
+const GOOD_WORDS = {plank: "planks", stone: "stone", wood: "wood", tools: "tools", ore: "ore", fireworks: "fireworks", paper: "paper"};
+
+/**
+ * Query. Why project p of town t makes no progress right now, in words a player reads, or null when it is being built or only waits its turn: "no planks" (materials not all
+ * in the store yet), "no builders" (the town has none), "no builder knows how" (it has builders, none can work on this recipe).
+ * @example stallOf(w, t, {ready: false, need: {plank: 300, stone: 0}}) // "no planks"
+ */
+export function stallOf(w, t, p) {
+  if (!p.ready) return "no " + Object.keys(p.need).filter(g => p.need[g] > 0).map(g => GOOD_WORDS[g] ?? g).join(" or ");
+  const builders = peopleOf(w, t.id).filter(n => n.job === J.builder && n.away < 0);
+  if (!builders.length) return "no builders";
+  return builders.some(n => canBuild(w, t, p, n)) ? null : "no builder knows how";
+}
+
+/** Command. Builder n works on project p (canBuild holds): the first who knows its recipe leads it; others learn it after MIND.learnDays beside the leader (or the resident who knows it). */
 function buildStep(w, t, p, n) {
   const r = recipeOf(t, p);
   if (!r || n.know.includes(r)) { if (r && !(p.leader >= 0)) p.leader = n.id; return; }
-  const lead = w.npcs[p.leader];
+  const lead = leaderOf(w, t, p, r);
   n.learnDays = n.learnDays || {};
   n.learnDays[r] = (n.learnDays[r] || 0) + 1;
   if (n.learnDays[r] >= MIND.learnDays) learnRecipe(w, t, n, r, lead.id, "taught", p.cause ?? -1);
@@ -793,6 +847,10 @@ function finish(w, t, p) {
   const k = p.kind === "repair" ? p.what : p.kind;
   const crew = Object.keys(p.crew).map(Number); // v7 N1: everyone who worked on it, named in the event
   if (p.kind === "repair") {
+    if (p.mend) { // a partly damaged building that stood the whole time: its damage is gone
+      const b = t.built.find(x => x.id === p.mend); b.damage = 0; b.repaired = log(w, "building_repaired", t.id, crew, p.cause ?? -1, t.name + " mended a " + k, {kind: k, leader: p.leader ?? -1, mend: p.mend});
+      return;
+    }
     const ev = log(w, "building_repaired", t.id, crew, p.cause ?? -1, t.name + " rebuilt a " + (k === "workplace" ? JOBS[p.job] + "s' workshop" : k === "venue" ? t.venue : p.cabin ? "house as a log cabin" : k), {kind: k, leader: p.leader ?? -1, ...(p.cabin ? {cabin: true} : {})});
     if (k === "house") { t.ruinedHouses--; t.houses++; repairBuilding(t, "house", -1, ev); }
     else if (k === "workplace") { t.ruinedWork[p.job]--; t.workplaces[p.job] = (t.workplaces[p.job] || 0) + 1; repairBuilding(t, "workplace", p.job, ev); }

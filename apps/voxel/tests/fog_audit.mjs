@@ -32,6 +32,7 @@ const SHADER_REASONS = {
   "worlds/lowtide/surface.js": "the tide surface uses the chunk shader, which calls applyFog",
   "render.js": "the chunk shader (applyFog) and the sky",
   "shaders/mob.js": "creatures: the shader calls applyFog",
+  "scope.js": "makes no material: `new THREE.ShaderMaterial(` appears only in a doc comment example",
 };
 /** Built-in materials with `fog: false`: file -> why. */
 const FOG_FALSE_REASONS = {

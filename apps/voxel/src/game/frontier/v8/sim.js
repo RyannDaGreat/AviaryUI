@@ -9,7 +9,7 @@
 // v3 changes (report section 20): standing orders between towns, households gather their own firewood, resident and edge indexes.
 import {rand} from "./rng.js";
 import {ID, BASE_PLOTS, NEWCOMER_PER_YEAR, NEWCOMER_AGE, NEWCOMER_SPAN, BANDIT, GOODS, G, GOOD, FOODS, USE_FLOOR, JOBS, J, JOB, MAKER, Q, DAYS_PER_YEAR, SEASON_DAYS, SITE_K, POOR_SITE, WORKPLACE_MULT,
-  WORKPLACE_SLOTS, TOOL_WEAR, TOOL_BONUS, FARM_SEASON, SKILL_BASE, SKILL_SPAN, SKILL_GAIN, BOOK_MULT, ADJUST_DAYS, MOVE_SHARE,
+  WORKPLACE_SLOTS, TOOL_WEAR, TOOL_BONUS, FARM_SEASON, SKILL_BASE, SKILL_SPAN, SKILL_GAIN, BOOK_MULT, BOOK_MIN_LEVEL, FEAR_AFTER_MOVE, ADJUST_DAYS, MOVE_SHARE,
   BUILD_HORIZON, WORK_AGE, ADULT_AGE, MEALS, STARVE_DAYS, STARVE_P, BIRTH_RATE, FERTILE, KID_DAMP, SLACK_SPAN, MARRY_RATE, MARRY_EACH, MARRY_MAX_AGE, ELDER_AGE,
   MARRY_GAP, COMFORT_BUFFER, SPEND, BIRTH_FOOD_DAYS, TREASURY_PER_HEAD, MOVE_P, MOVE_EDGE, MOVE_STAY_YEARS, HOUSE_BEDS, BUILD, REPAIR_SHARE, RING_PLOTS, RING_COST,
   STAGES, STAGE_AT, STAGE_DOWN, VENUE_SLOTS, SEG_LABOR, SEG_STONE, TRAIL_SPEED, ROAD_SPEED, CARRY_FOOT, CARRY_CART, TRADE_MIN_DAYS,
@@ -18,14 +18,19 @@ import {ID, BASE_PLOTS, NEWCOMER_PER_YEAR, NEWCOMER_AGE, NEWCOMER_SPAN, BANDIT, 
   ZOMBIE_RATE, PRACTICE_GAIN, HIRE_SKILL, MILESTONES, TICKET, ATTEND_P, PERFORMANCE_EVERY, BOOK_DAYS, BOOK_PER_RESIDENTS,
   FESTIVAL_GAP, FESTIVAL_NOTICE, SHOW_FIREWORKS, TRIP_COST, TRIP_P, TRIP_MAX_DAYS, FOUND_POP, FOUND_GROUP, FOUND_GAP_YEARS, CH,
   BLIGHT, FORCED_STORM_U, HUNGER_EMA, HUNGER_DRAG, FEAR_RAID, FEAR_ZOMBIE, FEAR_STORM, FEAR_DECAY, NEED_HUNGER, NEED_POOR, NEED_KID, NEED_SKILL,
-  PUSH, PUSH_ATTRACT, JOBLESS_WEIGHT, GLUT_COVER, FOOD_SPARE, HUNGER_SAFE, HEALTH_LOSS, HOUSEHOLD_GOODS, HOUSEHOLD_UPKEEP, COMFORT_SPEND, ORDER_SELF_KEEP, FOOD_WORKS, WORKS_COIN_MARGIN, MIND, ROLES} from "./data.js";
+  PUSH, PUSH_ATTRACT, JOBLESS_WEIGHT, GLUT_COVER, FOOD_SPARE, HUNGER_SAFE, HEALTH_LOSS, HOUSEHOLD_GOODS, HOUSEHOLD_UPKEEP, COMFORT_SPEND, ORDER_SELF_KEEP, FOOD_WORKS, WORKS_COIN_MARGIN, MIND, ROLES, aJob} from "./data.js";
 import {ageOf, deathHazard, newNpc, newTown, addEdge, zeros} from "./world.js";
 import {townName, givenName, familyName} from "./names.js";
-import {output} from "./econ.js";
-import {decide, afterWork, apprenticeK, toolK, talk, seeTown, safeTrip, robbed, chooseRoute, routeOf, escortFor, patrolRoad, remember, lovedOf, tie, savingGoal, tripDone, roadDanger} from "./mind.js";
+import {output, richness} from "./econ.js";
+import {decide, afterWork, apprenticeK, toolK, talk, seeTown, safeTrip, robbed, chooseRoute, routeOf, escortFor, patrolRoad, remember, lovedOf, tie, savingGoal, comfortCoin, tripDone, roadDanger} from "./mind.js";
 import {possessed, order} from "./possess.js";
 import {mutual, kinOf} from "./identity.js";
 import {giveStart} from "./projects.js";
+import {chores, term, leftHome, noteLeftHome} from "./schedule.js";
+import {believe, knows, knowTrades, practisedIn} from "./beliefs.js";
+import {wantedCost, mealCap, eaten} from "./taste.js";
+import {activities} from "./activity.js";
+import {trainBase} from "./skills.js";
 
 /** Pull of each grown relative living in the town (parents, grown children) against moving away. */
 const KIN_TIE = 0.15;
@@ -110,6 +115,7 @@ function foodMeals(t) { let m = 0; for (const g of FOODS) m += t.stock[g] / Q * 
 function workersFor(out, j, rate, most) {
   if (rate <= 0) return 0;
   const lone = out(j, 1);
+  if (lone <= 0) return 0; // no site here (SITE_MIN): nobody works it
   for (let L = 1; L <= most; L++) {
     if (out(j, L) >= rate) return L;
     if (out(j, L + 1) - out(j, L) < MIN_MARGINAL * lone) return L;
@@ -171,7 +177,7 @@ export function tripDays(e) {
 export function roadProgress(e) { let b = 0; for (const x of e.built) b += x; return b / e.built.length; }
 
 /** Event kinds that are a person's own decision (v7 V1: the first actor's mind.lastReason is the latest of them). */
-const DECISIONS = new Set(["plan", "plan_set", "plan_step", "plan_done", "plan_failed", "plan_revised", "apprentice", "need_shift", "trader_scouts", "trader_broke", "escort_hired", "decision"]);
+const DECISIONS = new Set(["plan", "plan_set", "plan_step", "plan_done", "plan_failed", "plan_revised", "apprentice", "apprenticed", "service", "need_shift", "trader_scouts", "trader_broke", "escort_hired", "decision"]);
 
 /** Command. Appends an event (adapter EVENT) and returns its index; a decision kind becomes its first actor's last reason (v7). */
 export function log(w, kind, town, actors, cause, text, data = {}) {
@@ -181,6 +187,12 @@ export function log(w, kind, town, actors, cause, text, data = {}) {
   return ev;
 }
 export const nameOf = n => n.name + " " + n.fam;
+
+/**
+ * Query (reads w.npcs). The ids of the given ids whose person is alive, for event actor lists (the dead are not part of an event logged today).
+ * @example liveIds(w, [3, 9]) // [3] when person 9 is dead
+ */
+const liveIds = (w, ids) => ids.filter(id => w.npcs[id].alive);
 
 /**
  * Pure function. Harm of a hunger level (share of meals missed): 0 up to HUNGER_SAFE, then rising as a square to 1 at no food.
@@ -242,17 +254,19 @@ export function stepDay(w) {
 export function* dayOf(w) {
   const res = residents(w);
   hazards(w, res);
+  res.forEach((list, i) => { res[i] = list.filter(n => n.alive); }); // storms and fires kill people today: the dead make no decisions (a possessed dead person would be asked for an order)
   for (const t of w.towns) if (t.alive) { t.usedToday = zeros(GOODS.length); t.askedToday = zeros(GOODS.length); t.madeToday = zeros(GOODS.length); t.importToday = zeros(GOODS.length); t.exportToday = zeros(GOODS.length); }
   for (const t of w.towns) if (t.alive) { const a = allocate(w, t, res[t.id], false); yield* decide(w, t, a.workers, a.target, a.count); sideRoles(w, t, a.workers); }
   yield* trade(w, res); // v5: before work, so buyers pay for cargo out of yesterday's takings (after work the producers' pay has emptied the treasury and v4 trade died)
+  if (ID.act.on) for (const t of w.towns) if (t.alive) activities(w, t, res[t.id]); // v8 step A: how each adult spends the month's blocks (sets timeShare, which work reads)
   for (const t of w.towns) if (t.alive) work(w, t, res[t.id]);
   for (const t of w.towns) if (t.alive) consume(w, t, res[t.id]);
-  for (const t of w.towns) if (t.alive) culture(w, t, res[t.id], res);
+  for (const t of w.towns) if (t.alive) yield* culture(w, t, res[t.id], res);
   for (const t of w.towns) if (t.alive) talk(w, t, res[t.id]); // v6: evening talk spreads beliefs
   life(w, res);
   newcomer(w);
-  camps(w);
-  for (const t of w.towns.slice()) if (t.alive) yield* plan(w, t, res[t.id] || []);
+  yield* camps(w);
+  for (const t of w.towns.slice()) if (t.alive) yield* plan(w, t, (res[t.id] || []).filter(n => n.alive)); // life() has killed people since the day began
   w.living = w.living.filter(n => n.alive);
   w.day++;
 }
@@ -370,8 +384,12 @@ export function allocate(w, t, list, immediate) {
   for (const n of list) {
     const age = ageOf(w, n);
     meals += mealsOf(age);
+    if (n.job !== J.idle && richness(t, n.job) <= 0) setJob(w, t, n, J.idle, true); // came from a town with a site this one lacks (no lake, no fishing)
     if (age >= WORK_AGE[0] && age < WORK_AGE[1]) workers.push(n);
-    else if (n.job !== J.idle && age >= WORK_AGE[1]) n.job = J.idle; // retires
+    else if (n.job !== J.idle && age >= WORK_AGE[1]) { // retires (a performer keeps playing: culture() puts them back on the stage daily, so they are not retired)
+      if (!t.performers.includes(n.id)) log(w, "retired", t.id, [n.id], -1, nameOf(n) + " of " + t.name + " retired from work as a " + JOBS[n.job], {job: JOBS[n.job]});
+      n.job = J.idle;
+    }
   }
   const away = w.caravans.filter(c => c.home === t.id).length;
   const pop = list.length + away;
@@ -530,14 +548,15 @@ function sideRoles(w, t, workers) {
 /** Pure function. Share of a day a person gives their main job (1 without a side role). @example mainShare({side: {job: 3, share: 0.3}}) // 0.7 */
 export function mainShare(n) { return n.side ? 1 - n.side.share : 1; }
 
-/** Pure function. Effective labor a person gives their main job: the time share x ROLES.splitEff when split. @example mainLabor({side: {job: 3, share: 0.5}}) // 0.425 */
-export function mainLabor(n) { return n.side ? mainShare(n) * ROLES.splitEff : 1; }
+/** Pure function. Effective labor a person gives their main job: the time share x ROLES.splitEff when split, x the share of a month's work they chose to do (v8 step A timeShare). @example mainLabor({side: {job: 3, share: 0.5}, timeShare: 1}) // 0.425 @example mainLabor({timeShare: 0.5}) // 0.5 */
+export function mainLabor(n) { return (n.side ? mainShare(n) * ROLES.splitEff : 1) * n.timeShare; }
 
 /** Command. Gives a person a job; logs a job_change unless the world is being created. */
 export function setJob(w, t, n, j, quiet) {
   const was = n.job;
+  if (!knows(n, j)) believe(n, j, t.jobPay[j] || t.wageEma, MIND.confGuess, {src: "own"}); // taking a trade up (the board, an order) is learning of it
   n.job = j; n.jobSince = w.day; if (n.side && n.side.job === j) n.side = null; // v6: when the job began (mind.js gives a new job MIND.commitDays)
-  if (!quiet && was !== J.idle) log(w, "job_change", t.id, [n.id], -1, nameOf(n) + " of " + t.name + " became a " + JOBS[j] + " (was " + JOBS[was] + ")", {from: JOBS[was], to: JOBS[j]});
+  if (!quiet && was !== J.idle) log(w, "job_change", t.id, [n.id], -1, nameOf(n) + " of " + t.name + " became " + aJob(j) + " (was " + JOBS[was] + ")", {from: JOBS[was], to: JOBS[j]});
 }
 
 // ---------------------------------------------------------------- work
@@ -546,7 +565,7 @@ export function setJob(w, t, n, j, quiet) {
 function work(w, t, list) {
   const d = w.day, season = seasonOf(d);
   const L = zeros(JOBS.length);
-  for (const n of list) if (n.job !== J.idle && ageOf(w, n) >= WORK_AGE[0]) { L[n.job] += mainLabor(n); if (n.side) L[n.side.job] += n.side.share * ROLES.splitEff; } // v6: effective labor
+  for (const n of list) if (n.job !== J.idle && ageOf(w, n) >= WORK_AGE[0]) { L[n.job] += mainLabor(n); if (n.side) L[n.side.job] += n.side.share * ROLES.splitEff * n.timeShare; } // v6: effective labor
   let wageSum = 0, wageN = 0, toolUse = 0, effortSum = 0, effortN = 0;
   const service = Math.floor(t.wageEma * SERVICE_WAGE * t.level);
   const ready = t.projects.filter(p => p.ready).sort((a, b) => b.urgent - a.urgent || a.id - b.id);
@@ -559,7 +578,8 @@ function work(w, t, list) {
   const one = n => { // returns the main job's pay
       const age = ageOf(w, n);
       if (n.musical && age >= ADULT_AGE) practise(w, t, n, n.job === J.musician ? 2 : 1);
-      if (n.job === J.idle || age < WORK_AGE[0] || n.fireDay === d) return 0; // v7: fighting a fire today
+      if (n.job === J.idle || age < WORK_AGE[0] || n.fireDay === d || n.timeShare === 0) return 0; // v7: fighting a fire today; v8: nobody worked this month
+      const ts = n.timeShare;
       const j = n.job, spec = JOB[JOBS[j]];
       effortSum += effort(n); effortN++;
       if (spec.out) {
@@ -573,33 +593,33 @@ function work(w, t, list) {
         t.stock[g] += q; w.ledger.produced[g] += q; t.produced[g] += q; t.madeToday[g] += q;
         const paid = pay(t, n, q / Q * t.price[g] - cost); // v7: no export premium (the margin is the merchant's)
         wageSum += paid; wageN++;
-        if (spec.tools) toolUse += TOOL_WEAR;
-        learn(w, t, n, j, apprenticeK(w, n, j) * mainShare(n)); // v6: faster beside a master; skill grows with the time share
+        if (spec.tools) toolUse += TOOL_WEAR * ts;
+        learn(w, t, n, j, apprenticeK(w, n, j) * mainShare(n) * ts); // v6: faster beside a master; skill grows with the time share
         return paid;
       } else if (j === J.builder) {
         const able = ready.filter(p => canBuild(w, t, p, n)); // v7 N2: work they know, or work led by someone who knows it
         const p = able[n.id % Math.max(1, able.length)];
         if (!p) return 0;
-        const c = pay(t, n, service);
+        const c = pay(t, n, service * ts);
         buildStep(w, t, p, n);
-        p.done += skillF(n.skill[j]) * effort(n);
+        p.done += skillF(n.skill[j]) * effort(n) * ts;
         p.crew[n.id] = 1;
-        learn(w, t, n, j, 1);
+        learn(w, t, n, j, ts);
         if (p.done >= p.labor) { finish(w, t, p); ready.splice(ready.indexOf(p), 1); }
         return c;
       } else if (j === J.guard) {
         const focus = patrolRoad(w, n, guardEdges); // v6: a smart guard patrols the road they fear most
-        for (const e of focus ? [focus] : guardEdges) { const c = w.camps[e.camp]; if (c) { c.pressure += CLEAR_RATE * skillF(n.skill[j]) / (focus ? 1 : guardEdges.length); c.patrolled = w.day; c.lastGuard = n.id; } } // v7: patrols build pressure that catches members (camps.js)
-        learn(w, t, n, j, 1);
-        return pay(t, n, service);
+        for (const e of focus ? [focus] : guardEdges) { const c = w.camps[e.camp]; if (c) { c.pressure += CLEAR_RATE * skillF(n.skill[j]) * ts / (focus ? 1 : guardEdges.length); c.patrolled = w.day; c.lastGuard = n.id; } } // v7: patrols build pressure that catches members (camps.js)
+        learn(w, t, n, j, ts);
+        return pay(t, n, service * ts);
       } else if (j === J.musician) {
-        return pay(t, n, service);
+        return pay(t, n, service * ts);
       } else if (j === J.scribe) {
-        if (take(w, t, G.paper, JOB.scribe.inputs.paper * Q) < JOB.scribe.inputs.paper * Q) return 0;
-        n.bookProgress += skillF(n.skill[j]) / BOOK_DAYS;
-        const c = pay(t, n, service);
-        learn(w, t, n, j, 1);
-        if (n.bookProgress >= 1) { n.bookProgress = 0; writeBook(w, t, n); }
+        if (take(w, t, G.paper, JOB.scribe.inputs.paper * Q * ts) < JOB.scribe.inputs.paper * Q * ts) return 0;
+        n.bookProgress += skillF(n.skill[j]) * ts / BOOK_DAYS;
+        const c = pay(t, n, service * ts);
+        learn(w, t, n, j, ts);
+        if (n.bookProgress >= 1) { n.bookProgress = 0; writeBook(w, t, n); } // writeBook drops the draft when the scribe has no skill to write about
         return c;
       }
       return 0;
@@ -607,11 +627,12 @@ function work(w, t, list) {
   for (const n of list) {
     const c0 = n.coin;
     let main = one(n);
-    const side = n.side && n.job !== J.idle && n.fireDay !== d ? sideWork(w, t, n, L, season) : 0;
-    if (n.job !== J.idle && t.bonus[n.job] > 0 && ageOf(w, n) >= WORK_AGE[0]) main += pay(t, n, t.bonus[n.job]); // v6: a job short of hands pays everyone in it the posted bonus
-    const full = main / mainShare(n); // the main job's pay per full day
+    const side = n.side && n.job !== J.idle && n.fireDay !== d && n.timeShare > 0 ? sideWork(w, t, n, L, season) : 0;
+    if (n.job !== J.idle && t.bonus[n.job] > 0 && ageOf(w, n) >= WORK_AGE[0]) main += pay(t, n, t.bonus[n.job] * n.timeShare); // v6: a job short of hands pays everyone in it the posted bonus
+    if (n.timeShare === 0) continue; // v8: they chose no work this month: nothing earned, no belief about pay moves
+    const full = main / (mainShare(n) * n.timeShare); // the main job's pay per full day (of a full month of work)
     if (n.job !== J.idle) { daySum[n.job] += full; dayN[n.job]++; }
-    afterWork(w, t, n, n.coin - c0, full, side);
+    afterWork(w, t, n, n.coin - c0, full, side / n.timeShare);
   }
   for (let j = 0; j < JOBS.length; j++) if (dayN[j]) t.jobPay[j] += EMA * (daySum[j] / dayN[j] - t.jobPay[j]);
   if (toolUse > 0) take(w, t, G.tools, Math.round(toolUse * Q));
@@ -624,31 +645,31 @@ function work(w, t, list) {
  * town price like any producer; skill grows by the share.
  */
 function sideWork(w, t, n, L, season) {
-  const j = n.side.job, spec = JOB[JOBS[j]], g = G[spec.out], crew = Math.max(n.side.share * ROLES.splitEff, L[j]); // L counts this share already
-  let q = Math.floor(output(t, j, crew) / crew * skillF(n.skill[j]) * effort(n) * n.side.share * ROLES.splitEff * (j === J.farmer ? FARM_SEASON[season] : 1) * Q);
+  const j = n.side.job, spec = JOB[JOBS[j]], g = G[spec.out], crew = Math.max(n.side.share * ROLES.splitEff * n.timeShare, L[j]); // L counts this share already
+  let q = Math.floor(output(t, j, crew) / crew * skillF(n.skill[j]) * effort(n) * n.side.share * ROLES.splitEff * n.timeShare * (j === J.farmer ? FARM_SEASON[season] : 1) * Q);
   for (const [ig, r] of INPUTS[j]) q = Math.min(q, Math.floor(t.stock[ig] / r));
   if (q <= 0) return 0;
   let cost = 0;
   for (const [ig, r] of INPUTS[j]) { take(w, t, ig, q * r); cost += q * r / Q * t.price[ig]; }
   t.stock[g] += q; w.ledger.produced[g] += q; t.produced[g] += q; t.madeToday[g] += q;
   const c = pay(t, n, q / Q * t.price[g] - cost);
-  learn(w, t, n, j, n.side.share);
+  learn(w, t, n, j, n.side.share * n.timeShare);
   return c;
 }
 
 /** Command. Skill gain from a day of work in job j (x BOOK_MULT while a library book on j is above the worker's level). */
-function learn(w, t, n, j, k) {
+export function learn(w, t, n, j, k) {
   const before = n.skill[j];
   let book = null;
   if (t.library) for (const id of t.shelf) { const b = w.books[id]; if (b.topic === j && b.level > before) { book = b; break; } }
-  n.skill[j] = before + SKILL_GAIN * k * (1 - before / 120) * (book ? BOOK_MULT : 1);
+  trainBase(n, j, SKILL_GAIN * k * (1 - before / 120) * (book ? BOOK_MULT : 1));
   if (book && MILESTONES.some(m => before < m && n.skill[j] >= m)) { // only milestones are news (v2 logged every 10 points: 5000 per 12 seeds x 60 y)
     log(w, "book_read_gain", t.id, [n.id, book.author], book.event, nameOf(n) + " reached " + JOBS[j] + " skill " + Math.floor(n.skill[j]) + " with the help of a book by " + nameOf(w.npcs[book.author]), {job: JOBS[j], level: Math.floor(n.skill[j]), book: book.id});
   }
 }
 
 /** Command. An evening of music practice; logs skill milestones (the musician story). */
-function practise(w, t, n, k) {
+export function practise(w, t, n, k) {
   const before = n.skill[J.musician];
   n.skill[J.musician] = before + PRACTICE_GAIN * k * (1 - before / 120);
   for (const m of MILESTONES) if (before < m && n.skill[J.musician] >= m) {
@@ -656,10 +677,11 @@ function practise(w, t, n, k) {
   }
 }
 
-/** Command. A scribe finishes a book on their best craft; a library order (here or next door) is filled first, else it goes on this town's shelf. */
+/** Command. A scribe finishes a book on their best craft (nothing is written when that skill is below BOOK_MIN_LEVEL: the draft is dropped); a library order (here or next door) is filled first, else it goes on this town's shelf. */
 function writeBook(w, t, n) {
   let topic = J.farmer;
   for (let j = 0; j < JOBS.length; j++) if (j !== J.scribe && j !== J.idle && n.skill[j] > n.skill[topic]) topic = j;
+  if (Math.floor(n.skill[topic]) < BOOK_MIN_LEVEL) return;
   const book = {id: w.books.length, author: n.id, topic, level: Math.floor(n.skill[topic]), event: -1};
   w.books.push(book);
   book.event = log(w, "book_written", t.id, [n.id], -1, nameOf(n) + " of " + t.name + " wrote a book on the " + JOBS[topic] + "'s craft (level " + book.level + ")", {book: book.id, topic: JOBS[topic], level: book.level});
@@ -745,6 +767,14 @@ function buildStep(w, t, p, n) {
   if (n.learnDays[r] >= MIND.learnDays) learnRecipe(w, t, n, r, lead.id, "taught", p.cause ?? -1);
 }
 
+/** Command (world creation). Logs one day-0 "married" event per starting couple (the lower id first), so every marriage in the story has an event. */
+export function startMarriages(w) {
+  for (const n of w.npcs) {
+    const m = n.spouse > n.id ? w.npcs[n.spouse] : null;
+    if (m) log(w, "married", n.town, [n.id, m.id], -1, nameOf(n) + " and " + nameOf(m) + " were already married when the story starts", {sexes: n.sex + m.sex, genders: n.gender + m.gender, start: true});
+  }
+}
+
 /**
  * Command (world creation, v7 N1/N2). Every building a starting town has gets a pre-history event: what, how many years ago, built by
  * whom (living residents who were grown then, else named forebears). Starting adults know house and road, the recipes they built, each
@@ -793,7 +823,7 @@ export function addProject(t, p, spec) {
 function finish(w, t, p) {
   t.projects.splice(t.projects.indexOf(p), 1);
   const k = p.kind === "repair" ? p.what : p.kind;
-  const crew = Object.keys(p.crew).map(Number); // v7 N1: everyone who worked on it, named in the event
+  const crew = liveIds(w, Object.keys(p.crew).map(Number)); // v7 N1: everyone who worked on it (and is still alive), named in the event
   if (p.kind === "repair") {
     const ev = log(w, "building_repaired", t.id, crew, p.cause ?? -1, t.name + " rebuilt a " + (k === "workplace" ? JOBS[p.job] + "s' workshop" : k === "venue" ? t.venue : p.cabin ? "house as a log cabin" : k), {kind: k, leader: p.leader ?? -1, ...(p.cabin ? {cabin: true} : {})});
     if (k === "house") { t.ruinedHouses--; t.houses++; repairBuilding(t, "house", -1, ev); }
@@ -812,7 +842,7 @@ function finish(w, t, p) {
     else t.treasury += p.coin;
     p.coin = 0;
     const W = FOOD_WORKS[p.tier];
-    addBuilding(w, t, W.name, -1, log(w, "building_done", t.id, Object.keys(p.crew).map(Number), p.cause ?? -1, t.name + " finished its " + W.name + (W.yield > 1 ? ": each farmer and fisher brings in more food" : ": food keeps longer in store"), {kind: W.name, leader: p.leader ?? -1}));
+    addBuilding(w, t, W.name, -1, log(w, "building_done", t.id, crew, p.cause ?? -1, t.name + " finished its " + W.name + (W.yield > 1 ? ": each farmer and fisher brings in more food" : ": food keeps longer in store"), {kind: W.name, leader: p.leader ?? -1}));
     return;
   }
   if (k === "house") t.houses++;
@@ -977,7 +1007,7 @@ function* trade(w, res) {
         const sc = pick ? null : scoutTarget(w, t, n), loadOf = c => ({kind: "trade", edge: c.e.id, good: GOODS[c.b.good]});
         const auto = pick ? loadOf(cands.find(c => c.e === pick.e)) : sc ? {kind: "scout", edge: sc.e.id} : {kind: "wait"};
         const options = [{kind: "wait"}, ...all.map(loadOf), ...edgesOf(w, t.id).filter(e => w.towns[otherEnd(e, t.id)].alive).map(e => ({kind: "scout", edge: e.id}))];
-        const act = yield* order(w, t, n, "trade", auto, options, {kind: "wait"});
+        const act = yield* order(w, t, n, "trade", auto, options, {kind: "wait"}, tradeReason(w, t, n, all, cands, pick, sc));
         if (act.kind === "scout") scoutGo(w, t, n, w.edges[act.edge], sc && sc.e.id === act.edge ? sc.age : w.day - (n.bt[otherEnd(w.edges[act.edge], t.id)]?.day ?? -Infinity));
         else if (act.kind === "trade") { const c = all.find(x => x.e.id === act.edge); goTrade(w, t, n, res, c, routeOf(w, n, c).escort); }
         continue;
@@ -986,6 +1016,19 @@ function* trade(w, res) {
       goTrade(w, t, n, res, cands.find(c => c.e === pick.e), pick.escort);
     }
   }
+}
+
+/**
+ * Query. The automated trader's own reason for its pick (item 6), with the numbers it weighed: per load (road, good, margin, what is
+ * left of it after the loss they fear on that road, whether it clears the bar), the bar itself (MIND.tripMin x the town's wage x trip
+ * days) and what waiting is worth (nothing: a day without pay). Returns {text, numbers}.
+ */
+function tradeReason(w, t, n, all, cands, pick, sc) {
+  const loads = all.map(c => ({edge: c.e.id, good: GOODS[c.b.good], margin: +c.b.value.toFixed(2), left: +routeOf(w, n, c).v.toFixed(2), bar: +(MIND.tripMin * t.wageEma * tripDays(c.e)).toFixed(2), clears: cands.includes(c)}));
+  const numbers = {coin: n.coin, wait: 0, loads};
+  if (pick) { const c = cands.find(x => x.e === pick.e); return {text: "the best load is " + GOODS[c.b.good] + " along road " + c.e.id + ": a margin of " + c.b.value.toFixed(1) + " less the loss they fear there (" + pick.fear.toFixed(2) + ") leaves " + pick.v.toFixed(1) + (pick.escort ? ", with an escort" : ""), numbers: {...numbers, fear: +pick.fear.toFixed(2), escort: pick.escort}}; }
+  if (sc) return {text: "no load clears the bar, so they go to look at " + w.towns[otherEnd(sc.e, t.id)].name + " (" + (sc.age === Infinity ? "they have never seen its market" : "the last news is " + sc.age + " days old") + ")", numbers: {...numbers, newsAge: sc.age === Infinity ? null : sc.age}};
+  return {text: "no load clears the bar and no market is due a look, so they wait at home (a day without pay)", numbers};
 }
 
 /** Command. A trader sets out with candidate load c ({e, b}), hiring an escort (a guard at home, MIND.escortFee) when `wantEscort`. */
@@ -1012,7 +1055,7 @@ function scoutTarget(w, t, n) {
   let best = null, bd = -1;
   for (const e of edgesOf(w, t.id)) {
     const o = w.towns[otherEnd(e, t.id)], k = n.bt[o.id];
-    if (!o.alive || roadDanger(n.br[e.id], w.day) > MIND.rumorAt) continue;
+    if (!o.alive || roadDanger(n.br[e.id], w.day) * (1.2 - n.tr.bold) > MIND.rumorAt) continue; // v8 L7: the bold scout over roads that frighten the timid (the same fear factor as routeOf)
     const age = k && k.price ? w.day - k.day : Infinity;
     if (age >= MIND.scoutDays && age > bd) { best = e; bd = age; }
   }
@@ -1074,7 +1117,10 @@ function sell(w, c, n, from, to) {
       n.lastLoss = log(w, "trade_loss", to.id, [n.id], why === "robbed" ? c.robbed : ev, nameOf(n) + " lost " + (-profit) + " coin on the trip: " + text, {why, loss: -profit, good: GOODS[g]});
     }
   }
-  if (n.alive) tripDone(w, n, paid - c.cost - c.fee, Math.max(1, days));
+  if (n.alive) {
+    if (ID.fix.trade) learn(w, to, n, J.trader, ID.tripTraining); // a trader works through caravans, so the trip is their practice
+    tripDone(w, n, paid - c.cost - c.fee, Math.max(1, days));
+  }
 }
 
 /** Command. A trader home with less than MIND.tradeStake coin cannot buy a load worth the walk: they quit trading (event naming their last loss). */
@@ -1163,12 +1209,35 @@ function recruitOf(w, A, B) {
 }
 
 /**
- * Command. v7 P1 camps are people. A camp forms on a road (more likely with traffic) only when someone of an end town is desperate
+ * Query. Whether the automated policy has member n leave camp c today (random draws, the same as before item 6): {how: "returned" (kin at
+ * home talk them back, actor = that kin) | "reformed", actor}, or null.
+ */
+function leavesCamp(w, c, n, d) {
+  const home = w.towns[n.origin], kin = home && home.alive ? [n.spouse, n.mother, n.father, ...n.kids].find(k => k >= 0 && w.npcs[k].alive && w.npcs[k].town === home.id) : undefined;
+  if (kin !== undefined && rand(w.seed, CH.camp, n.id, 2, d) < BANDIT.returnP / DAYS_PER_YEAR) return {how: "returned", actor: kin};
+  return rand(w.seed, CH.camp, n.id, 3, d) < BANDIT.reformP / DAYS_PER_YEAR ? {how: "reformed", actor: -1} : null;
+}
+
+/**
+ * Command (generator). A possessed bandit's decision point (item 6): stay in the camp or leave it (the sim has no individual raid action:
+ * raids are the camp's, see depart). Asked at the usual cadence and whenever the automated policy would have them leave. Returns the
+ * leaving ({how, actor}) or null.
+ */
+function* campDecision(w, c, n, policy) {
+  const home = w.towns[n.origin], at = w.towns[c.edge >= 0 ? w.edges[c.edge].a : n.origin], years = +((w.day - w.events[n.joinEv].day) / DAYS_PER_YEAR).toFixed(1);
+  const why = {text: policy ? (policy.how === "returned" ? "family at home would talk them back to " : "they have had enough of the road and would go back to ") + home.name : "nobody has talked them home and they have not had enough yet: the camp holds them",
+    numbers: {yearsInCamp: years, members: c.members.length, campStrength: +c.strength.toFixed(2), pressure: +c.pressure.toFixed(2), coin: n.coin, reformP: BANDIT.reformP, returnP: BANDIT.returnP}};
+  const act = yield* order(w, at, n, "camp", policy ? {kind: "leave"} : {kind: "stay"}, [{kind: "stay"}, {kind: "leave"}], {kind: "stay"}, why);
+  return act.kind === "stay" ? null : policy || {how: "reformed", actor: -1};
+}
+
+/**
+ * Command (generator: a possessed member is asked, see campDecision). v7 P1 camps are people. A camp forms on a road (more likely with traffic) only when someone of an end town is desperate
  * (they lead it); camps recruit more desperate people; guards' patrols build pressure and each full point of it catches a member;
  * members leave by reforming, by being talked home by kin, or die (old age in life()). Strength comes only from members. A camp with no
  * members is gone. Bandits leave a patrolled road for a quieter one.
  */
-function camps(w) {
+function* camps(w) {
   const d = w.day;
   for (const e of w.edges) {
     e.trafficEma += EMA * (e.traffic - e.trafficEma); e.traffic = 0;
@@ -1187,10 +1256,10 @@ function camps(w) {
     const c = w.camps[e.camp];
     if (A.alive && B.alive && rand(w.seed, CH.camp, e.id, 1, d) < BANDIT.recruitP / DAYS_PER_YEAR) { const r = recruitOf(w, A, B); if (r) joinCamp(w, c, r.n, r.d); }
     for (const id of c.members.slice()) {
-      const n = w.npcs[id], home = w.towns[n.origin];
-      const kin = home && home.alive && [n.spouse, n.mother, n.father, ...n.kids].some(k => k >= 0 && w.npcs[k].alive && w.npcs[k].town === home.id);
-      if (kin && rand(w.seed, CH.camp, n.id, 2, d) < BANDIT.returnP / DAYS_PER_YEAR) leaveCamp(w, c, n, "returned", [n.spouse, n.mother, n.father, ...n.kids].find(k => k >= 0 && w.npcs[k].alive && w.npcs[k].town === home.id));
-      else if (rand(w.seed, CH.camp, n.id, 3, d) < BANDIT.reformP / DAYS_PER_YEAR) leaveCamp(w, c, n, "reformed");
+      const n = w.npcs[id];
+      let go = leavesCamp(w, c, n, d);
+      if (possessed(w, n) && (go || (d + n.id) % MIND.decideDays === 0)) go = yield* campDecision(w, c, n, go);
+      if (go) leaveCamp(w, c, n, go.how, go.actor);
     }
     while (c.pressure >= BANDIT.catchAt && c.members.length) { // guards' patrols catch one member per full point of pressure
       c.pressure -= BANDIT.catchAt;
@@ -1218,22 +1287,31 @@ function camps(w) {
 function consume(w, t, list) {
   // v7: meals are bought by price per meal over taste (bread is worth BREAD_TASTE plain meals); v6 ate bread first at any price, so bread
   // was always sold out, its price sat at the ceiling and bakers earned 5-10x the median job
+  // step A part 2 (taste.js): each person ranks the kinds by that price over what they want to eat (their tastes, and for the curious a kind they ate little lately)
   const perMeal = g => t.price[g] / GOOD[GOODS[g]].food / (g === G.bread ? BREAD_TASTE : 1);
-  const order = [G.bread, G.fish, G.grain].sort((a, b) => perMeal(a) - perMeal(b) || a - b);
+  const cost = FOODS.map(perMeal), shares = [0, 0, 0], craving = [0, 0, 0], order = [0, 1, 2]; // reused for every person (no new arrays per person-month)
   // v4 rationing: a short store is shared out evenly, so everyone eats less (and works less) before anyone goes without
   let wanted = 0; for (const n of list) wanted += mealsOf(ageOf(w, n));
   const projectNeed = zeros(GOODS.length); for (const p of t.projects) for (const g in p.need) projectNeed[G[g]] += Math.max(0, p.need[g]);
   const ration = Math.min(1, foodMeals(t) / Math.max(1e-6, wanted));
   for (const n of list) {
     const age = ageOf(w, n);
-    let need = mealsOf(age) * ration, cost = 0;
-    for (const g of order) {
-      if (need <= 0) break;
-      const got = take(w, t, g, need / GOOD[GOODS[g]].food * Q);
-      need -= got / Q * GOOD[GOODS[g]].food; cost += got / Q * t.price[g];
+    const meals = mealsOf(age) * ration;
+    wantedCost(n, cost, craving); shares.fill(0); order[0] = 0; order[1] = 1; order[2] = 2; order.sort((a, b) => craving[a] - craving[b] || FOODS[a] - FOODS[b]);
+    let need = meals, paid = 0;
+    for (const cap of ID.taste.on ? [mealCap(n) * meals, meals] : [meals]) { // the curious take a mix first; what is left (any kind) is never refused
+      for (const k of order) {
+        if (need <= 0) break;
+        const g = FOODS[k], food = GOOD[GOODS[g]].food, room = cap - shares[k];
+        if (room <= 0) continue;
+        const got = take(w, t, g, Math.min(need, room) / food * Q);
+        shares[k] += got / Q * food; need -= got / Q * food; paid += got / Q * t.price[g];
+      }
     }
+    const ate = meals - need || 1;
+    if (ID.taste.on && meals > 0) { for (let k = 0; k < FOODS.length; k++) shares[k] /= ate; eaten(w, t, n, shares); }
     const payer = age >= ADULT_AGE ? n : [n.mother, n.father].map(id => (id >= 0 ? w.npcs[id] : null)).find(p => p && p.alive && p.town === t.id);
-    if (payer) { const c = Math.min(payer.coin, Math.floor(cost)); payer.coin -= c; t.treasury += c; }
+    if (payer) { const c = Math.min(payer.coin, Math.floor(paid)); payer.coin -= c; t.treasury += c; }
     const missed = Math.max(0, need) + mealsOf(age) * (1 - ration); // meals short today: the ration cut plus what the store could not give
     const short = missed / mealsOf(age);
     if (short > 1 / 4) n.hungry++; else n.hungry = 0;
@@ -1247,7 +1325,7 @@ function consume(w, t, list) {
       const got = take(w, t, g, Math.min(spare, HOUSEHOLD_UPKEEP[name] * Q));
       const c = Math.min(n.coin, Math.floor(got / Q * t.price[g])); n.coin -= c; t.treasury += c;
     }
-    const saving = savingGoal(n) > 0; // v6: a person saving (tools, a goal) skips comforts and the market
+    const saving = savingGoal(n) > 0 || (age >= ADULT_AGE && age < MIND.retireAge && n.coin < ID.cushion * comfortCoin(t)); // v6: a person saving skips comforts and the market; v8: so does any working adult below the cushion (the v7 comfort-saving exemption, gini fix)
     if (age >= ADULT_AGE && n.coin > COMFORT_BUFFER / 2 && !saving) { // v4: comforts out of spare coin give goods real buyers
       const budget = (n.coin - COMFORT_BUFFER / 2) * COMFORT_SPEND;
       for (const name in HOUSEHOLD_GOODS) {
@@ -1264,8 +1342,8 @@ function consume(w, t, list) {
 
 // ---------------------------------------------------------------- culture
 
-/** Command. Evening shows, hiring musicians, festivals and family trips to them, trips coming home. */
-function culture(w, t, list, res) {
+/** Command (generator: a possessed adult of a family that could go is asked, see tripDecision). Evening shows, hiring musicians, festivals and family trips to them, trips coming home. */
+function* culture(w, t, list, res) {
   const s = w.seed, d = w.day;
   t.performers = t.performers.filter(id => { const m = w.npcs[id]; return m.alive && m.town === t.id; });
   for (const id of t.performers) w.npcs[id].job = J.musician;
@@ -1293,10 +1371,11 @@ function culture(w, t, list, res) {
       const o = w.towns[otherEnd(e, t.id)], days = tripDays(e);
       if (!o.alive || days > TRIP_MAX_DAYS) continue;
       for (const n of res[o.id]) {
-        if (n.sex !== "f" || n.spouse < 0 || n.away >= 0) continue;
+        if (!leads(w, n) || n.spouse < 0 || n.away >= 0) continue; // one roll per couple, whoever leads it
         const h = w.npcs[n.spouse];
         if (!h.alive || h.town !== o.id || h.away >= 0 || n.coin + h.coin < TRIP_COST * 2 || rand(s, CH.trip, n.id, 0, d) >= TRIP_P) continue;
         const fam = [n, h, ...n.kids.map(id => w.npcs[id]).filter(k => k.alive && k.town === o.id && k.away < 0 && ageOf(w, k) < ADULT_AGE)];
+        if (!(yield* tripDecision(w, o, t, [n, h], fam, days))) continue; // item 6: a possessed person is never sent on a trip by the sim, they are asked
         for (const p of [n, h]) { const c = Math.min(p.coin, TRIP_COST); p.coin -= c; t.treasury += c; }
         for (const p of fam) { p.away = -2; p.trip = ev; p.back = d + FESTIVAL_NOTICE + days; }
         log(w, "trip_start", o.id, fam.map(p => p.id), ev, "The " + h.fam + " family (" + fam.length + ") set out from " + o.name + " to see the fireworks in " + t.name, {to: t.id});
@@ -1305,13 +1384,28 @@ function culture(w, t, list, res) {
   }
 }
 
+/**
+ * Command (generator). A family (fam) that the automated policy would send to the fireworks of town t (the policy rolled TRIP_P and the
+ * parents have the coin): each possessed parent in `parents` is asked (options: stay, or go to t); every one of them must say go. The
+ * policy's family goes without being asked unless a parent is possessed. Returns whether the family goes.
+ */
+function* tripDecision(w, home, t, parents, fam, days) {
+  for (const p of parents) {
+    if (!possessed(w, p)) continue;
+    const go = {kind: "trip", to: t.id}, coin = parents[0].coin + parents[1].coin;
+    const why = {text: "the family can pay the trip to the fireworks in " + t.name + " (" + coin + " coin, it costs " + TRIP_COST + " each) and the chance of going came up (the automated policy sends " + Math.round(TRIP_P * 100) + "% of such families)", numbers: {familyCoin: coin, tripCost: TRIP_COST, tripDays: days, children: fam.length - parents.length, tripP: TRIP_P}};
+    if ((yield* order(w, home, p, "trip", go, [{kind: "stay"}, go], {kind: "stay"}, why)).kind !== "trip") return false;
+  }
+  return true;
+}
+
 /** Command. Hires the best musician (skill >= HIRE_SKILL) of this town or a neighbour into a free venue place; a neighbour moves here. */
 function hire(w, t, res) {
   const towns = [t.id, ...edgesOf(w, t.id).map(e => otherEnd(e, t.id))].filter(id => w.towns[id].alive);
   const playing = new Set(w.towns.flatMap(o => o.performers));
   let best = null;
   for (const id of towns) for (const n of res[id]) {
-    if (playing.has(n.id) || n.skill[J.musician] < HIRE_SKILL || ageOf(w, n) < ADULT_AGE || ageOf(w, n) >= WORK_AGE[1]) continue;
+    if (playing.has(n.id) || (n.town !== t.id && w.day - (n.movedDay ?? -1e9) < MOVE_STAY_YEARS * DAYS_PER_YEAR) || n.skill[J.musician] < HIRE_SKILL || ageOf(w, n) < ADULT_AGE || ageOf(w, n) >= WORK_AGE[1]) continue;
     if (n.spouse >= 0 && playing.has(n.spouse) && w.npcs[n.spouse].town !== t.id) continue; // the move would pull the spouse out of their venue (v2 ping-pong)
     if (!best || n.skill[J.musician] > best.skill[J.musician]) best = n;
   }
@@ -1329,13 +1423,33 @@ function moveHousehold(w, n, to, why, cause = -1, reason = "") {
   if (n.spouse >= 0 && w.npcs[n.spouse].alive && w.npcs[n.spouse].town === from) fam.push(w.npcs[n.spouse]);
   for (const p of fam.slice()) for (const id of p.kids) { const k = w.npcs[id]; if (k.alive && k.town === from && ageOf(w, k) < ADULT_AGE && !fam.includes(k)) fam.push(k); }
   const left = marketOf(w, w.towns[from]);
-  for (const p of fam) { if (!p.naive) seeTown(w, p, w.towns[from], attractOf(w.towns[from]), left); p.town = to.id; p.movedDay = w.day; } // v6: they know the town they left
+  for (const p of fam) { if (!p.naive) seeTown(w, p, w.towns[from], attractOf(w.towns[from]), left); p.town = to.id; p.movedDay = w.day; if (reason === "fear") p.fear *= FEAR_AFTER_MOVE; } // v6: they know the town they left
   peopleChanged(w);
   w.towns[from].performers = w.towns[from].performers.filter(id => !fam.some(p => p.id === id));
   log(w, "moved", to.id, fam.map(p => p.id), cause, "The " + n.fam + " household (" + fam.length + ") moved from " + w.towns[from].name + " to " + to.name + " " + why, {from, ...(reason ? {why: reason} : {})});
 }
 
 // ---------------------------------------------------------------- life
+
+/**
+ * Pure function. Whether n speaks for their couple on a trip or a founding (owner rule: no sexism, so no "the wife"): an adult with no living spouse, or
+ * the one of the two with the lower id. Switch blind off: every woman (the old rule). Reads ID.fix.blind.
+ * @example leads(w, wifeWithLowerId) // true; leads(w, herHusband) // false
+ */
+export function leads(w, n) {
+  if (!ID.fix.blind) return n.sex === "f";
+  return ageOf(w, n) >= ADULT_AGE && (n.spouse < 0 || !w.npcs[n.spouse].alive || n.id < n.spouse);
+}
+
+/** Pure function. The age of the younger of a couple (the lead's own age when single or with the switch blind off): a family is young when its younger adult is. Reads ID.fix.blind. @example coupleAge(w, n) // 31 */
+function coupleAge(w, n) { return ID.fix.blind && n.spouse >= 0 ? Math.min(ageOf(w, n), ageOf(w, w.npcs[n.spouse])) : ageOf(w, n); }
+
+/**
+ * Pure function. Whether the couple a and b could have a child of their own: births need a mother (sex f) in her fertile years and a father (sex m);
+ * any other couple adopts (the biology stays as it is). Reads ID.fix.blind (off: any fertile woman with a spouse).
+ * @example canBear(w, mother30, father40) // true; canBear(w, father40, mother30) // false (asked the wrong way round: a is the mother)
+ */
+export function canBear(w, a, b) { const age = ageOf(w, a); return a.sex === "f" && age >= FERTILE[0] && age <= FERTILE[1] && (!ID.fix.blind || b.sex === "m"); }
 
 /** Command. Deaths, trips ending, marriages and births. */
 function life(w, res) {
@@ -1344,11 +1458,13 @@ function life(w, res) {
     if (!n.alive) continue;
     if (n.away === -2 && n.back <= d) {
       n.away = -1;
-      if (n.sex === "f") log(w, "trip_end", n.town, [n.id, n.spouse], n.trip, "The " + n.fam + " family came home to " + w.towns[n.town].name + " from the fireworks", {});
+      if (leads(w, n)) log(w, "trip_end", n.town, liveIds(w, [n.id, n.spouse].filter(id => id >= 0)), n.trip, "The " + n.fam + " family came home to " + w.towns[n.town].name + " from the fireworks", {});
       n.trip = -1;
     }
     const age = ageOf(w, n);
     if (!n.grown && age >= ADULT_AGE && n.town >= 0) comeOfAge(w, n);
+    if (!n.grown && n.town >= 0) chores(w, n); // v8: a month of chores beside the household trade
+    term(w, n); // v8: a term of apprenticeship or service runs out (schedule.js)
     if ((d + n.id) % DAYS_PER_YEAR === 0) n.loved = lovedOf(w, n); // v8: who they love, refreshed once a year
     if (rand(s, CH.death, n.id, 0, d) < deathHazard(age) / DAYS_PER_YEAR) { kill(w, n, deathCause(rand(s, CH.death, n.id, 2, d), age), -1); continue; }
     if (n.hungry >= STARVE_DAYS && rand(s, CH.death, n.id, 1, d) < STARVE_P * hungerHarm(n.hunger)) { kill(w, n, "starvation", -1); continue; }
@@ -1412,6 +1528,7 @@ function newcomer(w) {
   const n = newNpc(w, t.id, sex, NEWCOMER_AGE + rand(w.seed, CH.found, 3, 0, d) * NEWCOMER_SPAN, familyName(w.seed, NEWCOMER_NAMES + w.nextNpc), -1, -1);
   w.outside -= n.coin; // newNpc gave the adult START_COIN: it came from beyond
   n.grown = true; n.know = COMMON.slice();
+  knowTrades(w, t, n, practisedIn(peopleOf(w, t.id))); // a newcomer sees the trades of the town they settle in
   w.living.push(n); peopleChanged(w);
   remember(w, n, "arrived", log(w, "newcomer_arrived", t.id, [n.id], -1, nameOf(n) + " came from beyond the frontier and settled in " + t.name, {}));
 }
@@ -1434,24 +1551,38 @@ function rootsOf(w, n, townId) { return [n.mother, n.father, ...n.kids].filter(i
 function marry(w, t, n, list) {
   const age = ageOf(w, n);
   const kin = m => kinOf(n, m);
-  const ok = m => m !== n && m.alive && (m.spouse < 0 || !w.npcs[m.spouse].alive) && m.away < 0 && ageOf(w, m) >= ADULT_AGE && Math.abs(ageOf(w, m) - age) <= MARRY_GAP && !kin(m) && mutual(n, m);
-  let cands = list.filter(ok);
-  if (!cands.length) {
-    const near = new Set(edgesOf(w, t.id).map(e => otherEnd(e, t.id)));
-    cands = w.living.filter(m => m.town !== t.id && near.has(m.town) && ok(m));
-  }
+  const near = new Set(edgesOf(w, t.id).map(e => otherEnd(e, t.id)));
+  const ok = gap => m => m !== n && m.alive && (m.spouse < 0 || !w.npcs[m.spouse].alive) && m.away < 0 && ageOf(w, m) >= ADULT_AGE && Math.abs(ageOf(w, m) - age) <= gap && !kin(m) && mutual(n, m);
+  const pool = gap => { const here = list.filter(ok(gap)); return here.length ? here : w.living.filter(m => m.town !== t.id && near.has(m.town) && ok(gap)(m)); };
+  let cands = pool(MARRY_GAP);
+  if (!cands.length) cands = pool(MARRY_GAP * ID.thinGap); // v8: a thin pool lowers the standards before it leaves someone single
   if (!cands.length) return;
   const court = n.projects.find(p => p.kind === "court"), sweetheart = court ? cands.find(c => c.id === court.subject.id) : null; // v8: the person they court comes first
   const friend = sweetheart || (n.naive ? null : cands.filter(c => (n.ties[c.id] || 0) > 0).sort((a, b) => n.ties[b.id] - n.ties[a.id] || a.id - b.id)[0]); // v6: the closest friend first
   const m = friend || cands[Math.floor(rand(w.seed, CH.marry, n.id, 2, w.day) * cands.length)];
   const rn = rootsOf(w, n, n.town), rm = rootsOf(w, m, m.town);
-  const mover = rn !== rm ? (rn < rm ? n : m) : rand(w.seed, CH.marry, n.id, 3, w.day) < 0.5 ? n : m, stayer = mover === n ? m : n;
+  let mover = rn !== rm ? (rn < rm ? n : m) : rand(w.seed, CH.marry, n.id, 3, w.day) < 0.5 ? n : m, stayer = mover === n ? m : n;
+  if (!hasRoom(w, mover, stayer)) { [mover, stayer] = [stayer, mover]; if (!hasRoom(w, mover, stayer)) return; } // v8: no home, no marriage
   const home = w.towns[stayer.town];
   if (mover.town !== stayer.town) moveHousehold(w, mover, home, "to marry");
   mover.fam = stayer.fam;
   n.spouse = m.id; m.spouse = n.id;
   const ev = log(w, "married", home.id, [n.id, m.id], -1, nameOf(n) + " married " + nameOf(m), {sexes: n.sex + m.sex, genders: n.gender + m.gender});
   for (const p of [n, m]) remember(w, p, "wed", ev);
+}
+
+/**
+ * Query. v8: whether a couple has a home: a mover into another town needs a free bed there; two people of one town marry only if the
+ * town has a free bed, or one of them already has a house (heads a household). Beds are houses x HOUSE_BEDS (the same count `homes` uses).
+ * @param {object} w - world
+ * @param {object} mover - the one who would move in with the other
+ * @param {object} stayer - the one who stays
+ * @returns {boolean}
+ * @example hasRoom(w, ada, bo) // false: Bo's town has 40 beds and 40 people, and neither of them has a house
+ */
+function hasRoom(w, mover, stayer) {
+  const t = w.towns[stayer.town], free = t.houses * HOUSE_BEDS > peopleOf(w, t.id).length;
+  return mover.town !== stayer.town ? free : free || [mover, stayer].some(p => p.head === p.id && p.bed >= 0);
 }
 
 /**
@@ -1581,7 +1712,7 @@ export function householdsOf(w, people) {
   }
   for (const n of late) { // grown, unmarried, parents here: with them while a bed is free
     const h = parentHead(n), fam = byHead.get(h);
-    if (fam && fam.length < HOUSE_BEDS) fam.push(n); else byHead.set(n.id, [n]);
+    if (fam && fam.length < HOUSE_BEDS) fam.push(n); else if (byHead.has(n.id)) byHead.get(n.id).push(n); else byHead.set(n.id, [n]); // n may already head a household of their own children (unmarried parent): join it, never replace it
   }
   return [...byHead.keys()].sort((a, b) => a - b).map(h => byHead.get(h).sort((a, b) => (a.id === h ? -1 : b.id === h ? 1 : (a.id === w.npcs[h].spouse ? -1 : b.id === w.npcs[h].spouse ? 1 : a.id - b.id))));
 }
@@ -1600,7 +1731,9 @@ function homes(w, t, people) {
   fams.forEach((fam, i) => {
     if (want[i] < 0) { while (free < t.houses && taken[free]) free++; if (free < t.houses) { taken[free] = 1; want[i] = free; } }
     fam.forEach((n, b) => {
+      const was = n.head;
       n.home = want[i]; n.homeTown = t.id; n.bed = want[i] >= 0 && b < HOUSE_BEDS ? b : -1; n.head = fam[0].id;
+      if (leftHome(w, n, was)) noteLeftHome(w, n, was); // v8: leaving home is an event of its own
       if (n.bed < 0) spill.push(n); else used[n.home]++;
     });
   });
@@ -1620,7 +1753,7 @@ function homes(w, t, people) {
 }
 
 /**
- * Command. v7: each household with someone sleeping outside, or wanting room (no free bed in town and a wife of child-bearing age), works on the town's first house project their hands can do (a ready one, or
+ * Command. v7: each household with someone sleeping outside, or wanting room (no free bed in town and a couple who could have a child, canBear), works on the town's first house project their hands can do (a ready one, or
  * a log cabin they cut the logs for themselves), or starts a cabin on a free plot, or (no plot free, no builder in town and fewer than
  * BASE_PLOTS plots, as in a couple start) clears land by hand. Its grown members give SELF_BUILD_SHARE of their day
  * (effort() is lower by that share) and join the crew; the house is finished as any other.
@@ -1629,7 +1762,7 @@ function selfBuild(w, t, fams) {
   const builders = fams.some(f => f.some(n => n.job === J.builder));
   const full = fams.reduce((k, f) => k + f.length, 0) >= t.houses * HOUSE_BEDS; // no free bed in town
   for (const fam of fams) {
-    const wantsRoom = full && fam.some(n => n.sex === "f" && n.spouse >= 0 && w.npcs[n.spouse].alive && ageOf(w, n) >= FERTILE[0] && ageOf(w, n) <= FERTILE[1]);
+    const wantsRoom = full && fam.some(n => n.spouse >= 0 && w.npcs[n.spouse].alive && canBear(w, n, w.npcs[n.spouse]));
     if (!wantsRoom && !fam.some(n => n.outside && n.away < 0 && n.away !== -2)) continue;
     const hands = fam.filter(n => ageOf(w, n) >= ADULT_AGE && n.away < 0 && n.away !== -2);
     if (!hands.length) continue;
@@ -1758,10 +1891,10 @@ function found(w, t, people) {
   const site = w.sites.filter(s => s.town < 0).sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z) || a.id - b.id)[0];
   if (!site) return;
   const group = [];
-  const young = people.filter(n => n.sex === "f" && ageOf(w, n) < FERTILE[1]).sort((a, b) => b.born - a.born || a.id - b.id); // v7: settlers are young families (v6 took the oldest couples first, and their towns died with them)
+  const young = people.filter(n => leads(w, n) && coupleAge(w, n) < FERTILE[1]).sort((a, b) => coupleAge(w, a) - coupleAge(w, b) || a.id - b.id); // v7: settlers are young families (v6 took the oldest couples first, and their towns died with them)
   for (const n of young) {
     if (group.length >= FOUND_GROUP) break;
-    if (n.sex !== "f" || n.spouse < 0 || n.away >= 0 || group.includes(n)) continue;
+    if (n.spouse < 0 || n.away >= 0 || group.includes(n)) continue;
     const h = w.npcs[n.spouse];
     if (!h.alive || h.town !== t.id || h.away >= 0 || t.performers.includes(h.id) || t.performers.includes(n.id)) continue;
     group.push(n, h, ...n.kids.map(id => w.npcs[id]).filter(k => k.alive && k.town === t.id && k.away < 0 && ageOf(w, k) < ADULT_AGE));
@@ -1783,7 +1916,7 @@ function found(w, t, people) {
   const tm = marketOf(w, t);
   for (const n of group) if (!n.naive) seeTown(w, n, t, attractOf(t), tm); // v6: settlers know the town they came from
   const fev = log(w, "town_founded", o.id, group.map(n => n.id), -1, group.length + " people of " + t.name + " founded " + o.name, {from: t.id});
-  const raised = log(w, "building_done", o.id, group.filter(n => ageOf(w, n) >= ADULT_AGE).map(n => n.id), fev, "The settlers of " + o.name + " raised " + o.houses + " houses", {kind: "house", count: o.houses}); // v7 N1: their first houses, built by them
+  const raised = log(w, "building_done", o.id, group.filter(n => n.alive && ageOf(w, n) >= ADULT_AGE).map(n => n.id), fev, "The settlers of " + o.name + " raised " + o.houses + " houses", {kind: "house", count: o.houses}); // v7 N1: their first houses, built by them
   for (let k = 0; k < o.houses; k++) addBuilding(w, o, "house", -1, raised);
   allocate(w, o, group, true);
   const om = marketOf(w, o);
@@ -1805,9 +1938,9 @@ function* migrate(w, t, people) {
     const pushes = {fear: Math.max(...fam.map(p => p.fear)), hunger: Math.max(...fam.map(p => p.hunger)),
       jobless: adults.some(p => p.job === J.idle && ageOf(w, p) < WORK_AGE[1]) && !adults.some(p => p.job !== J.idle) ? 1 : 0};
     let push = 0; for (const k in PUSH) push += PUSH[k] * pushes[k];
-    if (w.day - (n.movedDay ?? -1e9) < MOVE_STAY_YEARS * DAYS_PER_YEAR || rand(w.seed, CH.move, n.id, 0, w.day) >= MOVE_P / DAYS_PER_YEAR * 6 * (1 + push)) continue;
-    let best = null, bv = attract(t) + MOVE_EDGE + KIN_TIE * kinHere(n) - PUSH_ATTRACT * push; // grown kin in town hold a household here
-    const options = [{kind: "stay"}];
+    if ((ID.fix.move ? fam.some(p => w.day - (p.movedDay ?? -1e9) < MOVE_STAY_YEARS * DAYS_PER_YEAR) : w.day - (n.movedDay ?? -1e9) < MOVE_STAY_YEARS * DAYS_PER_YEAR) || rand(w.seed, CH.move, n.id, 0, w.day) >= MOVE_P / DAYS_PER_YEAR * 6 * (1 + push)) continue;
+    let best = null, bv = attract(t) + MOVE_EDGE * (1.5 - n.tr.bold) + KIN_TIE * kinHere(n) - PUSH_ATTRACT * push; // grown kin in town hold a household here
+    const options = [{kind: "stay"}], hold = bv, seen = possessed(w, n) ? [] : null; // hold: what staying is worth to the household; seen: the towns they know, for the reason
     for (const e of edgesOf(w, t.id)) {
       const o = w.towns[otherEnd(e, t.id)];
       if (!o.alive || o.houses * HOUSE_BEDS - peopleOf(w, o.id).length < 4) continue;
@@ -1815,10 +1948,13 @@ function* migrate(w, t, people) {
       if (!n.naive && !known) continue; // v6: a town nobody told them about is not an option
       options.push({kind: "move", town: o.id});
       const v = n.naive ? attract(o) : known.a;
+      if (seen) seen.push({town: o.id, name: o.name, value: +v.toFixed(2)});
       if (v > bv) { bv = v; best = o; }
     }
-    if (possessed(w, n)) { // v7: the order, with the automated household's choice beside it
-      const act = yield* order(w, t, n, "move", best ? {kind: "move", town: best.id} : {kind: "stay"}, options, {kind: "stay"});
+    if (seen) { // v7: the order, with the automated household's choice beside it (item 6: and its reason)
+      const why = {text: best ? best.name + " looks better to the household (" + bv.toFixed(2) + " against " + hold.toFixed(2) + " for staying)" : "no town they know beats staying (" + hold.toFixed(2) + ")",
+        numbers: {stay: +hold.toFixed(2), best: best ? +bv.toFixed(2) : null, push: +push.toFixed(2), fear: +pushes.fear.toFixed(2), hunger: +pushes.hunger.toFixed(2), jobless: pushes.jobless, kinHere: kinHere(n), towns: seen}};
+      const act = yield* order(w, t, n, "move", best ? {kind: "move", town: best.id} : {kind: "stay"}, options, {kind: "stay"}, why);
       best = act.kind === "move" ? w.towns[act.town] : null;
     }
     if (!best) continue;

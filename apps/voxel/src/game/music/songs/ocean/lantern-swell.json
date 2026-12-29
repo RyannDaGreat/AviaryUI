@@ -2,5 +2,6 @@
   "title": "Lantern Swell",
   "theme": "ocean",
   "pool": "night",
-  "exclusive": true
+  "exclusive": true,
+  "moods": ["night", "dusk"]
 }

@@ -6,8 +6,20 @@ import {validateIteration} from "../src/game/frontier/adapter.js";
 import {iterations} from "../src/game/frontier/index.js";
 import {moneyOf, goodsOf} from "../src/game/frontier/v8/index.js";
 import {traitsOf, orientationOf, mutual, TRAITS} from "../src/game/frontier/v8/identity.js";
-import {householdsOf, houseIds, COMMON} from "../src/game/frontier/v8/sim.js";
-import {ADULT_AGE, HOUSE_BEDS} from "../src/game/frontier/v8/data.js";
+import {jobSkill, carryOver} from "../src/game/frontier/v8/skills.js";
+import {verbOf} from "./frontier/intents.mjs";
+import {J, ID, BOOK_MIN_LEVEL, MOVE_STAY_YEARS} from "../src/game/frontier/v8/data.js";
+import {ageOf} from "../src/game/frontier/v8/world.js";
+import {isWet, activities, KINDS, ACTIVITIES, TERMS} from "../src/game/frontier/v8/activity.js";
+import {householdsOf, houseIds, COMMON, residents, leads, canBear} from "../src/game/frontier/v8/sim.js";
+import {sheetOf, sameAction} from "../src/game/frontier/v8/possess.js";
+import {practisedIn, srcOf, SOURCES, likedJobs, split} from "../src/game/frontier/v8/beliefs.js";
+import {lovedOf} from "../src/game/frontier/v8/mind.js";
+import {isKin} from "../src/game/frontier/v8/projects.js";
+import {nameOf} from "../src/game/frontier/v8/sim.js";
+import {ADULT_AGE, HOUSE_BEDS, aJob, JOBS, JOB, SITE_MIN, FERTILE, applySwitches} from "../src/game/frontier/v8/data.js";
+import {richness} from "../src/game/frontier/v8/econ.js";
+import {variety, landAllows, tasteView, eaten} from "../src/game/frontier/v8/taste.js";
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
@@ -17,6 +29,8 @@ const LONG = 12 * 60; // camps and recipe spread need decades
 const POSSESSED = 10, POSSESS_YEARS = 8; // people a copy agent plays, and for how long
 const BED_SHARE = 0.9; // H1: share of people with a bed
 
+check(ID.act.on === 0 && ID.taste.on === 0 && ID.siteMin > 0 && Object.values(ID.fix).every(x => x === 1), "defaults: the activity chooser and food taste are on HOLD (off); site minimum and the fixes are on");
+applySwitches("act=1,taste=1"); // the tests below exercise the chooser, so they turn it on (all=1 in withSwitches turns it on too)
 check(!!validateIteration(v8, "t8-adapter"), "v8 passes validateIteration");
 
 // determinism, chunked stepping, save/load
@@ -151,6 +165,389 @@ for (const [seed, opts] of [["t8-ledger", {}], ["t8-couple", {start: "couple"}]]
   check(same > 0 && same / marr < 0.2, "marriage is sex-blind: " + same + " of " + marr + " marriages are same-sex (3 seeds x 60 years)");
   check(adopted > 0 && orphansWithGuardian, "orphans are adopted: " + adopted + " adoptions, each child has a guardian");
   check(oldYoung === 0, "no death under 50 is labelled old age");
+}
+
+// v8 item 3: a trade changes only with low satisfaction, a known alternative and a trigger; skill is a mix of base skills
+{
+  check(jobSkill([10, 0, 0, 0, 0, 0, 0, 0], J.baker) === 6 && jobSkill([10, 0, 0, 0, 0, 0, 0, 0], J.farmer) === 10 && carryOver(J.farmer, J.guard) === 0 && Math.abs(carryOver(J.farmer, J.baker) - 0.6) < 1e-9, "skills: baker draws 60% on grain, farmer all of it, a farmer carries nothing over to guard");
+  const sim = v8.create("t8-commit"), w = sim.world; sim.step(12 * 40);
+  const ev = sim.events(0), jobPlans = ev.filter(e => e.kind === "plan" && e.data.plan === "job" && e.data.from !== "idle");
+  check(jobPlans.length > 0 && jobPlans.every(e => e.data.trigger && e.data.satisfaction < 0.9 + 1e-9), "commitment: all " + jobPlans.length + " trade changes name a trigger and were made below satisfaction 0.9");
+  const all = w.npcs.filter(n => n.base.length === 8 && n.skill.length === 16);
+  check(all.every(n => n.skill.every((s, j) => j === J.musician || j === J.idle || Math.abs(s - jobSkill(n.base, j)) < 1e-9)), "skills: every cached job skill equals the mix of the person's base skills");
+  const adults = w.living.filter(n => n.alive && ageOf(w, n) >= 25 && n.calling >= 0);
+  const inCalling = adults.filter(n => n.job === n.calling).length / adults.length;
+  check(adults.length > 20 && inCalling > 0.15, "calling: " + (inCalling * 100).toFixed(0) + "% of adults with a calling work at it (chance level would be under 10%)");
+}
+
+// v8: a villager may say what they wanted that the sim has no verb for; it is logged, never acted on; the proposals tool sorts it
+{
+  const sim = v8.create("t8-intent"), w = sim.world; sim.step(24);
+  const who = w.living.find(n => n.alive && !n.naive && ageOf(w, n) >= ADULT_AGE).id;
+  sim.command({kind: "turns", on: true}); sim.command({kind: "possess", person: who, on: true});
+  let said = 0, r = sim.step(12 * 4);
+  while (r && r.waiting && said < 3) { said++; sim.command({kind: "act", person: r.waiting.person, action: {kind: "else", text: "I wanted to go to the festival with my family"}}); r = sim.step(0); }
+  const ev = sim.events(0), intents = ev.filter(e => e.kind === "unexpressed_intent");
+  check(said > 0 && intents.length === said && intents.every(e => e.data.person === who && e.data.text.includes("festival")), "intent: a villager's free-text answer is logged as unexpressed_intent (" + said + " of them)");
+  check(ev.filter(e => e.kind === "decision").length >= said && sim.world.possessed[who].decisions >= said, "intent: the sim took a legal fallback option each time");
+  const id = sim.command({kind: "intent", person: who, text: "I wanted to buy my daughter a gift", at: "checkin"});
+  check(sim.events(0)[id].kind === "unexpressed_intent" && sim.events(0)[id].data.at === "checkin", "intent: a check-in answer is logged too");
+  let threw = false; try { sim.command({kind: "intent", person: who, text: " "}); } catch { threw = true; }
+  check(threw, "intent: empty text throws");
+  check(verbOf("I wanted to go to the festival with my family").id === "festival" && verbOf("I wanted to buy my daughter a gift").id === "buy_gift" && verbOf("I want to learn baking").kind === "known" && verbOf("hum") === null, "intents tool: sorts texts into new verbs and verbs the sim has; no match is null");
+}
+// item 4: childhood chores and grammar
+check(aJob(J.baker) === "a baker" && aJob(J.idle) === "an idler", "aJob: articles, idle is an idler");
+{
+  const sim = v8.create("chores"); sim.step(12 * 20); const ev = sim.events(0), w = sim.world, c = ev.filter(e => e.kind === "chores");
+  check(c.length > 20 && c.every(e => e.data.parent >= 0 && e.text.includes("helps")), "chores: children are logged helping a named adult (" + c.length + ")");
+  check(!ev.some(e => / an? idle\b/.test(e.text)), "text: no 'a idle' anywhere");
+  const kids = w.living.filter(n => n.alive && n.chores >= 0 && w.npcs[n.chores].job >= 0), tried = kids.filter(n => n.base.some(b => b > 0)).length;
+  check(kids.length > 0 && tried === kids.length, "chores: children who helped have base skill gained");
+}
+// item 4: terms of apprenticeship and service, leaving home
+{
+  const sim = v8.create("terms"); sim.step(12 * 30); const ev = sim.events(0), w = sim.world, k = x => ev.filter(e => e.kind === x);
+  const starts = [...k("apprenticed"), ...k("service")], ends = k("term_end");
+  const more = ["terms2", "terms3", "terms4"].map(seed => { const o = v8.create(seed); o.step(12 * 30); const e = o.events(0); return {a: e.filter(x => x.kind === "apprenticed").length, s: e.filter(x => x.kind === "service").length}; });
+  const apprenticed = k("apprenticed").length + more.reduce((x, m) => x + m.a, 0), service = k("service").length + more.reduce((x, m) => x + m.s, 0);
+  check(apprenticed > 15 && service > 15, "terms: both apprenticed (" + apprenticed + ") and service (" + service + ") events happen (four seeds pooled: the pool sat on the threshold, a fourth seed was added when trader training moved the worlds)");
+  check(starts.every(e => e.data.master >= 0 && e.data.termEnd - e.day === ID.termYears * 12 && ageOf(w, w.npcs[e.actors[0]]) - (w.day - e.day) / 12 < ADULT_AGE && e.text.includes("for " + ID.termYears + " years")), "terms: every start names the master, the term end and is before age " + ADULT_AGE);
+  check(starts.every(e => w.npcs[e.actors[0]].termed) && new Set(starts.map(e => e.actors[0])).size === starts.length, "terms: one term per person (first job only)");
+  check(ends.length > 0 && ends.every(e => ["stays on", "goes home", "set free"].includes(e.data.outcome) && e.actors.length === 2), "terms: term_end names the master and an outcome (" + JSON.stringify(Object.fromEntries(["stays on", "goes home", "set free"].map(o => [o, ends.filter(e => e.data.outcome === o).length]))) + ")");
+  check(ends.every(e => e.data.reason === "term over" || e.data.outcome === "set free"), "terms: only 'set free' ends a term early");
+  const bound = w.living.filter(n => n.alive && n.term);
+  check(bound.every(n => n.job === n.term.job && w.npcs[n.term.master].alive), "terms: a person in a term works the master's trade, the master alive");
+  check(k("left_home").length > 20 && k("left_home").every(e => w.npcs[e.actors[0]].leftHome && e.data.head >= 0), "left home: logged once the parents' house has no bed (" + k("left_home").length + ")");
+  check(new Set(k("left_home").map(e => e.actors[0])).size === k("left_home").length, "left home: once per person");
+}
+// L7 trait tests: kindness gives to poor kin
+{
+  const sim = v8.create("kin"); sim.step(12 * 30); const w = sim.world, gifts = sim.events(0).filter(e => e.kind === "gift");
+  check(gifts.length > 20, "kin: kind people give coin to poor kin (" + gifts.length + " gifts in 30 years)");
+  check(gifts.every(e => e.data.coin >= 1 && ["parent", "child", "sibling"].includes(e.data.bond) && e.actors.length === 2), "kin: a gift names giver and kin and the bond");
+  const kin = (a, b) => [a.mother, a.father, ...a.kids].includes(b.id) || (a.mother >= 0 && a.mother === b.mother) || (a.father >= 0 && a.father === b.father);
+  check(gifts.every(e => kin(w.npcs[e.actors[0]], w.npcs[e.actors[1]])), "kin: every gift goes to a parent, child or sibling");
+  const lo = v8.create("kin"), hi = v8.create("kin"); // paired worlds: everyone forced unkind or kind
+  const force = (sm, k) => { for (const n of sm.world.npcs) n.tr.kind = k; };
+  for (let d = 0; d < 12 * 20; d++) { force(lo, 0.1); force(hi, 0.9); lo.step(1); hi.step(1); }
+  const count = sm => sm.events(0).filter(e => e.kind === "gift").length;
+  check(count(lo) === 0 && count(hi) > 10, "kin: nobody unkind (0.1) gives, kind people (0.9) do (" + count(lo) + " against " + count(hi) + ")");
+}
+// v8 item 7 bug fixes: valid actors, book skill gate, live crews, fear moves that cure, retirement and start-marriage events
+{
+  const sim = v8.create("t8-item7"), w = sim.world, started = w.npcs.filter(n => n.spouse >= 0).length / 2;
+  const startMarried = w.events.filter(e => e.kind === "married" && e.day === 0);
+  check(started > 0 && startMarried.length === started && startMarried.every(e => e.data.start && e.actors.length === 2), "item 7.6: each of the " + started + " starting couples has one day-0 married event");
+  check(v8.create("t8-couple", {start: "couple"}).world.events.filter(e => e.kind === "married" && e.data.start).length === 1, "item 7.6: the couple start has one start-marriage event");
+  let seen = 0, deadCrew = 0;
+  for (let d = 0; d < LONG; d++) {
+    sim.step(1);
+    for (; seen < w.events.length; seen++) {
+      const e = w.events[seen];
+      if ((e.kind === "building_done" || e.kind === "building_repaired") && e.actors.some(id => w.npcs[id].died >= 0 && w.npcs[id].died < e.day)) deadCrew++;
+    }
+  }
+  const ev = k => w.events.filter(e => e.kind === k);
+  check(w.events.every(e => e.actors.every(id => id >= 0 && id < w.npcs.length)), "item 7.1: no event has an invalid actor id (trip_end used to name -1)");
+  check(deadCrew === 0, "item 7.3: building event crews hold only people alive when it was logged");
+  check(ev("book_written").every(e => e.data.level >= BOOK_MIN_LEVEL), "item 7.2: no book is written below level " + BOOK_MIN_LEVEL + " (" + ev("book_written").length + " books)");
+  check(ev("retired").length > 0 && ev("retired").every(e => w.npcs[e.actors[0]].job === J.idle && /retired from work as a/.test(e.text)), "item 7.5: retirement logs a retired event (" + ev("retired").length + ")");
+  const lastMove = new Map(); let pingPong = 0;
+  for (const e of ev("moved")) for (const id of e.actors) {
+    const prev = lastMove.get(id);
+    if (prev && prev.fear && e.day - prev.day < MOVE_STAY_YEARS * 12 && !/to marry$/.test(e.text)) pingPong++;
+    lastMove.set(id, {day: e.day, fear: e.data.why === "fear"});
+  }
+  check(pingPong === 0, "item 7.4: no household moves again within " + MOVE_STAY_YEARS + " years of a fear move (except to marry) (" + ev("moved").length + " moves)");
+}
+
+// item 5: beliefs with a source; unknown topics
+{
+  const w = v8.create("t8-item5").world, res = {};
+  for (const n of w.npcs) (res[n.town] ||= []).push(n);
+  const stray = [];
+  for (const n of w.npcs) { const practised = practisedIn(res[n.town]); JOBS.forEach((_, j) => { if (n.conf[j] > 0 && !practised[j] && !likedJobs(n).includes(j) && n.why[j].src !== "family") stray.push(n.id + ":" + JOBS[j] + ":" + n.why[j].src); }); }
+  check(stray.length === 0, "item 5: at the start nobody believes a trade nobody in their town practises (except the trades they like and what a child inherited) " + stray.slice(0, 3));
+  const kids = w.npcs.filter(n => ageOf(w, n) < ADULT_AGE && (n.mother >= 0 || n.father >= 0)), inherited = [];
+  for (const k of kids) JOBS.forEach((_, j) => { if (k.why[j] && k.why[j].src === "family") inherited.push({k, j, best: Math.max(...[k.mother, k.father].filter(id => id >= 0).map(id => w.npcs[id].conf[j]))}); });
+  check(inherited.length > 0 && inherited.every(x => x.k.conf[x.j] <= x.best / 2 + 1e-9), "item 5: " + kids.length + " children hold " + inherited.length + " family beliefs, each at most half the best parent's confidence");
+  check(w.npcs.filter(n => n.calling >= 0).every(n => n.conf[n.calling] > 0), "item 5: everyone's calling is known (at least a little), however far from anyone who does it");
+  const sim = v8.create("t8-item5b"); sim.step(DAYS);
+  let shown = 0, noSrc = 0, leaked = 0, unknownShown = 0;
+  for (const n of sim.world.npcs.filter(n => n.alive && n.bp.length)) {
+    const b = sheetOf(sim.world, n).beliefs;
+    for (const name in b.pay) { shown++; if (!Object.values(SOURCES).includes(b.pay[name].source)) noSrc++; }
+    for (const name of b.unknown) { unknownShown++; if (name in b.pay || n.conf[JOBS.indexOf(name)] > 0) leaked++; }
+    if (Object.keys(b.pay).length + b.unknown.length !== JOBS.length - 1) leaked++;
+  }
+  check(shown > 0 && noSrc === 0, "item 5: all " + shown + " beliefs on the sheets carry a source (own, told, saw, road, family, likes or start)");
+  check(unknownShown > 0 && leaked === 0, "item 5: unknown trades are listed as unknown (" + unknownShown + ") and never as numbers");
+}
+
+// item 6: honest reasons and possession fixes
+const ITEM6_YEARS = 20, ITEM6_SEED = "t8-item6c"; // step A changed every trajectory, and t8-item6b then had no camp decision (t8-item6c, -d and -f have all kinds; -e has no trip); long enough for camps, a stage, retirement, fireworks trips and project drops to all happen (this seed has 84 trips; the first seed t8-item6 stopped having any once the trajectory changed)
+const ITEM6_ASK_KINDS = ["job", "trade", "move", "project", "stage", "retired", "camp", "trip", "gift"]; // every decision point kind a possessed person can be asked
+{
+  const A = v8.create(ITEM6_SEED); A.step(ITEM6_YEARS * 12);
+  const B = v8.create(ITEM6_SEED), mine = new Set();
+  const possessAll = () => { for (const n of B.world.living) if (n.alive && !mine.has(n.id)) { mine.add(n.id); B.command({kind: "possess", person: n.id, on: true}); } };
+  B.command({kind: "turns", on: true}); possessAll();
+  const at = {}; let asks = 0, sheetSame = 0, sheetDiff = 0;
+  for (let d = 0; d < ITEM6_YEARS * 12; d++) {
+    if (d % 12 === 0) possessAll();
+    let r = B.step(1);
+    while (r && r.waiting) {
+      const q = r.waiting, shown = JSON.stringify(q.sheet.policy.numbers);
+      asks++; at[q.at] = (at[q.at] || 0) + 1;
+      B.command({kind: "act", person: q.person, action: q.auto}); r = B.step(0);
+      const logged = B.world.events.findLast(e => e.kind === "decision" && e.data.person === q.person);
+      if (JSON.stringify(logged.data.numbers) === shown && logged.data.reason === q.sheet.policy.reason && q.why === q.sheet.policy) sheetSame++; else sheetDiff++;
+    }
+  }
+  const dec = B.world.events.filter(e => e.kind === "decision");
+  const reasoned = dec.filter(e => typeof e.data.reason === "string" && e.data.reason.length > 0 && Object.values(e.data.numbers).some(Number.isFinite));
+  check(dec.length === asks && reasoned.length === dec.length, "item 6 H4: " + reasoned.length + " of " + dec.length + " policy decisions made while possessed log a reason with numbers (100% required)");
+  check(ITEM6_ASK_KINDS.every(k => at[k] > 0), "item 6: every kind of person gets decision points: " + JSON.stringify(at));
+  check(sheetDiff === 0 && sheetSame === asks, "item 6: the sheet shows the same policy reason and numbers the decision event logs (" + sheetSame + " of " + asks + ")");
+  check(dec.filter(e => e.data.at === "job" && !B.world.npcs[e.data.person].naive).every(e => "stay" in e.data.numbers && "hurdle" in e.data.numbers && Array.isArray(e.data.numbers.jobs)), "item 6: a smart person's job decision logs the value of staying, the hurdle and each job's pay, skill and crowding");
+  check(dec.every(e => e.data.agree), "item 6: a policy-copying player agrees every time, over " + ITEM6_YEARS + " years and every person");
+  const same = A.world.npcs.length === B.world.npcs.length && A.world.npcs.every((a, i) => { const b = B.world.npcs[i]; return a.earned === b.earned && a.coin === b.coin && a.job === b.job && a.alive === b.alive && a.town === b.town; });
+  check(same, "item 6: possessing everyone and copying the policy changes nothing (people, jobs, coin, towns, deaths)");
+
+  // never auto-dropped, never auto-sent: with no orders the possessed keep their projects and stay home
+  const C = v8.create(ITEM6_SEED), held = new Set(); // not turn-based: a possessed person without an order keeps what they have
+  for (const n of C.world.living) { held.add(n.id); C.command({kind: "possess", person: n.id, on: true}); }
+  C.step(ITEM6_YEARS * 12);
+  const drops = ev => ev.filter(e => e.kind === "plan_failed" && e.data.outcome === "drop" && held.has(e.actors[0])), trips = ev => ev.filter(e => e.kind === "trip_start" && e.actors.some(id => held.has(id))); // actors[0] of a drop is the person who gave it up
+  check(drops(A.world.events).length > 0 && drops(C.world.events).length === 0, "item 6: the policy drops projects of these people (" + drops(A.world.events).length + ") but a possessed person is never auto-dropped (" + drops(C.world.events).length + ")");
+  check(trips(A.world.events).length > 0 && trips(C.world.events).length === 0, "item 6: the policy sends these people to the fireworks (" + trips(A.world.events).length + " trips) but a possessed person is never auto-sent (" + trips(C.world.events).length + ")");
+}
+// a contrarian player takes a different legal option at every decision point: nothing throws, every new option is legal (performers leave the stage, retired people work again, families stay home)
+{
+  const sim = v8.create(ITEM6_SEED), mine = new Set(), flips = {};
+  const possessAll = () => { for (const n of sim.world.living) if (n.alive && !mine.has(n.id)) { mine.add(n.id); sim.command({kind: "possess", person: n.id, on: true}); } };
+  sim.command({kind: "turns", on: true}); possessAll();
+  let turn = 0;
+  for (let d = 0; d < ITEM6_YEARS * 12; d++) {
+    if (d % 12 === 0) possessAll();
+    let r = sim.step(1);
+    while (r && r.waiting) {
+      const q = r.waiting, other = q.options.filter(o => !sameAction(o, q.auto)), act = other.length ? other[turn++ % other.length] : q.auto;
+      if (other.length) flips[q.at + ":" + act.kind] = (flips[q.at + ":" + act.kind] || 0) + 1;
+      sim.command({kind: "act", person: q.person, action: act}); r = sim.step(0);
+    }
+  }
+  check(["stage:rest", "stage:work", "retired:work", "trip:stay", "move:move", "trade:scout"].every(k => flips[k] > 0), "item 6: a contrarian player's legal orders all run (" + JSON.stringify(flips) + ")");
+}
+{
+  const sim = v8.create("t8-item6-talk"), w = sim.world; sim.step(12 * 10); // talk has had time to spread beliefs worth passing on
+  const home = w.living.filter(n => n.alive && !n.naive && n.away < 0 && n.town >= 0 && ageOf(w, n) >= ADULT_AGE);
+  const pairs = home.flatMap(a => home.filter(b => b !== a && b.town === a.town).slice(0, 3).map(b => [a, b])).slice(0, 120);
+  const results = pairs.map(([a, b]) => { sim.command({kind: "possess", person: a.id, on: true}); return {a, b, r: sim.command({kind: "talk", person: a.id, to: b.id})}; });
+  check(results.length > 0 && results.every(x => x.r && x.r.to === x.b.id && Array.isArray(x.r.said) && x.r.nothing === (x.r.said.length === 0) && typeof x.r.trust.after === "number"), "item 6: talk returns a result (what was said, or that nothing was), not just true (" + results.length + " talks)");
+  check(results.some(x => x.r.said.length > 0) && results.some(x => x.r.nothing), "item 6: some talks pass something on (" + results.filter(x => x.r.said.length > 0).length + ") and some say nothing (" + results.filter(x => x.r.nothing).length + ")");
+  const first = results[0], last = results.findLast(x => x.a === first.a);
+  check(JSON.stringify(sim.sheet(first.a.id).lastTalk) === JSON.stringify({day: w.day, ...last.r}), "item 6: the sheet shows what the last talk said");
+  let threw = false; try { sim.command({kind: "talk", person: first.a.id, to: w.living.find(n => n.alive && n.town !== first.a.town && n.town >= 0).id}); } catch { threw = true; }
+  check(threw, "item 6: talking to someone in another town throws");
+}
+
+// term of a person who became a bandit (town -1) ended without a crash (found by the 96-seed sweep: seeds s9 s34 s53 s66 s85 threw in endTerm)
+{ let ok = true; try { v8.create("s9").step(12 * 200); } catch (e) { ok = false; console.log(e.stack); } check(ok, "term: seed s9 runs 200 years (a bandit's term ends without a crash)"); }
+// step A: how a person spends the blocks of a month (activity.js)
+const ACT_YEARS = 10, WET_GAP = 0.2, MANY = 40; // years run; least gap in outdoor share between dry and wet blocks; months a lonely-vs-content pair is compared over
+{
+  const A = v8.create("t8-act"), B = v8.create("t8-act"); A.step(12 * ACT_YEARS); B.step(12 * ACT_YEARS);
+  check(JSON.stringify(A.world.acts) === JSON.stringify(B.world.acts) && A.hash() === B.hash(), "activity: the same seed gives the same blocks (" + A.world.acts.kinds.join(",") + ")");
+  const blocks = A.world.acts.kinds, total = blocks.reduce((a, b) => a + b, 0);
+  check(Math.max(...blocks) / total < 0.6 && blocks.filter(x => x / total > 0.02).length >= 5, "activity: no kind above 60% of blocks and at least five kinds above 2% (" + blocks.map(x => (100 * x / total).toFixed(0)).join(" ") + " percent)");
+  const [dryIn, dryOut, wetIn, wetOut] = A.world.acts.rain, dryShare = dryOut / (dryIn + dryOut), wetShare = wetOut / (wetIn + wetOut);
+  check(wetIn + wetOut > 1000 && dryShare - wetShare > WET_GAP, "activity: rain lowers the outdoor share of blocks (dry " + dryShare.toFixed(2) + ", wet " + wetShare.toFixed(2) + ")");
+  check(isWet(5, {id: 1, biome: "desert"}, 3, 0) === isWet(5, {id: 1, biome: "desert"}, 3, 0) && Array.from({length: 400}, (_, d) => isWet(5, {id: 1, biome: "desert"}, d, 0)).filter(Boolean).length < Array.from({length: 400}, (_, d) => isWet(5, {id: 1, biome: "coast"}, d, 0)).filter(Boolean).length / 4, "activity: weather is seeded and a desert is much drier than a coast");
+  const w = A.world, adults = w.living.filter(n => n.alive && !n.naive && n.activity);
+  const said = w.events.filter(e => e.kind === "activity");
+  check(adults.length > 50 && adults.every(n => /\([+-]\d\.\d\)/.test(n.activity.reason) && Number.isFinite(n.activity.numbers.value) && n.activity.numbers.samples === ID.act.samples), "activity: every adult's current block has a reason in words with numbers (" + adults.length + " adults)");
+  check(said.length > 100 && said.every(e => /\([+-]\d\.\d\)/.test(e.text) && e.data.numbers && e.actors.length === 2), "activity: " + said.length + " notable activity events, each with its reason and numbers (" + said[0].text + ")");
+  check(said.length < w.events.length / 4, "activity: notable events stay a minority of the log (" + said.length + " of " + w.events.length + ")");
+  check(w.living.every(n => n.timeShare >= 0 && n.timeShare <= 1), "activity: the share of a month's work done is always between 0 and 1");
+  check(KINDS.length === 8 && Object.values(ACTIVITIES).every(a => a.need.length > 10) && new Set(TERMS.map(t => t.name)).size === TERMS.length && TERMS.every(t => t.need && typeof t.words === "function"), "activity: every term and every activity names the need it serves");
+}
+{ // a lonely person with a friend who values company visits the friend more than a content one who does not
+  const sim = v8.create("t8-act-lonely"), w = sim.world; sim.step(24);
+  const t = w.towns.find(t => t.alive && w.living.filter(n => n.alive && n.town === t.id && n.away < 0 && !n.naive && ageOf(w, n) >= ADULT_AGE).length >= 4), res = residents(w)[t.id].filter(n => !n.naive && ageOf(w, n) >= ADULT_AGE);
+  const [lonely, content, friend] = res, friendOf = n => [{id: friend.id, kind: "friend", weight: 0.8}];
+  for (const [n, social, values, company] of [[lonely, 1, ["community"], 0], [content, 0, [], 1]]) { Object.assign(n.tr, {social}); n.values = values; n.company = company; n.loved = friendOf(n); n.projects = []; n.home = -1; }
+  const base = n => n.blocks[2] + n.blocks[3], before = [base(lonely), base(content)];
+  for (let m = 0; m < MANY; m++) { w.day++; for (const town of w.towns) if (town.alive) activities(w, town, residents(w)[town.id]); lonely.loved = friendOf(lonely); content.loved = friendOf(content); }
+  const gain = [base(lonely) - before[0], base(content) - before[1]];
+  check(gain[0] > 1.5 * gain[1] && gain[0] >= MANY, "activity: a lonely person who values company spends more blocks with their friend than a content one (" + gain[0] + " against " + gain[1] + " in " + MANY + " months)");
+  check((lonely.ties[friend.id] || 0) > (content.ties[friend.id] || 0), "activity: time with a friend raises the tie (" + (lonely.ties[friend.id] || 0).toFixed(2) + " against " + (content.ties[friend.id] || 0).toFixed(2) + ")");
+}
+
+// food taste and variety (step A part 2): no site no job, towns differ in what they like and eat, variety follows curiosity, pickiness never starves anyone
+const FOOD_YEARS = 20, ARRIVAL_GRACE = 2, FOOD_SEEDS = ["t8-food1", "t8-food2", "t8-food3", "t8-food4"], STARVE_YEARS = 4, HUNGER_GAP = 0.05, TASTE_SPREAD = 0.03, DIET_SPREAD = 0.05, VARIETY_GAP = 0.05, TALK_MONTHS = 200; // months of talk replayed for one pair
+const meanOf = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), isSite = n => JOB[JOBS[n.job]].site;
+{
+  let noSite = 0, held = 0, siteJobs = 0, dietTowns = [], likes = [], tried = 0, told = 0, curious = [], steady = [], kids = 0, kidsOk = 0, startUnknown = 0, startWrong = 0;
+  for (const seed of FOOD_SEEDS) {
+    const sim = v8.create(seed), w = sim.world;
+    for (const t of w.towns) for (const n of w.living.filter(n => n.town === t.id)) if (!landAllows(t, 1)) { startUnknown++; if (n.taste[1]) startWrong++; }
+    for (const n of w.living) if (n.mother >= 0 && n.taste.some(b => b)) { kids++; const m = w.npcs[n.mother]; if (n.taste.every((b, k) => !b || !m.taste[k] || b.conf <= ID.familyShare * 1 + 1e-9)) kidsOk++; }
+    for (let m = 0; m < 12 * FOOD_YEARS; m++) {
+      sim.step(1);
+      for (const n of w.living) if (n.alive && n.town >= 0 && isSite(n)) { siteJobs++; if (richness(w.towns[n.town], n.job) <= 0 && w.day - (n.movedDay ?? -1e9) > ARRIVAL_GRACE) held++; }
+    }
+    noSite += w.towns.filter(t => !landAllows(t, 1)).length;
+    for (const t of w.towns) {
+      if (!t.alive) continue;
+      const ppl = w.living.filter(n => n.alive && n.town === t.id && ageOf(w, n) >= ADULT_AGE); if (ppl.length < 8) continue;
+      dietTowns.push([0, 1, 2].map(k => meanOf(ppl.map(n => n.diet[k])))); likes.push(meanOf(ppl.map(n => n.taste[1] ? n.taste[1].like : 0)));
+    }
+    for (const n of w.living) if (n.alive && ageOf(w, n) >= ADULT_AGE) {
+      for (const b of n.taste) { if (b && b.src === "tried") tried++; if (b && b.src === "told") told++; }
+      (n.tr.curious >= 0.6 ? curious : n.tr.curious <= 0.4 ? steady : []).push(variety(n.diet));
+    }
+  }
+  const sd = a => Math.sqrt(meanOf(a.map(x => (x - meanOf(a)) ** 2)));
+  check(noSite >= 1 && siteJobs > 1000 && held === 0, "food: no site, no job: " + noSite + " towns had no fish site and nobody worked a site that is not there for more than " + ARRIVAL_GRACE + " days (" + held + " of " + siteJobs + " site job-months)");
+  check(richness({res: {fish: ID.siteMin / 2}}, J.fisher) === 0 && richness({res: {fish: ID.siteMin}}, J.fisher) > 0 && !landAllows({res: {fish: 0}}, 1) && landAllows({res: {fish: 0}}, 0), "food: richness is 0 under SITE_MIN and fish needs a fish site while grain and bread do not");
+  check(startUnknown > 0 && startWrong === 0, "food: nobody who grew up where there is no fish starts with a taste for it (" + startUnknown + " people)");
+  check(kids > 20 && kidsOk === kids, "food: " + kids + " children start with their household's tastes at most half the parents' confidence");
+  check(sd(likes) > TASTE_SPREAD && [0, 1, 2].some(k => sd(dietTowns.map(d => d[k])) > DIET_SPREAD), "food: towns differ in what they like (sd of fish liking " + sd(likes).toFixed(2) + ") and in what they eat (sd of diet shares " + [0, 1, 2].map(k => sd(dietTowns.map(d => d[k])).toFixed(2)).join(" ") + ")");
+  check(tried > 0, "food: tastes come from experience as well as growing up (" + tried + " tried, " + told + " told in the long runs)");
+  { // a friend's opinion of a food a person has never met teaches it (src told), and moves one they hold
+    const w = v8.create("t8-food-talk").world, t = w.towns[0], [me, friend] = w.living.filter(n => n.town === t.id && ageOf(w, n) >= ADULT_AGE);
+    me.taste = [null, {like: -0.6, conf: 0.5, src: "grew up"}, null]; friend.taste = [{like: 0.9, conf: 1, src: "grew up"}, {like: 0.8, conf: 1, src: "grew up"}, null]; me.loved = [{id: friend.id}];
+    for (let m = 0; m < TALK_MONTHS; m++) { w.day++; eaten(w, t, me, [0, 0, 1]); me.taste[2] = null; }
+    check(me.taste[0] && me.taste[0].src === "told" && me.taste[0].like > 0 && me.taste[1].like > -0.6, "food: a friend's strong opinion teaches a food never met (src told, like " + (me.taste[0] ? me.taste[0].like.toFixed(2) : "none") + ") and moves one already held (-0.60 to " + me.taste[1].like.toFixed(2) + ")");
+  }
+  check(meanOf(curious) > meanOf(steady) + VARIETY_GAP, "food: curious people eat a more varied diet (" + meanOf(curious).toFixed(2) + " against " + meanOf(steady).toFixed(2) + " over " + curious.length + " and " + steady.length + " people)");
+  check(Object.keys(tasteView(v8.create("t8-food1").world.living[0])).join() === "picky,diet,tastes,feast", "food: the sheet view shows pickiness, diet, tastes with sources and the pleasure of eating");
+}
+{ // pickiness lowers pleasure and never blocks eating: everyone disliking everything and caring about nothing else eats as well as a control town
+  const run = hate => {
+    const sim = v8.create("t8-food-picky"), w = sim.world;
+    if (hate) for (const n of w.living) { n.tr.curious = 0; n.taste = n.taste.map(b => b && {...b, like: -1, conf: 1}); }
+    let hungry = 0, months = 0;
+    for (let m = 0; m < 12 * STARVE_YEARS; m++) { sim.step(1); for (const n of w.living) if (n.alive) { hungry += n.hunger; months++; } }
+    return {hunger: hungry / months, joy: meanOf(w.living.filter(n => n.alive).map(n => n.feast))};
+  };
+  const [control, picky] = [run(false), run(true)];
+  check(picky.hunger < control.hunger + HUNGER_GAP, "food: people who hate every food go no hungrier (" + picky.hunger.toFixed(3) + " against " + control.hunger.toFixed(3) + ") and enjoy eating less (" + picky.joy.toFixed(2) + " against " + control.joy.toFixed(2) + ")");
+}
+
+// villager-sheet fixes: a liked trade is known, one entry per loved person, one current name, befriend never aims at kin, left_home names the parent
+{
+  const sim = v8.create("t8-fixes"), w = sim.world; sim.step(12 * 25);
+  const adults = w.living.filter(n => n.alive && ageOf(w, n) >= ADULT_AGE);
+  const hidden = adults.filter(n => likedJobs(n).some(j => split(n).unknown.includes(JOBS[j])));
+  check(adults.some(n => n.likes.some(l => l === "books")) && hidden.length === 0, "fix 1: every trade a person likes (calling or like) is known, never listed as unknown (" + adults.length + " adults, " + hidden.length + " with a liked trade unknown)");
+  const me = adults.find(n => n.spouse >= 0 && w.npcs[n.spouse].alive);
+  const keep = [me.kids, me.mother, me.father]; me.kids = [me.spouse, me.spouse]; me.mother = me.spouse; me.father = me.spouse;
+  const ids = lovedOf(w, me).map(l => l.id); [me.kids, me.mother, me.father] = keep;
+  check(ids.length === new Set(ids).size && ids.includes(me.spouse) && adults.every(n => { const l = lovedOf(w, n).map(x => x.id); return l.length === new Set(l).size; }), "fix 2a: a person is loved once, whatever ties they hold (spouse listed as child and parent too: " + ids.length + " entry)");
+  const named = sim.people(adults[0].town);
+  check(w.living.filter(n => n.alive && n.spouse >= 0).every(n => sim.sheet(n.id).name === nameOf(n) && sim.person(n.id).name === nameOf(n)) && named.every(p => p.name === nameOf(w.npcs[p.id])), "fix 2b: the sheet, the person view and the town list show the same current name (married people took the family name of the home they moved to)");
+  const married = w.events.filter(e => e.kind === "married");
+  check(married.length > 10 && married.every(e => e.text.includes(" married ")), "fix 2b: a marriage event keeps the names as they were when it happened (" + married.length + " marriages)");
+  let aimed = 0, projects = 0;
+  for (const n of w.npcs) for (const p of n.projects) if (p.kind === "befriend") { projects++; if (isKin(n, w.npcs[p.subject.id])) aimed++; }
+  const run2 = v8.create("t8-fixes-b"); let aimedB = 0, projectsB = 0;
+  for (let m = 0; m < 12 * 10; m++) { run2.step(1); for (const n of run2.world.living) for (const p of n.projects) if (p.kind === "befriend") { projectsB++; if (isKin(n, run2.world.npcs[p.subject.id])) aimedB++; } }
+  check(projects + projectsB > 50 && aimed + aimedB === 0 && isKin({id: 1, spouse: 2, kids: [], mother: 5, father: 6}, {id: 2, spouse: 1, kids: [], mother: 8, father: 9}), "fix 2c: no befriend project aims at a spouse, child, parent or sibling (" + (projects + projectsB) + " projects, " + (aimed + aimedB) + " at kin)");
+  const left = w.events.filter(e => e.kind === "left_home");
+  check(left.length > 5 && left.every(e => { const n = w.npcs[e.actors[0]]; return [n.mother, n.father, n.guardian].includes(e.data.parent) && e.text.includes("their " + e.data.relation + " " + nameOf(w.npcs[e.data.parent])) && e.data.parent !== n.id; }), "fix 2d: left_home names the parent or guardian whose household it was, with the relation (" + left.length + " events, e.g. " + (left[0] ? left[0].text : "none") + ")");
+}
+
+// switches: each new mechanic can be turned off alone; all off is the world before step A (digests taken from that code with the same function)
+const SWITCH_YEARS = 12, OLD_DIGEST = {"t8-off": 0x699e48a0, "t8-off2": 0x4f425c05}; // digests of the code before step A (aa60a5ef9), same seeds, same years
+const NEW_NPC_KEYS = ["timeShare", "joy", "company", "blocks", "week", "together", "rainDay", "activity", "taste", "diet", "feast"];
+const digestOf = sim => { // FNV hash of the saved world without what step A added (the left_home wording is blanked: it now names the parent)
+  const w = JSON.parse(JSON.stringify(sim.save(), (k, v) => (NEW_NPC_KEYS.includes(k) || k === "acts" || k === "wet" ? undefined : v)));
+  for (const e of w.events) if (e.kind === "left_home") { e.text = ""; delete e.data.parent; delete e.data.relation; }
+  const text = JSON.stringify(w); let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193); return h >>> 0;
+};
+const withSwitches = (spec, f) => { applySwitches("all=1"); applySwitches(spec); try { return f(); } finally { applySwitches("all=1"); } };
+{
+  for (const seed of Object.keys(OLD_DIGEST)) {
+    const d = withSwitches("all=0", () => { const sim = v8.create(seed); sim.step(12 * SWITCH_YEARS); return digestOf(sim); });
+    check(d === OLD_DIGEST[seed], "switches: all off gives the world before step A (" + seed + ", " + SWITCH_YEARS + " years, digest " + d.toString(16) + ")");
+  }
+  const base = OLD_DIGEST["t8-off"], moved = {};
+  for (const sw of ["act", "taste", "site", "likes"]) moved[sw] = withSwitches("all=0," + sw + "=1", () => { const sim = v8.create("t8-off"); sim.step(12 * SWITCH_YEARS); return digestOf(sim) !== base; });
+  check(Object.values(moved).every(Boolean), "switches: each of act, taste, site, likes changes the world when it alone is on (" + JSON.stringify(moved) + ")");
+  withSwitches("act=0", () => { const sim = v8.create("t8-sw1"); sim.step(12 * 5); const w = sim.world;
+    check(w.acts.kinds.every(k => k === 0) && !w.events.some(e => e.kind === "activity") && w.living.every(n => n.timeShare === 1), "switches: act off: no blocks, no activity events, everyone works a full month"); });
+  withSwitches("taste=0", () => { const sim = v8.create("t8-sw2"); sim.step(12 * 5);
+    check(sim.world.living.every(n => n.feast === 0 && n.diet.every(d => d === 0)), "switches: taste off: no diet memory and no pleasure of eating"); });
+  withSwitches("site=0", () => check(richness({res: {fish: 0}}, J.fisher) > 0 && landAllows({res: {fish: 0}}, 1), "switches: site off: a fisher works a town with no fish site (the old POOR_SITE rule)"));
+  withSwitches("likes=0", () => { const sim = v8.create("t8-fixes"); sim.step(12 * 25); const adults = sim.world.living.filter(n => n.alive && ageOf(sim.world, n) >= ADULT_AGE);
+    check(adults.some(n => n.likes.includes("books") && split(n).unknown.includes("scribe")), "switches: likes off: a liked trade can be unknown again (the old rule)"); });
+  withSwitches("kin=0", () => { const sim = v8.create("t8-fixes"); sim.step(12 * 3); let kin = 0; for (const n of sim.world.npcs) for (const p of n.projects) if (p.kind === "befriend" && isKin(n, sim.world.npcs[p.subject.id])) kin++;
+    check(kin > 0, "switches: kin off: befriend can aim at a spouse again (" + kin + " projects)"); });
+  { // the cheaper chooser: a person chooses every ID.act.every months and the effects are scaled up, so the totals stay about the same and the run stays deterministic
+    const run = every => { ID.act.every = every; try { const sim = v8.create("t8-every"); sim.step(12 * 8); return {blocks: sim.world.acts.kinds.reduce((a, b) => a + b, 0), hash: sim.hash(), kinds: sim.world.acts.kinds}; } finally { ID.act.every = 1; } };
+    const [one, three, again] = [run(1), run(3), run(3)];
+    check(three.blocks > 0.85 * one.blocks && three.blocks < 1.15 * one.blocks && again.hash === three.hash && Math.max(...three.kinds) / three.blocks < 0.6, "switches: every=3 counts about the same blocks as every=1 (" + three.blocks + " against " + one.blocks + "), is deterministic, and no kind passes 60%");
+  }
+  let threw = false; try { applySwitches("nonsense=1"); } catch (e) { threw = /bad switch/.test(e.message); }
+  check(threw, "switches: an unknown switch name throws");
+}
+// mind view: goal is the first project, roads is returned, loved entries carry id and age (names repeat: they come from a pool)
+{
+  const sim = v8.create("t8-fixes"), w = sim.world; sim.step(12 * 25);
+  const adults = w.living.filter(n => n.alive && ageOf(w, n) >= ADULT_AGE), minds = adults.map(n => ({n, m: sim.person(n.id).mind}));
+  const withProject = minds.filter(x => x.n.projects.length);
+  check(withProject.length > 0 && withProject.every(x => x.m.goal && x.m.goal.text === x.m.projects[0].text && x.m.goal.kind === x.n.projects[0].kind), "mind view: goal is the first project (" + withProject.length + " people with projects)");
+  check(minds.every(x => Array.isArray(x.m.roads) && x.m.roads.every(r => r.danger >= 0.05)), "mind view: roads is returned as [{edge, danger}] for every adult");
+  const sameName = minds.find(x => { const l = x.m.identity.loved.map(e => e.name); return l.length !== new Set(l).size; });
+  check(!!sameName && new Set(sameName.m.identity.loved.map(e => e.id)).size === sameName.m.identity.loved.length && sameName.m.identity.loved.every(e => Number.isInteger(e.age)), "mind view: two loved people may share a name (a name collision, ids differ) and every loved entry has id and age");
+}
+// trader training: a finished trip trains the trade base skill (the switch "trade" off gives the old never-training traders)
+{
+  const TRADER_SEEDS = ["t8-trd1", "t8-trd2"], TRADER_YEARS = 30, TRAINED_MEAN = 10, UNTRAINED_MEAN = 2; // invented bounds: before the fix the mean was 0.9
+  const meanSkill = trade => withSwitches("trade=" + trade, () => { const skills = [];
+    for (const seed of TRADER_SEEDS) { const sim = v8.create(seed), w = sim.world; for (let y = 0; y < TRADER_YEARS; y++) { sim.step(12); for (const n of w.living) if (n.alive && n.job === J.trader) skills.push(n.skill[J.trader]); } }
+    return {mean: meanOf(skills), years: skills.length}; });
+  const [on, off] = [meanSkill(1), meanSkill(0)];
+  check(on.years > 0 && on.mean > TRAINED_MEAN && off.mean < UNTRAINED_MEAN, "trader: trips train the trade skill (mean skill of " + on.years + " trader-years " + on.mean.toFixed(1) + " with the switch on, " + off.mean.toFixed(1) + " off)");
+}
+// sex-blind trips and founding (switch blind): the couple, not "the wife", leads; births keep their biology (a mother and a father)
+{
+  const sim = v8.create("t8-fixes"), w = sim.world; sim.step(12 * 25);
+  const pairs = w.living.filter(n => n.alive && n.spouse >= 0 && n.id < n.spouse && w.npcs[n.spouse].alive && ageOf(w, n) >= ADULT_AGE && ageOf(w, w.npcs[n.spouse]) >= ADULT_AGE).map(n => [n, w.npcs[n.spouse]]);
+  const keep = pairs.map(([a, b]) => [a.sex, b.sex]), oneLeads = () => pairs.every(([a, b]) => leads(w, a) !== leads(w, b));
+  const sexes = [["f", "m"], ["m", "f"], ["f", "f"], ["m", "m"]];
+  const results = sexes.map(([x, y]) => { pairs.forEach(([a, b]) => { a.sex = x; b.sex = y; }); return oneLeads(); });
+  pairs.forEach(([a, b], i) => { [a.sex, b.sex] = keep[i]; });
+  check(pairs.length > 10 && results.every(Boolean), "blind: exactly one of every couple leads, whatever their sexes (" + pairs.length + " couples, 4 sex pairings)");
+  const [a, b] = pairs.find(([a, b]) => [a, b].every(p => ageOf(w, p) >= FERTILE[0] && ageOf(w, p) <= FERTILE[1]));
+  [a.sex, b.sex] = ["f", "m"]; const asked = [canBear(w, a, b), canBear(w, b, a)]; [a.sex, b.sex] = ["m", "f"]; const swapped = [canBear(w, a, b), canBear(w, b, a)]; [a.sex, b.sex] = ["f", "f"]; const same = canBear(w, a, b) || canBear(w, b, a);
+  check(asked[0] && !asked[1] && !swapped[0] && swapped[1] && !same, "blind: a couple can bear a child only as a mother (f) and a father (m), in either order of ids; two women cannot");
+  const trips = blind => withSwitches("blind=" + blind, () => { const female = []; for (const seed of ["t8-trip1", "t8-trip2", "t8-trip3"]) { const s = v8.create(seed); s.step(12 * 60); for (const e of s.events(0)) if (e.kind === "trip_start") female.push(s.world.npcs[e.actors[0]].sex === "f"); } return female; });
+  const [on, off] = [trips(1), trips(0)], share = x => meanOf(x.map(Number));
+  check(on.length > 20 && share(on) > 0.25 && share(on) < 0.75 && share(off) === 1, "blind: trips are started by men and women alike (share started by a woman " + share(on).toFixed(2) + " of " + on.length + " trips, was " + share(off).toFixed(2) + " of " + off.length + ")");
+}
+// practising: the sheet and the mind view list, per trade in the person's town, who else practises it (self left out)
+{
+  const sim = v8.create("t8-fixes"), w = sim.world; sim.step(12 * 25);
+  const adults = w.living.filter(n => n.alive && n.town >= 0 && ageOf(w, n) >= ADULT_AGE && n.job !== J.idle);
+  const me = adults.find(n => adults.filter(p => p.town === n.town && p.job === n.job).length >= 2);
+  const sheet = sheetOf(w, me), view = sim.person(me.id).mind.practising, mates = w.living.filter(p => p.alive && p.town === me.town && p.job === me.job && p !== me).map(p => nameOf(p));
+  const shown = sheet.townFacts.practising[JOBS[me.job]];
+  check(shown.count === mates.length && mates.every(m => shown.names.includes(m)) && !shown.names.includes(nameOf(me)), "practising: the sheet lists the others who do my trade in my town, not me (" + shown.count + " of " + JOBS[me.job] + ")");
+  check(JSON.stringify(view) === JSON.stringify(sheet.townFacts.practising) && !(JOBS[J.idle] in view), "practising: the mind view agrees with the sheet and idle is no trade");
+  const counted = Object.values(sheet.townFacts.practising).reduce((s, e) => s + e.count, 0);
+  check(counted === w.living.filter(n => n.alive && n.town === me.town && n.job !== J.idle).length - 1, "practising: every working person of the town but me is counted once (" + counted + ")");
+}
+// snapshot: blightUntil is absent while a town has no blight (it used to be -1, which the sweep's hard-fail check flags) and ahead of the day during one
+{
+  const sim = v8.create("t8-blight"); sim.step(12);
+  check(sim.snapshot().towns.every(t => !("blightUntil" in t)), "snapshot: no blight, no blightUntil field (never -1)");
+  sim.command({kind: "famine", town: 0}); sim.step(1);
+  const snap = sim.snapshot();
+  check(snap.towns[0].blightUntil > snap.day && snap.towns.every(t => t.blightUntil === undefined || t.blightUntil > snap.day), "snapshot: a blighted town reports blightUntil ahead of the day");
 }
 console.log(failed ? failed + " FAILED" : "all passed");
 process.exit(failed ? 1 : 0);

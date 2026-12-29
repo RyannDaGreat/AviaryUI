@@ -28,6 +28,10 @@ const PPQ = 480;
 const SYNTH_BUFFER = 128;
 /** Seconds the stems run after the last note, for the room's tail (master.py cuts what has died away). */
 const RING_SECONDS = 10;
+/** A stem may sound this long before its first note's time and still count as in place (the synth starts a note within one buffer; nothing sounds earlier). */
+const ONSET_TOLERANCE_S = 0.05;
+/** A sample above this magnitude counts as sound for the onset check (-60 dBFS). */
+const ONSET_LEVEL = 1e-3;
 /** GM controller numbers: reverb send and chorus send are zeroed (master.py makes the room), expression is left at full. */
 const CC_REVERB = 91, CC_CHORUS = 93;
 
@@ -44,13 +48,36 @@ function midiOf(song, track, ToneMidi) {
   return midi.toArray();
 }
 
-/** Command, async. Renders one MIDI to a stereo WAV (Float32 arrays through spessasynth_core) of `seconds`, with the shared sound bank. */
-async function renderStem(midiBytes, bank, seconds) {
+/**
+ * Pure function. The time in seconds of the first sample louder than `level` in either channel, or null for a silent stem.
+ *
+ * @param {Float32Array} left
+ * @param {Float32Array} right
+ * @param {number} rate - samples per second
+ * @param {number} level - magnitude counted as sound
+ * @returns {number|null}
+ * @example firstSound(new Float32Array([0, 0, 0.5, 0]), new Float32Array(4), 2, 1e-3) // 1
+ * @example firstSound(new Float32Array(4), new Float32Array(4), 2, 1e-3) // null
+ */
+export function firstSound(left, right, rate, level) {
+  for (let i = 0; i < left.length; i++) if (Math.abs(left[i]) > level || Math.abs(right[i]) > level) return i / rate;
+  return null;
+}
+
+/**
+ * Command, async. Renders one MIDI to a stereo WAV (Float32 arrays through spessasynth_core) of `seconds`, with the shared sound bank, and fails when
+ * the stem sounds before `firstNoteS` (a track out of place).
+ */
+async function renderStem(midiBytes, bank, seconds, firstNoteS) {
   const synth = new SpessaSynthProcessor(SAMPLE_RATE, {eventsEnabled: false});
   synth.soundBankManager.addSoundBank(bank, "main");
   await synth.ready;
   synth.setSystemParameter("autoAllocateVoices", true); // no voice limit: a long pedalled chord must not steal its own notes
   const seq = new SpessaSynthSequencer(synth);
+  // The sequencer's default skipToFirstNoteOn jumps to the MIDI's first note. Each track is its own MIDI, so a track that enters at bar 20 played from
+  // time 0 (found 2026-12-29 by the music2 composers). Every track must keep its own place in the song. It must be off BEFORE the song loads:
+  // loading sets the time to 0, which is where the skip happens.
+  seq.skipToFirstNoteOn = false;
   seq.loadNewSongList([BasicMIDI.fromArrayBuffer(midiBytes.buffer.slice(midiBytes.byteOffset, midiBytes.byteOffset + midiBytes.byteLength))]);
   seq.play();
   const frames = Math.ceil(seconds * SAMPLE_RATE), left = new Float32Array(frames), right = new Float32Array(frames);
@@ -58,6 +85,8 @@ async function renderStem(midiBytes, bank, seconds) {
     seq.processTick();
     synth.process(left, right, done, Math.min(SYNTH_BUFFER, frames - done));
   }
+  const onset = firstSound(left, right, SAMPLE_RATE, ONSET_LEVEL);
+  if (onset !== null && onset < firstNoteS - ONSET_TOLERANCE_S) throw new Error(`compose_render: a stem sounds at ${onset.toFixed(2)} s but its first note is at ${firstNoteS.toFixed(2)} s (track out of place)`);
   return new Uint8Array(audioToWav([left, right], SAMPLE_RATE));
 }
 
@@ -100,9 +129,11 @@ async function main() {
   for (const [i, track] of song.tracks.entries()) {
     if (track.instrument === "voice") continue;
     const file = join(dir, `stem${i}.wav`), t0 = Date.now();
-    writeFileSync(file, await renderStem(midiOf(song, track, ToneMidi), bank, seconds + RING_SECONDS));
+    const firstNoteS = Math.min(...track.notes.map(n => n.beat)) * 60 / song.bpm;
+    writeFileSync(file, await renderStem(midiOf(song, track, ToneMidi), bank, seconds + RING_SECONDS, firstNoteS));
+    console.log(`compose_render: ${track.name} first note at ${firstNoteS.toFixed(2)} s`);
     console.log(`compose_render: ${track.name} (${track.instrument}, ${track.notes.length} notes) -> ${file} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-    stems.push({file, name: track.name, instrument: track.instrument, pan: track.pan, level: track.level, reverb: track.reverb});
+    stems.push({file, name: track.name, instrument: track.instrument, pan: track.pan, level: track.level, reverb: track.reverb, filter: track.filter ?? null, wobble: track.wobble ?? 0, delay: track.delay ?? null});
   }
   const voices = song.tracks.filter(t => t.instrument === "voice");
   const voice = opt.voice ? {file: resolve(opt.voice), tracks: voices.map(v => ({name: v.name, pan: v.pan, level: v.level, reverb: v.reverb}))} : null;

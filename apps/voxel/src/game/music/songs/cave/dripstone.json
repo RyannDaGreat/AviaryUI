@@ -1,6 +1,1 @@
-{
-  "title": "Dripstone",
-  "theme": "cave",
-  "pool": "day",
-  "exclusive": true
-}
+{"title": "Dripstone", "theme": "cave", "pool": "day", "moods": [], "exclusive": true}

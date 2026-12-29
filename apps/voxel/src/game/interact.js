@@ -190,6 +190,7 @@ export class Interact {
     if (this.mobTarget) {
       this.mining = null;
       if (this.attackCd > 0) return;
+      if (g.ages.run?.pick?.(this.mobTarget.mob)) { this.attackCd = SWING_COOLDOWN; return; } // a click on a resident of the Frontier demo shows who they are and what they do (frontier/world/storydesk.js), it does not strike them
       const dmg = (held?.damage ?? (held?.kind === "tool" ? TOOL_DAMAGE : FIST_DAMAGE)) * (!g.player.body.onGround && g.player.body.vy < -2 ? CRIT_MULTIPLIER : 1);
       this.attackCd = held?.cooldown ?? SWING_COOLDOWN;
       g.hand.swingNow();

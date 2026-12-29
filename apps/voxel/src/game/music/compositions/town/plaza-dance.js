@@ -53,7 +53,7 @@ const fiddle = [...line(0, TUNE, 0.42), ...[V1, V2].flatMap(v => [3, 7].map(k =>
   ...[R1, R2].flatMap(r => line(at(r + 3, 2), TURN, 0.3)), ...line(at(END), [["F5", 0, 7]], 0.3)];
 
 export const SONG = validateSong({
-  id: "town/plaza-dance", title: "Lanterns in the Square", theme: "town", pool: "day", moods: ["day", "dusk"], room: "chamber",
+  id: "town/plaza-dance", title: "Lanterns in the Square", theme: "town", pool: "day", moods: ["day", "dusk", "festive"], room: "chamber",
   bpm: 104, beatsPerBar: 4, key: {tonic: "F", mode: "major"},
   form: [{name: "intro", beat: 0, bars: INTRO}, {name: "verse one", beat: at(V1), bars: VERSE}, {name: "refrain", beat: at(R1), bars: REFRAIN}, {name: "verse two", beat: at(V2), bars: VERSE},
     {name: "refrain with harmony", beat: at(R2), bars: REFRAIN}, {name: "outro", beat: at(END), bars: OUTRO}],

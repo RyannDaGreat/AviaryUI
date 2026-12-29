@@ -8,19 +8,32 @@
  * moment a tool touches the work (sound and puff); prop = a tool or good drawn as a few boxes on a hand.
  */
 import * as THREE from "three";
-import {poseOf, applyPose, contactsBetween, BODY_PIVOT_Y} from "../../occupations/poses.js";
-import {ensureGear, boxGroup} from "../../occupations/gear.js";
+import {poseOf, applyPose, contactsBetween, sinkTo} from "../../occupations/poses.js";
+import {ensureGear, boxGroup, aimLine} from "../../occupations/gear.js";
 import {hash01, legAt} from "./schedule.js";
 import {calendar} from "./calendar.js";
 import {JOB_GOOD} from "./goods.js";
+import {showActOf, PLAYS_DOING} from "./performances.js";
+import {OCCASION_DOING} from "./occasions.js";
+import {WET_WORK_PACE} from "./shelter.js";
+import {CatchFx} from "./catchfx.js";
+import {KitchenBeds} from "./cookfx.js";
+import {DishFx, dishFor, portionAt} from "./dishfx.js";
+import {CAST_SECONDS} from "./workrounds.js";
+import {GROUND_Y} from "./paint.js";
+import {FARM_CYCLE, FARM_PROPS, FARM_PROPS_FOR, FARM_CONTACTS, FARM_FX, FARM_POSED, farmPose} from "./farmacts.js";
+import {WORK_CYCLE, WORK_PROPS_FOR, WORK_POSES, WORK_TURN, WORK_CONTACTS, WORK_FX} from "./workacts.js";
 
 /** Seconds one pass of each act lasts; the act repeats after it (the figure's pose is a function of time into the cycle). */
-export const CYCLE = {hammer: 1.2, mine: 20, write: 4, cast: 8, bake: 6, plant: 5, hand: 4, tidy: 6.4, eat: 3.5, play_lute: 4, stir: 4, repair: 8,
-  reap: 3.6, offer: 4, sow: 4.2, chop: 3.2, saw: 2.4, guard: 12, read: 20, rest: 30, talk: 6, idle: 12, sing: 80, sleep: 12, play: 3.2, bucket: 2.4};
+/** The dance: steps per cycle, the stride of the legs (radians) and the hop (blocks) of each step (invented, not approved by owner). */
+const DANCE_STEPS = 2, DANCE_STRIDE = 0.5, DANCE_HOP = 0.15;
+export const CYCLE = {hammer: 1.2, mine: 20, write: 4, cast: CAST_SECONDS, bake: 6, plant: 5, hand: 4, tidy: 6.4, eat: 3.5, play_lute: 4, stir: 4, repair: 8,
+  reap: 3.6, offer: 4, sow: 4.2, chop: 3.2, saw: 2.4, guard: 12, read: 20, rest: 30, talk: 6, idle: 12, sing: 80, play_accordion: 80, sleep: 12, play: 3.2, bucket: 2.4, dig_bait: 5.5, dance: 3.2};
+Object.assign(CYCLE, WORK_CYCLE); // the work acts of workacts.js (woodcutters, miners)
 /** Acts of the game's own poses (poses.js `poseOf`); the others are posed here. */
-const GAME_ACTS = new Set(["mine", "plant", "hand", "tidy", "eat", "repair", "sing"]);
+const GAME_ACTS = new Set(["mine", "plant", "hand", "tidy", "eat", "repair", "sing", "play_accordion", "cast"]);
 /** Game tools (gear.js TOOLS) each act shows, and the goods (GOODS keys) it may carry; props made here are in PROPS. */
-const GAME_TOOLS = {repair: ["wrench"]};
+const GAME_TOOLS = {repair: ["wrench"], play_accordion: ["accordion"], cast: ["rod"]};
 /** Blocks from the shoulder pivot to the hand's grip, as gear.js HAND (the tool hangs there on the right arm). */
 const HAND = [0, -0.34, -0.02];
 
@@ -37,7 +50,6 @@ export const PROPS = {
   bucket: [{size: [0.22, 0.2, 0.22], at: [0, -0.12, 0], hex: "#5a7a9a"}, {size: [0.26, 0.03, 0.26], at: [0, -0.02, 0], hex: "#8a8f98"}],
   bighammer: [{size: [0.05, 0.7, 0.05], at: [0, -0.3, 0], hex: "#7a5a34"}, {size: [0.3, 0.2, 0.2], at: [0, -0.68, 0], hex: "#4a4e58"}],
   anvil: [{size: [0.3, 0.3, 0.3], at: [0, -0.15, 0], hex: "#3a3e46"}, {size: [0.7, 0.12, 0.26], at: [0, 0.06, 0], hex: "#5a5e68"}, {size: [0.3, 0.06, 0.1], at: [0.05, 0.14, 0], hex: "#ff8a2a"}],
-  longrod: [{size: [0.05, 0.25, 0.05], at: [0, -0.05, 0], hex: "#6a4a2a"}, {size: [0.03, 1.7, 0.03], at: [0, -1.0, 0], hex: "#a8844a"}, {size: [0.012, 0.012, 1.5], at: [0, -1.85, 0.75], hex: "#e8e8e8"}, {size: [0.1, 0.1, 0.1], at: [0, -1.85, 1.5], hex: "#e83a2a"}],
   oven: [{size: [0.9, 0.7, 0.5], at: [0, 0, 0], hex: "#a8502a"}, {size: [0.5, 0.3, 0.06], at: [0, -0.05, -0.27], hex: "#ff8a2a"}, {size: [0.9, 0.08, 0.52], at: [0, 0.38, 0], hex: "#6a2a14"}],
   peel2: [{size: [0.04, 0.9, 0.04], at: [0, -0.45, 0], hex: "#8a6a3a"}, {size: [0.34, 0.5, 0.03], at: [0, -1.0, 0], hex: "#b89a62"}, {size: [0.12, 0.2, 0.1], at: [-0.08, -1.0, 0.05], hex: "#d8a050"}, {size: [0.12, 0.2, 0.1], at: [0.08, -1.0, 0.05], hex: "#c8903c"}],
   pot: [{size: [0.45, 0.35, 0.45], at: [0, -0.2, 0], hex: "#2a2a30"}, {size: [0.58, 0.3, 0.58], at: [0, 0.1, 0], hex: "#3a3a44"}, {size: [0.66, 0.06, 0.66], at: [0, 0.28, 0], hex: "#5a5a66"}, {size: [0.5, 0.03, 0.5], at: [0, 0.3, 0], hex: "#6ad060"}, {size: [0.1, 0.18, 0.1], at: [0, 0.45, 0], hex: "#f4f4f4"}, {size: [0.12, 0.2, 0.12], at: [0.1, 0.7, 0.05], hex: "#e8e8e8"}, {size: [0.14, 0.2, 0.14], at: [0, 0.95, 0], hex: "#dcdcdc"}, {size: [0.8, 0.12, 0.12], at: [0, -0.45, 0], hex: "#ff8a2a"}, {size: [0.12, 0.12, 0.8], at: [0, -0.45, 0], hex: "#c84a1a"}],
@@ -51,18 +63,23 @@ export const PROPS = {
   log: [{size: [0.8, 0.28, 0.28], at: [0, 0, 0], hex: "#7a5028"}, {size: [0.04, 0.22, 0.22], at: [0.41, 0, 0], hex: "#d8b078"}, {size: [0.04, 0.22, 0.22], at: [-0.41, 0, 0], hex: "#d8b078"}],
   vat: [{size: [0.6, 0.34, 0.6], at: [0, 0, 0], hex: "#6a4a2a"}, {size: [0.5, 0.04, 0.5], at: [0, 0.18, 0], hex: "#efe6cf"}],
   tome: [{size: [0.4, 0.05, 0.3], at: [0, 0, 0], hex: "#a83a3a"}, {size: [0.36, 0.06, 0.26], at: [0, 0.01, 0], hex: "#f0ead8"}, {size: [0.03, 0.08, 0.3], at: [0, 0.01, 0], hex: "#7a2a2a"}],
+  trowel: [{size: [0.04, 0.3, 0.04], at: [0, -0.15, 0], hex: "#7a5a34"}, {size: [0.1, 0.14, 0.03], at: [0, -0.36, 0], hex: "#9aa0a8"}],
+  worm: [{size: [0.05, 0.05, 0.16], at: [0, -0.34, 0], hex: "#d88a8a"}, {size: [0.04, 0.04, 0.06], at: [0, -0.34, 0.1], hex: "#c07070"}],
+  wormbag: [{size: [0.2, 0.22, 0.16], at: [0, 0, 0], hex: "#8a7a5a"}, {size: [0.09, 0.05, 0.09], at: [0, 0.13, 0], hex: "#5a3a2a"}, {size: [0.2, 0.05, 0.16], at: [0, 0.09, 0], hex: "#a09068"}],
+  fish_basket: [{size: [0.5, 0.05, 0.36], at: [0, -0.1, 0], hex: "#8a6a3a"}, {size: [0.5, 0.2, 0.035], at: [0, 0, 0.165], hex: "#b8945a"}, {size: [0.5, 0.2, 0.035], at: [0, 0, -0.165], hex: "#b8945a"}, {size: [0.035, 0.2, 0.36], at: [0.235, 0, 0], hex: "#a8844a"}, {size: [0.035, 0.2, 0.36], at: [-0.235, 0, 0], hex: "#a8844a"}, ...[-0.13, 0, 0.13].map(x => ({size: [0.3, 0.1, 0.1], at: [x, 0.07, 0.06 * Math.sign(x || 1)], hex: "#7fa0b8"}))],
   crate: [{size: [0.55, 0.22, 0.4], at: [0, 0, 0], hex: "#9a7040"}, {size: [0.45, 0.1, 0.3], at: [0, 0.12, 0], hex: "#d8b860"}],
 };
 /** Where a prop hangs when not in the right hand: the part and the offset from its origin [x, y, z] in blocks (body parts face -z; y is up). */
-const MOUNT = {seedbag: {part: "body", at: [0.45, 0, 0.05]}, anvil: {part: "body", at: [0, -0.2, -0.7]}, oven: {part: "body", at: [0, 0.05, -0.85]}, pot: {part: "body", at: [0, -0.1, -0.7]}, lute: {part: "body", at: [-0.2, 0.25, -0.42]}, bubble: {part: "head", at: [0, 0.8, -0.15]}, desk: {part: "body", at: [0, -0.1, -0.6]}, wheat: {part: "body", at: [0, -0.7, -0.9]}, log: {part: "body", at: [0, 0.05, -0.55]}, vat: {part: "body", at: [0, 0.05, -0.6]}, tome: {part: "body", at: [0, 0.45, -0.4]}, crate: {part: "body", at: [0, 0.1, -0.5]}};
+const MOUNT = {wormbag: {part: "body", at: [-0.42, -0.25, 0.05]}, fish_basket: {part: "body", at: [0, 0.05, -0.62]}, worm: {part: "armL", at: HAND}, seedbag: {part: "body", at: [0.45, 0, 0.05]}, anvil: {part: "body", at: [0, -0.2, -0.7]}, oven: {part: "body", at: [0, 0.05, -0.85]}, pot: {part: "body", at: [0, -0.1, -0.7]}, lute: {part: "body", at: [-0.2, 0.25, -0.42]}, bubble: {part: "head", at: [0, 0.8, -0.15]}, desk: {part: "body", at: [0, -0.1, -0.6]}, wheat: {part: "body", at: [0, -0.7, -0.9]}, log: {part: "body", at: [0, 0.05, -0.55]}, vat: {part: "body", at: [0, 0.05, -0.6]}, tome: {part: "body", at: [0, 0.45, -0.4]}, crate: {part: "body", at: [0, 0.1, -0.5]}};
 /** Which props (PROPS keys) each act made here shows. */
-const PROPS_FOR = {reap: ["scythe", "wheat"], sow: ["seedbag"], chop: ["axe"], saw: ["saw", "log"], guard: ["spear"], bucket: ["bucket"], stir: ["paddle"], hammer: ["bighammer"], cast: ["longrod"], bake: ["peel2"], play_lute: ["lute"], write: ["quill"], mine: ["pickaxe"], read: ["tome"], offer: ["crate"]};
+const PROPS_FOR = {reap: ["scythe", "wheat"], sow: ["seedbag"], chop: ["axe"], saw: ["saw", "log"], guard: ["spear"], bucket: ["bucket"], stir: ["paddle"], hammer: ["bighammer"], cast: ["wormbag"], dig_bait: ["trowel", "wormbag", "worm"], bake: ["peel2"], play_lute: ["lute"], write: ["quill"], mine: ["pickaxe"], read: ["tome"], offer: ["crate"]};
+Object.assign(PROPS_FOR, WORK_PROPS_FOR);
 /** Game goods carried on the left hand (gear.js carries) by act. */
 const GAME_CARRY = {eat: ["bread"], hand: ["bread"]};
 
 /** The act each job does at work, by season (`work`), and what it does at the market (`market`) when the job has a good to sell. */
 const WORK = {
-  farmer: {Spring: "sow", Summer: "reap", Autumn: "reap", Winter: "repair"}, woodcutter: "chop", sawyer: "saw", fisher: "cast", baker: "bake", smith: "hammer", miner: "mine",
+  farmer: {Spring: "sow", Summer: "reap", Autumn: "reap", Winter: "repair"}, woodcutter: "chop", sawyer: "saw", baker: "bake", smith: "hammer", miner: "mine",
   quarrier: "mine", builder: "hammer", scribe: "write", papermaker: "stir", pyrotechnist: "stir", trader: "hand", guard: "guard", musician: "play_lute",
 };
 /** What a resident without a workplace, or on a break, does: acts picked by a hash of the person so a crowd is not one pose. */
@@ -80,20 +97,20 @@ const LOITER = ["idle"];
  */
 export function actOf(person, leg, doing, season) {
   const work = WORK[person.job], act = typeof work === "object" ? work[season] : work;
-  if (doing === "works" && act) return act;
+  if (doing.startsWith("works") && act) return act; // "works" and "works on in the rain"
   if (doing === "is asleep") return "sleep";
   if (doing === "is reading") return "read";
   if (doing === "is selling at the stall") return "offer";
   if (DOING_ACT[doing]) return DOING_ACT[doing];
   if (doing === "is at the market") return "idle"; // a shopper: no act (only a seller behind a counter offers goods)
-  if (doing === "is out for the evening") return "play_lute"; // musicians play at the hall in the evening
+  if (doing === "is eating at home") return "eat"; // breakfast and lunch (schedule.js whereIn), with a table and a dish (dishfx.js)
   if (doing === "is at home for the evening") return hash01(person.id, 21) < 0.5 ? "eat" : "idle"; // supper on the doorstep
   if (doing === "is out and about" || doing === "works") return LOITER[Math.floor(hash01(person.id, 23) * LOITER.length)];
   return null;
 }
 
 /** The act of each doing that is not work: where a resident has a purpose (schedule.js whereIn, alarmPlace). */
-const DOING_ACT = {"plays at the hall": "play_lute", "sits on a bench": "rest", "reads the bounty board": "read", "is at school": "read", "is playing": "play", "is eating at home": "eat", "sleeps outside": "sleep", "fights the fire": "bucket", "stands watch": "guard"};
+const DOING_ACT = {"plays at the hall": "idle", "is visiting family": "idle", "is at the festival": "idle", "is at a wedding": "idle", "is visiting a friend": "idle", "sits at their door": "rest", "is at home": "idle", "reads the bounty board": "read", "is at school": "read", "chases the other children": "play", "plays ball with the other children": "play", "is hiding": "rest", "splashes at the pond": "play", "helps with the chores at home": "tidy", "is at lessons in the library": "read", "is carried": "sleep", "stands at the funeral": "idle", "is playing": "play", "is eating at home": "eat", "sleeps outside": "sleep", "fights the fire": "bucket", "stands watch": "guard"};
 
 /** Pure function. A blank pose (every limb at rest, nothing shown). @example restPose().show // [] */
 const restPose = () => poseOf(null, 0, 0);
@@ -114,8 +131,10 @@ const smooth = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a
  * @example poseOf2("rest", 5).drop > 0 // true (sits low)
  */
 export function poseOf2(act, t, {speaking = false} = {}) {
+  if (FARM_POSED.has(act)) return farmPose(act, t); // ploughing, binding, stacking (farmacts.js)
   if (GAME_ACTS.has(act)) { const g = poseOf(act, t, CYCLE[act], {carry: GAME_CARRY[act]?.[0] ?? null}); g.show = [...g.show.filter(n => n !== "pick" && n !== "book"), ...(PROPS_FOR[act] ?? [])]; return g; }
   const p = restPose();
+  if (WORK_POSES[act]) return WORK_POSES[act](t, p);
   switch (act) {
     case "reap": { // a wide sweep of the scythe: wind back to the right, cut across to the left
       const k = (t % CYCLE.reap) / CYCLE.reap, cut = smooth(0.2, 0.55, k) * (1 - smooth(0.7, 1, k));
@@ -136,10 +155,10 @@ export function poseOf2(act, t, {speaking = false} = {}) {
       p.armR = [1.1 + 1.7 * up, 0, 0.15]; p.armL = [1.0, 0, -0.3]; p.show = ["bighammer"]; p.legL[0] = 0.2; p.legR[0] = -0.2;
       break;
     }
-    case "cast": { // stands with a long rod: a whip back and forward to throw the line, then holds it out, the tip bobbing
-      const k = (t % CYCLE.cast) / CYCLE.cast, whip = smooth(0, 0.12, k) * (1 - smooth(0.12, 0.22, k));
-      p.body[0] = -0.05 - 0.1 * whip; p.head[0] = 0.1; p.armR = [1.7 + 0.8 * whip + 0.05 * Math.sin(t * 2.3), 0, 0.1]; p.armL = [1.2 + 0.7 * whip, 0, -0.2];
-      p.show = ["longrod"]; p.legL[0] = 0.1; p.legR[0] = -0.1;
+    case "dig_bait": { // crouches at the bait patch, stabs a trowel into the earth three times, then lifts a worm to the bag at the hip
+      const k = (t % CYCLE.dig_bait) / CYCLE.dig_bait, stab = k < 0.6 ? Math.abs(Math.sin(k / 0.6 * Math.PI * 3)) : 0, bag = bump(k, 0.8, 0.07), worm = k > 0.6 && k < 0.85;
+      p.body[0] = 0.55; p.head[0] = 0.4; p.drop = 0.22; p.legL[0] = 0.9; p.legR[0] = 0.6;
+      p.armR = [1.1 + 0.9 * stab - 0.5 * bag, 0, 0.1]; p.armL = [0.7 + 0.5 * (worm ? 1 : 0) + 0.5 * bag, 0, -0.3 - 0.4 * bag]; p.show = worm ? ["trowel", "worm"] : ["trowel"];
       break;
     }
     case "bake": { // slides a board of loaves into a glowing oven and draws it out again
@@ -198,6 +217,11 @@ export function poseOf2(act, t, {speaking = false} = {}) {
       p.drop = -0.2 * hop; p.armL = [2.4 - hop, 0, -0.5]; p.armR = [2.4 - hop, 0, 0.5]; p.legL[0] = -0.5 * hop; p.legR[0] = 0.5 * hop; p.head[0] = -0.1;
       break;
     }
+    case "dance": { // arms thrown up in turn, feet stepping, a little hop on each step, the head swaying (the step is two beats of the cycle)
+      const a = t / CYCLE.dance * Math.PI * 2 * DANCE_STEPS, s = Math.sin(a), hop = Math.abs(s);
+      p.drop = -DANCE_HOP * hop; p.armL = [2.2 + 0.5 * s, 0, -0.6]; p.armR = [2.2 - 0.5 * s, 0, 0.6]; p.legL[0] = DANCE_STRIDE * s; p.legR[0] = -DANCE_STRIDE * s; p.head[1] = 0.3 * s;
+      break;
+    }
     case "bucket": { // leans to pass a bucket along the line to the fire
       const a = t / CYCLE.bucket * Math.PI * 2, swing = Math.sin(a);
       p.body[0] = 0.25 + 0.15 * swing; p.armR = [1.1 + 0.6 * swing, 0, 0.15]; p.armL = [1.1 + 0.6 * swing, 0, -0.15]; p.show = ["bucket"]; p.legL[0] = 0.2; p.legR[0] = -0.2;
@@ -220,8 +244,9 @@ export function poseOf2(act, t, {speaking = false} = {}) {
 
 /** Sounds at each contact of the acts made here (existing sound names, sfx/samples): [time in cycle (fraction), sound name, volume]. */
 export const CONTACTS = {
-  chop: [[0.64, "dig_wood", 0.7]], hammer: [[0.6, "hammer_tap", 0.6]], cast: [[0.1, "whoosh", 0.4], [0.25, "splash", 0.3]], bake: [[0.4, "oven_roar", 0.3]], stir: [[0.5, "cup_set_down", 0.12]], write: [[0.5, "page_flip", 0.2]], play_lute: [], saw: [[0.25, "saw_cut", 0.4], [0.75, "saw_cut", 0.4]], reap: [[0.5, "dig_grass", 0.5]], sow: [[0.32, "dig_dirt", 0.2]], offer: [[0.5, "coin_clink", 0.5]],
+  chop: [[0.64, "dig_wood", 0.7]], hammer: [[0.6, "hammer_tap", 0.6]], dig_bait: [[0.1, "dig_dirt", 0.25], [0.3, "dig_dirt", 0.25], [0.5, "dig_dirt", 0.25]], bake: [[0.4, "oven_roar", 0.3]], stir: [[0.5, "cup_set_down", 0.12]], write: [[0.5, "page_flip", 0.2]], play_lute: [], saw: [[0.25, "saw_cut", 0.4], [0.75, "saw_cut", 0.4]], reap: [[0.5, "dig_grass", 0.5]], sow: [[0.32, "dig_dirt", 0.2]], offer: [[0.5, "coin_clink", 0.5]],
 };
+Object.assign(CONTACTS, WORK_CONTACTS);
 /** Sounds of the game's own acts' contacts by fx name (poses.js `contacts`), as occupations/runtime.js CONTACT_FX. */
 const FX_SOUND = {spark: ["hammer_tap", 0.6], chip: ["dig_stone", 0.5], oven: ["oven_roar", 0.4], splash: ["splash", 0.4], coin: ["coin_clink", 0.5], soil: ["crate_thump", 0.25], leaf: ["leaf_rustle", 0.5], tap: ["cup_set_down", 0.3], bite: ["eat_soft", 0.5], page: ["page_flip", 0.5]};
 
@@ -236,8 +261,12 @@ export const dueBetween = (list, cycle, t0, t1) => list.filter(([frac]) => { con
 /** Puffs at the contacts (particles.burst): [cycle fraction, rgb 0..1, count, speed, size, life seconds, gravity]; sawdust, chips, cut grass, seed, sparks. */
 export const FX = {
   chop: [[0.64, [0.75, 0.55, 0.32], 8, 2.5, 0.09, 0.5, 6]], saw: [[0.25, [0.88, 0.74, 0.5], 6, 1.2, 0.06, 0.5, 4], [0.75, [0.88, 0.74, 0.5], 6, 1.2, 0.06, 0.5, 4]],
+  dig_bait: [[0.1, [0.42, 0.3, 0.18], 6, 1.1, 0.06, 0.5, 7], [0.3, [0.42, 0.3, 0.18], 6, 1.1, 0.06, 0.5, 7], [0.5, [0.42, 0.3, 0.18], 6, 1.1, 0.06, 0.5, 7]],
   reap: [[0.5, [0.85, 0.78, 0.3], 10, 2, 0.08, 0.6, 5]], sow: [[0.5, [0.96, 0.85, 0.3], 12, 3, 0.05, 0.7, 6]], hammer: [[0.6, [1, 0.7, 0.2], 10, 3, 0.05, 0.4, 6]],
 };
+// The farmers' acts (farmacts.js) join the tables above: their cycle lengths, props, the sound at each impact and the puff.
+Object.assign(CYCLE, FARM_CYCLE); Object.assign(PROPS, FARM_PROPS); Object.assign(PROPS_FOR, FARM_PROPS_FOR); Object.assign(CONTACTS, FARM_CONTACTS); Object.assign(FX, FARM_FX);
+Object.assign(FX, WORK_FX);
 /** Blocks ahead of a figure, and above its feet, where its work puffs appear (about the hand's reach). */
 const FX_REACH = 0.9, FX_HEIGHT = 0.5;
 
@@ -256,6 +285,13 @@ export function soundsBetween(act, t0, t1) {
   return out;
 }
 
+/** Command (allocates meshes once). Hangs one prop of PROPS on a gnome model, hidden, if it is not there yet. @param {{parts: object, gear?: object}} model @param {string} name - a PROPS key */
+function dressProp(model, name) {
+  if (model.parts[`g_${name}`]) return;
+  const material = model.gear ??= new THREE.MeshBasicMaterial({vertexColors: true}), node = boxGroup(PROPS[name], material), mount = MOUNT[name] ?? {part: "armR", at: HAND};
+  node.position.set(...mount.at); node.visible = false; model.parts[mount.part].add(node); model.parts[`g_${name}`] = node;
+}
+
 /**
  * Command (allocates meshes for parts the model lacks). Hangs the props an act needs on a gnome model, once. Returns every prop name hung.
  * @param {{parts: Object<string, object>, group: object, gear?: object}} model - mobs.js gnome model @param {string} act
@@ -264,25 +300,35 @@ export function soundsBetween(act, t0, t1) {
 export function dressFor(model, act) {
   const tools = GAME_TOOLS[act] ?? [], carries = GAME_CARRY[act] ?? [];
   if (tools.length || carries.length) ensureGear(model, tools, carries);
-  for (const name of Object.keys(PROPS)) {
-    if (!(PROPS_FOR[act] ?? []).includes(name) || model.parts[`g_${name}`]) continue;
-    const material = model.gear ??= new THREE.MeshBasicMaterial({vertexColors: true}), node = boxGroup(PROPS[name], material), mount = MOUNT[name] ?? {part: "armR", at: HAND};
-    node.position.set(...mount.at); node.visible = false; model.parts[mount.part].add(node); model.parts[`g_${name}`] = node;
-  }
+  for (const name of PROPS_FOR[act] ?? []) dressProp(model, name);
   return Object.keys(model.parts).filter(k => k.startsWith("g_")).map(k => k.slice(2));
 }
 
 /** Brightness of the props (0..1): they are drawn unlit, so they must not glow at night. */
 const PROP_LIGHT = 0.85;
+/** Least world light (0..1) the catch and basket are drawn with, so they are never black (as occupations/runtime.js lightAt). */
+const MIN_LIGHT = 0.12;
 /** Blocks from the player beyond which figures are not posed and make no sound at work (nobody can see them); as occupations/runtime.js ANIM_RANGE. */
 const ANIM_RANGE = 40;
 
+/** Radians the arms are held forward and in to carry a basket against the belly (poses.js angles: forward-positive). */
+const CARRY_ARMS = {armL: [1.15, 0, -0.3], armR: [1.15, 0, 0.3]};
+
 export class Activities {
   /** @param {object} rt - the FrontierRuntime (g, timeOfDay, state) */
-  constructor(rt) { this.rt = rt; this.g = rt.g; this.now = 0; }
+  constructor(rt) { this.rt = rt; this.g = rt.g; this.now = 0; this.fx = new CatchFx(rt.g); this.beds = new KitchenBeds(rt.g); this.dishes = new DishFx(rt.g); }
 
   /** Command. Advances the activity clock once per frame. @param {number} dt */
-  tick(dt) { this.now += dt; }
+  tick(dt) { this.now += dt; this.dishes.next(); }
+
+  /** Command. Removes what the activities drew in the world (leaving the world). */
+  dispose() { this.fx.dispose(); this.dishes.dispose(); }
+
+  /** Query. World light 0..1 at a point, as the occupations draw their goods (so props are dark at night and in shade). */
+  lightAt(x, y, z) {
+    const l = this.g.world.getLight(Math.floor(x), Math.floor(y), Math.floor(z));
+    return Math.min(1, Math.max(MIN_LIGHT, Math.max(l.sky * this.g.mobs.skyScale, l.block) / 15));
+  }
 
   /**
    * Command. Poses a figure for an act at a time into its cycle: limbs, props shown, body sunk for sitting. The one place a pose reaches a model.
@@ -294,32 +340,58 @@ export class Activities {
     if (!mob.dressed.has(act)) { dressFor(model, act); mob.dressed.add(act); }
     model.gear?.color.setScalar(PROP_LIGHT);
     applyPose(P, poseOf2(act, t, o), Object.keys(P).filter(k => k.startsWith("g_")).map(k => k.slice(2)), set, this.now);
+    for (const k of Object.keys(P)) if (k.startsWith("g_")) P[k].rotation.y = WORK_TURN[act]?.[k.slice(2)] ?? 0; // a prop turned in its hand (the axe's edge to the front)
+    if (act === "cast" && P.g_string?.visible) aimLine(P, mob.body.y - GROUND_Y); // the bobber floats on the lake, the angler's feet are this far above it
     mob.posedAct = act;
   }
 
   /** Command. Takes a figure out of its pose: upright, props away (after an act ends, before the walk animation takes over). */
   unpose(mob) {
     const P = mob.model.parts;
-    P.body.rotation.set(0, 0, 0); P.body.position.y = BODY_PIVOT_Y;
+    P.body.rotation.set(0, 0, 0); sinkTo(P, 0);
     for (const k of Object.keys(P)) if (k.startsWith("g_")) P[k].visible = false;
     mob.posedAct = null;
   }
 
+  /** Command. Has a figure hold a basket of its catch against the belly (walking or standing): arms forward, the prop shown. The legs are left to the walk animation. @param {object} mob @param {{prop: string}} carry */
+  holdCarry(mob, carry) {
+    const model = mob.model, P = model.parts;
+    if (mob.posedAct && mob.posedAct !== "carry") this.unpose(mob);
+    mob.dressed ??= new Set();
+    if (!mob.dressed.has(carry.prop)) { dressProp(model, carry.prop); mob.dressed.add(carry.prop); }
+    model.gear?.color.setScalar(PROP_LIGHT);
+    for (const [limb, [rx, ry, rz]] of Object.entries(CARRY_ARMS)) P[limb].rotation.set(rx, ry, rz);
+    P[`g_${carry.prop}`].visible = true;
+    mob.posedAct = "carry";
+  }
+
   /**
-   * Command. One figure of the Avatars for one frame, after the walk animation: its act (job, part of the day, or a talk) and the sounds at the contacts.
-   * @param {object} e - Avatars entry (person, mob, chat) @param {{moving: boolean, doing: string}} w - its place now @param {number} dt
+   * Command. One figure of the Avatars for one frame, after the walk animation: its act (job, part of the day, or a talk) and the sounds at the contacts. A worker on a round (rounds.js)
+   * brings the act and the seconds into it (`w.act`, `w.actT`) and what they carry (`w.carry`); the others get their act from the leg of the day (actOf).
+   * @param {object} e - Avatars entry (person, mob, chat) @param {{moving: boolean, doing: string, act?: string|null, actT?: number, carry?: {prop: string, count: number}|null, laps?: number}} w - its place now @param {number} dt
    */
   apply(e, w, dt) {
-    const m = e.mob, p = this.g.player.body;
+    const m = e.mob, p = this.g.player.body, key = e.person.id;
     const tod = this.rt.timeOfDay(), snap = this.rt.state.snap;
-    const act = e.chat ? "talk" : w.moving ? null : actOf(e.person, legAt(tod).name, w.doing, calendar(snap.day, snap.daysPerYear).season);
-    if (!act || Math.hypot(m.body.x - p.x, m.body.z - p.z) > ANIM_RANGE) { if (m.posedAct) this.unpose(m); e.actT = null; return; }
+    const b = m.body, dances = Object.values(OCCASION_DOING).includes(w.doing) && this.rt.avatars.perf.heardAt(b.x, b.y, b.z); // at an occasion a resident dances only while a song they can hear is playing
+    const act = e.chat ? "talk" : w.act ?? (w.moving ? null : w.doing === PLAYS_DOING ? showActOf(e.show) ?? "idle" : dances ? "dance" : actOf(e.person, legAt(tod).name, w.doing, calendar(snap.day, snap.daysPerYear).season)); // a performer plays only while the sim's show of their song plays (performances.js)
+    if (Math.hypot(m.body.x - p.x, m.body.z - p.z) > ANIM_RANGE) { if (m.posedAct) this.unpose(m); e.actT = null; this.fx.hide(key); return; }
+    if (!act && w.carry?.prop && !e.chat) { this.holdCarry(m, w.carry); e.actT = null; this.fx.hide(key); return; }
+    if (!act) { if (m.posedAct) this.unpose(m); e.actT = null; this.fx.hide(key); return; }
     if (m.posedAct && m.posedAct !== act) this.unpose(m);
-    const cycle = CYCLE[act], t = (this.now + hash01(e.person.id, 31) * cycle) % cycle, prev = e.actT ?? t;
+    const cycle = CYCLE[act], t = w.act ? w.actT % cycle : (this.now * (e.wet ? WET_WORK_PACE : 1) + hash01(e.person.id, 31) * cycle) % cycle, prev = e.actT ?? t; // wet outdoor workers swing slower
     e.actT = t;
     this.pose(m, act, t, {speaking: e.chat?.speaking});
+    this.rt.work?.seen(e, act); // woodcutters and miners at the work (workview.js)
+    if (act === "cast") this.fx.cast(key, {x: m.body.x, y: m.body.y, z: m.body.z, yaw: m.yaw}, t, cycle, w.laps ?? 0, m.body.y - GROUND_Y, this.lightAt(m.body.x, m.body.y, m.body.z));
+    else this.fx.hide(key);
+    this.beds.cue(key, act, this.now, m.body);
+    const dish = act === "eat" ? dishFor(e.person, e.town.stock) : null; // a meal: a table and a dish from what the sim has in stock, eaten down
+    if (dish) this.dishes.show(key, {x: m.body.x, y: m.body.y, z: m.body.z, yaw: m.yaw}, dish, portionAt(this.now, t, cycle), this.lightAt(m.body.x, m.body.y, m.body.z));
     const to = t < prev ? t + cycle : t;
-    for (const [name, volume] of soundsBetween(act, prev, to)) this.g.sound(name, m.body.x, m.body.y + 1, m.body.z, {volume});
+    const sounds = soundsBetween(act, prev, to);
+    for (const [name, volume] of sounds) this.g.sound(name, m.body.x, m.body.y + 1, m.body.z, {volume});
+    if (sounds.length) this.rt.work?.impact(e, act, m); // the blow lands: the cut deepens on this same frame (workview.js)
     for (const [, rgb, n, speed, size, life, gravity] of dueBetween(FX[act] ?? [], cycle, prev, to)) this.g.particles.burst([m.body.x - Math.sin(m.yaw) * FX_REACH, m.body.y + FX_HEIGHT, m.body.z - Math.cos(m.yaw) * FX_REACH], rgb, n, speed, size, life, gravity);
   }
 }

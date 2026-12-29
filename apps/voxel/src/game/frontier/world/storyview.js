@@ -1,0 +1,213 @@
+/**
+ * Life stories, the town chronicle and the live log, written in plain sentences from the sim's event log (adapter.js EVENT) and its roster of people. Nothing is invented: a
+ * sentence is either the event's own text (the sim wrote it) or a fixed template filled with the event's data and the actors' names, and a fact the sim did not log
+ * (a person's loves beyond marriage, their feelings, a death's age when the birth was never logged) is left out, never guessed. The weights and wordings are mine, not approved by owner.
+ *
+ * Glossary: roster = {id: {name, born (sim day), alive, sex?}} of every person the sim ever had (queries.js roster), the one place names and birthdays live; life = the events a
+ * person acted in, plus the deaths of their kin; score = how eventful a life was (sum of LIFE_WEIGHT over its events); notable = a score of at least NOTABLE_SCORE;
+ * kin = parents, spouse and children, found from the "born" and "married" events.
+ */
+import {calendar} from "./calendar.js";
+
+/** How much each kind of event adds to a life's score. A kind not listed adds nothing (plan steps, speech and the like are the sim's bookkeeping, not a life's events). */
+export const LIFE_WEIGHT = {
+  married: 2, died: 1, job_change: 1, skill_milestone: 3, hired: 3, performance: 0.5, raid: 3, bandit_joined: 4, bandit_left: 2, trade_loss: 1, trader_broke: 3,
+  caravan_arrived: 1, apprentice: 0.3, book_written: 4, book_read_gain: 1, recipe_learned: 1, fire_fought: 0.3, bounty_filled: 2, wall_decided: 3, town_founded: 4, newcomer_arrived: 1,
+  moved: 1, escort_hired: 1, born: 0, kin_lost: 2, child_born: 1,
+};
+/** A life of at least this score is notable (about three real events: a wedding, a trade changed, a master's rise). Not approved by owner. */
+export const NOTABLE_SCORE = 5;
+
+/** Kinds of event that are crimes (the person did or suffered one), feats, and trades, for the tags of a life. */
+const TAGS = {crime: ["raid", "bandit_joined", "bandit_left", "promise_broken"], feat: ["skill_milestone", "book_written", "fire_fought", "wall_decided", "town_founded", "hired"], love: ["married"], loss: ["died", "kin_lost", "trade_loss", "trader_broke"], trade: ["caravan_arrived", "job_change"]};
+
+/** Pure function. A person's pronoun for the sentence that starts with their name. @example pronoun("f") // "She" */
+const pronoun = sex => (sex === "f" ? "She" : sex === "m" ? "He" : "They");
+/** Pure function. A year and the age at that day, in words. @example whenText(1180, 1100, 12) // "Year 98, age 6" */
+export function whenText(day, born, daysPerYear) {
+  const year = calendar(day, daysPerYear).year;
+  return born === undefined || born === null ? `Year ${year}` : `Year ${year}, age ${Math.max(0, Math.floor((day - born) / daysPerYear))}`;
+}
+
+/**
+ * Pure function. Who is related to whom, from the "born" and "married" events: parents of each child, children of each parent, the spouse of each married person, and each death.
+ * @param {object[]} events @returns {{parents: Object<number, number[]>, kids: Object<number, number[]>, spouse: Object<number, number[]>, death: Object<number, object>}}
+ * @example relations([{kind: "born", actors: [3, 1, 2]}, {kind: "married", actors: [1, 2]}]).parents[3] // [1, 2]
+ */
+export function relations(events) {
+  const parents = {}, kids = {}, spouse = {}, death = {};
+  for (const e of events) {
+    if (e.kind === "born") { parents[e.actors[0]] = e.actors.slice(1); for (const p of e.actors.slice(1)) (kids[p] ??= []).push(e.actors[0]); }
+    else if (e.kind === "married") { (spouse[e.actors[0]] ??= []).push(e.actors[1]); (spouse[e.actors[1]] ??= []).push(e.actors[0]); }
+    else if (e.kind === "died") death[e.actors[0]] = e;
+  }
+  return {parents, kids, spouse, death};
+}
+
+/** Pure function. A person's name from the roster, or "someone". @example nameOf({1: {name: "Ann Fry"}}, 1) // "Ann Fry" */
+export const nameOf = (roster, id) => roster[id]?.name ?? "someone";
+
+/**
+ * Pure function. One event as a sentence of a person's life (no year; see whenText).
+ *
+ * @param {object} e - the event @param {number} id - whose life @param {object} roster @param {{towns: Array<{name: string}>}} snap @param {object} rel - relations()
+ * @returns {string}
+ * @example lifeSentence({kind: "married", actors: [1, 2], text: "Ann Fry married Bo Fry"}, 1, {1: {name: "Ann Fry"}, 2: {name: "Bo Fry"}}, {towns: []}, {}) // "Married Bo Fry."
+ * @example lifeSentence({kind: "job_change", actors: [1], town: 0, text: "x", data: {from: "idle", to: "smith"}}, 1, {}, {towns: [{name: "Coldfield"}]}, {}) // "Took up work as a smith in Coldfield."
+ * @example lifeSentence({kind: "caravan_arrived", actors: [1], text: "Ann Fry brought 5 fish from A to B"}, 1, {1: {name: "Ann Fry", sex: "f"}}, {towns: []}, {}) // "She brought 5 fish from A to B."
+ */
+export function lifeSentence(e, id, roster, snap, rel) {
+  const town = snap.towns[e.town]?.name, self = roster[id], d = e.data ?? {};
+  switch (e.kind) {
+    case "born": {
+      if (e.actors[0] === id) { const ps = e.actors.slice(1).map(p => nameOf(roster, p)); return `Born in ${town}${ps.length ? `, child of ${ps.join(" and ")}` : ""}.`; }
+      return `A child was born to them: ${nameOf(roster, e.actors[0])}.`;
+    }
+    case "married": return `Married ${nameOf(roster, e.actors.find(a => a !== id))}.`;
+    case "died": return `Died in ${town}${d.cause ? ` (${d.cause})` : ""}.`;
+    case "job_change": return d.from === "idle" ? `Took up work as a ${d.to} in ${town}.` : `Became a ${d.to} in ${town}, after working as a ${d.from}.`;
+    case "skill_milestone": return `Reached ${d.job} skill ${d.level}.`;
+    case "apprentice": return e.actors[0] === id ? `Went to learn the ${d.job}'s craft from ${nameOf(roster, d.master)}.` : `Took ${nameOf(roster, e.actors[0])} on to learn the ${d.job}'s craft.`;
+    case "fire_fought": return `Helped fight a fire in ${town}${d.saved ? " and saved the workshop" : "; the workshop was lost"}.`;
+    case "kin_lost": return `${nameOf(roster, e.actors[0])}, ${e.relation}, died${e.cause ? ` (${e.cause})` : ""}.`;
+    case "bandit_joined": if (e.actors[0] !== id) return `${nameOf(roster, e.actors[0])} joined the bandits ${self?.sex === "f" ? "she" : self?.sex === "m" ? "he" : "they"} led.`;
+    // falls through: the person's own joining is the event's text
+    default: {
+      const rest = self && e.text.startsWith(self.name) ? e.text.slice(self.name.length).replace(new RegExp(`^ of (${snap.towns.map(t => t.name).join("|")})`), "") : null; // "Ann Fry of Dunfell joined" -> "She joined"
+      const text = rest !== null ? `${pronoun(self.sex)}${rest}` : e.text;
+      return `${text}${/[.!?)]$/.test(text) ? "" : "."}`;
+    }
+  }
+}
+
+/**
+ * Pure function. The events of one life in order: those the person acted in, plus the deaths of their parents, spouse and children (as "kin_lost" lines).
+ * @param {object[]} events - full history (each with `index`) @param {number} id @param {object} rel - relations() @returns {object[]}
+ */
+export function lifeEvents(events, id, rel) {
+  const own = events.filter(e => LIFE_WEIGHT[e.kind] !== undefined && e.actors.includes(id));
+  const kin = [["parent", rel.parents[id] ?? []], ["spouse", rel.spouse[id] ?? []], ["child", rel.kids[id] ?? []]];
+  const lost = kin.flatMap(([relation, ids]) => ids.flatMap(k => (rel.death[k] && rel.death[k].actors[0] !== id ? [{...rel.death[k], kind: "kin_lost", relation, actors: [k, id], cause: rel.death[k].data?.cause}] : [])));
+  return [...own, ...lost].sort((a, b) => a.day - b.day || (a.index ?? 0) - (b.index ?? 0));
+}
+
+/** Kinds whose runs (the same kind, one after another in a life) are told as one line, with the plural wording of each. */
+const RUN_WORDS = {
+  caravan_arrived: (items, spd) => {
+    const goods = {}; let net = 0, known = true;
+    for (const i of items) { goods[i.data.good] = (goods[i.data.good] ?? 0) + (i.data.qty ?? 0); if (typeof i.data.profit === "number") net += i.data.profit; else known = false; }
+    const top = Object.entries(goods).sort((a, b) => b[1] - a[1]).map(([g]) => g).slice(0, RUN_GOODS);
+    return `Made ${items.length} trading trips (${top.join(", ")})${known ? `, ${net >= 0 ? "earning" : "losing"} ${Math.abs(Math.round(net))} coin in all` : ""}.`;
+  },
+  fire_fought: items => `Helped fight ${items.length} fires (${items.filter(i => i.data.saved).length} saved the workshop).`,
+  apprentice: items => `Took on ${items.length} apprentices.`,
+};
+/** Goods named in a run of trading trips (a line, not a ledger; the trips themselves stay in the line's `items`). */
+const RUN_GOODS = 3;
+
+/**
+ * Pure function. Joins runs of the same kind (two or more in a row) into one line; the lines joined stay in `items`.
+ * @param {Array<{kind: string, data?: object, own?: boolean, year: number, day: number, text: string, when: string}>} lines @param {number} spd - days per year
+ * @returns {object[]}
+ * @example groupRuns([{kind: "fire_fought", data: {saved: true}, year: 1, when: "Year 1", text: "a"}, {kind: "fire_fought", data: {saved: false}, year: 3, when: "Year 3", text: "b"}], 12)[0].text // "Helped fight 2 fires (1 saved the workshop)."
+ */
+export function groupRuns(lines, spd) {
+  const out = [];
+  for (const l of lines) {
+    const last = out.at(-1);
+    if (RUN_WORDS[l.kind] && last && last.kind === l.kind && last.items && !(l.kind === "apprentice" && l.own !== last.own)) last.items.push(l);
+    else out.push(RUN_WORDS[l.kind] ? {...l, items: [l]} : l);
+  }
+  return out.map(l => {
+    if (!l.items) return l;
+    if (l.items.length < 2) return {...l, items: undefined};
+    const a = l.items[0], z = l.items.at(-1);
+    return {...l, text: RUN_WORDS[l.kind](l.items, spd), when: a.year === z.year ? a.when : `Years ${a.year} to ${z.year}`, count: l.items.length, year: a.year};
+  });
+}
+
+/**
+ * Pure function. The whole story of a person as the player reads it.
+ *
+ * @param {object[]} events @param {object} roster @param {number} id @param {{day: number, daysPerYear: number, towns: object[]}} snap
+ * @returns {{id: number, name: string, alive: boolean, age: number|null, lines: Array<{year: number, when: string, text: string, kind: string, tags: string[], people: number[], town: number}>, kin: {parents: object[], spouse: object[], children: object[]}}}
+ * @example lifeStory([{kind: "born", day: 0, town: 0, actors: [1], text: "Ann was born in A"}], {1: {name: "Ann Fry", born: 0, alive: true}}, 1, {day: 24, daysPerYear: 12, towns: [{name: "A"}]}).lines[0].text // "Born in A."
+ */
+export function lifeStory(events, roster, id, snap) {
+  const rel = relations(events), me = roster[id] ?? {}, spd = snap.daysPerYear;
+  const tagsOf = kind => Object.keys(TAGS).filter(t => TAGS[t].includes(kind));
+  const lines = groupRuns(lifeEvents(events, id, rel).map(e => ({data: e.data, own: e.actors[0] === id, year: calendar(e.day, spd).year, day: e.day, when: whenText(e.day, me.born, spd), text: lifeSentence(e, id, roster, snap, rel), kind: e.kind, tags: tagsOf(e.kind), people: e.actors.filter(a => a !== id && roster[a]), town: e.town})), spd);
+  const link = ids => [...new Set(ids)].filter(k => roster[k]).map(k => ({id: k, name: roster[k].name, alive: roster[k].alive}));
+  return {id, name: nameOf(roster, id), alive: me.alive !== false, age: me.born === undefined ? null : Math.floor(((me.alive === false ? rel.death[id]?.day ?? snap.day : snap.day) - me.born) / spd),
+    lines, kin: {parents: link(rel.parents[id] ?? []), spouse: link(rel.spouse[id] ?? []), children: link(rel.kids[id] ?? [])}};
+}
+
+/**
+ * Pure function. How eventful every life was, most eventful first, for the list of notable lives. Counted from the events alone (a death of kin counts too).
+ *
+ * @param {object[]} events @param {object} roster @param {{day: number, daysPerYear: number, towns: object[]}} snap
+ * @returns {Array<{id: number, name: string, score: number, alive: boolean, age: number|null, job: string|null, town: number|null, tags: string[], summary: string}>}
+ * @example scoreLives([{kind: "married", day: 1, town: 0, actors: [1, 2]}, {kind: "skill_milestone", day: 2, town: 0, actors: [1], data: {job: "musician", level: 30}}], {1: {name: "A B"}, 2: {name: "C D"}}, {day: 3, daysPerYear: 12, towns: [{name: "T"}]})[0].score // 5
+ */
+export function scoreLives(events, roster, snap) {
+  const rel = relations(events), score = {}, tags = {}, jobs = {}, towns = {}, bump = (id, kind, w) => { score[id] = (score[id] ?? 0) + w; (tags[id] ??= new Set()); for (const t of Object.keys(TAGS)) if (TAGS[t].includes(kind)) tags[id].add(t); };
+  for (const e of events) {
+    if (LIFE_WEIGHT[e.kind] === undefined) continue;
+    for (const a of e.actors) {
+      if (!roster[a]) continue;
+      const w = e.kind === "born" ? (e.actors[0] === a ? 0 : LIFE_WEIGHT.child_born) : LIFE_WEIGHT[e.kind]; // a birth is an event of the parents' lives; the child's own birth adds nothing
+      if (w) bump(a, e.kind, w);
+      if (e.kind === "job_change") jobs[a] = e.data.to;
+      towns[a] = e.town;
+    }
+    if (e.kind === "died") { const who = e.actors[0], mourners = [...(rel.parents[who] ?? []), ...(rel.kids[who] ?? []), ...(rel.spouse[who] ?? [])]; for (const k of mourners) if (roster[k]) bump(k, "kin_lost", LIFE_WEIGHT.kin_lost); }
+  }
+  const spd = snap.daysPerYear;
+  return Object.entries(score).filter(([, s]) => s >= NOTABLE_SCORE).map(([id, s]) => {
+    const me = roster[id], death = rel.death[id], age = me.born === undefined ? null : Math.floor(((death ? death.day : snap.day) - me.born) / spd), t = towns[id];
+    const bits = [jobs[id] ? `${jobs[id]}` : null, t !== undefined && snap.towns[t] ? `of ${snap.towns[t].name}` : null, death ? `died${age !== null ? ` at ${age}` : ""}${death.data?.cause ? ` (${death.data.cause})` : ""}` : age !== null ? `aged ${age}` : null].filter(Boolean);
+    return {id: +id, name: me.name, score: Math.round(s * 10) / 10, alive: me.alive !== false, age, job: jobs[id] ?? null, town: t ?? null, tags: [...tags[id]], summary: bits.join(", ")};
+  }).sort((a, b) => b.score - a.score || a.id - b.id);
+}
+
+/** Kinds that go into a town's chronicle (what a town would write down) and the words for the yearly counts. */
+const CHRONICLE_KINDS = ["hazard", "raid", "camp_formed", "camp_cleared", "building_done", "wall_done", "road_done", "stage_change", "town_founded", "town_abandoned", "festival", "bounty_filled", "book_written", "skill_milestone", "hired", "moved", "newcomer_arrived", "fire_fought", "building_destroyed", "wall_decided"];
+
+/**
+ * Pure function. A town's chronicle: for each year, newest first, the counts of births, deaths and weddings and the sim's own text for each big event.
+ *
+ * @param {object[]} events @param {number} townId @param {{day: number, daysPerYear: number}} snap
+ * @returns {Array<{year: number, births: number, deaths: number, marriages: number, items: Array<{index: number, text: string, kind: string}>}>}
+ * @example chronicle([{kind: "born", day: 1, town: 0, actors: [1], text: "x"}, {kind: "hazard", day: 2, town: 0, actors: [], text: "A tornado tore through A", index: 5}], 0, {day: 20, daysPerYear: 12})[1]
+ *   // {year: 0, births: 1, deaths: 0, marriages: 0, items: [{index: 5, text: "A tornado tore through A", kind: "hazard"}]}
+ */
+export function chronicle(events, townId, snap) {
+  const years = new Map();
+  for (const e of events) {
+    if (e.town !== townId) continue;
+    const born = e.kind === "born", died = e.kind === "died", wed = e.kind === "married", item = CHRONICLE_KINDS.includes(e.kind) && !(e.kind === "festival" && e.data?.phase !== "show");
+    if (!(born || died || wed || item)) continue;
+    const y = calendar(e.day, snap.daysPerYear).year, row = years.get(y) ?? {year: y, births: 0, deaths: 0, marriages: 0, items: []};
+    if (born) row.births++; else if (died) row.deaths++; else if (wed) row.marriages++; else row.items.push({index: e.index, text: e.text, kind: e.kind});
+    years.set(y, row);
+  }
+  const first = calendar(snap.day, snap.daysPerYear).year;
+  return [...years.values()].filter(r => r.year <= first).sort((a, b) => b.year - a.year);
+}
+
+/** Kinds shown in the live log as they happen (each reads as one line; the rest of the sim's events are bookkeeping). */
+export const LIVE_KINDS = ["born", "died", "married", "caravan_arrived", "raid", "camp_formed", "camp_cleared", "hazard", "building_done", "festival", "skill_milestone", "town_founded", "wall_done", "fire_fought", "building_destroyed", "moved", "newcomer_arrived", "bandit_joined", "book_written", "stage_change"];
+
+/** Kinds whose first actor is the person the line is about (a link to their story); the others (a fire, a wall, a raid on a town) link to the town. */
+const PERSON_KINDS = ["born", "died", "married", "caravan_arrived", "skill_milestone", "bandit_joined", "newcomer_arrived", "book_written", "raid"];
+
+/**
+ * Pure function. One live log line for an event, or null when the kind is not for the log. `person` is the person the line is about (its link), `town` the event's town.
+ * @param {object} e @returns {{index: number, day: number, text: string, kind: string, person: number|null, town: number}|null}
+ * @example liveLine({kind: "born", day: 5, town: 0, index: 9, actors: [3, 1, 2], text: "Hana Stone was born in Ashglade"}).person // 3
+ * @example liveLine({kind: "plan_step", day: 5, town: 0, actors: [], text: "x"}) // null
+ */
+export function liveLine(e) {
+  if (!LIVE_KINDS.includes(e.kind) || (e.kind === "festival" && e.data?.phase !== "show")) return null;
+  return {index: e.index, day: e.day, text: e.text, kind: e.kind, person: PERSON_KINDS.includes(e.kind) ? e.actors[0] ?? null : null, town: e.town};
+}

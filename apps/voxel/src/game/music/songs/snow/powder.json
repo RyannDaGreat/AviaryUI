@@ -2,5 +2,6 @@
   "title": "Powder",
   "theme": "snow",
   "pool": "day",
+  "moods": ["day", "snow"],
   "exclusive": true
 }

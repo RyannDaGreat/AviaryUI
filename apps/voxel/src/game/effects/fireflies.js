@@ -34,6 +34,12 @@ const LIGHTS = 2, LIGHT_RADIUS = 1.3, LIGHT_RANGE = 12;
 const GLOW_INNER = 0.45, GLOW_OUTER = 0.15;
 /** Core of one cell is this many screen pixels at 360 lines of height; it scales with the screen height so the look stays the same at any resolution. */
 const CELL_REFERENCE_HEIGHT = 360;
+/** Distance (blocks) at which a cell is `uCell` pixels: farther a fly is smaller, nearer bigger, like any object of fixed size. Not approved by owner (chosen so a fly looks as before at about swarm distance). */
+const REFERENCE_DISTANCE = 10;
+/** Cells per pixel at which a fly is fully bright, and at which it is gone (the fade between them is the fade with range). Not approved by owner. */
+const FADE_IN_CELLS = 1, FADE_OUT_CELLS = 0.4;
+/** Nearest depth (blocks) the size divides by: a fly in the lens would be infinitely large. */
+const MIN_DEPTH = 0.05;
 
 const VERT = `
 attribute vec3 ipos, iprev; attribute float glow; attribute vec3 tint;
@@ -42,9 +48,11 @@ uniform float uCell, uUnder, uFogNear, uFogFar;
 ${STREAK_VERT_GLSL}
 void main() {
   vTint = tint;
-  float d = -(viewMatrix * vec4(ipos, 1.0)).z;
-  vGlow = glow * (uUnder > 0.5 ? 0.0 : 1.0 - smoothstep(uFogNear, uFogFar, d));
-  gl_Position = streakCorner(ipos, iprev, 5.0 * uCell, position.xy, 1.0);
+  float d = max(-(viewMatrix * vec4(ipos, 1.0)).z, ${MIN_DEPTH.toFixed(2)});
+  float cells = uCell * ${REFERENCE_DISTANCE.toFixed(1)} / d; // pixels one cell would be at this distance (a fly is a fixed size in the world)
+  float fade = smoothstep(${FADE_OUT_CELLS.toFixed(2)}, ${FADE_IN_CELLS.toFixed(2)}, cells); // under a pixel per cell the fly fades out instead of popping
+  vGlow = glow * fade * (uUnder > 0.5 ? 0.0 : 1.0 - smoothstep(uFogNear, uFogFar, d));
+  gl_Position = streakCorner(ipos, iprev, 5.0 * max(1.0, floor(cells + 0.5)), position.xy, 1.0); // whole pixels per cell: the 5 x 5 grid stays sharp
 }`;
 
 /** A 5 x 5 grid of cells: the middle cell is the core, the ring around it a faint glow, the outer ring fainter, corners dark. */

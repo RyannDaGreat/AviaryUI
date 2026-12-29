@@ -1,0 +1,173 @@
+/**
+ * Organic town layout: streets and the parcels along them. A town grows the way real ones do (every value invented, not approved by owner,
+ * each with its reason):
+ *  - The core is the market square at the town's centre, where the sim put the town (its reason: water, crossing, mine mouth).
+ *  - A street leaves the square towards every road to another town (people walk there), so the street pattern of a town is the pattern of
+ *    its roads: two towns with different neighbours look different. A road through a town goes on across it (the opposite street), and a
+ *    back lane crosses the main street, so a town with one road is still a crossroads.
+ *  - A street is not ruler-straight: it swings sideways as it goes (a lane follows the ground and what was built first), a gentle sine whose
+ *    phase comes from the road's bearing.
+ *  - Parcels are laid along both sides of a street from the square outward, in the sim's build order, the next one always on the street whose
+ *    built end is nearest the square: the oldest buildings are at the core, and the town grows along its streets.
+ *  - Land is dear near the market, so parcels there are narrow and deep (burgage plots); at the edge land is cheap and parcels are wide and
+ *    shallow. The house stands on the street at the core and is set back at the edge (a yard in front).
+ *  - A building faces its street. A parcel that would sit on water or steep ground (site.blocked) or on another parcel is skipped: the street
+ *    goes on past it.
+ * Pure code on integers and floats; the same input gives the same plan.
+ */
+
+/** Distance (blocks along a street) at which parcels begin: just past the market square. */
+export const STREET_START = 13;
+/**
+ * Half the width of the lane between the two rows of parcels (lane cells = 2 * LANE_HALF - 1 = 5). Each building clears one block of margin, so 3 cells stay free: a cart street
+ * (the main streets, which carry the roads' traffic) is 2 wide, a footpath 1 wide.
+ */
+export const LANE_HALF = 3;
+/**
+ * How far a street swings from its straight line (blocks) and over what distance it completes one swing. A STAND-IN: on flat ground the swing has no reason, it only
+ * keeps streets from being ruler-straight. When the terrain query (layoutParcels `blocked`, a slope) is wired, a street must bend because of the ground and these go.
+ */
+export const BEND_AMPLITUDE = 4, BEND_WAVELENGTH = 38;
+/** Distance bands from the centre (blocks): parcel [frontage, depth, setback of the building from the street] by band, narrow and deep near the market. */
+export const BANDS = [
+  {until: 30, frontage: 11, depth: 14, setback: 0},
+  {until: 52, frontage: 12, depth: 12, setback: 1},
+  {until: Infinity, frontage: 13, depth: 11, setback: 2},
+];
+/** Smallest gap between two buildings of different parcels is 2 (each clears a one-block margin); parcels are non-overlapping with this extra space between their rectangles. */
+export const PARCEL_GAP = 0;
+/** Smallest gap (blocks) between parcels of different rows or streets: two buildings facing across a bend of a lane must still leave the 2 blocks their margins need. */
+export const ROW_GAP = 2;
+/** Two roads whose bearings are closer than this (cosine of the angle) share one street. */
+export const SAME_STREET_COS = Math.cos(Math.PI / 5);
+
+/**
+ * Pure function. The streets of a town: one per distinct road bearing, then the opposite of the first (a road goes on through the town), then a back lane across it.
+ *
+ * @param {Array<{x: number, z: number}>} towards - block-space direction vectors (or positions relative to the centre) of the roads leaving the town
+ * @returns {Array<{dir: number[], axis: number, sign: number, slope: number, phase: number}>} dir unit vector [dx, dz]; axis 0 = the street runs along x, 1 = along z; sign +1/-1 along that axis; slope = lateral drift per block along the axis; phase of the swing
+ * @example streetsOf([{x: 100, z: 0}]).map(s => s.dir.map(Math.round).join()) // ["1,0", "-1,0", "0,1"]
+ * @example streetsOf([]).length // 3
+ */
+export function streetsOf(towards) {
+  const dirs = [];
+  const add = (dx, dz) => { const len = Math.hypot(dx, dz); if (len && !dirs.some(d => d[0] * dx / len + d[1] * dz / len > SAME_STREET_COS)) dirs.push([dx / len, dz / len]); };
+  for (const t of towards) add(t.x, t.z);
+  if (!dirs.length) add(1, 0);
+  const first = dirs[0];
+  if (dirs.length < 3) add(-first[0], -first[1]);
+  if (dirs.length < 3) add(-first[1], first[0]);
+  return dirs.map(([dx, dz]) => {
+    const axis = Math.abs(dx) >= Math.abs(dz) ? 0 : 1, major = axis === 0 ? dx : dz, minor = axis === 0 ? dz : dx;
+    return {dir: [dx, dz], axis, sign: Math.sign(major), slope: minor / Math.abs(major), phase: Math.atan2(dz, dx)};
+  });
+}
+
+/** Pure function. Lateral offset (blocks) of a street at distance u along its axis: its drift plus its swing. @example lateralAt({slope: 0, phase: 0}, 0) // 0 */
+export const lateralAt = (street, u) => street.slope * u + BEND_AMPLITUDE * Math.sin(u / BEND_WAVELENGTH * 2 * Math.PI + street.phase) * Math.min(1, u / BEND_WAVELENGTH);
+
+/** Pure function. The band of the parcel at a distance from the centre. @example bandOf(10).frontage // 11 */
+export const bandOf = d => BANDS.find(b => d < b.until);
+
+const overlaps = (a, b, gap) => a[0] < b[2] + 1 + gap && b[0] < a[2] + 1 + gap && a[1] < b[3] + 1 + gap && b[1] < a[3] + 1 + gap;
+
+/** Distance (blocks) along a street between the cross lanes that branch off it. A cross lane is how a town fills the land between its main streets. */
+export const BRANCH_EVERY = 34;
+/** A main street's footpath starts this far before its first parcel (blocks), so it meets the market square. */
+export const LANE_FROM = 3;
+
+/**
+ * Pure function. The rectangle of the parcel on one side of a street with its near edge at distance u along the street, and the street's lateral line there.
+ *
+ * @param {object} st - a street (streetsOf, or a branch made by layoutParcels): dir/axis/sign/slope/phase plus origin [ox, oz] and start (distance where parcels begin)
+ * @param {number} side - +1 or -1: the side of the street (larger or smaller lateral coordinate) @param {number} u - distance along the street from its origin
+ * @returns {{rect: number[], band: object, lat: number, along: number}}
+ * @example parcelAt({axis: 0, sign: 1, slope: 0, phase: 0, origin: [0, 0], start: 13}, 1, 13).rect // [13, 2, 23, 15]
+ */
+export function parcelAt(st, side, u) {
+  const [ox, oz] = st.origin, along = (st.axis === 0 ? ox : oz) + st.sign * u, lat0 = st.axis === 0 ? oz : ox;
+  const mid = st.axis === 0 ? [along, lat0] : [lat0, along], band = bandOf(Math.hypot(...mid));
+  let hi = -Infinity, lo = Infinity; // the lane drifts under the parcel: the parcel keeps clear of the lane at its worst point
+  for (let k = 0; k < band.frontage; k++) { const l = laneLat(st, u + k); hi = Math.max(hi, l); lo = Math.min(lo, l); }
+  const lat = lat0 + laneLat(st, u);
+  const a0 = st.sign > 0 ? along : along - band.frontage + 1, a1 = a0 + band.frontage - 1;
+  const l0 = side > 0 ? lat0 + hi + LANE_HALF : lat0 + lo - LANE_HALF - band.depth + 1, l1 = l0 + band.depth - 1;
+  return {rect: st.axis === 0 ? [a0, l0, a1, l1] : [l0, a0, l1, a1], band, lat, along};
+}
+
+/** Pure function. Lane centre (blocks off the street's origin line, rounded) at distance u along the street; straight until the parcels begin. @example laneLat({slope: 0, phase: 0, start: 13}, 5) // 0 */
+export const laneLat = (st, u) => Math.round(lateralAt(st, Math.max(0, u - st.start)));
+
+/**
+ * Pure function. The cells of a street's lane (one block wide, no gaps; two wide where `wide`, a cart street), from distance `from` to `to` along it: where the town's footpath runs.
+ * @param {object} st - a street (origin, axis, sign, slope, phase, start) @param {number} from @param {number} to
+ * @returns {number[][]} [x, z] cells in order along the lane
+ * @example laneCells({axis: 0, sign: 1, slope: 0, phase: 0, start: 13, origin: [0, 0]}, 0, 2) // [[0, 0], [1, 0], [2, 0]]
+ */
+export function laneCells(st, from, to) {
+  const [ox, oz] = st.origin, out = [];
+  let prev = null;
+  for (let u = from; u <= to; u++) {
+    const along = (st.axis === 0 ? ox : oz) + st.sign * u, lat = (st.axis === 0 ? oz : ox) + laneLat(st, u);
+    if (prev !== null) for (let l = prev; l !== lat; l += Math.sign(lat - l)) out.push(st.axis === 0 ? [along, l] : [l, along]);
+    out.push(st.axis === 0 ? [along, lat] : [lat, along]); prev = lat;
+    if (st.wide) out.push(st.axis === 0 ? [along, lat + 1] : [lat + 1, along]); // a cart street is two wide
+  }
+  return out;
+}
+
+/**
+ * Pure function (deterministic). Lays `count` parcels along the streets in build order. Each step takes the free slot nearest the market square among the
+ * open ends of all streets, so the town grows outward in rings of roughly equal age. When a street has run BRANCH_EVERY blocks past its last cross lane it
+ * leaves a lane-wide gap and a cross lane starts there (one per side), which then gets parcels of its own: the main streets fill in with side streets.
+ *
+ * @param {number} count - parcels wanted, oldest first
+ * @param {Array} streets - streetsOf result @param {number[]} square - [x0, z0, x1, z1] of the market square relative to the centre (cleared 2 blocks around it)
+ * @param {(x: number, z: number) => boolean} [blocked] - relative cells a parcel may not cover (water, a cliff); default none
+ * @returns {{parcels: Array<{rect: number[], face: string, street: number, side: number, band: object}>, lanes: object[]}} parcels (lanes: the streets, for laneCells); a parcel has rect [x0, z0, x1, z1] relative to the centre; face = the side of the parcel the street lies on, where the door looks
+ * @example layoutParcels(2, streetsOf([{x: 1, z: 0}]), [-9, -9, 6, 6]).parcels.length // 2
+ */
+export function layoutParcels(count, streets, square, blocked = () => false) {
+  const padded = [square[0] - 2, square[1] - 2, square[2] + 2, square[3] + 2], placed = [], out = [];
+  const all = streets.map(s => ({...s, origin: [0, 0], start: STREET_START, branchAt: STREET_START + BRANCH_EVERY}));
+  const ends = []; // open ends: {street index, side, u, slot}
+  const free = (slot, k, side) => !overlaps(slot.rect, padded, 0) && !placed.some(r => overlaps(slot.rect, r.rect, r.k === k && r.side === side ? PARCEL_GAP : ROW_GAP)) && !cellsBlocked(slot.rect, blocked);
+  const search = e => {
+    const st = all[e.k];
+    for (let u = e.u; u < e.u + 400; u++) { const slot = parcelAt(st, e.side, u); if (free(slot, e.k, e.side)) { e.u = u; e.slot = slot; return; } }
+    throw new Error("layoutParcels: no room found along a street");
+  };
+  const open = k => { for (const side of [-1, 1]) { const e = {k, side, u: all[k].start}; search(e); ends.push(e); } };
+  all.forEach((_, k) => open(k));
+  for (let i = 0; i < count; i++) {
+    const dist = e => Math.hypot((e.slot.rect[0] + e.slot.rect[2]) / 2, (e.slot.rect[1] + e.slot.rect[3]) / 2);
+    const e = ends.reduce((a, b) => (dist(b) < dist(a) ? b : a)), st = all[e.k], {slot} = e;
+    placed.push({rect: slot.rect, k: e.k, side: e.side});
+    out.push({rect: slot.rect, face: st.axis === 0 ? (e.side > 0 ? "n" : "s") : (e.side > 0 ? "w" : "e"), street: e.k, side: e.side, band: slot.band});
+    e.u += slot.band.frontage + PARCEL_GAP; st.to = Math.max(st.to ?? 0, e.u);
+    if (e.u >= st.branchAt && st.start >= 0) { // a cross lane leaves this side of the street here
+      const gap = 2 * LANE_HALF - 1, center = slot.along + st.sign * (slot.band.frontage + (gap >> 1)), branch = {axis: 1 - st.axis, sign: e.side, slope: 0, phase: st.phase + e.u,
+        origin: st.axis === 0 ? [center, slot.lat] : [slot.lat, center], start: LANE_HALF + slot.band.depth, dir: [0, 0]};
+      branch.branchAt = branch.start + BRANCH_EVERY;
+      st.branchAt = e.u + BRANCH_EVERY; e.u += gap;
+      all.push(branch); open(all.length - 1);
+    }
+    for (const x of ends) if (overlaps(x.slot.rect, slot.rect, ROW_GAP) || x === e) search(x);
+  }
+  const lanes = all.filter(st => st.to !== undefined).map(st => ({axis: st.axis, sign: st.sign, slope: st.slope, phase: st.phase, origin: st.origin, start: st.start, wide: st.start === STREET_START, from: st.start === STREET_START ? st.start - LANE_FROM : 0, to: st.to}));
+  return {parcels: out, lanes};
+}
+const cellsBlocked = (rect, blocked) => { for (let z = rect[1]; z <= rect[3]; z++) for (let x = rect[0]; x <= rect[2]; x++) if (blocked(x, z)) return true; return false; };
+
+/**
+ * Pure function. Rectangle of a building of `size` blocks square inside its parcel: centred along the frontage, `setback` from the street edge.
+ *
+ * @param {{rect: number[], face: string, band: {setback: number}}} parcel @param {number} size
+ * @returns {number[]} [x0, z0, x1, z1]
+ * @example buildingIn({rect: [0, 0, 10, 13], face: "n", band: {setback: 0}}, 9) // [1, 0, 9, 8]
+ */
+export function buildingIn({rect: [x0, z0, x1, z1], face, band}, size) {
+  const alongX = face === "n" || face === "s", span = alongX ? x1 - x0 + 1 : z1 - z0 + 1, off = (span - size) >> 1, set = band.setback;
+  if (alongX) { const z = face === "n" ? z0 + set : z1 - set - size + 1; return [x0 + off, z, x0 + off + size - 1, z + size - 1]; }
+  const x = face === "w" ? x0 + set : x1 - set - size + 1; return [x, z0 + off, x + size - 1, z0 + off + size - 1];
+}

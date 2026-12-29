@@ -13,8 +13,15 @@
 
 /** Breathing of a standing gnome: pitch of the body and the head (radians) and its period (s). */
 const BREATH = 0.02, BREATH_PERIOD = 3.6;
-/** Where the torso pivots on the model (blocks above the feet), so `drop` can sink it. */
-export const BODY_PIVOT_Y = 0.4;
+/**
+ * The heights (blocks above the feet) at which a model's torso and legs hang at rest, read once from the model before any pose moves them.
+ * The hips are not at one height: the designer (people/designer.js) puts them at the leg length, so a child's are lower than an adult's
+ * and stilts raise them. A pose that wrote one fixed height for the torso pulled it off the legs of every figure whose hips are not there.
+ * Keyed by the model's parts object.
+ */
+const REST_Y = new WeakMap();
+/** The parts a pose moves up and down together with `drop`: torso and both legs (arms and head hang from the torso). */
+const SINKING_PARTS = ["body", "legL", "legR"];
 
 /** How high a gnome's arm goes (radians from hanging; 1.57 is level) to put a hand on a desk top (0.88 high; the shoulder is at 0.8), and the angle of the pen from the hand. */
 const DESK_ARM = 2.1, PEN_ANGLE = 0.6, PEEL_ANGLE = 1.45;
@@ -28,7 +35,7 @@ const TIDY_ROUND = 3.2, TIDY_TAP_EVERY = 3, TIDY_TAP_AT = 2.8;
 /** The oven act: when the peel is in, and the share of the act when it comes out. */
 const OVEN_IN = 1.6, OVEN_OUT = 0.58;
 /** The fishing act: when the cast lands, and the seconds of reeling at the end. */
-const CAST_LANDS = 1.7, REEL_SECONDS = 2.6;
+export const CAST_LANDS = 1.7, REEL_SECONDS = 2.6;
 /** Plant act: the digging blows (s) and when the seedling goes in. */
 const DIG_AT = [0.9, 1.5, 2.1, 2.7], PLANT_IN = 3.6;
 /** Pour act: the can starts to pour this far in (s). */
@@ -299,6 +306,20 @@ export const contactsBetween = (act, dur, t0, t1) => contacts(act, dur).filter(c
 export const breath = t => [Math.sin((t / BREATH_PERIOD) * Math.PI * 2) * BREATH, Math.sin((t / BREATH_PERIOD) * Math.PI * 2 + 1) * BREATH * 1.5];
 
 /**
+ * Command. Moves the torso and both legs down by `drop` blocks from where they hang at rest (negative: up, for a hop), so the hips stay joined.
+ * Reads each part's rest height the first time it is called for a model. `drop` 0 stands the figure at rest.
+ *
+ * @param {Record<string, {position: {y: number}}>} P - model parts
+ * @param {number} drop - blocks to sink; negative lifts
+ * @example sinkTo(P, 0.38) // torso and legs both 0.38 lower than at rest
+ */
+export function sinkTo(P, drop) {
+  let rest = REST_Y.get(P);
+  if (!rest) { rest = Object.fromEntries(SINKING_PARTS.map(n => [n, P[n].position.y])); REST_Y.set(P, rest); }
+  for (const n of SINKING_PARTS) P[n].position.y = rest[n] - drop;
+}
+
+/**
  * Command. Writes a pose onto a gnome model: limb angles, the torso's drop and which gear shows (`g_pen`, `g_bread` ...; a gnome carries gear
  * only for its own trade). Turns this file's forward-positive angles into the model's signs.
  *
@@ -312,7 +333,7 @@ export function applyPose(P, pose, gearNames, set, time = 0) {
   const [bodyB, headB] = breath(time);
   set("body", -(pose.body[0] + bodyB), pose.body[1], pose.body[2]); set("head", -(pose.head[0] + headB), pose.head[1], pose.head[2]);
   for (const limb of ["armL", "armR", "legL", "legR"]) set(limb, ...pose[limb]);
-  P.body.position.y = BODY_PIVOT_Y - pose.drop;
+  sinkTo(P, pose.drop);
   for (const n of gearNames) P[`g_${n}`].visible = pose.show.includes(n);
   for (const n of gearNames) P[`g_${n}`].rotation.x = pose.tilt[n] ?? 0;
   if (P.g_line) P.g_line.visible = P.g_string.visible = pose.show.includes("line") && !!pose.lineOut;

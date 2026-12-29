@@ -12,6 +12,7 @@ import * as THREE from "three";
 import {hash01, legAt} from "./schedule.js";
 import {JOB_GOOD} from "./goods.js";
 import {diagnose, priceRatios, DEAR, CHEAP} from "./diagnose.js";
+import {clausesOf, groundOf} from "./thoughts.js";
 
 /** Seconds a line stays up (about 60 characters at a readable pace), and lines per convo. */
 const LINE_SECONDS = 5, LINES = 3;
@@ -41,7 +42,8 @@ const SAME_PLACE = 6;
 const HAGGLE_OFFER = 0.8, ROAD_JOBS = ["guard", "trader"];
 /** Game seconds a speech event of the sim waits for both speakers to be near the player and free, and the blocks within which they may be apart (they stop and face each other where they are). */
 const SPEECH_WAIT = 180, SPEECH_APART = 20;
-const JOINERS = ["Mm. ", "True. ", "Aye. ", "Funny you say so. "];
+/** Kinds of clause (thoughts.js clausesOf) a person tells a workmate: what happened to them, what they want, what they believe; not a debt, and not the family line a child would say. */
+const TELLABLE = ["story", "goal", "plan", "belief", "bereaved", "robbed", "newborn", "hungry", "fear"];
 
 /** Pure function. A coin amount for words. @example coins(1.5) // "1.50 coin" */
 const coins = v => (Number.isInteger(v) ? `${v} coin` : `${v.toFixed(2)} coin`);
@@ -96,6 +98,23 @@ export function speechLines(e) {
 }
 
 /**
+ * Pure function. The thoughtOf context of one resident of a talk: their snapshot town, the snapshot, the event log, the lives index and the people of their town.
+ * @param {{town: object}} r - a talk's resident view @param {object} ctx - {events, jobGood, lives?, folkOf?} @param {object} snap
+ * @returns {object}
+ * @example personCtx({town: {id: 0}}, {events: [], jobGood: {}}, {towns: []}).events // []
+ */
+export const personCtx = (r, ctx, snap) => ({town: r.town, snap, events: ctx.events, jobGood: ctx.jobGood, lives: ctx.lives, folk: ctx.folkOf?.(r.town.id)});
+
+/**
+ * Pure function. What a resident could tell a workmate, heaviest first: the clauses of their own state that a person tells (TELLABLE), each said in the first person from what the sim
+ * holds of them (their events, goal, plan, beliefs, losses), nothing drawn at random.
+ * @param {{person: object, town: object}} r @param {object} ctx @param {object} snap
+ * @returns {Array<{weight: number, kind: string, text: string}>}
+ * @example tellable({person: {id: 1, name: "A B", job: "farmer", age: 30}, town: {price: {}}}, {events: [], jobGood: {}}, {day: 0, daysPerYear: 12, towns: [], edges: []}) // []
+ */
+export const tellable = (r, ctx, snap) => clausesOf(r.person, personCtx(r, ctx, snap)).filter(c => TELLABLE.includes(c.kind)).sort((x, y) => y.weight - x.weight);
+
+/**
  * Pure function. Why two residents who stand near each other would talk, and what they say (three lines, speakers 0, 1, 0), or null when they have no reason. Tried both ways round
  * by the caller (the warner is `a`, the seller is `a`).
  *
@@ -117,8 +136,8 @@ export function reasonLines(a, b, ctx, seed) {
     return {reason: "haggle", lines: say(`${cap(good)}, ${coins(price)} a unit.`, dear ? `That is dear. ${offer}?` : `A fair price. I will take some.`, dear ? "Done, but only for you." : "Gladly.")};
   }
   if (a.doing === "works" && b.doing === a.doing && near && a.person.job === b.person.job) {
-    const trouble = diagnose(a.town, snap).find(l => !l.startsWith("Nothing is wrong")), shop = good && price !== undefined ? `${cap(good)} is ${coins(price)} here, and ${Math.floor(a.town.stock[good])} in store.` : trouble;
-    if (shop) return {reason: "work", lines: say(shop, pick(JOINERS, 3) + (trouble && trouble !== shop ? trouble : "We work on."), "Back to it.")};
+    const told = tellable(a, ctx, snap), reply = tellable(b, ctx, snap);
+    if (told.length && reply.length) return {reason: "work", lines: say(told[0].text, reply[0].text, told[1]?.text ?? groundOf(a.person, personCtx(a, ctx, snap)))};
   }
   return null;
 }
@@ -166,7 +185,7 @@ export class Chat {
       this.start(a, b, {reason: `${q.e.data.motive.kind}: ${q.e.data.motive.ref}`, lines: speechLines(q.e)});
     }
     if (this.sawSpeech) return;
-    const ctx = {snap: this.rt.state.snap, events: this.rt.events, jobGood: JOB_GOOD}, snapTown = e => ctx.snap.towns[e.town.id];
+    const ctx = {snap: this.rt.state.snap, events: this.rt.events, jobGood: JOB_GOOD, lives: this.rt.lives, folkOf: id => this.rt.state.people[id]}, snapTown = e => ctx.snap.towns[e.town.id];
     const view = f => ({person: f.e.person, town: snapTown(f.e), doing: f.w.doing, x: f.w.x, z: f.w.z});
     for (const a of free) {
       if (taken.has(a.e) || this.convos.length >= MAX_TALKS) continue;

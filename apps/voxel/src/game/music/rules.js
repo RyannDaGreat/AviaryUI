@@ -21,6 +21,8 @@
  *   fair: string | null               the music theme of the funfair the player stands in (funfair/layout.js THEMES[].music), above the ground
  *   nook: string | null               the theme of the cave nook the player is in (places.js nookTheme)
  *   site: "fallen" | "dinoland" | "wild" | null   the structure the player stands in (scene.js siteHere)
+ *   agePlaces: boolean                an Age whose row says `placeMusic` (the Frontier): its places choose the music as at home, not the one Age theme
+ *   frontier: {inTown, ruined, moods} | null   the Frontier's facts (situations.js frontierMoment)
  */
 import {SKY_ABOVE} from "../alive/height.js";
 import {FRONT_THEMES} from "./places.js";
@@ -47,7 +49,9 @@ export const RULES = [
   {id: "dogfight", label: "Enemy aircraft are hunting", when: s => s.airFight, theme: () => "dogfight"},
   {id: "front", label: "On the Front (calm, enemies near, or fighting)", when: s => s.region === "front", theme: s => FRONT_THEMES[s.frontLevel ?? 0]},
   {id: "cinder", label: "In the Cinderlands", when: s => s.region === "cinder", theme: () => "cinder"},
-  {id: "age", label: "In an Age (a world reached by a linking book)", when: s => !!s.age, theme: () => "age"},
+  {id: "age", label: "In an Age (a world reached by a linking book)", when: s => !!s.age && !s.agePlaces, theme: () => "age"},
+  {id: "frontier-ruin", label: "In a Frontier town the sim lost", when: s => !!s.frontier?.ruined && !s.underground, theme: () => "fallen"},
+  {id: "frontier-town", label: "In a Frontier town", when: s => !!s.frontier?.inTown && !s.underground, theme: () => "town"},
   {id: "coaster", label: "Riding a coaster", when: s => s.coaster, theme: () => "coaster"},
   {id: "funfair", label: "In a funfair (each park theme has its own tune)", when: s => !!s.fair && !s.underground, theme: s => s.fair},
   {id: "carrier", label: "Flying a plane, or on a carrier", when: s => s.piloting || s.atCarrier, theme: () => "carrier"},

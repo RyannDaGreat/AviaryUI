@@ -144,6 +144,7 @@ export class Weather {
 
   /** Command. Clears everything of the old world. */
   reset() {
+    this.stormCountry = null; // (x, z) => boolean: a world that names where its severe storms may stand (the Frontier: round its plains towns); null: the biome rule alone (storms.js)
     this.model = createModel(0); this.t = 0; this.seed = 0; this.forced = null; this.worldId = HOME; this.kinds = null;
     this.clock = {t: 0, tod: 0}; this.site = {humid: 0, cold: 0, arid: 0, harbour: 0, biome: 0};
     this.local = Object.fromEntries(FIELDS.map(k => [k, 0])); this.local.windX = 1;

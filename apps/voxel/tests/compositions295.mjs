@@ -6,7 +6,7 @@ import {execFileSync} from "node:child_process";
 import {existsSync, readdirSync, readFileSync} from "node:fs";
 import {dirname, join} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
-import {INSTRUMENTS, pitch, noteName, beatsToSeconds, songEndBeat, songSeconds, syllableTimes, validateSong} from "../src/game/music/compositions/schema.js";
+import {INSTRUMENTS, pitch, noteName, beatsToSeconds, songEndBeat, songSeconds, syllableTimes, validateSong, checkEffects} from "../src/game/music/compositions/schema.js";
 import {chord, humanize, line, roll, rng, voiceLead} from "../src/game/music/compositions/author.js";
 import {THEMES} from "../src/game/music/themes.js";
 
@@ -31,6 +31,11 @@ check("humanize with no jitter keeps the notes", eq(humanize([{beat: 4, dur: 1, 
 const jittered = humanize([{beat: 0, dur: 1, pitch: 60, vel: 0.5}, {beat: 8, dur: 1, pitch: 62, vel: 0.5}], {seed: 3});
 check("humanize moves notes but never before 0 and keeps velocity in (0, 1]", jittered.every(n => n.beat >= 0 && n.vel > 0 && n.vel <= 1) && jittered[1].beat !== 8);
 check("validateSong rejects a bad song", (() => { try { validateSong({id: "a/b", title: "T", theme: "a", pool: "day", moods: [], bpm: 60, beatsPerBar: 4, key: {tonic: "C", mode: "major"}, tracks: [{name: "P", instrument: "kazoo", pan: 0, level: 0, reverb: 0, notes: [{beat: 0, dur: 1, pitch: 60, vel: 0.5}]}]}); } catch (e) { return e.message.includes("unknown instrument"); } return false; })());
+const effectError = track => { try { checkEffects(track, why => { throw new Error(why); }); } catch (e) { return e.message; } return null; };
+check("checkEffects passes good effects and no effects", effectError({filter: [[0, 400], [16, 3000]], delay: {send: 0.3, beats: 0.75, feedback: 0.4}, wobble: 0.2}) === null && effectError({}) === null && effectError({filter: 1200}) === null);
+check("checkEffects rejects a cutoff outside hearing, points out of order, runaway feedback, a negative wobble",
+  effectError({filter: 5}).includes("outside") && effectError({filter: [[4, 400], [2, 800]]}).includes("in order") && effectError({delay: {send: 0.2, beats: 1, feedback: 0.95}}).includes("feedback") && effectError({wobble: -1}).includes("wobble"));
+check("the new instruments are GM programs", ["kalimba", "koto", "shakuhachi", "crystal", "harpsichord"].every(n => Number.isInteger(INSTRUMENTS[n]) && INSTRUMENTS[n] >= 0 && INSTRUMENTS[n] < 128));
 
 // ---------- every composition on disk ----------
 const files = readdirSync(COMPOSITIONS, {withFileTypes: true}).filter(d => d.isDirectory()).flatMap(d =>

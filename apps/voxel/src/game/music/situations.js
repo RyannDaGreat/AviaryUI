@@ -107,3 +107,41 @@ const wildLook = (x, z) => [x - WILD_LOOK_RADIUS, z - WILD_LOOK_RADIUS, x + WILD
  * @returns {boolean|null} null while the worker has not answered yet
  */
 export const inWildPlaceFrom = (scout, x, z) => { const found = scout.overlapping("wild", wildLook(x, z)); return found && found.length > 0; };
+
+/** Sim days a festival or a raid in the town colours the Frontier's music (a Frontier day is one game day, 12 minutes). Invented, not approved by owner. */
+export const FRONTIER_NEWS_DAYS = 2;
+/** The season whose music leans to the snow songs' mood (frontier/world/calendar.js SEASONS). */
+const WINTER = "Winter";
+
+/**
+ * Pure function. What the music hears of the Frontier (owner, 2.3.30: the Frontier played one song over and over): inside a living town the town's music,
+ * inside one the sim lost the fallen village's, on the roads the place's own (rules.js reads `inTown` and `ruined`); winter, a festival or a raid in this town
+ * in the last FRONTIER_NEWS_DAYS days add the moods "snow", "festive" and "tense" (pick.js leans to songs tagged with them).
+ *
+ * @param {{inside: boolean, alive: boolean, season: string, events: {day: number, kind: string, town: number}[], day: number, townId: number}} f
+ * @returns {{inTown: boolean, ruined: boolean, moods: string[]}}
+ * @example frontierMoment({inside: true, alive: true, season: "Winter", events: [{day: 40, kind: "festival", town: 2}], day: 41, townId: 2}) // {inTown: true, ruined: false, moods: ["snow", "festive"]}
+ * @example frontierMoment({inside: false, alive: true, season: "Summer", events: [], day: 3, townId: 0}) // {inTown: false, ruined: false, moods: []}
+ * @example frontierMoment({inside: true, alive: false, season: "Spring", events: [], day: 3, townId: 1}).ruined // true
+ */
+export function frontierMoment({inside, alive, season, events, day, townId}) {
+  const moods = season === WINTER ? ["snow"] : [];
+  const news = new Set();
+  for (let i = events.length - 1; i >= 0 && day - events[i].day <= FRONTIER_NEWS_DAYS; i--) if (events[i].town === townId && events[i].day <= day) news.add(events[i].kind); // events come oldest first
+  if (inside && news.has("festival")) moods.push("festive");
+  if (inside && news.has("raid")) moods.push("tense");
+  return {inTown: inside && alive, ruined: inside && !alive, moods};
+}
+
+/**
+ * Query. The Frontier facts of the running Age (frontier/world/runtime.js: townHere, state.snap, events), or null in any other world or before the sim's first state.
+ *
+ * @param {object|null} run - game.ages.run
+ * @param {(day: number, daysPerYear: number) => {season: string}} calendarOf - frontier/world/calendar.js calendar
+ * @returns {{inTown: boolean, ruined: boolean, moods: string[]}|null}
+ */
+export function frontierFacts(run, calendarOf) {
+  if (!run?.townHere || !run.state) return null;
+  const {town, inside} = run.townHere(), snap = run.state.snap, t = snap.towns[town.id];
+  return frontierMoment({inside, alive: t.alive !== false && t.pop > 0, season: calendarOf(snap.day, snap.daysPerYear).season, events: run.events, day: snap.day, townId: town.id});
+}

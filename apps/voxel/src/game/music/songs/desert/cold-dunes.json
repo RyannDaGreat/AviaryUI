@@ -2,5 +2,6 @@
   "title": "Cold Dunes",
   "theme": "desert",
   "pool": "night",
-  "exclusive": true
+  "exclusive": true,
+  "moods": ["night"]
 }

@@ -1,6 +1,1 @@
-{
-  "title": "Clear Skyline",
-  "theme": "glassCity",
-  "pool": "day",
-  "exclusive": true
-}
+{"title": "Clear Skyline", "theme": "glassCity", "pool": "day", "moods": ["day"], "exclusive": true}

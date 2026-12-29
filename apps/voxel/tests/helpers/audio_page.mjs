@@ -33,7 +33,7 @@ async function freePort() {
 export async function withAudioPage(fn) {
   const puppeteer = createRequire(import.meta.url)("puppeteer");
   const port = await freePort();
-  const server = await viteServer({root: ROOT, configFile: false, logLevel: "error", optimizeDeps: {noDiscovery: true, include: ["alea", "simplex-noise"]} /* no scan of the other pages; alea is CommonJS */, server: {host: "127.0.0.1", port, strictPort: true}});
+  const server = await viteServer({root: ROOT, configFile: false, logLevel: "error", optimizeDeps: {noDiscovery: true, include: ["alea", "simplex-noise"]} /* no scan of the other pages; alea is CommonJS */, server: {host: "127.0.0.1", port, strictPort: true, watch: null /* a test never edits files: watching them only uses up the machine's inotify watchers (ENOSPC) */}});
   await server.listen();
   const browser = await puppeteer.launch({args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"]});
   try {

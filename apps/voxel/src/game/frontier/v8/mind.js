@@ -2,12 +2,17 @@
 // dangerous each road is), ties (trust), memories, traits and plans. The town's job board only posts openings with a bonus; people decide.
 // A random tenth of people are the control group ("naive"): they take openings the way v5's board moved people and never plan.
 import {rand} from "./rng.js";
-import {ID, JOBS, J, JOB, G, GOOD, Q, ADULT_AGE, WORK_AGE, SKILL_GAIN, CH, MIND, NEEDS, COMFORT_BUFFER, DAYS_PER_YEAR, BUILD} from "./data.js";
+import {aJob, ID, JOBS, J, JOB, G, GOOD, Q, ADULT_AGE, WORK_AGE, SKILL_GAIN, CH, MIND, NEEDS, COMFORT_BUFFER, DAYS_PER_YEAR, BUILD} from "./data.js";
 import {ageOf} from "./world.js";
+import {richness} from "./econ.js";
 import {log, setJob, skillF, nameOf, edgesOf, otherEnd, take, addProject, gapPay, marketPay} from "./sim.js";
 import {speak} from "./speech.js";
 import {possessed, order, sameAction} from "./possess.js";
-import {verdicts, endProject, startProject, projectText, savingFor, they} from "./projects.js";
+import {commitDaysOf, satisfactionOf, triggerOf, triggerText} from "./trades.js";
+import {knowCalling, believe, markOwn, knows} from "./beliefs.js";
+import {termFor, termText} from "./schedule.js";
+import {giftDecision} from "./kin.js";
+import {verdicts, endProject, startProject, projectText, savingFor, they, subjectKey} from "./projects.js";
 
 /** Command. A speech act from s to n in town t (speech.js) with its motive ({kind: need | plan | belief, ref}), display names filled in. */
 function act(w, t, kind, s, n, payload, effect, cause, motive) { return speak(w, log, t.id, kind, s, n, payload, effect, cause, {s: nameOf(s), n: nameOf(n)}, motive); }
@@ -51,33 +56,34 @@ export function remember(w, n, kind, ev) {
  * (ties of MIND.friendTie or more). The dead are not listed. Returns [{id, kind, weight}].
  */
 export function lovedOf(w, n) {
-  const out = [], alive = id => id >= 0 && w.npcs[id].alive;
-  if (alive(n.spouse)) out.push({id: n.spouse, kind: "spouse", weight: 1});
-  for (const id of n.kids) if (alive(id)) out.push({id, kind: "child", weight: ageOf(w, w.npcs[id]) < ADULT_AGE ? 0.9 : 0.8});
-  for (const id of [n.mother, n.father]) if (alive(id)) out.push({id, kind: "parent", weight: 0.7});
-  for (const k in n.ties) if (n.ties[k] >= MIND.friendTie && w.npcs[+k].alive && !out.some(o => o.id === +k)) out.push({id: +k, kind: "friend", weight: 0.6 * n.ties[k]});
+  const out = [], alive = id => id >= 0 && w.npcs[id].alive, add = (id, kind, weight) => { if (alive(id) && !out.some(o => o.id === id)) out.push({id, kind, weight}); }; // one entry per person: the closest tie counts (spouse, child, parent, friend)
+  add(n.spouse, "spouse", 1);
+  for (const id of n.kids) add(id, "child", ageOf(w, w.npcs[id]) < ADULT_AGE ? 0.9 : 0.8);
+  for (const id of [n.mother, n.father]) add(id, "parent", 0.7);
+  for (const k in n.ties) if (n.ties[k] >= MIND.friendTie) add(+k, "friend", 0.6 * n.ties[k]);
   return out.sort((a, b) => b.weight - a.weight || a.id - b.id);
 }
 
 /** Command. Changes a person's trust in another (id) by dt, keeping the MIND.tiesKeep strongest ties (save size; gossip cost per day). */
 export function tie(n, id, dt) {
   if (id === n.id) return;
-  const known = id in n.ties;
-  n.ties[id] = Math.max(-1, Math.min(1, (n.ties[id] || 0) + dt));
-  if (known) return; // only a new tie can push the count over MIND.tiesKeep
-  const ids = Object.keys(n.ties);
-  if (ids.length > MIND.tiesKeep) {
-    let weakest = ids[0];
-    for (const k of ids) if (Math.abs(n.ties[k]) < Math.abs(n.ties[weakest])) weakest = k;
-    delete n.ties[weakest];
-  }
+  const was = n.ties[id];
+  n.ties[id] = Math.max(-1, Math.min(1, (was || 0) + dt));
+  if (was !== undefined) return; // only a new tie can push the count over MIND.tiesKeep
+  let count = 0, weakest = null; // for-in: no array per new tie (same order as Object.keys)
+  for (const k in n.ties) { count++; if (weakest === null || Math.abs(n.ties[k]) < Math.abs(n.ties[weakest])) weakest = k; }
+  if (count > MIND.tiesKeep) delete n.ties[weakest];
 }
 
-/** Command. Starting beliefs of a person in town t: each job's pay = the town's typical pay x (1 +- MIND.startNoise), never a sure thing. */
+/**
+ * Command. A new person's beliefs in town t: none (every trade unknown, confidence 0) except the trade they like (their calling, source
+ * likes). What they know of their town comes after (index.js seedBeliefs for the first people, inheritBeliefs for children, perceive).
+ */
 export function startBeliefs(w, n, t) {
-  n.bp = JOBS.map((_, j) => (j === J.idle ? 0 : Math.max(0, t.wageEma * (1 + MIND.startNoise * spread(w.seed, n.id, 100 + j, w.day)))));
+  n.bp = JOBS.map(() => 0);
+  n.conf = JOBS.map(() => 0);
+  knowCalling(w, t, n);
   n.bp0 = n.bp.slice();
-  n.conf = JOBS.map((_, j) => (j === n.job ? 1 : MIND.confGuess));
 }
 
 /**
@@ -88,7 +94,7 @@ export function afterWork(w, t, n, paid, full, side) {
   const age = ageOf(w, n);
   if (age < WORK_AGE[0] || age >= WORK_AGE[1]) return;
   n.workDays++; n.earned += paid;
-  if (n.job !== J.idle && !n.naive) { n.bp[n.job] += payWeight(n.job) * (full - n.bp[n.job]); n.conf[n.job] = 1; }
+  if (n.job !== J.idle && !n.naive) { n.bp[n.job] += payWeight(n.job) * (full - n.bp[n.job]); n.conf[n.job] = 1; markOwn(n, n.job); }
   if (n.side && !n.naive) { const j = n.side.job; n.bp[j] += MIND.ownWeight * (side / n.side.share - n.bp[j]); n.conf[j] = 1; n.why[j] = {src: "own"}; }
   if (n.tool > 0 && JOB[JOBS[n.job]].tools) n.tool--;
 }
@@ -134,29 +140,78 @@ export function expectedPay(n, j, k) {
  * Command (generator: yields when a possessed person needs an order in turn-based mode, see possess.js). The day's decisions of the
  * town's working-age people at home. Naive people (control) on their day: idle or in a job over the board's target, they take the job
  * with the most openings (as v5's board did). Smart people think on their day (every MIND.decideDays, staggered by id) and every day
- * while idle. A possessed person's decision is the order they were given; what the automated policy would have chosen is logged with it.
+ * while idle. A possessed person's decision is the order they were given; what the automated policy would have chosen and why (its
+ * numbers) is logged with it (order in possess.js). Item 6: possessed performers (on the stage), retired people (who stopped work to
+ * rest) and anyone with a project they would give up are asked too, at the same cadence, with the options that fit them.
  */
 export function* decide(w, t, workers, target, count) {
   for (const n of workers) {
-    const due = (w.day + n.id) % MIND.decideDays === 0 || n.job === J.idle;
-    if (!due || n.away >= 0 || t.performers.includes(n.id)) continue;
-    if (!possessed(w, n)) { if (n.naive) naiveJob(w, t, n, target, count); else think(w, t, n, count, workers); continue; }
-    if (!n.naive && perceive(w, t, n, workers, count)) continue; // retired: no decision
-    const c = n.naive ? naiveChoice(t, n, target, count) : chooseJob(w, t, n, count, workers);
+    if (n.away >= 0) continue;
+    const cadence = (w.day + n.id) % MIND.decideDays === 0, mine = possessed(w, n);
+    if (t.performers.includes(n.id)) { if (mine && cadence) yield* stageDecision(w, t, n, count, workers); continue; } // the automated policy never thinks for a performer
+    if (!(cadence || n.job === J.idle)) continue;
+    if (!mine) { if (n.naive) naiveJob(w, t, n, target, count); else yield* think(w, t, n, count, workers); continue; }
+    if (!n.naive && (yield* perceive(w, t, n, workers, count))) { if (cadence) yield* retiredDecision(w, t, n, count, workers); continue; } // retired: the policy has no decision (they stay), a possessed person is asked
+    const why = {}, c = n.naive ? naiveChoice(t, n, target, count, why) : chooseJob(w, t, n, count, workers, why);
     const auto = !c ? {kind: "stay"} : c.master ? {kind: "apprentice", job: JOBS[c.j], master: c.master.id} : {kind: "work", job: JOBS[c.j]};
-    const act = yield* order(w, t, n, "job", auto, jobOptions(w, t, n, count, workers), {kind: "stay"});
+    const act = yield* order(w, t, n, "job", auto, jobOptions(w, t, n, count, workers), {kind: "stay"}, why);
     if (act.kind === "stay") { if (!n.naive) afterThink(w, t, n); continue; }
     if (act.kind === "rest") { count[n.job]--; setJob(w, t, n, J.idle, false); continue; }
-    const same = sameAction(act, auto), j = J[act.job];
-    applyJob(w, t, n, count, same ? c : {j, v: c && c.j === j ? c.v : 0, cur: c ? c.cur : 0, master: act.kind === "apprentice" ? w.npcs[act.master] : null, ordered: true});
+    applyOrdered(w, t, n, count, act, auto, c);
   }
 }
 
-/** Pure function. A naive person's pick (v5 board style): the job with the most openings when idle or over the board's target; null to stay. */
-function naiveChoice(t, n, target, count) {
-  if (n.job !== J.idle && count[n.job] <= target[n.job]) return null;
-  let bj = -1; for (let j = 0; j < JOBS.length; j++) if (j !== J.idle && j !== J.musician && t.openings[j] > 0 && (bj < 0 || t.openings[j] > t.openings[bj])) bj = j;
-  return bj < 0 ? null : {j: bj, naive: true};
+/** Command. A possessed person's chosen job (act, a work or apprentice order) is taken: as the policy's own choice c when it is the same as `auto`, else as an ordered change. */
+function applyOrdered(w, t, n, count, act, auto, c) {
+  const same = sameAction(act, auto), j = J[act.job];
+  applyJob(w, t, n, count, same ? c : {j, v: c && c.j === j ? c.v ?? 0 : 0, cur: c?.cur ?? 0, master: act.kind === "apprentice" ? w.npcs[act.master] : null, ordered: true});
+}
+
+/**
+ * Command (generator). A possessed performer's decision point: keep playing (what the automated policy always does) or change trade
+ * (any job they may take, or rest); leaving the stage frees the place for the venue to hire again. Options are jobOptions.
+ */
+function* stageDecision(w, t, n, count, workers) {
+  const skill = Math.floor(n.skill[J.musician]);
+  const why = {text: "they play in the " + t.venue + " of " + t.name + " (music skill " + skill + "); the automated policy never takes a performer off the stage", numbers: {musicSkill: skill, coin: n.coin, performers: t.performers.length}};
+  const act = yield* order(w, t, n, "stage", {kind: "stay"}, jobOptions(w, t, n, count, workers), {kind: "stay"}, why);
+  if (act.kind === "stay") return;
+  t.performers = t.performers.filter(id => id !== n.id);
+  if (act.kind === "rest") { count[n.job]--; setJob(w, t, n, J.idle, false); return; }
+  applyOrdered(w, t, n, count, act, null, null);
+}
+
+/**
+ * Command (generator). A possessed retired person's decision point (they stopped work to rest, project rest): stay retired (what the
+ * automated policy does) or work again at any job they may take (the rest project is given up, logged). Past WORK_AGE the sim retires
+ * everyone by age (allocate), so there is no work-again option for them and no question here (they still get the move decision of migrate).
+ */
+function* retiredDecision(w, t, n, count, workers) {
+  const rest = n.projects.find(p => p.kind === "rest"), age = Math.floor(ageOf(w, n));
+  const why = {text: "they stopped work to rest at " + age + " with " + n.coin + " coin; the automated policy keeps a retired person retired", numbers: {age, coin: n.coin, comfortBuffer: COMFORT_BUFFER, retiredYears: +((w.day - rest.since) / DAYS_PER_YEAR).toFixed(1)}};
+  const act = yield* order(w, t, n, "retired", {kind: "stay"}, jobOptions(w, t, n, count, workers), {kind: "stay"}, why);
+  if (act.kind === "stay") return;
+  endProject(w, t, n, {p: rest, outcome: "drop", reason: "went back to work", voluntary: true});
+  applyOrdered(w, t, n, count, act, null, null);
+}
+
+/**
+ * Command (generator). A possessed person's decision to give up a project whose patience ran out (verdict v, voluntary): keep it (the
+ * default) or drop it, with the policy's reason. Returns true when they drop it. The automated policy drops it at once.
+ */
+function* dropDecision(w, t, n, v) {
+  const p = v.p, key = subjectKey(p), years = +((w.day - p.since) / DAYS_PER_YEAR).toFixed(1);
+  const numbers = {yearsHeld: years, ...(p.coin ? {goalCoin: p.coin, coin: n.coin} : {}), ...(p.subject.type === "person" ? {trust: +(n.ties[p.subject.id] || 0).toFixed(2)} : {})};
+  const act = yield* order(w, t, n, "project", {kind: "drop", project: key}, [{kind: "stay"}, {kind: "drop", project: key}], {kind: "stay"}, {text: "they would give up " + projectText(p, w).replace(/^to /, "") + ": " + v.reason, numbers});
+  return act.kind === "drop";
+}
+
+/** Near-pure function (fills the optional `why` object, nothing else). A naive person's pick (v5 board style): the job with the most openings when idle or over the board's target; null to stay. `why` receives the reason and its numbers. */
+function naiveChoice(t, n, target, count, why = null) {
+  const say = (c, text) => { if (why) Object.assign(why, {text, numbers: {count: count[n.job] ?? 0, target: target[n.job] ?? 0, openings: t.openings.reduce((a, k) => a + k, 0)}}); return c; };
+  if (n.job !== J.idle && count[n.job] <= target[n.job]) return say(null, "their job is within the board's target, so they stay");
+  let bj = -1; for (let j = 0; j < JOBS.length; j++) if (j !== J.idle && j !== J.musician && t.openings[j] > 0 && mayTake(t, n, j) && (bj < 0 || t.openings[j] > t.openings[bj])) bj = j;
+  return bj < 0 ? say(null, "no job has an opening, so they stay") : say({j: bj, naive: true}, "they take the job with the most openings: " + JOBS[bj] + " (" + t.openings[bj] + ")");
 }
 
 /** Command. A naive person's decision (control group). */
@@ -166,25 +221,29 @@ function naiveJob(w, t, n, target, count) {
 }
 
 /**
- * Command. A smart person's think: perceive (public notices, asking, price gaps), then weigh staying against every job they may take
+ * Command (generator: yields only for a possessed person's project drop, see life). A smart person's think: perceive (public notices, asking, price gaps), then weigh staying against every job they may take
  * (own pay beliefs, skill, a master to learn from, own tools, hunger) with their own noise (bolder people explore more), and change job
  * only past a hurdle (shyer people need more). If they stay, apprenticeships end when learned and greedy people save for tools.
  */
-function think(w, t, n, count, workers) {
-  if (perceive(w, t, n, workers, count)) return;
+function* think(w, t, n, count, workers) {
+  if (yield* perceive(w, t, n, workers, count)) return;
   const c = chooseJob(w, t, n, count, workers);
   if (c) return applyJob(w, t, n, count, c);
   afterThink(w, t, n);
 }
 
 /**
- * Command. What a smart person takes in before deciding: their own life (needs, goals), the town's public notices (openings and their
+ * Command (generator, see life). What a smart person takes in before deciding: their own life (needs, goals), the town's public notices (openings and their
  * bonus), an answer from a worker they ask, and the best price gap they know of (v7: a guess at what trading pays). Returns true when
  * they are retired (no decision).
  */
-function perceive(w, t, n, workers, count) {
-  life(w, t, n);
-  for (const j of SELF_JOBS) { // v7: the town's prices tell anyone what one more maker of a good would earn (what the v6 bonus told them with coin)
+function* perceive(w, t, n, workers, count) {
+  yield* life(w, t, n);
+  knowCalling(w, t, n);
+  for (const j of CHOICES) if (!knows(n, j) && (count[j] > 0 || (HIRED_JOBS.includes(j) && t.openings[j] > 0))) believe(n, j, t.jobPay[j] || t.wageEma, MIND.confMarket, {src: "market", text: JOBS[j] + "s work here"}); // seen: someone here does it, or the town posts it
+  for (const j of SELF_JOBS) {
+    if (!knows(n, j)) continue; // unimaginable: nobody here does it and nothing told them of it
+ // v7: the town's prices tell anyone what one more maker of a good would earn (what the v6 bonus told them with coin)
     if (j === n.job) continue;
     const m = Math.max(0, count[j] > 0 ? t.jobPay[j] : marketPay(w, t, j, count)); // makers here: what they earn; none: what one would
     n.bp[j] += MIND.marketWeight * (m - n.bp[j]);
@@ -198,7 +257,7 @@ function perceive(w, t, n, workers, count) {
   }
   ask(w, t, n, workers);
   if (n.job !== J.trader && n.coin >= MIND.tradeStake) { // v7: a price gap they know of is a guess at what trading pays (a round trip with one load)
-    const gap = gapPay(w, t, n);
+    const gap = gapPay(w, t, n); // a gap they see comes from their own price beliefs of other towns (source road)
     if (gap && gap.pay > n.bp[J.trader]) { n.bp[J.trader] = gap.pay; n.conf[J.trader] = Math.max(n.conf[J.trader], gap.conf); n.why[J.trader] = {src: "gap", text: gap.text}; }
   }
   return n.projects.some(p => p.kind === "rest" && p.step >= 1);
@@ -208,7 +267,7 @@ function perceive(w, t, n, workers, count) {
 function valuesOf(w, t, n, count) {
   const hungry = t.foodRatio < MIND.hungryFood ? n.hunger + MIND.hungerPull : 0; // a short store makes food jobs safer
   const doubt = j => 1 - MIND.risk * (1.2 - n.tr.bold) * (1 - n.conf[j]); // what they are unsure of counts for less
-  const value = (j, k) => expectedPay(n, j, k) * doubt(j) * (j === n.job ? 1 : crowdK(t.need[j], count[j] + 1)) + (hungry && FOOD_JOBS.includes(j) ? hungry * Math.max(t.wageEma, ...n.bp) : 0); // hungry: food beats the best pay they know of
+  const value = (j, k) => expectedPay(n, j, k) * doubt(j) * (j === n.calling ? 1 + ID.callingPull : 1) * (j === n.job ? 1 : crowdK(t.need[j], count[j] + 1)) + (hungry && FOOD_JOBS.includes(j) ? hungry * Math.max(t.wageEma, ...n.bp) : 0); // hungry: food beats the best pay they know of
   const mastering = n.projects.some(p => p.kind === "master" && p.subject.id === n.job) ? 1 + MIND.goalStay : 1; // a goal holds them to their trade
   return {value, hungry, cur: n.job === J.idle ? 0 : value(n.job, apprenticeK(w, n, n.job)) * mastering};
 }
@@ -216,31 +275,55 @@ function valuesOf(w, t, n, count) {
 /** Query. Whether person n may take job j now (the same rules for the automated policy and for orders): hired jobs need an opening; trading needs coin. */
 function mayTake(t, n, j) {
   if (j === n.job) return false;
+  if (richness(t, j) <= 0) return false; // no site here (owner: no lake, no fishing)
   if (HIRED_JOBS.includes(j) && !(t.openings[j] > 0)) return false; // the town hires guards, builders and scribes
   if (j === J.trader && n.coin < MIND.tradeStake) return false; // v7: no coin to buy a load
   return true;
 }
 
-/** Query. Whether a smart person is still giving their new job its fair try (MIND.commitDays), unless the town is hungry and job j is a food job. */
-function settledIn(w, n, hungry, j) { return n.job !== J.idle && w.day - n.jobSince < MIND.commitDays && !(hungry && j >= 0 && FOOD_JOBS.includes(j)); }
+/** Query. Whether a smart person is still giving their new job its fair try (commitDaysOf: longer for the patient), unless the town is hungry and job j is a food job. */
+function settledIn(w, n, hungry, j) { return n.job !== J.idle && w.day - n.jobSince < commitDaysOf(n) && !(hungry && j >= 0 && FOOD_JOBS.includes(j)); }
 
 /**
- * Query. A smart person's job decision: the best job (with a master to learn from, if any) when it beats staying past their hurdle and
- * they are not settled in a new job; else null. Deterministic (own noise from the world's random stream).
+ * Query. A smart person's job decision (v8, report 25.2 item 3). Idle people take the best job freely. A person in a trade changes it
+ * only when all of these hold: the best job beats theirs past their hurdle (higher for people who love their craft or work at their
+ * calling, lower for those who value freedom); they are not settled in a new trade; they are not satisfied (satisfactionOf); the
+ * alternative is known by more than hearsay (confidence >= ID.altConf; hearsay only opens a question that asking answers, n.wonder);
+ * and a trigger fired (triggerOf). Returns {j, v, master, cur, trigger, sat} or null. Deterministic (own noise from the world's random stream).
+ * `why` (item 6; pass an object only when the reason is wanted, e.g. for a possessed person): filled with the policy's own reason for the
+ * result, whether it stays or changes: {verdict, text, numbers: {stay (what their own job is worth to them), hurdle, hungry, jobs: [per
+ * job they may take: pay belief, confidence, skill, crowding, value to them], ...the numbers behind the verdict}}.
  */
-function chooseJob(w, t, n, count, workers) {
-  const d = w.day, {value, hungry, cur} = valuesOf(w, t, n, count);
+function chooseJob(w, t, n, count, workers, why = null) {
+  const d = w.day, {value, hungry, cur} = valuesOf(w, t, n, count), table = why ? [] : null;
+  const hurdle = MIND.switchHurdle * (1.5 - n.tr.bold) * (n.values.includes("craft") ? 1 + ID.craftHold : 1) * (n.values.includes("freedom") ? ID.freedomItch : 1) * (n.job === n.calling ? 1 + ID.callingStay : 1);
+  const done = (result, verdict, text, numbers = {}) => {
+    if (why) Object.assign(why, {verdict, text, numbers: {stay: +cur.toFixed(2), hurdle: +hurdle.toFixed(2), hungry: +hungry.toFixed(2), ...numbers, jobs: table}});
+    return result;
+  };
+  if (n.term && n.job === n.term.job) return done(null, "term", "they are bound to " + nameOf(w.npcs[n.term.master]) + " until the term ends (" + Math.max(0, Math.round((n.term.end - w.day) / DAYS_PER_YEAR * 10) / 10) + " years left)", {termEnd: n.term.end}); // v8 item 4: a term is a contract
   let best = null;
   const masters = mastersFor(n, workers);
   for (const j of CHOICES) {
-    if (!mayTake(t, n, j)) continue;
+    if (!mayTake(t, n, j) || !knows(n, j)) continue; // v8 item 5: a trade they have no belief about cannot be imagined (their calling is always known: perceive)
     const master = SELF_JOBS.includes(j) && n.skill[j] < MIND.apprenticeDone ? masters[j] || null : null;
     const v = value(j, master ? MIND.apprenticeMult : 1) * (1 + MIND.decisionNoise * (0.5 + n.tr.bold) * spread(w.seed, n.id, 200 + j, d));
+    if (table) table.push({job: JOBS[j], pay: +n.bp[j].toFixed(2), confidence: +n.conf[j].toFixed(2), skill: Math.floor(n.skill[j]), crowding: +crowdK(t.need[j], count[j] + 1).toFixed(2), value: +v.toFixed(2), master: !!master});
     if (!best || v > best.v) best = {j, v, master, cur};
   }
-  const hurdle = n.job === J.idle ? 0 : MIND.switchHurdle * (1.5 - n.tr.bold);
-  const settled = settledIn(w, n, hungry, best ? best.j : -1); // a new job gets a fair try, unless the town goes hungry
-  return best && !settled && best.v > cur * (1 + hurdle) && best.v > 0 ? best : null;
+  if (!best || best.v <= 0) return done(null, "none", "no job they may take is worth anything to them");
+  const ahead = {best: JOBS[best.j], bestValue: +best.v.toFixed(2)};
+  if (n.job === J.idle) return done(best, "idle", "they are out of work, so they take the best job they know: " + JOBS[best.j] + ", worth " + best.v.toFixed(1) + " to them", ahead);
+  if (best.v <= cur * (1 + hurdle)) return done(null, "hurdle", "the best other job (" + JOBS[best.j] + ", worth " + best.v.toFixed(1) + ") does not beat their own (" + cur.toFixed(1) + ") by the " + Math.round(hurdle * 100) + "% a change needs", ahead);
+  if (settledIn(w, n, hungry, best.j)) return done(null, "settled", "they are still giving their job a fair try (" + (w.day - n.jobSince) + " of " + Math.round(commitDaysOf(n)) + " days)", {...ahead, sinceJob: w.day - n.jobSince, commit: +commitDaysOf(n).toFixed(1)});
+  const sat = satisfactionOf(n, cur, t.wageEma);
+  if (sat >= ID.satLow) return done(null, "satisfied", "they are satisfied (" + sat.toFixed(2) + ", they look elsewhere below " + ID.satLow + ")", {...ahead, satisfaction: +sat.toFixed(2), satLow: ID.satLow});
+  const needConf = ID.altConf * (1.5 - n.tr.bold); // v8 L7: the bold act on thinner word than the timid (0.5 x ID.altConf for the boldest, 1.5 x for the shyest)
+  if (n.conf[best.j] < needConf) { n.wonder = {job: best.j, day: d}; return done(null, "hearsay", "all they have of " + JOBS[best.j] + " is hearsay (confidence " + n.conf[best.j].toFixed(2) + ", it needs " + needConf.toFixed(2) + "): they ask around first", {...ahead, satisfaction: +sat.toFixed(2), confidence: +n.conf[best.j].toFixed(2), altConf: +needConf.toFixed(2)}); } // hearsay opens the question; asking (ask) settles it
+  const trigger = triggerOf(n, {pay: cur, ref: t.wageEma, ratio: best.v / Math.max(cur, 1e-9), best: best.j, opening: HIRED_JOBS.includes(best.j) && t.openings[best.j] > 0, offer: !!best.master}, d);
+  const numbers = {...ahead, satisfaction: +sat.toFixed(2), confidence: +n.conf[best.j].toFixed(2), ratio: +(best.v / Math.max(cur, 1e-9)).toFixed(2)};
+  if (!trigger) return done(null, "no trigger", "nothing has happened to make them leave (no bad season, hurt, opening or offer; " + JOBS[best.j] + " is worth " + best.v.toFixed(1) + " against " + cur.toFixed(1) + ")", numbers);
+  return done({...best, trigger, sat: +sat.toFixed(2)}, "change", "they change to " + JOBS[best.j] + " (worth " + best.v.toFixed(1) + " against " + cur.toFixed(1) + "): " + triggerText(trigger) + "; satisfaction " + sat.toFixed(2), numbers);
 }
 
 /**
@@ -251,7 +334,7 @@ export function jobOptions(w, t, n, count, workers) {
   const out = n.job === J.idle ? [{kind: "stay"}] : [{kind: "stay"}, {kind: "rest"}], hungry = !n.naive && t.foodRatio < MIND.hungryFood ? n.hunger + MIND.hungerPull : 0;
   const masters = n.naive ? {} : mastersFor(n, workers);
   for (const j of n.naive ? JOBS.map((_, k) => k).filter(k => k !== J.idle && k !== J.musician && t.openings[k] > 0) : CHOICES) {
-    if (!mayTake(t, n, j) || (!n.naive && settledIn(w, n, hungry, j))) continue;
+    if (!mayTake(t, n, j) || (!n.naive && (!knows(n, j) || settledIn(w, n, hungry, j)))) continue;
     out.push({kind: "work", job: JOBS[j]});
     const m = SELF_JOBS.includes(j) && n.skill[j] < MIND.apprenticeDone ? masters[j] : null;
     if (m) out.push({kind: "apprentice", job: JOBS[j], master: m.id});
@@ -269,17 +352,20 @@ function applyJob(w, t, n, count, c) {
     const why = c.ordered ? {src: "order"} : n.why[c.j] || {src: "guess"}, heard = (why.src === "gossip" || why.src === "asked") && why.who >= 0 ? w.npcs[why.who] : null;
     const reason = why.src === "order" ? (n.sex === "f" ? "she" : "he") + " chose it (possessed)" : why.src === "gap" || why.src === "market" ? why.text : why.src === "notice" ? JOBS[c.j] + "s are wanted here (" + t.bonus[c.j].toFixed(1) + " a day on top)"
       : heard ? nameOf(heard) + " told " + (n.sex === "f" ? "her" : "him") + " " + JOBS[c.j] + "s earn about " + n.bp[c.j].toFixed(1) + " a day"
-      : why.src === "own" ? (n.sex === "f" ? "she" : "he") + " did well as a " + JOBS[c.j] + " before" : (n.sex === "f" ? "she" : "he") + " guesses " + JOBS[c.j] + "s earn about " + n.bp[c.j].toFixed(1);
-    const now = from === J.idle ? "no work" : JOBS[from] + " pays " + (n.sex === "f" ? "her" : "him") + " about " + c.cur.toFixed(1);
-    if (c.master) {
-      const m = c.master;
+      : why.src === "own" ? (n.sex === "f" ? "she" : "he") + " did well as " + aJob(c.j) + " before" : (n.sex === "f" ? "she" : "he") + " guesses " + JOBS[c.j] + "s earn about " + n.bp[c.j].toFixed(1);
+    const now = (from === J.idle ? "no work" : JOBS[from] + " pays " + (n.sex === "f" ? "her" : "him") + " about " + c.cur.toFixed(1)) + (c.trigger ? " (" + triggerText(c.trigger) + "; satisfaction " + c.sat + ")" : "");
+    const term = termFor(w, n, c), m = term ? term.master : c.master; // v8 item 4: a first job before ADULT_AGE is a term with a master (schedule.js)
+    if (term) n.termed = true;
+    if (m) {
       n.plan = {kind: "apprentice", job: c.j, master: m.id, since: d};
-      n.plan.ev = log(w, "apprentice", t.id, [n.id, m.id], why.ev ?? -1, nameOf(n) + " goes to learn the " + JOBS[c.j] + "'s craft from " + nameOf(m) + " (skill " + Math.floor(m.skill[c.j]) + "): " + reason + "; " + now, {job: JOBS[c.j], master: m.id, expect: +c.v.toFixed(2), now: +c.cur.toFixed(2)});
+      const text = term ? termText(nameOf(n), nameOf(m), term.kind, JOBS[c.j], ID.termYears) + " (skill " + Math.floor(m.skill[c.j]) + "): " : nameOf(n) + " goes to learn the " + JOBS[c.j] + "'s craft from " + nameOf(m) + " (skill " + Math.floor(m.skill[c.j]) + "): ";
+      n.plan.ev = log(w, term ? term.kind : "apprentice", t.id, [n.id, m.id], why.ev ?? -1, text + reason + "; " + now, {job: JOBS[c.j], master: m.id, expect: +c.v.toFixed(2), now: +c.cur.toFixed(2), ...(term ? {termEnd: term.end, years: ID.termYears} : {})});
+      if (term) n.term = {kind: term.kind, master: m.id, job: c.j, start: d, end: term.end};
       tie(n, m.id, MIND.apprenticeTie); tie(m, n.id, MIND.apprenticeTie); remember(w, n, "apprenticed", n.plan.ev);
     } else {
       if (n.plan && n.plan.kind === "apprentice") dropPlan(w, t, n, "changed trade");
       n.plan = null;
-      const ev = log(w, "plan", t.id, [n.id], why.ev ?? -1, nameOf(n) + " will work as a " + JOBS[c.j] + ": " + reason + "; " + now, {plan: "job", job: JOBS[c.j], from: JOBS[from], expect: +c.v.toFixed(2), now: +c.cur.toFixed(2), why: why.src});
+      const ev = log(w, "plan", t.id, [n.id], why.ev ?? -1, nameOf(n) + " will work as " + aJob(c.j) + ": " + reason + "; " + now, {plan: "job", job: JOBS[c.j], from: JOBS[from], expect: +c.v.toFixed(2), now: +c.cur.toFixed(2), why: why.src, trigger: c.trigger ?? null, satisfaction: c.sat ?? null});
       remember(w, n, "plan", ev);
     }
   }
@@ -290,7 +376,7 @@ function applyJob(w, t, n, count, c) {
 
 /** Command. After a smart person decides to stay: an apprenticeship that is learned ends (the master taught one more), and greedy people save for tools. */
 function afterThink(w, t, n) {
-  if (n.plan && n.plan.kind === "apprentice" && n.skill[n.plan.job] >= MIND.apprenticeDone) {
+  if (n.plan && n.plan.kind === "apprentice" && !n.term && n.skill[n.plan.job] >= MIND.apprenticeDone) { // a term ends by its own contract (schedule.js term), not when learned
     log(w, "plan_done", t.id, [n.id, n.plan.master], n.plan.ev, nameOf(n) + " has learned the " + JOBS[n.plan.job] + "'s craft (skill " + Math.floor(n.skill[n.plan.job]) + ")", {plan: "apprentice", job: JOBS[n.plan.job]});
     w.npcs[n.plan.master].taught++;
     n.plan = null;
@@ -390,16 +476,22 @@ export function talk(w, t, list) {
     if (r !== n && !contacts.includes(r) && contacts.length < MIND.contacts + extra) contacts.push(r);
     for (const s of contacts) hear(w, t, n, s);
   }
-  if (w.possessed) for (const n of adults) { // v7: a possessed person's chosen talk: the listener hears them tonight
-    const slot = w.possessed[n.id];
-    if (!slot || slot.talk < 0) continue;
-    const o = w.npcs[slot.talk]; slot.talk = -1;
-    if (o.alive && o.town === t.id && o.away < 0 && !o.naive) hear(w, t, o, n);
-  }
 }
 
-/** Command. Listener n hears speaker s (beliefs move toward the speaker's; trust grows a little with every talk). */
-function hear(w, t, n, s) {
+/**
+ * Command. A possessed person's chosen talk (possess.js command talk): listener o hears speaker n now, as in an evening talk. Returns the
+ * result the villager gets back: {to, name, said: [each thing passed on, in words], nothing: true when nothing was passed on, trust:
+ * {before, after} (the listener's trust in the speaker), coin: lent to the listener (0 if none), heard: false when o is a control person who does not listen}.
+ * @example talkTo(w, t, n, o) // {to: 7, name: "Ana Reed", said: ["the road between Ash and Birch is dangerous (fear 0.60)"], nothing: false, trust: {before: 0.2, after: 0.3}, coin: 0, heard: true}
+ */
+export function talkTo(w, t, n, o) {
+  const said = [], before = +(o.ties[n.id] || 0).toFixed(2), coin = o.coin;
+  if (!o.naive) hear(w, t, o, n, said);
+  return {to: o.id, name: nameOf(o), said, nothing: said.length === 0, trust: {before, after: +(o.ties[n.id] || 0).toFixed(2)}, coin: o.coin - coin, heard: !o.naive};
+}
+
+/** Command. Listener n hears speaker s (beliefs move toward the speaker's; trust grows a little with every talk). `said`, if given, receives a line for each thing passed on (talkTo). */
+function hear(w, t, n, s, said = null) {
   const d = w.day, trust = Math.max(0, MIND.baseTrust + (n.ties[s.id] || 0)), k = MIND.gossipWeight * trust;
   if (k <= 0) return;
   const noise = salt => 1 + MIND.gossipNoise * spread(w.seed, n.id * 7 + s.id, salt, d);
@@ -414,6 +506,7 @@ function hear(w, t, n, s) {
       const edge = w.edges[+e], ev = act(w, t, "warn", s, n, {topic: "road", edge: +e, a: w.towns[edge.a].name, b: w.towns[edge.b].name, water: edge.water}, {belief: "road", edge: +e, before: +mine.toFixed(2), after: +now.toFixed(2)}, s.br[e].ev ?? -1, {kind: "belief", ref: "road " + e}); // the speaker fears the road more than the listener does
       setRoad(n, +e, now, d, ev); remember(w, n, "warned", ev);
     } else setRoad(n, +e, now, d, s.br[e].ev ?? -1);
+    if (said) said.push("the road between " + w.towns[w.edges[+e].a].name + " and " + w.towns[w.edges[+e].b].name + " is dangerous (fear " + now.toFixed(2) + ")");
   }
   const restless = n.fear > MIND.restless || n.hunger > MIND.restless || n.job === J.idle || n.job === J.trader; // they ask about other towns (v7: traders ask about markets)
   if (restless) for (const id in s.bt) {
@@ -421,16 +514,20 @@ function hear(w, t, n, s) {
     const before = n.bt[id] ? +n.bt[id].pay.toFixed(2) : null;
     n.bt[id] = {...s.bt[id], via: s.id};
     act(w, t, "inform", s, n, {topic: "town", town: +id, townName: w.towns[+id].name, pay: s.bt[id].pay}, {belief: "town", town: +id, before, after: +s.bt[id].pay.toFixed(2)}, -1, {kind: "need", ref: n.fear > MIND.restless ? "safety" : n.hunger > MIND.restless ? "food" : "work"}); // a restless listener asked
+    if (said) said.push("what " + w.towns[+id].name + " pays and what its market is like");
     break;
   }
   if (s.job !== J.idle && n.job !== s.job && s.conf[s.job] === 1 && d - (n.asked[s.job] ?? -1e9) >= DAYS_PER_YEAR) { // a worker's own pay is news only to someone far off about it; heard about once a year per job (as asking)
-    const j = s.job, before = n.bp[j], told = s.bp[j];
-    if (Math.abs(told - before) > MIND.newsGap * Math.max(MIND.payFloor, before)) {
+    const j = s.job, told = s.bp[j];
+    if (!knows(n, j)) n.bp[j] = told; // first they hear of the trade: the told pay is all they have
+    const before = n.bp[j];
+    if (!knows(n, j) || Math.abs(told - before) > MIND.newsGap * Math.max(MIND.payFloor, before)) {
       n.asked[j] = d;
       n.bp[j] += Math.min(1, k) * (told - before);
       n.conf[j] = Math.max(n.conf[j], MIND.confAsked * Math.min(1, trust));
       const ev = act(w, t, "inform", s, n, {topic: "pay", job: j, told}, {belief: "pay", job: JOBS[j], before: +before.toFixed(2), after: +n.bp[j].toFixed(2), actual: +t.jobPay[j].toFixed(2)}, -1, {kind: "belief", ref: "pay " + JOBS[j]}); // the listener was far off
       n.why[j] = {src: "gossip", who: s.id, ev};
+      if (said) said.push(JOBS[j] + "s earn about " + told.toFixed(1) + " a day");
     }
   }
   lend(w, t, s, n);
@@ -552,10 +649,10 @@ function traumaOf(w, n) {
 }
 
 /**
- * Command. A person's long life: needs (logged as need_shift when the leading need changes, with the reason), debts repaid, the life
+ * Command (generator: a possessed person is asked before a voluntary project drop, dropDecision). A person's long life: needs (logged as need_shift when the leading need changes, with the reason), debts repaid, the life
  * goal chosen from the leading need, its steps checked (plan_step), finished (plan_done), failed or revised with a reason.
  */
-function life(w, t, n) {
+function* life(w, t, n) {
   const age = ageOf(w, n), d = w.day;
   if (n.hunger > 0.5 && !n.mem.some(r => r.kind === "hunger" && d - r.day < DAYS_PER_YEAR)) remember(w, n, "hunger", -1);
   const kids = n.kids.filter(id => w.npcs[id].alive && ageOf(w, w.npcs[id]) < ADULT_AGE).length;
@@ -570,8 +667,9 @@ function life(w, t, n) {
     n.need = top;
   }
   repay(w, t, n);
+  if ((d + n.id) % DAYS_PER_YEAR === 0) yield* giftDecision(w, t, n); // v8 L7: once a year, the kind give to poor kin (kin.js)
   if (!(n.job === J.idle && age >= WORK_AGE[1])) { // v8 projects (projects.js): end what has ended, then set at most one new project
-    for (const v of verdicts(w, t, n)) if (!(v.voluntary && possessed(w, n))) endProject(w, t, n, v); // a possessed person is asked before giving one up (decide)
+    for (const v of verdicts(w, t, n)) if (!(v.voluntary && possessed(w, n)) || (yield* dropDecision(w, t, n, v))) endProject(w, t, n, v); // a possessed person is asked before giving one up (dropDecision); hard verdicts (done, ended) apply to everyone
     const p = startProject(w, t, n);
     if (p) announce(w, t, n, p);
   }
@@ -606,11 +704,12 @@ export function savingGoal(n) {
  * that follows names it as the reason.
  */
 function ask(w, t, n, workers) {
-  let j = -1; for (const k of SELF_JOBS) if (k !== n.job && (j < 0 || n.bp[k] > n.bp[j])) j = k;
-  if (j < 0 || w.day - (n.asked[j] ?? -1e9) < DAYS_PER_YEAR) return;
+  let j = n.wonder && SELF_JOBS.includes(n.wonder.job) && n.wonder.job !== n.job ? n.wonder.job : -1; // v8: hearsay opened a question: ask about that job first
+  if (j < 0) for (const k of SELF_JOBS) if (k !== n.job && knows(n, k) && (j < 0 || n.bp[k] > n.bp[j])) j = k;
+  if (j < 0 || w.day - (n.asked[j] ?? -1e9) < DAYS_PER_YEAR * (1.5 - n.tr.curious)) return; // v8 L7: the curious ask about a trade again sooner
   let s = null; for (const m of workers) if (m !== n && m.job === j && !m.naive && m.away < 0 && (!s || (n.ties[m.id] || 0) > (n.ties[s.id] || 0))) s = m;
   if (!s) return;
-  n.asked[j] = w.day;
+  n.asked[j] = w.day; if (n.wonder && n.wonder.job === j) n.wonder = null;
   const k = MIND.askWeight * Math.max(0, MIND.baseTrust + (n.ties[s.id] || 0)), before = n.bp[j], told = s.bp[j];
   n.bp[j] += Math.min(1, k) * (told - before);
   n.conf[j] = Math.max(n.conf[j], MIND.confAsked * Math.min(1, MIND.baseTrust + Math.max(0, n.ties[s.id] || 0)));

@@ -13,7 +13,7 @@ export const DEAR = 1.5, CHEAP = 0.5;
 export const DIAGNOSIS_LINES = 3;
 
 /** Words for a building under way: a project kind of its own (a house, a wall) or a workshop of a job. */
-const KIND_WORDS = {house: "a house", ring: "a town wall", hall: "a hall", library: "a library", tavern: "a tavern"};
+const KIND_WORDS = {house: "a house", ring: "a town wall", hall: "a hall", library: "a library", tavern: "a tavern", clearing: "new fields", mill: "a mill", granary: "a granary", irrigation: "irrigation", "plough teams": "plough teams"};
 const workWords = kind => KIND_WORDS[kind] ?? `a ${kind}'s workshop`;
 /** Pure function. Mean of a list (0 for none). @example mean([1, 2, 3]) // 2 */
 const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -48,8 +48,34 @@ export function mindLine(person, events) {
   if (!m) return null;
   const words = {tools: "saving for my own tools", apprentice: "learning a craft from a master", job: "changing my trade"}, plan = m.plan;
   const why = plan && events.find(e => e.index === plan.ev)?.text, goal = plan ? `${words[plan.kind] ?? plan.kind}${why ? ` (${why})` : ""}` : "no plan in particular";
-  const roads = m.roads.length ? ` I fear ${m.roads.length} road${m.roads.length > 1 ? "s" : ""}.` : "";
-  return `${goal}. I hear ${m.bestJob} pays ${m.bestJobPay} a day, my work pays ${m.payHere}.${roads}`;
+  const feared = m.roads?.length ?? 0, roads = feared ? ` I fear ${feared} road${feared > 1 ? "s" : ""}.` : "";
+  const pay = m.bestJob == null ? "" : ` I hear ${m.bestJob} pays ${m.bestJobPay} a day${m.payHere == null ? "" : `, my work pays ${m.payHere}`}.`; // v8: nobody may know a trade, or hold a belief about their own
+  return `${goal}.${pay}${roads}`;
+}
+
+/**
+ * Pure function. The buildings a town has under way, up to two, in words: with the sim's progress each reads "a house (2 of 6 days)" or "a town wall (0 of 30 days, stalled: no builders)".
+ * @example buildingWords({underway: ["house"]}) // "a house"
+ * @example buildingWords({underway: ["ring"], progress: [{kind: "ring", name: "ring", daysDone: 0, daysTotal: 30, stalled: "no builders"}]}) // "a town wall (0 of 30 days, stalled: no builders)"
+ */
+function buildingWords(b) {
+  const days = p => `${p.daysDone} of ${p.daysTotal} days${p.stalled ? `, stalled: ${p.stalled}` : ""}`;
+  if (!b.progress?.length) return b.underway.slice(0, 2).map(workWords).join(" and ");
+  return b.progress.filter(p => p.kind !== "repair" && p.kind !== "road").slice(0, 2).map(p => `${workWords(p.name)} (${days(p)})`).join(" and ");
+}
+
+/**
+ * Pure function. The repairs of a town in words: damaged buildings being mended and ruins being rebuilt, with the reason when the work is stalled (null when there are none).
+ * @example repairWords({progress: [{kind: "repair", mend: 4, daysDone: 1, daysTotal: 3, stalled: "no builders"}]}) // "Mending a building (1 of 3 days, stalled: no builders)"
+ * @example repairWords({progress: [{kind: "repair", mend: null, daysDone: 0, daysTotal: 4, stalled: "no planks"}]}) // "Rebuilding a ruin (0 of 4 days, stalled: no planks)"
+ * @example repairWords({progress: [{kind: "house", daysDone: 0, daysTotal: 8}]}) // null
+ */
+export function repairWords(b) {
+  const mends = (b.progress ?? []).filter(p => p.kind === "repair" && p.mend != null), rebuilds = (b.progress ?? []).filter(p => p.kind === "repair" && p.mend == null);
+  const days = p => `${p.daysDone} of ${p.daysTotal} days${p.stalled ? `, stalled: ${p.stalled}` : ""}`;
+  const first = mends[0] ?? rebuilds.find(p => p.stalled);
+  if (!first) return null;
+  return `${first.mend != null ? "Mending a building" : "Rebuilding a ruin"} (${days(first)})`;
 }
 
 /**
@@ -70,7 +96,9 @@ export function diagnose(town, snap) {
   if (short) out.push(`Short of ${short}: ${coins(town.price[short])}.`);
   const b = town.buildings;
   if (b?.ruinedHouses > 0) out.push(`${b.ruinedHouses} ${b.ruinedHouses === 1 ? "house stands" : "houses stand"} ruined.`);
-  if (b?.underway?.length) out.push(`Building ${b.underway.slice(0, 2).map(workWords).join(" and ")}${b.progress?.length ? ` (${b.progress.filter(p => p.kind !== "repair" && p.kind !== "road").slice(0, 2).map(p => `${p.daysDone} of ${p.daysTotal} days`).join(", ")})` : ""}.`);
+  if (b?.underway?.length) out.push(`Building ${buildingWords(b)}.`);
+  const repairs = b && repairWords(b);
+  if (repairs) out.push(`${repairs}.`);
   const glut = goods.filter(g => ratio[g] <= CHEAP && town.stock[g] > town.pop).sort((a, b2) => ratio[a] - ratio[b2])[0];
   if (glut) out.push(`${glut[0].toUpperCase()}${glut.slice(1)} piles up unsold.`);
   if (town.plots && town.plots.used >= town.plots.cap) out.push("No room left to grow.");
@@ -102,7 +130,7 @@ export function stockSignLines(good, units, price, ratio) {
 }
 
 /**
- * Pure function. One line a resident says, true of their town now: built from their job's good, its price and stock, or the town's
+ * Pure function. The old town-level line (no longer what the game says: world/thoughts.js thoughtOf is; kept for tests/frontier_play.mjs). One line a resident says, true of their town now: built from their job's good, its price and stock, or the town's
  * trouble. (The sim keeps no needs per person; the line comes from what the town's numbers say about that person's trade.)
  *
  * @param {{job: string, name: string}} person @param {object} town @param {object} snap @param {Object<string, string>} jobGood - job -> the good it makes

@@ -65,6 +65,7 @@ FAMILY_OF = {
     "slow-strings": "strings", "choir": "pad", "voice-oohs": "pad", "horn": "brass", "trumpet": "brass", "trombone": "brass", "oboe": "winds", "bassoon": "winds", "clarinet": "winds",
     "flute": "winds", "recorder": "winds", "pan-flute": "winds", "ocarina": "winds", "warm-pad": "pad", "bowed-pad": "pad", "halo-pad": "pad", "fiddle": "strings", "bagpipe": "winds",
     "steel-drums": "bells", "voice": "voice",
+    "harpsichord": "plucked", "xylophone": "bells", "dulcimer": "plucked", "church-organ": "winds", "reed-organ": "winds", "tremolo-strings": "strings", "synth-strings": "strings", "brass-section": "brass", "english-horn": "winds", "piccolo": "winds", "blown-bottle": "winds", "shakuhachi": "winds", "whistle": "winds", "new-age-pad": "pad", "space-voice": "pad", "sweep-pad": "pad", "crystal": "bells", "atmosphere": "pad", "echo-drops": "bells", "sitar": "plucked", "banjo": "plucked", "shamisen": "plucked", "koto": "plucked", "kalimba": "bells",
 }
 
 
@@ -104,6 +105,135 @@ def room_impulse(name, rate=SAMPLE_RATE, seed=1):
     ir[: int(room["predelay"] * rate)] = 0
     ir /= np.sqrt((ir ** 2).sum() / 2)
     return ir.astype(np.float32)
+
+
+FILTER_BLOCK = 0.01  # seconds per step of a moving filter: the cutoff changes every 10 ms (fast enough that a sweep is smooth, slow enough to stay cheap)
+FILTER_Q_ORDER = 2  # a gentle 12 dB/octave low-pass, like an analogue synth filter or a felt damper
+ECHO_FLOOR = 0.001  # the echo repeats stop when their level falls under -60 dB
+ECHO_TONE_HZ = 3500  # each repeat is low-passed here: a tape echo loses its top on every pass
+WOBBLE_DEPTH_MS_PER_UNIT = 3.0  # a track's `wobble` of 1 swings its pitch by about 3 ms of time warp (about 18 cents at 0.5 Hz): a worn cassette
+
+
+def cutoff_curve(points, frames, bpm, rate=SAMPLE_RATE):
+    """
+    Pure function. A cutoff frequency for every FILTER_BLOCK of a stem from automation points [[beat, hz], ...] (sorted by beat): linear in log frequency between points,
+    held before the first and after the last. A single number is a fixed cutoff.
+
+    Args:
+        points: a number (Hz) or a list of [beat, hz]
+        frames: samples in the stem
+        bpm: the song's tempo (beats to seconds)
+
+    Returns:
+        (blocks,) float array of Hz
+
+    Examples:
+        >>> cutoff_curve(800, 4800, 60).round().tolist()
+        [800.0, 800.0, 800.0, 800.0, 800.0, 800.0, 800.0, 800.0, 800.0, 800.0]
+        >>> c = cutoff_curve([[0, 400], [1, 1600]], 96000, 60)
+        >>> int(round(c[0])), int(round(c[50])), int(round(c[-1]))
+        (400, 800, 1600)
+    """
+    blocks = int(np.ceil(frames / (FILTER_BLOCK * rate)))
+    if isinstance(points, (int, float)):
+        return np.full(blocks, float(points))
+    t = (np.arange(blocks) * FILTER_BLOCK) * bpm / 60
+    beats = np.array([p[0] for p in points], float)
+    logs = np.log(np.array([p[1] for p in points], float))
+    return np.exp(np.interp(t, beats, logs))
+
+
+def moving_lowpass(x, curve, rate=SAMPLE_RATE):
+    """
+    Pure function. A low-pass filter whose cutoff follows `curve` (one Hz value per FILTER_BLOCK), the filter state carried across blocks so a sweep does not click.
+
+    Args:
+        x: (T, 2) float samples
+        curve: (blocks,) Hz
+
+    Returns:
+        (T, 2) float32
+
+    Examples:
+        >>> t = np.arange(48000) / 48000
+        >>> x = np.stack([np.sin(2 * np.pi * 5000 * t)] * 2, axis=1)
+        >>> bool(np.abs(moving_lowpass(x, np.full(100, 500.0))[24000:]).max() < 0.05)  # 5 kHz under a 500 Hz low-pass is gone
+        True
+    """
+    step = int(FILTER_BLOCK * rate)
+    out = np.empty_like(x, dtype=np.float32)
+    nyquist_safe = rate * 0.45
+    zi = None
+    for b, hz in enumerate(curve):
+        a, e = b * step, min(len(x), (b + 1) * step)
+        if a >= len(x):
+            break
+        sos = butter(FILTER_Q_ORDER, min(float(hz), nyquist_safe), "lowpass", fs=rate, output="sos")
+        if zi is None:
+            zi = np.zeros((sos.shape[0], 2, x.shape[1]))
+        y, zi = sosfilt(sos, x[a:e], axis=0, zi=zi)
+        out[a:e] = y
+    return out
+
+
+def echo(x, beats, feedback, bpm, rate=SAMPLE_RATE):
+    """
+    Pure function. A tempo-synced feedback echo (the wet signal only): repeats every `beats` beats, each `feedback` times the last and darker (ECHO_TONE_HZ), until under ECHO_FLOOR.
+    Repeats alternate a little left and right (a ping-pong of 0.3), so the echo opens the stereo field.
+
+    Args:
+        x: (T, 2) float samples (the send)
+        beats: delay time in beats (0.75 = a dotted eighth)
+        feedback: 0 .. 0.95, the level of each repeat relative to the one before
+        bpm: tempo
+
+    Returns:
+        (T, 2) float32, the same length (repeats past the end are dropped)
+
+    Examples:
+        >>> x = np.zeros((48000, 2)); x[0] = 1
+        >>> y = echo(x, 1, 0.5, 120)  # half a second at 120 BPM
+        >>> int(np.argmax(np.abs(y[:, 0]) > 0.1)), round(float(np.abs(y[24000]).sum()), 2) > 0
+        (24000, True)
+    """
+    if not 0 <= feedback < 0.95:
+        raise ValueError(f"echo feedback {feedback} is not in [0, 0.95) (1 or more would never die away)")
+    delay = int(round(beats * 60 / bpm * rate))
+    out = np.zeros_like(x, dtype=np.float32)
+    tone = butter(1, ECHO_TONE_HZ, "lowpass", fs=rate, output="sos")
+    repeat, level, k = x.astype(np.float32), 1.0, 0
+    while level > ECHO_FLOOR and (k + 1) * delay < len(x):
+        k += 1
+        repeat = sosfilt(tone, repeat, axis=0).astype(np.float32)
+        shifted = np.zeros_like(repeat)
+        shifted[k * delay:] = repeat[: len(x) - k * delay]
+        side = 0.3 if k % 2 else -0.3
+        out += shifted * level * np.array([1 - side, 1 + side], np.float32)
+        level *= feedback
+    return out
+
+
+def wobble(x, depth, rate=SAMPLE_RATE):
+    """
+    Pure function. A slow, uneven pitch drift for one stem (a worn tape or a detuned old keyboard): the signal read at a time that wanders by `depth` x WOBBLE_DEPTH_MS_PER_UNIT ms
+    (two slow sines, 0.5 and 0.21 Hz). The master's tape stage still adds its own small wow to the whole mix.
+
+    Args:
+        x: (T, 2) float samples
+        depth: 0 .. about 1
+
+    Returns:
+        (T, 2) float32
+
+    Examples:
+        >>> wobble(np.zeros((10, 2)), 0.5).shape
+        (10, 2)
+    """
+    n = len(x)
+    t = np.arange(n) / rate
+    warp = depth * WOBBLE_DEPTH_MS_PER_UNIT / 1000 * rate * (0.7 * np.sin(2 * np.pi * 0.5 * t) + 0.3 * np.sin(2 * np.pi * 0.21 * t + 1.3))
+    read = np.clip(np.arange(n) + warp, 0, n - 1)
+    return np.stack([np.interp(read, np.arange(n), x[:, c]) for c in range(x.shape[1])], axis=1).astype(np.float32)
 
 
 def equal_power_pan(x, pan):
@@ -237,18 +367,27 @@ def mix(plan):
     Query (reads the stem files). The mixed stereo signal (T, 2) of a plan, before the tape stage: dry stems and the room's return.
 
     Args:
-        plan: dict with stems [{file, instrument, pan, level, reverb}], optional voice {file, tracks: [{name, pan, level, reverb}]}, room, seconds
+        plan: dict with stems [{file, instrument, pan, level, reverb, filter?, wobble?, delay?}], optional voice {file, tracks: [{name, pan, level, reverb}]}, room, seconds, bpm.
+            filter: a low-pass cutoff in Hz or automation [[beat, hz], ...] (moving_lowpass); wobble: tape pitch drift 0..1 (wobble);
+            delay: {send, beats, feedback} a tempo echo whose return joins the dry mix and the room send (echo)
     """
     frames = int((plan["seconds"] + 12) * SAMPLE_RATE)
     dry, send = np.zeros((frames, 2), np.float32), np.zeros((frames, 2), np.float32)
-    entries = [(s["file"], s["instrument"], s["pan"], s["level"], s["reverb"]) for s in plan["stems"]]
+    entries = [(s["file"], s["instrument"], s["pan"], s["level"], s["reverb"], s) for s in plan["stems"]]
     if plan.get("voice"):
         first = plan["voice"]["tracks"][0]
-        entries.append((plan["voice"]["file"], "voice", first["pan"], first["level"], first["reverb"]))
-    for path, instrument, pan, level, reverb in entries:
+        entries.append((plan["voice"]["file"], "voice", first["pan"], first["level"], first["reverb"], {}))
+    for path, instrument, pan, level, reverb, fx in entries:
         board, family_level = stem_chain(instrument)
         x = board(read_stem(path, frames).T, SAMPLE_RATE).T
+        if fx.get("filter") is not None:
+            x = moving_lowpass(x, cutoff_curve(fx["filter"], len(x), plan["bpm"]))
+        if fx.get("wobble"):
+            x = wobble(x, fx["wobble"])
         x = equal_power_pan(x * 10 ** ((level + family_level) / 20), pan)
+        if fx.get("delay"):
+            d = fx["delay"]
+            x = x + echo(x * d["send"], d["beats"], d["feedback"], plan["bpm"])
         dry += x
         send += x * reverb
     ir_path = Path(plan["out"]).with_suffix(".ir.wav")

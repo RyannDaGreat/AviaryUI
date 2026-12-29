@@ -54,6 +54,7 @@ export const COMPOSITION_MAP = {
   strings: STRINGS, "slow-strings": STRINGS, choir: FM_PAD, "voice-oohs": FM_PAD, horn: BRASS, trumpet: BRASS, trombone: BRASS, oboe: WOODWIND, bassoon: WOODWIND,
   clarinet: WOODWIND, flute: WOODWIND, recorder: WOODWIND, "pan-flute": WOODWIND, ocarina: WOODWIND, "warm-pad": WARM_PAD, "bowed-pad": WARM_PAD, "halo-pad": FM_PAD,
   fiddle: STRINGS, bagpipe: ORGAN, "steel-drums": MALLET,
+  "harpsichord": PLUCK, "xylophone": MALLET, "dulcimer": PLUCK, "church-organ": ORGAN, "reed-organ": ORGAN, "tremolo-strings": STRINGS, "synth-strings": STRINGS, "brass-section": BRASS, "english-horn": WOODWIND, "piccolo": WOODWIND, "blown-bottle": WOODWIND, "shakuhachi": WOODWIND, "whistle": WOODWIND, "new-age-pad": FM_PAD, "space-voice": FM_PAD, "sweep-pad": WARM_PAD, "crystal": BELL, "atmosphere": FM_PAD, "echo-drops": BELL, "sitar": PLUCK, "banjo": PLUCK, "shamisen": PLUCK, "koto": PLUCK, "kalimba": TINE,
 };
 /** The look of a sung track (the same as the game's voice renderer, apps/voxel/tools/music/voice_stem.mjs VOICE_LOOK): formant shift, brightness, breath, vibrato depth (cents), portamento (s), gain. */
 const VOICE_LOOK = {formantShift: 2.5, brightness: 0.6, breath: 0.15, vibDepth: 30, port: 0.06, gain: 0.8};

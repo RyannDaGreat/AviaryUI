@@ -10,24 +10,48 @@
 import {AgeRuntime} from "../../ages/mech/base.js";
 import {SimClient} from "./simclient.js";
 import {FrontierHud} from "./hud.js";
-import {calendar, timeOfDay, nextDawn} from "./calendar.js";
+import {calendar, dateText, yearText, timeOfDay, nextDawn} from "./calendar.js";
 import {DEMO, foundedOf} from "./age.js";
-import {mindLine} from "./diagnose.js";
-import {worldPlan, withGravestones} from "./layout.js";
+import {thoughtOf, addLives} from "./thoughts.js";
+import {worldPlan, withGravestones, homeSig} from "./layout.js";
 import {LiveWorld} from "./live.js";
 import {Avatars} from "./life.js";
-import {townSignLines, stockSignLines, priceRatios, speechOf} from "./diagnose.js";
+import {townSignLines, stockSignLines, priceRatios} from "./diagnose.js";
 import {boardLines} from "./paint.js";
 import {JOB_GOOD} from "./goods.js";
 import {Player} from "./player.js";
+import {graveItems} from "./graves.js";
 import {Bandits, campStory, banditLine} from "./camps.js";
-import {Caravans} from "./caravans.js";
+import {Wayfarers} from "./wayfarers.js";
+import {RoadCrews} from "./roadcrews.js";
 import {Chat} from "./chat.js";
 import {FrontierPanel} from "./panel.js";
+import {GOD_TOOLS, aimText} from "./godtools.js";
+import {StoryDesk} from "./storydesk.js";
+import {Mender} from "./mend.js";
 import {squareSpots, spotY, pileHeight, GROUND_Y} from "./paint.js";
+import {DAY_SECONDS} from "../../weather/model.js";
+import {fishSite} from "./sites.js";
+import {FishLife} from "./fishlife.js";
+import {fieldItems} from "./fieldpaint.js";
+import {GoodsShow} from "./goodsshow.js";
+import {FarmFx} from "./farmfx.js";
+import {WorkView} from "./workview.js";
 
 /** Longest animation step (seconds): the quickest stroke (mining, 0.9 s a swing) must still show four frames, or a big step skips it and the tool jumps instead of moving. */
 const ANIM_STEP_MAX = 0.25;
+/** Seconds between looks at the standing buildings for real block loss (mend.js); the look skips lots the world has not drawn and runs only when no repaint is queued. Invented, not approved by owner. */
+const MEND_SCAN_SECONDS = 1;
+/** Days in a year when the sim has not spoken yet (v3..v7 all have 12). */
+const FALLBACK_DAYS_PER_YEAR = 12;
+/** No weather: what a look at it gives while the game's weather is off. */
+const DRY = {rain: 0, snow: 0};
+// Play-god weather (spawnWeather): the game's kind word each spell forces, and how many game days it lasts. Invented, not approved by owner.
+const SPELL_KINDS = {rain: "rain", blizzard: "blizzard", hurricane: "heavy"}; // the game has no hurricane: it is a long heavy-rain spell
+const SPELL_DAYS = {rain: 0.5, blizzard: 0.5, hurricane: 1.5};
+const STORM_DISC = 600; // blocks round a plains town where the game lets the sim's tornado stand: wide enough for a funnel to be seen for its WORTH_SEEING seconds (storms.js). Invented, not approved by owner.
+const FUNNEL_FROM_YAW = Math.PI / 3; // the heading a staged funnel comes from (any one will do; fixed so the same event looks the same). Invented, not approved by owner.
+const HAZARD_KINDS = ["tornado", "storm"]; // go through the sim's own hazard path, in the biome the sim allows
 
 export class FrontierRuntime extends AgeRuntime {
   /** @param {object} game */
@@ -39,16 +63,26 @@ export class FrontierRuntime extends AgeRuntime {
     this.simId = this.base.sim;
     this.signs = new Map(); // "x,y,z" of every sign and board of every town -> {town id, tab the panel opens on} (useBlock)
     for (const t of this.base.towns) { const s = squareSpots(t, Object.keys(t.stock)); for (const [at, tab] of [[s.sign, "town"], [s.board, "board"], ...s.piles.map(p => [p.sign, "store"])]) this.signs.set(spotY(at, GROUND_Y + 1).join(","), {town: t.id, tab}); }
-    this.hud = new FrontierHud(game, {onPanel: () => this.togglePanel()});
+    this.hud = new FrontierHud(game);
     this.ground = game.world.terrain.frontierGround;
     this.goods = Object.keys(this.base.towns[0].stock); this.plan = this.base; this.planSig = null;
+    this.siteCache = new Map(); // town id -> outdoor sites (sites.js), found once: the ground does not change
     this.live = new LiveWorld(game, this.ground, this.goods, this.base, foundedOf(location.search));
+    this.farm = new FarmFx(this); // the day's field work acted out cell by cell (farmfx.js)
+    this.work = new WorkView(this); // the woods and workings follow the sim's amounts (workview.js)
     this.avatars = new Avatars(this);
+    this.mender = new Mender(this); // real block loss in a building becomes sim damage; mended blocks come back (mend.js)
+    this.fishLife = new FishLife(this); this.goodsShow = new GoodsShow(this);
     this.bandits = new Bandits(this);
-    this.caravans = new Caravans(this);
+    this.wayfarers = new Wayfarers(this);
+    this.roadcrews = new RoadCrews(this);
+    this.live.onRoadDamaged = (ri, si) => this.roadDamaged(ri, si);
     this.chat = new Chat(this);
     this.panel = new FrontierPanel(this);
-    this.clock = 0; this.asked = 0; this.speed = 1; this.state = null; this.ready = false; this.events = []; this.presimMs = null;
+    this.story = new StoryDesk(this); // what the story UI (ui/FrontierDock.svelte) reads: town cards, stories
+    this.clock = 0; this.asked = 0; this.speed = 1; this.state = null; this.ready = false; this.events = []; this.lives = new Map(); this.presimMs = null;
+    this.armed = null; // the Play god tool (godtools.js) the next right click uses, or null
+    this.sites = new Map(); this.lastForced = null; this.forcedSince = 0;
     this.sim = new SimClient({
       onProgress: (year, years) => this.hud.progress(year, years),
       onState: s => this.take(s),
@@ -57,7 +91,7 @@ export class FrontierRuntime extends AgeRuntime {
     this.sim.start(this.simId, DEMO.seed, DEMO.years).then(s => {
       this.presimMs = s.presimMs;
       this.check(s.snap);
-      this.ready = true; this.hud.ready();
+      this.ready = true; this.hud.ready(); this.g.emit("frontier-ui", true);
       console.log(`frontier: sim ${this.simId}, pre-sim of ${DEMO.years} years took ${Math.round(s.presimMs)} ms`);
     });
     this.onSleep = () => { this.clock = nextDawn(this.clock); this.say("You sleep until the next dawn"); };
@@ -74,12 +108,18 @@ export class FrontierRuntime extends AgeRuntime {
   take(s) {
     s.snap.towns = withGravestones(s.snap.towns, this.base.towns); // before anyone indexes towns by id
     this.state = s;
-    this.events.push(...s.events);
+    for (const e of s.events) this.events.push(e); // not push(...s.events): a long jump brings more events than the call stack can take as arguments
+    if (s.lives) this.lives = s.lives; else addLives(this.lives, s.events); // the first state brings every person's story so far
     this.plan = worldPlan(s.snap);
-    const sig = JSON.stringify([this.plan.towns.map(t => [t.id, t.lots.map(l => l.kind), t.wall, t.wallUnderway, Object.values(t.stock).map(pileHeight)]), this.plan.roads.map(r => r.segs.map(g => g.built).join(""))]);
+    if (this.ready) for (const e of s.events) if (e.kind === "hazard") { try { this.showHazard(e); } catch (err) { console.error("frontier: no funnel for " + e.text + ": " + err.message); } } // reported, and the town's update goes on: the game's storm rule may say no room // only the hazards that happen while the player watches (not the 100 pre-simmed years)
+    const sig = JSON.stringify([this.plan.towns.map(t => [t.id, t.lots.map(l => l.kind + (l.home ? homeSig(l.home) : "")), t.wall, t.wallUnderway, t.wallPct, Object.values(t.stock).map(pileHeight)]), this.plan.roads.map(r => r.segs.map(g => g.built).join(""))]);
     if (sig !== this.planSig) { this.planSig = sig; this.avatars.planChanged(); this.live.setPlan(this.plan); }
+    if (s.events.some(e => e.kind === "died") || !this.gravesDrawn) { this.gravesDrawn = true; this.live.setGraves(graveItems(this.plan, this.events, this.ground)); } // a headstone for every death the sim logged
+    this.work.take(s.snap);
+    this.live.setFields(fieldItems(this.plan, s.snap, s.people, this.farm.overridesFor(s.snap.day))); // the crop cycle of every field for this sim day (farming.js, fieldpaint.js)
     this.bandits.setSnapshot(s.snap, this.live);
-    this.caravans.take(s.events, s.snap);
+    this.wayfarers.take(s);
+    this.roadcrews.take(s);
     this.live.setSigns(this.plan, t => this.signTexts(t, s.snap));
   }
 
@@ -90,17 +130,25 @@ export class FrontierRuntime extends AgeRuntime {
       piles: Object.fromEntries(this.goods.map(g => [g, stockSignLines(g, t.stock[g], t.price[g], ratio[g])]))};
   }
 
+  /** Query. The outdoor work sites of a town (sites.js), found in the ground once and kept. @param {{id: number, cx: number, cz: number}} town @returns {{fish: object|null}} */
+  sitesOf(town) {
+    if (!this.siteCache.has(town.id)) this.siteCache.set(town.id, {fish: fishSite(town, this.ground), wood: this.work.woodSite(town.id)});
+    return this.siteCache.get(town.id);
+  }
+
   /** Query. What a resident of the Frontier says when spoken to (null when the creature is not one of ours). */
   speech(mob) {
     const f = mob.frontier, snap = this.state?.snap;
     if (!f || !snap) return null;
     const person = this.state.people[f.town]?.find(p => p.id === f.id);
-    return person ? {name: person.name, job: person.job, line: speechOf(person, snap.towns[f.town], snap, JOB_GOOD), heard: this.avatars.entries.get(f.id)?.heard ?? null, doing: mob.doing, mind: mindLine(person, this.events)} : null;
+    return person ? {name: person.name, job: person.job, line: thoughtOf(person, {town: snap.towns[f.town], snap, events: this.events, jobGood: JOB_GOOD, lives: this.lives, folk: this.state.people[f.town], doing: mob.doing}), heard: this.avatars.entries.get(f.id)?.heard ?? null, doing: mob.doing} : null;
   }
 
   /** Command. Right click on a block: a sign or board of a town opens its panel. Returns whether it did. */
   useBlock(t, held, sneaking) {
     const sign = t ? this.signs.get(`${t.x},${t.y},${t.z}`) : undefined;
+    if (this.armedTool()?.aim === "block" && t) { this.useGod(this.armedTool(), t); return true; }
+    if (!sign && t && this.ready && held?.kind !== "block" && this.story.pickBuilding(t.x, t.z, t.id)) return true; // an empty hand on a house or workshop wall: its card, with the reason for each way it is built (housecard.js)
     if (!sign || (sneaking && held) || !this.ready) return false;
     this.g.emit("frontier-town", sign);
     return true;
@@ -118,10 +166,43 @@ export class FrontierRuntime extends AgeRuntime {
       this.g.say(story ?? "A bandit of a camp whose beginning the sim did not record.");
       return true;
     }
+    const card = this.wayfarers.cardOf(mob) ?? this.roadcrews.cardOf(mob); // a traveller on the road: who, from where to where, carrying what, why
+    if (card) { this.g.say(`${card.lines[0]}. ${card.lines.slice(1).join(" ")}`); return true; }
+    if (this.armedTool()?.aim === "person" && mob.frontier) { this.useGod(this.armedTool(), mob); return true; }
+    if (mob.frontier && this.state) { this.g.emit("frontier-person", {id: mob.frontier.id, mob}); return true; } // the resident's menu: story, what they do, follow, eyes, family, talk (ui/FrontierPerson.svelte)
+    return this.speakTo(mob);
+  }
+
+  /** Command. A plain click (left button) on a creature: a resident's card goes up (storydesk.js pick). Returns whether it was one of ours, so the click does not strike them. @param {object} mob */
+  pick(mob) { return !!this.state && !this.armedTool() && this.story.pick(mob); }
+
+  /** Command. A resident says their line (the menu's Talk): what their town's numbers say, and what they heard lately from someone else (chat.js). Returns whether it was one of ours. @param {object} mob */
+  speakTo(mob) {
     const s = this.speech(mob);
     if (!s) return false;
-    this.g.say(`${s.name}, ${s.job}: "${s.line}"${s.heard ? ` ${s.heard.from} told them: "${s.heard.text}"` : ""}${s.mind ? ` On my mind: ${s.mind}` : ""}`);
+    this.g.say(`${s.name}, ${s.job}: "${s.line}"${s.heard ? ` ${s.heard.from} told them: "${s.heard.text}"` : ""}`);
     return true;
+  }
+
+  /** Query. The armed Play god tool, or undefined. */
+  armedTool() { return GOD_TOOLS.find(t => t.id === this.armed); }
+
+  /** Query. The Play god tools as the time control shows them: id, label, icon, why not (or null) and whether armed. */
+  godList() { return GOD_TOOLS.map(t => ({id: t.id, label: t.label, icon: t.icon, hint: t.hint, reason: t.reason(this), armed: this.armed === t.id})); }
+
+  /** Command. The player picked a tool: one that needs no aim acts now; the others are armed (or put down when already armed). Throws for an unavailable tool. @param {string} id */
+  pickGod(id) {
+    const tool = GOD_TOOLS.find(t => t.id === id), reason = tool.reason(this);
+    if (reason) throw new Error(`${tool.label}: ${reason}`);
+    if (tool.aim === "none") { this.useGod(tool, null); return; }
+    this.armed = this.armed === id ? null : id;
+    this.g.say(this.armed ? aimText(tool) : `${tool.label} put down.`);
+  }
+
+  /** Command. Uses a tool on a target and tells the player the outcome; a failure is told and logged (never silent). */
+  async useGod(tool, target) {
+    try { this.g.say(await tool.use(this, target)); }
+    catch (e) { this.g.say(`${tool.label} did not work: ${e.message.split("\n")[0].replace(/^(Error: )+/, "")}`); console.error("frontier play god:", e); }
   }
 
   /** Command. Opens or closes the debug panel (panel.js). */
@@ -144,6 +225,59 @@ export class FrontierRuntime extends AgeRuntime {
     this.clock += days; this.asked += days; this.sim.step(days);
   }
 
+  /** Query. How far through the Frontier's year it is, 0..1 (0 = first day of spring; the pre-sim is whole years), for the game's season clock (seasonclock.js): winter snows, spring and autumn are wetter. */
+  /**
+   * Command. Play-god weather: forces a spell of "rain", "blizzard" or "hurricane" (a long heavy-rain spell) over the whole world (the game's forced kind is world-wide, so x and z only
+   * pick the town for hazards), or sends a "tornado"/"storm" hazard at the town nearest (x, z) through the sim's own hazard command (which throws outside the biome that allows it).
+   * Residents answer from the same weather the sky shows (weatherAt), or from the sim's hazard event (alarmOf). The spell ends after SPELL_DAYS game days.
+   * @param {string} kind - rain | blizzard | hurricane | tornado | storm
+   * @param {number} x @param {number} z - world position; the nearest town takes a hazard
+   * @returns {Promise<any>|void}
+   */
+  spawnWeather(kind, x, z) {
+    if (HAZARD_KINDS.includes(kind)) {
+      const town = this.plan.towns.reduce((a, b) => Math.hypot(a.cx - x, a.cz - z) <= Math.hypot(b.cx - x, b.cz - z) ? a : b);
+      return this.sim.command({kind: "hazard", hazard: kind, town: town.id}); // the funnel follows from the sim's hazard event (showHazard in take)
+    }
+    if (!(kind in SPELL_KINDS)) throw new Error("spawnWeather: unknown kind \"" + kind + "\" (use " + [...Object.keys(SPELL_KINDS), ...HAZARD_KINDS].join(", ") + ")");
+    this.g.weather.set(SPELL_KINDS[kind]);
+    this.spellEnds = this.clock + SPELL_DAYS[kind];
+  }
+
+  /**
+   * Command. Shows a sim tornado as the game's own funnel passing the town the sim says it hit (one source of truth: the sim's hazard event). The game keeps severe storms in storm country, so this
+   * throws (the sim only allows tornadoes in plains towns) when the world under the town is not. A storm hazard has no sky of its own: the rain of the weather already runs.
+   * @param {{kind: string, town: number, data?: {hazard?: string}}} event - a sim "hazard" event
+   */
+  showHazard(event) {
+    if (event.data?.hazard !== "tornado") return;
+    const town = this.plan.towns.find(t => t.id === event.town);
+    this.g.weather.stormCountry = this.stormCountryAt;
+    this.g.weather.storms.stageAt("tornado", town.cx, town.cz, FUNNEL_FROM_YAW);
+  }
+
+  /**
+   * Query. Whether a point is where the sim lets a tornado happen: near one of the plains towns (the sim only sends tornadoes to plains towns). The game's storm rule reads it (Weather.stormCountry).
+   * @param {number} x @param {number} z @returns {boolean}
+   */
+  stormCountryAt = (x, z) => this.plan.towns.some(p => this.state.snap.towns[p.id].biome === "plains" && Math.hypot(p.cx - x, p.cz - z) < STORM_DISC);
+
+  seasonPhase() { return (this.clock / (this.state?.snap.daysPerYear ?? FALLBACK_DAYS_PER_YEAR)) % 1; }
+
+  /**
+   * Query. The weather fields (rain, snow, ...) at a town at a clock time, from the game's own weather model: the weather's clock is this runtime's clock (update), so any time, past or future, can be asked and
+   * the answer is the same at every speed. A forced kind (/weather, a Play-god tool) holds from the moment it was forced. Dry when weather is off.
+   * @param {{id: number, cx: number, cz: number}} town @param {number} clock - game days since the world opened @returns {{rain: number, snow: number}}
+   */
+  weatherAt(town, clock) {
+    const w = this.g.weather;
+    if (!w?.active || this.weatherT0 === undefined) return DRY;
+    const key = `${town.id}|${Math.floor(this.clock)}`;
+    if (!this.sites.has(key)) { this.sites.set(key, w.siteAt(town.cx, town.cz, null)); if (this.sites.size > this.plan.towns.length * 4) this.sites.delete(this.sites.keys().next().value); } // 4 days of sites kept: a memo, not a limit on anything shown
+    const site = this.sites.get(key);
+    return w.forced ? (clock >= this.forcedSince ? w.fieldsAt(town.cx, town.cz, site) : DRY) : w.model.sample(town.cx, town.cz, {t: this.weatherT0 + clock * DAY_SECONDS, tod: timeOfDay(clock)}, site);
+  }
+
   /** Query. The sim day the clock is at (whole days). */
   get day() { return (this.state?.snap.day ?? DEMO.years * 12); }
 
@@ -153,14 +287,21 @@ export class FrontierRuntime extends AgeRuntime {
     return {town, inside: out <= 0, out};
   }
 
-  /** Query. The two corner panel lines. */
+  /** Query. The corner panel line (the town the player is in; the date and speed are the time control's, timeView). */
   lines() {
     const s = this.state?.snap;
-    if (!s) return {date: "", where: ""};
-    const cal = calendar(s.day, s.daysPerYear), {town, inside, out} = this.townHere(), t = s.towns[town.id];
-    const x = this.speed === 0 ? "paused" : `x${this.speed}`;
-    return {date: `Year ${cal.year}, ${cal.season} day ${cal.dayOfYear} (${x})`,
-      where: inside ? `${t.name}: ${t.stage}, ${t.pop} people` : `On the road, ${Math.round(out)} blocks from ${t.name}`};
+    if (!s) return {where: ""};
+    const {town, inside, out} = this.townHere(), t = s.towns[town.id];
+    return {where: inside ? `${t.name}: ${t.stage}, ${t.pop} people` : `On the road, ${Math.round(out)} blocks from ${t.name}`};
+  }
+
+  /**
+   * Query. What the time control (ui/FrontierTime.svelte) shows: the date, the speed and whether the sim is ready; null while the sim has not opened.
+   * @returns {{date: string, speed: string, paused: boolean, rate: number, year: string, god: object[]}|null}
+   */
+  timeView() {
+    const s = this.state?.snap;
+    return s ? {...dateText(calendar(s.day, s.daysPerYear), this.speed), paused: this.speed === 0, rate: this.speed, year: yearText(this.speed, s.daysPerYear, this.g.ages.daySeconds), god: this.godList()} : null;
   }
 
   /** Command. Advances the clock by game time and asks the worker for the whole days that passed. */
@@ -168,15 +309,33 @@ export class FrontierRuntime extends AgeRuntime {
     this.tickTimers(dt);
     if (!this.ready) return;
     this.clock += dt * this.speed / this.g.ages.daySeconds;
+    if (this.g.weather.forced !== this.lastForced) { this.lastForced = this.g.weather.forced; this.forcedSince = this.clock; } // when a weather was forced, so residents answer from then, not from the look-back
+    if (this.g.weather.running) { this.weatherT0 ??= this.g.weather.t - this.clock * DAY_SECONDS; this.g.weather.t = this.weatherT0 + this.clock * DAY_SECONDS; } // the weather runs on the world's clock, so a jump or a faster clock carries it along
+    if (this.spellEnds !== undefined && this.clock >= this.spellEnds) { this.spellEnds = undefined; this.g.weather.set("auto"); }
     const due = Math.floor(this.clock) - this.asked; // whole days the worker has not been asked for yet
     if (due > 0) { this.asked += due; this.sim.step(due); }
     this.avatars.update(dt);
+    this.fishLife.update(dt); this.goodsShow.update(dt); this.work.update(dt);
     this.bandits.update();
-    this.caravans.update(dt);
+    this.wayfarers.update(dt);
+    this.roadcrews.update(dt);
     this.chat.update(dt);
     this.live.update();
+    this.mendT = (this.mendT ?? 0) + dt;
+    if (this.mendT >= MEND_SCAN_SECONDS && this.state) { this.mendT = 0; this.mender.scan(this.plan, this.state.snap).catch(e => { throw e; }); } // rethrown: a failed scan is an unhandled rejection, never silent
     this.hud.update(dt, this.lines());
     this.panel.update(dt);
+    this.story.update(dt);
+  }
+
+  /**
+   * Command. Real blocks of a built road stretch were dug up or blown away (live.js blockChanged): tells the sim, which sets the stretch back to unbuilt, and its own road building lays it again
+   * (the road crew then lays the missing blocks as that work goes). Nobody in the sim decides this; it is the road project seeing an unbuilt stretch.
+   * @param {number} ri - plan road index @param {number} si - stretch index
+   */
+  roadDamaged(ri, si) {
+    const base = this.base.roads[ri], edge = this.state.snap.edges.find(e => e.a === base.a && e.b === base.b);
+    this.sim.command({kind: "damage_road", edge: edge.id, segments: [si]}).catch(err => console.error("frontier damage_road:", err));
   }
 
   /** Query. Time of day the sky follows (the Age manager reads it each step). */
@@ -184,7 +343,8 @@ export class FrontierRuntime extends AgeRuntime {
 
   /** Command. Stops the worker and removes the panel. */
   dispose() {
-    this.avatars.clear(); this.bandits.clear(); this.caravans.clear(); this.chat.dispose(); this.sim.dispose(); this.hud.dispose(); this.panel.dispose();
+    this.avatars.clear(); this.work.dispose(); this.fishLife.clear(); this.goodsShow.clear(); this.bandits.clear(); this.wayfarers.clear(); this.roadcrews.clear(); this.chat.dispose(); this.sim.dispose(); this.hud.dispose(); this.panel.dispose(); this.story.dispose();
+    this.g.emit("frontier-ui", false);
     this.g.listeners.sleep = this.g.listeners.sleep.filter(f => f !== this.onSleep);
   }
 }
