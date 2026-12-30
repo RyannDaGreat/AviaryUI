@@ -19,7 +19,7 @@ import * as THREE from "three";
 import {findPath} from "./pathfind.js";
 import {roundTimeline, roundAt, ROUND_WALK_SPEED} from "./rounds.js";
 import {atWork} from "./roadwork.js";
-import {squareSpots, GROUND_Y} from "./paint.js";
+import {squareSpots, levelOf, standLevel} from "./paint.js";
 import {workerAppearance} from "./life.js";
 import {classOf} from "./ages.js";
 import {LIFT_SECONDS, SET_SECONDS, SET_CONTACT} from "./mendacts.js";
@@ -38,8 +38,8 @@ const STAND_RADIUS = 6, PILE_STAND_RADIUS = 2;
 const JOBS_EVERY = 0.25;
 /** The block in the arms: edge (blocks), and where it is held (body part, offset) so it rests against the belly. */
 const UNIT_SIZE = 0.34, UNIT_AT = {part: "body", at: [0, 0.08, -0.55]};
-/** Blocks over the ground the hammer lies at on the stack (the plinth is one block, the stack's models stand on it), and the length of a typical walk (blocks) when a trip is planned ahead. */
-const HAMMER_Y = GROUND_Y + 2.45, TYPICAL_WALK = 20;
+/** Blocks over the square's ground the hammer lies at on the stack (the plinth is one block, the stack's models stand on it), and the length of a typical walk (blocks) when a trip is planned ahead. */
+const HAMMER_OVER_GROUND = 2.45, TYPICAL_WALK = 20;
 /** Volume of the tap when a block is pulled out of a wall (the hammer's blow when one is set is louder). */
 const PULL_VOLUME = 0.3;
 /** Roles of the steps of a trip (what the builder does there): a block to be set is fetched from the stack then set; a block to go is pulled out then put down on the stack. */
@@ -108,7 +108,7 @@ export class SiteCrews {
   /** Query. A cell beside a block the builder can stand on, [x, z]: the town's open ground with air at the feet and head. */
   standFor(job, [x, , z]) {
     const rt = this.rt, town = rt.plan.towns.find(t => t.id === job.townId), open = rt.avatars.openOf(town), w = rt.g.world;
-    return standNear(open, (cx, cz) => { const y = rt.ground.heightAt(cx, cz) + 1; return w.getBlock(cx, y, cz) === 0 && w.getBlock(cx, y + 1, cz) === 0; }, [x + 0.5, z + 0.5], STAND_RADIUS);
+    return standNear(open, (cx, cz) => { const y = standLevel(town, rt.ground, cx, cz) + 1; return w.getBlock(cx, y, cz) === 0 && w.getBlock(cx, y + 1, cz) === 0; }, [x + 0.5, z + 0.5], STAND_RADIUS);
   }
 
   /** Query. The stack on the square of the good a block is made of: {at: the stack's cell centre, stand: where to stand to lift from it, good}; null when the town has none. */
@@ -127,13 +127,13 @@ export class SiteCrews {
     const rt = this.rt, town = rt.plan.towns.find(t => t.id === job.townId), tod = rt.timeOfDay();
     const members = people.map(person => {
       const at = rt.avatars.placeAt(rt.avatars.entry(person, town), tod);
-      const mob = this.g.mobs.spawn("gnome", at.x, GROUND_Y + 1, at.z, {home: [0, 0], spawnKey: `frontier:mend:${job.key}:${person.id}`, ages: ["adult"], appearance: workerAppearance("builder", String(person.id), ["adult"])});
+      const mob = this.g.mobs.spawn("gnome", at.x, standLevel(town, rt.ground, at.x, at.z) + 1, at.z, {home: [0, 0], spawnKey: `frontier:mend:${job.key}:${person.id}`, ages: ["adult"], appearance: workerAppearance("builder", String(person.id), ["adult"])});
       mob.puppet = true; mob.job = null; mob.health = 1e9; mob.gnomeName = person.name; mob.frontier = {town: job.townId, id: person.id}; mob.frontierCrew = {id: person.id, key: job.key, town: job.townId, mend: true};
       return {person, mob, pos: [at.x, at.z], trip: null, hasHammer: false};
     });
     const pile = this.pileFor(job, first), hammer = boxGroup(PROPS.bighammer, new THREE.MeshBasicMaterial({vertexColors: true}));
-    hammer.position.set(pile.at[0], HAMMER_Y, pile.at[1]); hammer.rotation.z = Math.PI / 2; this.g.renderer.scene.add(hammer); // lies on the stack until a builder lifts it
-    const crew = {members, hammer, job};
+    hammer.position.set(pile.at[0], levelOf(town) + HAMMER_OVER_GROUND, pile.at[1]); hammer.rotation.z = Math.PI / 2; this.g.renderer.scene.add(hammer); // lies on the stack until a builder lifts it
+    const crew = {members, hammer, job, town};
     this.crews.set(job.key, crew);
     return crew;
   }
@@ -177,7 +177,7 @@ export class SiteCrews {
     const surplus = () => allowed - job.placed() - crew.members.filter(m => m.trip).length - backlog;
     if (surplus() > 0) {
       if (job.ordered) this.cancelTrips(crew, job);
-      this.laySome(job, job.ordered ? job.remaining() : missing.filter(b => !crew.members.some(m => m.trip?.cell === b)), surplus());
+      this.laySome(job, (job.ordered ? job.remaining() : missing).filter(b => !crew.members.some(m => m.trip?.cell === b)), surplus());
     }
     const carrying = crew.members.filter(m => m.trip), queue = job.remaining().filter(b => !carrying.some(m => m.trip.cell === b)), free = crew.members.filter(m => !m.trip);
     const shareAhead = job.share(people.length, Math.min(1, dayFrac + this.tripDays()), dayFrac);
@@ -186,14 +186,21 @@ export class SiteCrews {
     for (const m of crew.members) this.move(crew, job, m, step);
   }
 
-  /** Command. Puts the builders' trips down (their blocks go back on the stack) except those that have already pulled a block out of the wall. */
+  /**
+   * Command. Puts the builders' trips down except those that have already lifted a block (a block pulled out of the wall, or one carried from the stack: they finish, or the builder would walk
+   * to the stack and be sent back each time the labour runs ahead, and never set a block). A builder whose trip is put down stays where they are: the next trip starts from there.
+   */
   cancelTrips(crew, job) {
     for (const m of crew.members) {
-      const tr = m.trip;
-      if (!tr || (tr.take && tr.lifted)) continue;
-      if (!tr.take && tr.lifted && !tr.struck) this.rt.goodsShow.lend(job.townId, tr.good, -1);
-      m.trip = null;
+      if (!m.trip || m.trip.lifted) continue;
+      this.dropTrip(m);
     }
+  }
+
+  /** Command. Ends a trip that has not lifted a block: the builder stays where the trip had them (the next trip starts from there, not from where the last trip began). */
+  dropTrip(m) {
+    m.pos = [m.mob.body.x, m.mob.body.z];
+    m.trip = null;
   }
 
   /** Query. A typical trip's length in sim days (a long walk each way and the lift and set), so a trip starts early enough to end when the labour has paid for its block. */
@@ -214,11 +221,11 @@ export class SiteCrews {
    */
   move(crew, job, m, step) {
     const mob = m.mob, acts = this.rt.avatars.acts, tr = m.trip;
-    if (tr && this.stale(job, tr)) { if (!tr.take && tr.lifted && !tr.struck) this.rt.goodsShow.lend(job.townId, tr.good, -1); m.trip = null; } // its op was done by something else: the block goes back on the stack
+    if (tr && this.stale(job, tr)) { if (!tr.take && tr.lifted && !tr.struck) this.rt.goodsShow.lend(job.townId, tr.good, -1); this.dropTrip(m); } // its op was done by something else: the block goes back on the stack
     if (!m.trip) { this.idle(m, acts, step); return; }
     tr.t += step;
     const r = roundAt(tr.timeline, tr.t), role = r.step?.role;
-    this.stand(m, r, step);
+    this.stand(crew.town, m, r, step);
     if (role === ROLE.set) {
       acts.pose(mob, "set", r.t);
       if (!tr.struck && r.t >= SET_CONTACT * SET_SECONDS) { if (job.canPut(tr.cell)) this.strike(job, m); else tr.t -= step; }
@@ -271,10 +278,10 @@ export class SiteCrews {
     this.hammerInHand(mob, m.hasHammer);
   }
 
-  /** Command. Puts a creature where the trip has it: on the ground at (x, z), facing the way it walks, with the words for what it is doing. */
-  stand(m, r, step) {
+  /** Command. Puts a creature where the trip has it: on the ground at (x, z) (the lot's own level on the varied land: paint.js standLevel), facing the way it walks, with the words for what it is doing. @param {object} town - the plan town of the job */
+  stand(town, m, r, step) {
     const mob = m.mob;
-    mob.body.x = r.x; mob.body.z = r.z; mob.body.y = this.rt.ground.heightAt(Math.floor(r.x), Math.floor(r.z)) + 1; mob.yaw = Math.atan2(-r.dx, -r.dz);
+    mob.body.x = r.x; mob.body.z = r.z; mob.body.y = standLevel(town, this.rt.ground, r.x, r.z) + 1; mob.yaw = Math.atan2(-r.dx, -r.dz);
     mob.state = r.moving ? "wander" : "idle";
     const take = m.trip?.take;
     mob.doing = r.act === "set" ? "is setting a block with the hammer" : r.act === "lift" ? (take ? "is taking a block out" : "is lifting a block from the stack") : r.carry ? (take ? "is carrying a block back to the stack" : "is carrying a block to the hole") : take ? "is going to the block to take it out" : "is going to the stack for a block";

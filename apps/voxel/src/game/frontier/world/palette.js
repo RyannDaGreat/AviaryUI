@@ -62,15 +62,18 @@ export const FUNCTION_REASONS = {
     {choice: "Widest house on the street", why: "it holds the most people at once"},
     {choice: "Tables, a hearth kitchen and a store inside", why: "people with no house of their own eat here, and anyone with coin: the food is cooked at the hearth in the back wall, kept on the pantry counter beside it, and the drink in the barrels along the wall"},
     {choice: "Covered veranda along the front", why: "customers wait and drink outside in fine weather, and the strip of roof keeps rain off them and the barrels"},
+    {choice: "Lanterns under the veranda and a high sign", why: "a board over the veranda roof is seen from the end of the lane, and the lanterns tell a stranger arriving at dusk where there is a fire and a bed"},
   ],
   "venue:hall": [
     {choice: "Stone, tallest building, with a bell", why: "the hall calls the town together, so it is heard and seen from everywhere"},
     {choice: "Long tables and a kitchen hearth inside", why: "the town meets and eats here together, so the hall is a room of long tables with a hearth and a pantry in the back corner to cook for everyone who sits"},
     {choice: "Open stone belfry on the ridge", why: "the bell hangs in the open, between four stone posts above the roof, so its sound carries over every roof in the town"},
     {choice: "Banner posts at the door", why: "the town's business is done here, and the banners tell strangers whose town it is"},
+    {choice: "Fired clay tile roof and a spire with a lantern", why: "the town pays for the same fired clay tile its wealthiest households buy, on the one roof that must outlast the rest, and the lantern on the spire is the highest light in the town"},
   ],
   library: [
     {choice: "Stone walls", why: "books must not burn"},
+    {choice: "Slate roof, tall and narrow", why: "slate splits from the same stone as the walls, and a narrow body under a high roof lets daylight in through tall windows on both long sides, so it stands out in a street of low houses"},
     {choice: "Tall windows between shelves", why: "readers need daylight and the shelves must not be near a flame"},
     {choice: "Stone pillars and a beam at the door", why: "readers wait at the door out of the rain, and the columns tell a stranger this is a public building, not a house"},
   ],

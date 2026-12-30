@@ -41,7 +41,7 @@ for (const [sim, plan] of Object.entries(LAND_PLANS)) {
       for (const [k, id] of flat) if (lifted.get(k) !== id) { fail(`${sim} ${town.name} lot ${lot.kind} at ${k}: flat+lift ${id}, lot ${lifted.get(k)}`); break; }
     }
     for (const lane of town.lanes ?? []) for (const [x, z] of laneCells(lane, lane.from, lane.to)) {
-      const inSquare = x >= town.square[0] && x <= town.square[2] && z >= town.square[1] && z <= town.square[3], want = inSquare ? town.y : ground.heightAt(x, z);
+      const inSquare = x >= town.square[0] && x <= town.square[2] && z >= town.square[1] && z <= town.square[3], want = inSquare ? town.y : ground.waterAt(x, z) ? ground.waterY(x, z) /* a lane over water is a plank walk at the water's level */ : ground.heightAt(x, z);
       if (cells.get(`${x},${want},${z}`) === undefined) fail(`${sim} ${town.name} lane cell ${x},${z} not at y ${want}`);
     }
     const laneSet = laneSetOf(town);

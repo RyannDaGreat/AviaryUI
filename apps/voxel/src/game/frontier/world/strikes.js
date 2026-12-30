@@ -6,6 +6,7 @@
  * Every number below not taken from the game is invented and not approved by the owner.
  */
 import {shoulderAt} from "../../people/limbs.js";
+import {SCYTHE_TILT} from "./rigacts.js";
 
 /** Pure function. The shoulder of the right arm of a body (root frame). @param {object} rig */
 const shoulder = rig => shoulderAt(rig, "R", [0, 0, 0], 0);
@@ -16,7 +17,15 @@ const shoulder = rig => shoulderAt(rig, "R", [0, 0, 0], 0);
  */
 export const STYLES = {
   chop: rig => { const sh = shoulder(rig); return {windHand: [sh[0] - 0.04, sh[1] + 0.1, -0.15], windRot: [-2.3, Math.PI / 2, 0], hitHand: [0.1, sh[1] - 0.15, -0.35], hitRot: [1.2, Math.PI / 2, 0]}; },
+  /** hoe: raised behind the shoulder, brought down so the blade bites the soil out in front (farm plough). */
+  hoe: rig => { const sh = shoulder(rig); return {windHand: [sh[0] - 0.04, sh[1] + 0.05, -0.05], windRot: [Math.PI * 2 - 2.4, 0, 0], hitHand: [sh[0] - 0.1, sh[1] - 0.2, -0.3], hitRot: [HOE_HIT_TILT, 0, 0]}; },
+  /** scythe: wound back to the right, swept through the stalks from right to left with the blade flat (rigacts.js actSteps "reap"). */
+  reap: rig => { const sh = shoulder(rig); return {windHand: [sh[0] + 0.18, sh[1] - 0.3, -0.25], windRot: [SCYTHE_TILT, 0, 0], windTurn: -0.5, hitHand: [0, sh[1] - 0.35, -0.45], hitRot: [SCYTHE_TILT, 0, 0], hitTurn: 0.9}; },
+  /** sow: the seed bag on its strap is swung from the hip forward and tipped, so the seed pours out of its spout over the soil. */
+  sow: rig => { const sh = shoulder(rig); return {windHand: [sh[0] + 0.1, sh[1] - 0.5, 0.05], windRot: [-0.3, 0, 0], hitHand: [sh[0] - 0.1, sh[1] - 0.45, -0.4], hitRot: [SOW_TIP, 0, 0]}; },
 };
+/** Radians the hoe handle leans forward at the bite (its blade then lies ahead of the hand, low), and the bag tip when it pours. Not approved by owner. */
+const HOE_HIT_TILT = 0.8, SOW_TIP = 1.4;
 
 /**
  * Pure function. The full strike spec of a style against a surface, for a body.

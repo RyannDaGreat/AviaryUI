@@ -1,6 +1,6 @@
 // Frontier iteration v7 (report section 24; copied from v6, report section 23) behind the adapter (../adapter.js): create, step, snapshot, events, hash, save/load, command.
 import {createWorld, ageOf} from "./world.js";
-import {larderOf, mealsOf, nameOf, dayOf, allocate, residents, roadProgress, plotsUsed, want, householdsOf, prehistory, startMarriages, houseIds, tripDays, ringProtection} from "./sim.js";
+import {larderOf, mealsOf, nameOf, dayOf, allocate, residents, roadProgress, plotsUsed, want, householdsOf, prehistory, endowFounders, startMarriages, houseIds, tripDays, ringProtection} from "./sim.js";
 import {stallOf} from "./stall.js";
 import {damageBuilding} from "./damage.js";
 import {travellersOf} from "../travellers.js";
@@ -286,6 +286,7 @@ export const v8 = {
     seedBeliefs(w);
     startMarriages(w);
     prehistory(w); // v7 N1/N2: who built what is there at year 0, and who knows how
+    endowFounders(w); // stage (d): with the market on the founding endowment goes to the founding households
     return wrap(w);
   },
   load: json => wrap(loadWorld(json)),

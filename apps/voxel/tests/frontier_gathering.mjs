@@ -2,6 +2,7 @@
 // Part 1 is the pure program (late guests, no performer, rain, a jump into each step). Part 2 runs it over a real town of the demo plan: who stands where, under no roof, when the song starts, the dancers
 // near the singer only, the crowd turning to the shells, the walk home, rain taking the town into the hall, a town without a performer, a wedding and a funeral, and the same answer at any order of time.
 // Run: node tests/frontier_gathering.mjs     Exit code 1 when a check fails.
+import {personCard} from "../src/game/frontier/world/peoplecard.js";
 import {iterations} from "../src/game/frontier/index.js";
 import {DEMO} from "../src/game/frontier/world/age.js";
 import {worldPlan} from "../src/game/frontier/world/layout.js";
@@ -18,7 +19,7 @@ import {NIGHT} from "../src/game/alive/dayphase.js";
 import {gainAt} from "../src/game/performers/mix.js";
 import {SONGS} from "../src/game/performers/repertoire.js";
 import {EVENT_LAG_DAYS} from "../src/game/frontier/world/scenes/clock.js";
-import {quantileTime, occasionTime, crowdSpots, launchSpot, roofFree, programOf, phaseAt, dances, shellsBetween, EVENING_LEG, MOST_ARRIVED, DANCE_MIN_GAIN, TURN_SECONDS, SHELL_SECONDS, BURST_SECONDS, CEREMONY_SECONDS, ROOF_MARGIN, GROUND_NEAREST} from "../src/game/frontier/world/gathering.js";
+import {quantileTime, occasionTime, pairUnits, groundFor, bestField, pickGround, standingPlaces, roomy, PLACE_Z, WIDE_REACH, launchSpot, roofFree, programOf, phaseAt, dances, shellsBetween, EVENING_LEG, MOST_ARRIVED, DANCE_MIN_GAIN, TURN_SECONDS, SHELL_SECONDS, BURST_SECONDS, CEREMONY_SECONDS, ROOF_MARGIN, GROUND_NEAREST} from "../src/game/frontier/world/gathering.js";
 
 let failed = 0;
 const check = (ok, label, info = "") => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label, info); };
@@ -60,14 +61,31 @@ check(shellsBetween(prog.shellTimes, prog.shellTimes[0] - 0.001, prog.shellTimes
 
 // the crowd's ground
 {
-  const open = () => true, clear = () => true, ids = Array.from({length: 40}, (_, i) => i + 1), stage = [50.5, 50.5];
-  const spots = crowdSpots({open, clear, stage, facing: [0, -1], ids, salt: 5}), list = [...spots.values()];
-  check(spots.size === 40 && list.every(([x, z]) => Math.hypot(x - stage[0], z - stage[1]) >= GROUND_NEAREST - 0.5 && z < stage[1] + 1.5), "forty guests get forty places in front of the stage, none on the singer", `farthest ${Math.max(...list.map(([x, z]) => Math.hypot(x - stage[0], z - stage[1]))).toFixed(1)} blocks`);
-  check(new Set(list.map(([x, z]) => Math.floor(x) + "," + Math.floor(z))).size === 40 && JSON.stringify([...crowdSpots({open, clear, stage, facing: [0, -1], ids, salt: 5})]) === JSON.stringify([...spots]), "every guest has a cell of their own, and the same ids and salt give the same crowd");
-  const roofed = crowdSpots({open: (x, z) => x < 55, clear: (x, z) => x < 53, stage, facing: null, ids, salt: 5});
-  check([...roofed.values()].every(([x]) => x < 53 && x < 55), "no one stands where the ground is shut (a wall) or under a roof");
-  let threw = false; try { crowdSpots({open: () => false, clear, stage, facing: null, ids: [1], salt: 1}); } catch { threw = true; }
+  const open = () => true, clear = () => true, ids = Array.from({length: 40}, (_, i) => i + 1), stage = [50.5, 50.5], calls = id => ({1: [2], 2: [1], 5: [6], 6: [5], 7: [200]})[id] ?? [];
+  const units = pairUnits(ids, calls), found = groundFor({open, clear, stage, facing: [0, -1], units, salt: 5}), spots = found.spots, list = [...spots.values()];
+  check(units.length === 38 && units[0].join() === "1,2" && units.find(u => u.includes(7)).length === 1, "two who may call on each other (spouses, friends), both going, are a pair; a friend who stays home is not", `${units.length} units of 40 guests`);
+  check(spots.size === 40 && list.every(([x, z]) => Math.hypot(x - stage[0], z - stage[1]) >= GROUND_NEAREST - 0.5 && z < stage[1] + 1.5), "forty guests get forty places in front of the stage, none on the singer", `farthest ${found.reach.toFixed(1)} blocks`);
+  const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), others = list.filter(p => p !== spots.get(1) && p !== spots.get(2)), apart = Math.min(...others.flatMap((a, i) => others.slice(i + 1).map(b => gap(a, b))));
+  check(gap(spots.get(1), spots.get(2)) < 1.6 && apart >= PLACE_Z - 0.9, "a pair stands side by side, and every other guest has a body's room (a block or more) round them", `pair ${gap(spots.get(1), spots.get(2)).toFixed(2)}, closest others ${apart.toFixed(2)}`);
+  check(JSON.stringify([...groundFor({open, clear, stage, facing: [0, -1], units, salt: 5}).spots]) === JSON.stringify([...spots]), "the same guests and salt give the same crowd");
+  const lane = (x, z) => z >= 48 && z <= 49; // a lane two blocks wide
+  check(standingPlaces({open: lane, clear, stage, facing: null, reach: 20}).length === 0 && roomy(open, clear, 5, 5) && !roomy(lane, clear, 5, 48), "a lane two blocks wide has no room: nobody stands in it");
+  const roofed = groundFor({open: (x, z) => x < 58, clear: (x, z) => x < 56, stage, facing: null, units, salt: 5}).spots;
+  check([...roofed.values()].every(([x]) => x < 56), "no one stands where the ground is shut (a wall) or under a roof");
+  check(groundFor({open: () => false, clear, stage, facing: null, units: [[1]], salt: 1}) === null, "no ground at all is nothing found (pickGround then says so)");
+  let threw = false; try { pickGround([{name: "a wall", stage, facing: null, lit: true, open: () => false, clear}], [[1]], 1); } catch { threw = true; }
   check(threw, "no ground at all is an error, not a silent crowd in a wall");
+  const narrow = {name: "the hall's forecourt", stage, facing: [0, -1], lit: false, open: lane, clear}, wide = {name: "the market square", stage: [50.5, 80.5], facing: null, lit: true, open, clear};
+  const pick = pickGround([narrow, wide], units, 5);
+  check(pick.name === "the market square" && pick.reach <= WIDE_REACH && /market square/.test(pick.why) && /forecourt has no room/.test(pick.why), "the forecourt is a lane, so the town gathers at the square, and the card says where and why", pick.why);
+  const roomyForecourt = pickGround([{...narrow, open}, wide], units.slice(0, 4), 5);
+  check(roomyForecourt.name === "the market square" && roomyForecourt.lit, "among grounds with room the lit one is chosen");
+  const both = pickGround([{...narrow, open, lit: true}, {...wide, lit: false}], units.slice(0, 4), 5);
+  check(both.name === "the hall's forecourt", "of two grounds with room the lit one is chosen, here the forecourt");
+  const stalls = (x, z) => !(x >= 44 && x <= 56 && z >= 46 && z <= 54); // a block of stalls where the middle of the square is
+  const field = bestField({open: stalls, clear, around: [50, 50], units, salt: 5, lights: [[62, 50]]});
+  check(field && !(field.stage[0] >= 44 && field.stage[0] <= 56 && field.stage[1] >= 46 && field.stage[1] <= 54) && field.reach <= WIDE_REACH, "a square with stalls in its middle: the crowd gathers on the open ground beside them", `stage ${field.stage} reach ${field.reach.toFixed(1)} lit ${field.lit}`);
+  check(bestField({open: () => false, clear, around: [50, 50], units: [[1]], salt: 1, lights: []}) === null, "no open ground is nothing found");
   const launch = launchSpot({open, clear, stage, facing: [0, -1], spots: list, salt: 5});
   check(list.every(s => Math.hypot(s[0] - launch[0], s[1] - launch[1]) >= 1) && Math.abs(launch[0] - stage[0]) > Math.max(...list.map(([x]) => Math.abs(x - stage[0]))), "the shells are lit from beside the crowd, past its edge, not among the guests", `${launch}`);
   const lots = [{kind: "house", x0: 0, z0: 0, x1: 6, z1: 6}, {kind: "plot", x0: 20, z0: 0, x1: 26, z1: 6}], free = roofFree(lots);
@@ -86,7 +104,7 @@ check(shellsBetween(prog.shellTimes, prog.shellTimes[0] - 0.001, prog.shellTimes
 const sim = iterations[DEMO.iteration].create(DEMO.seed); sim.step(DEMO.years * 12);
 const snap = sim.snapshot(), plan = worldPlan(snap), goods = Object.keys(snap.towns[0].stock), ground = makeGround(plan), base = DEMO.years * snap.daysPerYear;
 const town = plan.towns.find(t => t.id === 1), everyone = sim.people(town.id), hall = lotsOf(town, "venue")[0];
-const open = townOpen(town, goods, (x, z) => !!ground.road(x, z)), free = roofFree(town.lots);
+const open = townOpen(town, goods, (x, z) => !!ground.road(x, z)), free = (x, z) => (free.test ??= evening().av.clearOf(town))(x, z); // the town's own roof test: eaves and the stalls' awnings
 const festival = {index: 5, day: base, kind: "festival", town: town.id, actors: [], data: {phase: "show", used: 3}};
 /** A fake runtime of that town for a kind of evening: the events of the day (clock day 1), the people, the weather. */
 const evening = ({events = [festival], people = everyone, rain = false} = {}) => {
@@ -117,7 +135,7 @@ const sample = (E, t) => everyone.map(p => ({p, w: E.at(p, t)}));
   // the song
   const mid = (P.songFrom + P.songTo) / 2, during = sample(E, mid), singer = during.find(({p}) => p.id === ev.lead);
   check(singer.w.doing === "plays at the hall" && near(singer.w.song.seconds, (mid - P.songFrom) * DAY_SECONDS, 1e-6) && singer.w.song.row.id === ev.song.id, "the singer plays the program's song, and the offset into it is where the clock is");
-  const dancers = during.filter(({w}) => w.act === "dance"), heard = during.filter(({p, w}) => !w.moving && p.id !== ev.lead && w.doing !== "is carried" && gainAt(Math.hypot(w.x - sx, w.z - sz)) >= DANCE_MIN_GAIN);
+  const dancers = during.filter(({w}) => w.act === "dance"), heard = during.filter(({p, w}) => !w.moving && p.id !== ev.lead && w.doing !== "is carried" && !w.hidden && gainAt(Math.hypot(w.x - sx, w.z - sz)) >= DANCE_MIN_GAIN);
   check(dancers.length > 5 && dancers.length === heard.length && dancers.every(({w}) => gainAt(Math.hypot(w.x - sx, w.z - sz)) >= DANCE_MIN_GAIN), `the guests who can hear the singer dance, and only they (${dancers.length} of ${spots.length})`);
   check(sample(E, P.songFrom - 0.002).every(({w}) => w.act !== "dance") && sample(E, P.songTo + 0.002).every(({w}) => w.act !== "dance" && !w.song), "nobody dances before the song or after it, and the singer's show stops with it");
   const singerBefore = sample(E, P.songFrom - 0.002).find(({p}) => p.id === ev.lead);
@@ -152,7 +170,7 @@ const sample = (E, t) => everyone.map(p => ({p, w: E.at(p, t)}));
   check(ev.indoors && ev.launch === null && P.shellTimes.length === 0 && P.watchFrom === null, "rain at the start: the gathering is in the hall and there are no fireworks");
   const mid = (P.songFrom + P.songTo) / 2, during = sample(E, mid), inside = during.filter(({w}) => w.x > hx0 && w.x < hx1 && w.z > hz0 && w.z < hz1);
   check(inside.length >= during.filter(({w}) => /festival|dances|plays/.test(w.doing)).length && inside.length > 30, "in the rain the guests stand inside the hall during the song", `${inside.length} inside`);
-  check(inside.every(({w}) => !w.hidden && w.exact) && during.filter(({w}) => w.act === "dance").length > 5, "they are seen under its roof, on the floor, dancing to the song");
+  check(inside.filter(({w}) => /festival|dances|plays/.test(w.doing)).every(({w}) => !w.hidden && w.exact) /* a resident who is not a guest may walk across the lot's box */ && during.filter(({w}) => w.act === "dance").length > 5, "they are seen under its roof, on the floor, dancing to the song");
   const singer = during.find(({p}) => p.id === ev.lead);
   check(singer.w.doing === "plays at the hall" && singer.w.x > hx0 && singer.w.x < hx1, "the singer plays inside, and the song is heard from there");
   check(sample(E, P.leave + 0.005).every(({w}) => !w.act), "when the song is over they go home (nothing is watched)");
@@ -179,6 +197,13 @@ const sample = (E, t) => everyone.map(p => ({p, w: E.at(p, t)}));
   const funeral = {index: 7, day: base, kind: "died", town: town.id, actors: [everyone[0].id]}, F = evening({events: [funeral]}), fp = F.ev.program, mourning = sample(F, fp.ready + 0.01).filter(({w}) => /funeral/.test(w.doing));
   check(F.ev.occasion.kind === "funeral" && mourning.length > 5 && mourning.every(({w}) => Math.hypot(w.x - F.ev.occasion.site.spot[0], w.z - F.ev.occasion.site.spot[1]) < 4), "a funeral gathers a share of the town round the newest grave", `${mourning.length} there`);
   check(fp.songFrom === null && sample(F, fp.leave + 0.05).filter(({w}) => w.moving).length > 3, "there is no song at a funeral, and they walk home afterwards");
+}
+
+// the card says where the town gathers and why
+{
+  const E = evening(), atSong = p => E.at(p, E.ev.program.songFrom + 0.01), who = everyone.find(p => E.ev.guests.has(p.id) && p.id !== E.ev.lead && atSong(p).note), w = atSong(who) /* a guest who has arrived by the song: one still on the way carries no note */, card = personCard(who, snap.towns[town.id], w.doing, null, w.note);
+  check(/^The town gathers at /.test(card.why) && /guests stand within \d+ blocks/.test(card.why) && w.note === E.ev.note, "a guest's card says where the town gathers and why", card.why);
+  check(personCard(who, snap.towns[town.id], "works", null).why !== card.why, "an ordinary day's card has no gathering note");
 }
 
 if (failed) { console.log(`${failed} gathering checks FAILED`); process.exit(1); }

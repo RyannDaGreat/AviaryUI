@@ -8,7 +8,8 @@ const MAX_SHORT = 0.1, MAX_INSIDE = 0.25;
 /** The head must be this close to its closest approach (blocks) at the sound, so the sound is the blow and not the swing before or after. Invented, not approved by owner. */
 const AT_CLOSEST = 0.03;
 /** [job, act, window of the day to look in, block name the head must meet (null: any)] */
-const CASES = [["smith", "hammer", [0.02, 0.3], "anvil"], ["papermaker", "stir", [0.15, 0.38], "cauldron"], ["pyrotechnist", "stir", [0.15, 0.38], "cauldron"], ["fisher", "dig_bait", [0.17, 0.4], "dirt"],
+// The smith is on the rig (smith.js): the head touching the bar on the plate is checked for four bodies in tests/rig_shops.mjs, so it is no case here.
+const CASES = [["papermaker", "stir", [0.15, 0.38], "cauldron"], ["pyrotechnist", "stir", [0.15, 0.38], "cauldron"], ["fisher", "dig_bait", [0.17, 0.4], "dirt"],
   ["baker", "bake", [0.02, 0.3], null], ["sawyer", "saw", [0.02, 0.3], null]];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {

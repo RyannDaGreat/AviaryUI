@@ -28,7 +28,8 @@
   const chronicle = $derived(card ? (void tick, desk.chronicle(card.id)) : undefined);
   const story = $derived(personId !== null ? (void tick, desk.life(personId)) : undefined);
   const perYear = $derived((void tick, rt.state.snap.daysPerYear));
-  const TABS = [["towns", "Towns"], ["lives", "Stories"], ["chronicle", "Chronicle"]];
+  const TABS = [["towns", "Towns"], ["people", "People"], ["lives", "Stories"], ["chronicle", "Chronicle"]];
+  const residents = $derived(card ? (void tick, desk.residents(card.id)) : []);
   /** Pure function. Rows of a trade table in words. @example tradeText([{good: "fish", units: 12, towns: ["A", "B"]}], "to") // "fish to A and B (12)" */
   const tradeText = (rows, word) => rows.map(r => `${r.good} ${word} ${r.towns.length > 1 ? `${r.towns.slice(0, -1).join(", ")} and ${r.towns.at(-1)}` : r.towns[0]} (${r.units})`).join("; ");
   /** Command. Shows a person's story, remembering where we came from so Back works. @param {number} id */
@@ -47,7 +48,7 @@
     {#if personId !== null}<button class="theme-control" class:active={tab === "person"} aria-pressed={tab === "person"} type="button" use:squares={{min: 3}} onclick={() => { tab = "person"; }}>Person</button>{/if}
   {/snippet}
   <div class="plain-body story-body">
-    {#if tab === "towns" || tab === "chronicle"}
+    {#if tab === "towns" || tab === "chronicle" || tab === "people"}
       <div class="town-list" role="list">
         {#each cards as c (c.id)}
           <button class="theme-control town-row" class:active={c.id === card?.id} aria-pressed={c.id === card?.id} type="button" onclick={() => { picked = c.id; yearsShown = PAGE_YEARS; }}><i class="chip" style:background={c.color}></i><span class="town-name">{c.name}</span><span class="note">{c.kind ?? "new"} {c.stage}, {c.pop}</span></button>
@@ -69,6 +70,15 @@
         {#each card.recent as r}<p class="note">Year {r.year}: {r.text}</p>{/each}
       {:else}<p class="note">Nothing big has happened here in the last ten years.</p>{/if}
       <p class="note">Units are counted from caravans in the last ten years.</p>
+    {/if}
+
+    {#if tab === "people" && card}
+      <p class="note">{residents.length} people live in {card.name} now. Pick one to read their story, follow them or see through their eyes.</p>
+      <div class="lives">
+        {#each residents as r (r.id)}
+          <button class="theme-control life-row" type="button" onclick={() => goto(r.id)}><span class="town-name">{r.name}</span><span class="note">{r.who}, {r.now}</span></button>
+        {/each}
+      </div>
     {/if}
 
     {#if tab === "chronicle" && card}

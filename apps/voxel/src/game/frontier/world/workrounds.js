@@ -8,6 +8,7 @@ import {registeredRound} from "./roundregistry.js";
 import "./farmround.js"; // registers the farmer round
 import "./woodround.js"; // registers the woodcutter round
 import "./pitround.js"; // registers the miner and quarrier rounds
+import "./smith.js"; // registers the smith trade and round
 
 /** Seconds a fisher digs for worms at the bait patch, and one cast-wait-bite-reel cycle (shorter than the game's own 22 so that the short working stretches of the day hold whole catches after the walk out). */
 export const BAIT_SECONDS = 14, CAST_SECONDS = 14;

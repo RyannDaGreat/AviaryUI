@@ -34,7 +34,7 @@ export function createFrontierTerrain(seedString) {
   const farTowns = makeFarTowns(PLAN, ground), farOut = {top: 0, ground: 0, rgb: [0, 0, 0], side: [0, 0, 0], water: false, frozen: false, cover: 0};
   const cover = makeCover(PLAN, ground, farTowns); // grass tufts, flowers, dirt and gravel patches and worn dirt (cover.js)
   return {
-    seed: seedString, age: FRONTIER_AGE, frontierPlan: PLAN, frontierGround: ground,
+    seed: seedString, age: FRONTIER_AGE, frontierPlan: PLAN, frontierGround: ground, frontierSite: {blocked: ground.waterAt, wet: ground.waterAt}, // layout.js worldPlan's site: the live plan keeps its lots and lanes off the lakes
     generateColumn(cx, cz) {
       const c = makeColumn(cx, cz);
       paintGround(c, ground, cover);

@@ -100,7 +100,7 @@ export const FEATURED_LABEL = "label:featured", RECENT_LABEL = "label:recent";
 export function pinnedRows(demos, recent, added = DEMO_ADDED, picks = FEATURED_PICKS) {
   const byId = new Map(demos.map(d => [d.id, d])), row = (d, kind) => ({value: d.id, label: d.name, icon: d.icon, day: dayLabel(added[d.id]), kind});
   const featured = [...newestFirst(demos, added).slice(0, FEATURED_NEWEST), ...picks.map(id => byId.get(id)).filter(Boolean)];
-  const unique = [...new Map(featured.map(d => [d.id, d])).values()];
+  const unique = secondAndThird([...new Map([...featured, ...SECOND_AND_THIRD.map(id => byId.get(id)).filter(Boolean)].map(d => [d.id, d])).values()]); // the Frontier demos are always here, second and third
   const lately = recent.map(id => byId.get(id)).filter(Boolean);
   return [{value: FEATURED_LABEL, label: "Featured", disabled: true, kind: "label", icon: "mdi:star"}, ...unique.map(d => row(d, "featured")),
     ...(lately.length ? [{value: RECENT_LABEL, label: "Recent", disabled: true, kind: "label", icon: "mdi:history"}, ...lately.map(d => row(d, "recent"))] : [])];
@@ -114,7 +114,8 @@ export function pinnedRows(demos, recent, added = DEMO_ADDED, picks = FEATURED_P
  */
 export function menuRows(groups, order, recent, added = DEMO_ADDED) {
   const rows = demoRows(groups, order, added);
-  return [...rows.slice(0, LEAD_ROWS), ...pinnedRows(groups.flatMap(([, demos]) => demos), recent, added), ...rows.slice(LEAD_ROWS)];
+  const list = rows.slice(LEAD_ROWS); // in the sections the Frontier demos stay in theirs
+  return [...rows.slice(0, LEAD_ROWS), ...pinnedRows(groups.flatMap(([, demos]) => demos), recent, added), ...(order === "date" ? secondAndThird(list, SECOND_AND_THIRD, r => r.value) : list)];
 }
 
 /**
@@ -142,4 +143,22 @@ export const pushRecent = (recent, id) => [id, ...recent.filter(r => r !== id)].
 /** Command. Saves the recent list to localStorage. */
 export function saveRecentDemos(recent) {
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch (err) { console.error("Penguin Voxel: could not save the recent demos:", err); }
+}
+
+/** The ids that come second and third on the start screen (owner msg: "Frontier should probably be the second and third options"): The Frontier, then The Frontier: Varied Land. */
+export const SECOND_AND_THIRD = ["frontier", "frontier-land"];
+
+/**
+ * Pure function. A demo list with the SECOND_AND_THIRD demos moved to the second and third place; the first demo stays first and the rest keep their order.
+ *
+ * @param {object[]} demos
+ * @param {string[]} [ids]
+ * @param {(d: object) => string} [idOf] - the id of an item (menu rows keep it in `value`)
+ * @returns {object[]}
+ * @example secondAndThird([{id: "home"}, {id: "x"}, {id: "frontier-land"}, {id: "frontier"}]).map(d => d.id) // ["home", "frontier", "frontier-land", "x"]
+ * @example secondAndThird([{value: "a"}, {value: "frontier"}], SECOND_AND_THIRD, r => r.value).map(r => r.value) // ["a", "frontier"]
+ */
+export function secondAndThird(demos, ids = SECOND_AND_THIRD, idOf = d => d.id) {
+  const [first, ...rest] = demos, moved = ids.map(id => rest.find(d => idOf(d) === id)).filter(Boolean);
+  return [first, ...moved, ...rest.filter(d => !moved.includes(d))];
 }

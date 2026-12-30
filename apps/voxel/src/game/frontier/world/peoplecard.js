@@ -38,10 +38,12 @@ export function describeDoing(doing, person, town, dest = null) {
       miner: ["is mining", making], smith: ["is at the forge", making], papermaker: ["is making paper", making], pyrotechnist: ["is making fireworks", making], scribe: ["is writing", "writes books and records for the library"],
       guard: ["keeps watch", `keeps ${town.name} safe on its roads`], builder: ["is building", town.buildings?.underway?.length ? `${town.name} is building ${town.buildings.underway.slice(0, 2).join(" and ")}` : "waits for work to be posted"],
       trader: ["is trading", "carries goods between the towns for a profit"], musician: ["is playing music", `plays for ${town.name}`]}[person.job] ?? ["is at work", null],
+    "rests at the landing": ["rests by the axe rail", `the wood ${town.name} makes is cut as fast as the sim makes it, so there is none to cut right now`],
+    "rests by the tool rack": ["rests by the tool rack", `the field of ${town.name} has no work for the hoe, the scythe or the seed bag right now`],
     "waits for a free place at work": ["waits for a place at work", `the ${person.job} workshops of ${town.name} are full`],
     "is selling at the stall": [good ? `sells ${good} at the market stall` : "keeps a market stall", good && store ? `${store}` : null],
     "is at the market": ["shops at the market", "the households buy what they need there"],
-    "is eating at home": ["eats at home", MEAL_KINDS.table.why], "is without a table": ["has no table to eat at", MEAL_KINDS.bare.why], "eats on the go": ["eats a bite on the go", MEAL_KINDS.hand.why], "has nothing to eat": ["goes hungry", MEAL_KINDS.hungry.why], "is heading home": ["walks home", null], "is at home for the evening": ["is at home", "the evening is for the household"],
+    "is eating at home": ["eats at home", MEAL_KINDS.table.why], "is having a picnic with workmates": ["has a picnic with the workmates", MEAL_KINDS.picnic.why], "is resting after the picnic": ["rests after the picnic", "the picnic is eaten and put away; the afternoon work starts when the leg does"], "is without a table": ["has no table to eat at", MEAL_KINDS.bare.why], "eats on the go": ["eats a bite on the go", MEAL_KINDS.hand.why], "has nothing to eat": ["goes hungry", MEAL_KINDS.hungry.why], "is heading home": ["walks home", null], "is at home for the evening": ["is at home", "the evening is for the household"],
     "is asleep": ["sleeps", null], "sleeps outside": ["sleeps outside", "there is no bed for them in town"], "sits on a bench": ["rests on a bench in the square", "too old for the day's work"],
     "is at school": ["is at school", "children learn before they work"], "is reading": ["reads at the library", null], "is playing": ["plays", "a child's day is play"],
     "plays at the hall": ["plays at the hall", `plays for ${town.name}`], "is out for the evening": ["is out for the evening", null],
@@ -56,12 +58,13 @@ export function describeDoing(doing, person, town, dest = null) {
  * Pure function. The card of a resident for the click.
  *
  * @param {object} person - sim.people entry (id, name, job, age, away, hunger?, fear?, mind?, income?) @param {object} town - snapshot town
- * @param {string} doing - schedule word now @param {string|null} dest - destination `doing` when walking
+ * @param {string} doing - schedule word now @param {string|null} dest - destination `doing` when walking @param {string|null} [note] - the why of an occasion (where the town gathers), when there is one
  * @returns {{id: number, name: string, who: string, now: string, why: string|null, going: string|null, facts: string[]}}
  * @example personCard({id: 1, name: "Ann Fry", job: "smith", age: 34}, {name: "Coldfield", stock: {tools: 5}, price: {tools: 4}}, "works", null).who // "Ann Fry, 34, a smith of Coldfield"
  */
-export function personCard(person, town, doing, dest) {
+export function personCard(person, town, doing, dest, note = null) {
   const d = describeDoing(doing, person, town, dest), m = person.mind, facts = [];
+  if (note) d.why = note; // an occasion says where the town gathers and why (life.js buildEvening)
   if (m?.goal) facts.push(`Wants ${m.goal.text}.`);
   if (m?.plan) facts.push(`Plans: ${m.plan.kind}.`);
   if (person.hunger >= HUNGRY) facts.push("Is hungry.");

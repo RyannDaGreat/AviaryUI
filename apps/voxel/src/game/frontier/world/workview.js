@@ -14,6 +14,8 @@ import {workShare, shownAmount, settleDone, WATCH_GRACE} from "./worksync.js";
 import {WorkFx, FALL_SECONDS} from "./workfx.js";
 import {idOf} from "./paint.js";
 import {WoodCrew} from "./woodcrew.js";
+import {Shops} from "./shops.js";
+import {FarmCrew} from "./farmcrew.js";
 import {CRACK_STAGES} from "../../textures/cracks.js";
 
 /** Blocks from the player beyond which no crack is drawn on the tree being cut (the worker is not posed there either: activities.js ANIM_RANGE). */
@@ -33,6 +35,8 @@ export class WorkView {
     this.rt = rt; this.g = rt.g; this.fx = new WorkFx(rt.g); this.pits = new PitView(rt, this.fx); // the quarries and mines (pitview.js)
     this.towns = new Map(); // town id -> {grove, cum, prev, day, done, target, watched, falling, qDrawn}
     this.crew = new WoodCrew(this); // the woodcutters on the rig (woodcrew.js)
+    this.shops = new Shops(this); // the workshop trades on the rig (shops.js)
+    this.farmers = new FarmCrew(this); // the farmers' racks, tools and stacks (farmcrew.js)
     this.dirty = false;
   }
 
@@ -44,13 +48,14 @@ export class WorkView {
 
   /** Query. The record of a town's wood, made on first need. */
   town(id) {
-    if (!this.towns.has(id)) { const grove = this.rt.ground.groves.find(g => g.town === id); this.towns.set(id, {grove, cum: 0, prev: 0, day: null, done: 0, target: 0, watched: -Infinity, falling: new Map(), qDrawn: -1, hauledQ: -1, hauled: 0, delivered: 0, claimed: 0, haulWanted: 0, hauler: null}); }
+    if (!this.towns.has(id)) { const grove = this.rt.ground.groves.find(g => g.town === id); this.towns.set(id, {grove, cum: 0, stock: 0, shown: 0, prev: 0, day: null, done: 0, target: 0, watched: -Infinity, falling: new Map(), qDrawn: -1, hauledQ: -1, hauled: 0, delivered: 0, claimed: 0, haulWanted: 0, hauler: null}); }
     return this.towns.get(id);
   }
 
   /** Command. Takes a snapshot: each town's cumulative wood, and (when exactly a day passed) yesterday's, so the day's output is acted out through the day. @param {{day: number, towns: Array<{id: number, produced: Object<string, number>}>}} snap */
   take(snap) {
     this.pits.take(snap);
+    this.shops.take(snap);
     for (const t of snap.towns) {
       const s = this.town(t.id);
       if (!s.grove) continue;
@@ -58,7 +63,7 @@ export class WorkView {
       if (s.day === null) { s.prev = t.produced.wood; s.done = strokesOf(t.produced.wood); }
       else if (snap.day === s.day + 1) s.prev = s.cum;
       else if (snap.day !== s.day) s.prev = t.produced.wood; // a jump: no day to act out
-      s.cum = t.produced.wood; s.day = snap.day;
+      s.cum = t.produced.wood; s.stock = t.stock.wood; s.day = snap.day;
     }
   }
 
@@ -68,7 +73,7 @@ export class WorkView {
     const now = this.now, share = workShare(this.rt.timeOfDay()), p = this.g.player.body;
     for (const s of this.towns.values()) {
       if (!s.grove || s.day === null) continue;
-      s.target = strokesOf(shownAmount(s.prev, s.cum, share));
+      s.shown = shownAmount(s.prev, s.cum, share); s.target = strokesOf(s.shown);
       const done = settleDone(s.done, s.target, now - s.watched < WATCH_GRACE);
       if (done !== s.done) s.done = done;
       const q = Math.floor(s.done / STROKES_PER_TREE);
@@ -78,6 +83,7 @@ export class WorkView {
       this.showCrack(s, p);
     }
     this.pits.update(dt);
+    this.shops.update();
     if (this.dirty || this.pits.dirty) this.pushItems();
   }
 
@@ -135,10 +141,10 @@ export class WorkView {
   }
 
   /** Command. A figure was posed for an act in sight: its town's wood is watched. @param {{person: {job: string}, town: {id: number}}} e @param {string} act */
-  seen(e, act) { this.pits.seen(e, act); if (act === "fell" || act === "fell_wait") { const s = this.towns.get(e.town.id); if (s) s.watched = this.now; } }
+  seen(e, act) { this.pits.seen(e, act); this.shops.seen(e, act); if (act === "fell" || act === "fell_wait") { const s = this.towns.get(e.town.id); if (s) s.watched = this.now; } }
 
   /** Command. An event of a plan on the rig (woodcrew.js event). @param {object} e @param {object} ev @param {object} mob */
-  rigEvent(e, ev, mob) { if (e.person.job === "woodcutter") this.crew.event(e, ev, mob); }
+rigEvent(e, ev, mob) { if (e.person.job === "woodcutter") this.crew.event(e, ev, mob); else if (e.person.job === "farmer") this.farmers.event(e, ev, mob); else this.shops.event(e, ev, mob); }
 
   /** Command. A blow landed (the contact frame of the act) of a pit worker (the woodcutters' blows come from the rig plan: woodcrew.js event). @param {{person: {id: number, job: string}, town: {id: number}}} e @param {string} act */
   impact(e, act) { if (act.startsWith("pick")) this.pits.impact(e, act); }

@@ -195,11 +195,13 @@ export function chronicle(events, townId, snap) {
   return [...years.values()].filter(r => r.year <= first).sort((a, b) => b.year - a.year);
 }
 
+/** The words of the sim's event for a person who reaches master rank (v6 to v8: plan_done, "became a master smith (skill 70)"). */
+export const MASTER_WORDS = /became a master /;
 /** Kinds shown in the live log as they happen (each reads as one line; the rest of the sim's events are bookkeeping). */
-export const LIVE_KINDS = ["born", "died", "married", "caravan_arrived", "raid", "camp_formed", "camp_cleared", "hazard", "building_done", "festival", "skill_milestone", "town_founded", "wall_done", "fire_fought", "building_destroyed", "moved", "newcomer_arrived", "bandit_joined", "book_written", "stage_change"];
+export const LIVE_KINDS = ["born", "died", "married", "caravan_arrived", "raid", "camp_formed", "camp_cleared", "hazard", "building_done", "festival", "skill_milestone", "town_founded", "wall_done", "fire_fought", "building_destroyed", "moved", "newcomer_arrived", "bandit_joined", "book_written", "stage_change", "plan_done"];
 
 /** Kinds whose first actor is the person the line is about (a link to their story); the others (a fire, a wall, a raid on a town) link to the town. */
-const PERSON_KINDS = ["born", "died", "married", "caravan_arrived", "skill_milestone", "bandit_joined", "newcomer_arrived", "book_written", "raid"];
+const PERSON_KINDS = ["born", "died", "married", "caravan_arrived", "skill_milestone", "bandit_joined", "newcomer_arrived", "book_written", "raid", "plan_done"];
 
 /**
  * Pure function. One live log line for an event, or null when the kind is not for the log. `person` is the person the line is about (its link), `town` the event's town.
@@ -208,6 +210,6 @@ const PERSON_KINDS = ["born", "died", "married", "caravan_arrived", "skill_miles
  * @example liveLine({kind: "plan_step", day: 5, town: 0, actors: [], text: "x"}) // null
  */
 export function liveLine(e) {
-  if (!LIVE_KINDS.includes(e.kind) || (e.kind === "festival" && e.data?.phase !== "show")) return null;
-  return {index: e.index, day: e.day, text: e.text, kind: e.kind, person: PERSON_KINDS.includes(e.kind) ? e.actors[0] ?? null : null, town: e.town};
+  if (!LIVE_KINDS.includes(e.kind) || (e.kind === "festival" && e.data?.phase !== "show") || (e.kind === "plan_done" && !MASTER_WORDS.test(e.text))) return null; // of the goals a person reaches the log tells only the master rank
+  return {index: e.index, day: e.day, text: e.text, kind: e.kind, person: PERSON_KINDS.includes(e.kind) ? e.actors[0] ?? null : null, town: e.town, from: e.kind === "moved" ? e.data?.from ?? null : null};
 }

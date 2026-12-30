@@ -13,11 +13,12 @@ import {hash01, legAt} from "./schedule.js";
 import {JOB_GOOD} from "./goods.js";
 import {diagnose, priceRatios, DEAR, CHEAP} from "./diagnose.js";
 import {clausesOf, groundOf} from "./thoughts.js";
+import {MEAL_KINDS} from "./meals/choice.js";
 
 /** Seconds a line stays up (about 60 characters at a readable pace), and lines per convo. */
 const LINE_SECONDS = 5, LINES = 3;
 /** The meal phases in which a diner sits at the table with the dish in front (meals/mealpose.js): they talk then. */
-const TABLE_PHASES = ["eat", "linger"];
+const TABLE_PHASES = ["eat", "linger", "open", "wrap"]; // at the table or on the ground at a picnic: sitting with the dish or pack
 /** Blocks within which two standing residents may talk, and within which of the player a convo is started (a crowd of bubbles far away is wasted work). */
 const PAIR_RADIUS = 5, SHOW_RADIUS = 30;
 /** Talks at once: every bubble is a page element moved each frame, and more than a handful of speech bubbles on one screen cannot be read. */
@@ -137,7 +138,7 @@ export function reasonLines(a, b, ctx, seed) {
     const dear = priceRatios(a.town, snap.towns)[good] >= DEAR, offer = coins(Math.round(price * HAGGLE_OFFER * 100) / 100);
     return {reason: "haggle", lines: say(`${cap(good)}, ${coins(price)} a unit.`, dear ? `That is dear. ${offer}?` : `A fair price. I will take some.`, dear ? "Done, but only for you." : "Gladly.")};
   }
-  if (a.doing === "is eating at home" && b.doing === a.doing && near) { // the household at its table: each tells what is on their mind, from their own state (tellable), nothing invented
+  if ((a.doing === MEAL_KINDS.table.doing || a.doing === MEAL_KINDS.picnic.doing) && b.doing === a.doing && near) { // the household at its table, or the workmates at their picnic: each tells what is on their mind, from their own state (tellable), nothing invented
     const told = tellable(a, ctx, snap), reply = tellable(b, ctx, snap);
     if (told.length && reply.length) return {reason: "meal", lines: say(told[0].text, reply[0].text, told[1]?.text ?? groundOf(a.person, personCtx(a, ctx, snap)))};
   }
@@ -175,6 +176,7 @@ export class Chat {
       if (!e.mob || e.chat || busy.has(e) || (this.rest.get(e.person.id) ?? 0) > this.now) continue;
       if (Math.hypot(e.mob.body.x - p.x, e.mob.body.z - p.z) > SHOW_RADIUS) continue;
       const w = av.placeAt(e, tod);
+      if (w.rig?.act.startsWith("shop:") && w.rig.mode !== "done") continue; // a workshop worker with a piece of work under way or a tool in hand does not stop to talk (shopcrew.js: the plan runs on, and the pose would be frozen)
       if (w.meal ? !TABLE_PHASES.includes(w.meal.phase) : w.moving || w.hidden || w.doing === "is asleep" || legAt((tod + stable) % 1) !== legAt(tod)) continue; // only a resident who stands whose schedule keeps them here through the talk, or a diner at the table (they talk sitting: the meal keeps them)
       free.push({e, w});
     }

@@ -10,6 +10,7 @@ import {boxGroup} from "../../occupations/gear.js";
 import {GOOD_MODELS, stackLayout, heightOf} from "./goodsmodels.js";
 import {squareSpots, yardCell, levelOf, WORKSHOP, GROUND_Y} from "./paint.js";
 import {JOB_GOOD} from "./goods.js";
+import {TRADES} from "./shoptrades.js"; // a trade moved onto the rig draws its own heaps (shopcrew.js): no second pile at its yard
 
 /** Models one pile can show at most: three courses of four (a pile this tall is still within reach; the cap is the shape of the pile, not a rule on the sim). */
 export const PILE_SLOTS = 12;
@@ -48,7 +49,7 @@ export function pileSlots(good, units) {
  * @example yardPiles({lots: [], stock: {}}) // []
  */
 export function yardPiles(town) {
-  const lots = town.lots.filter(l => l.kind.startsWith("workplace:") && JOB_GOOD[l.kind.slice("workplace:".length)] && WORKSHOP[l.kind.slice("workplace:".length)]?.kind !== "field");
+  const lots = town.lots.filter(l => l.kind.startsWith("workplace:") && !TRADES.has(l.kind.slice("workplace:".length)) && JOB_GOOD[l.kind.slice("workplace:".length)] && WORKSHOP[l.kind.slice("workplace:".length)]?.kind !== "field");
   const makers = {};
   for (const l of lots) { const good = JOB_GOOD[l.kind.slice("workplace:".length)]; makers[good] = (makers[good] ?? 0) + 1; }
   return lots.map(l => { const good = JOB_GOOD[l.kind.slice("workplace:".length)]; return {id: `yard:${l.x0},${l.z0}`, good, at: yardCell(l), level: levelOf(l), units: (town.stock[good] ?? 0) / makers[good]}; });

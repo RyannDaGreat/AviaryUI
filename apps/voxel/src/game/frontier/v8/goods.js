@@ -34,13 +34,20 @@ export function buildPools(fams, mealsOf, isAdult) {
 }
 
 /**
+ * Pure function. Meals of food a household lacks to its food cover: pool.cover months of its meals (set by stores.js when the stores switch is on), else ID.goods.coverDays; 0 when it holds more.
+ * @example foodGap({members: [{hold: [0, 0, 0]}], meals: 2}) // 1 (cover 0.5 month of 2 meals)
+ * @example foodGap({members: [{hold: [0, 0, 0]}], meals: 2, cover: 3}) // 6
+ */
+export function foodGap(pool) { return Math.max(0, (pool.cover ?? H.coverDays) * pool.meals - heldMeals(pool.members)); }
+
+/**
  * Pure function. Centi-units of the q just made (good g) the household keeps: up to what lacks to its cover (ID.goods.coverDays months of meals for food; woodUse per
  * person for wood), the rest is sold to the town as before.
  * @example keepOf({members: [{hold: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}], meals: 1}, 0, 500) // 200 (cover 2 months of 1 meal: 2 grain)
  */
 export function keepOf(pool, g, q) {
   const food = GOOD[GOODS[g]].food;
-  if (food) return Math.min(q, Math.max(0, Math.ceil((H.coverDays * pool.meals - heldMeals(pool.members)) / food * Q)));
+  if (food) return Math.min(q, Math.max(0, Math.ceil(foodGap(pool) / food * Q)));
   if (g === G.wood) return Math.min(q, Math.max(0, Math.ceil(H.coverDays * H.woodUse * pool.members.length * Q) - heldOf(pool.members, g)));
   return 0;
 }
@@ -85,7 +92,7 @@ function buy(w, t, pool, g, q, floor) {
  * share: {food, wood} the part of its gap the household may buy today (market.js fairShare: when buyers want more than the store holds they all get the same share); default all.
  */
 export function restock(w, t, pool, cheapest, projectNeed, share = {food: 1, wood: 1}) {
-  let gap = (H.coverDays * pool.meals - heldMeals(pool.members)) * share.food;
+  let gap = (pool.grows ? 0 : foodGap(pool)) * share.food; // a household that grows its food does not buy it ahead (stores.js sets pool.grows)
   if (gap > 0) for (const k of cheapest) {
     const g = FOODS[k], food = GOOD[GOODS[g]].food;
     gap -= buy(w, t, pool, g, gap / food * Q, 0) / Q * food;
@@ -104,7 +111,7 @@ export function restock(w, t, pool, cheapest, projectNeed, share = {food: 1, woo
 export function shareOf(pools, foodStore, woodSpare) {
   let food = 0, wood = 0;
   for (const p of pools) {
-    food += Math.max(0, H.coverDays * p.meals - heldMeals(p.members));
+    food += p.grows ? 0 : foodGap(p);
     wood += Math.max(0, Math.ceil(H.coverDays * H.woodUse * p.members.length * Q) - heldOf(p.members, G.wood));
   }
   return {food: fairShare(foodStore, food), wood: fairShare(Math.max(0, woodSpare), wood)};

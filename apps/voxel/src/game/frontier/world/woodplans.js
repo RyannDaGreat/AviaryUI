@@ -83,6 +83,16 @@ export function returnPlan(g) {
 }
 
 /**
+ * Pure function. Rest at the rack: the axe hangs on its peg and the person stands at the rack (nothing to cut at the moment; the last step goes on until the plan is replaced).
+ * @param {{rack: {peg: number[], stand: number[], yaw: number}, id: string}} g @returns {object} plan
+ * @example restPlan({rack: {peg: [1, 41.8, 2], stand: [1, 3], yaw: 0}, id: "axe:7"}).steps[0].kind // "hold"
+ */
+export function restPlan(g) {
+  const rackSt = {x: g.rack.stand[0], z: g.rack.stand[1], yaw: g.rack.yaw};
+  return {start: rackSt, objects: {[g.id]: {thing: "tool", model: "axe", place: {pos: g.rack.peg, rot: [0, g.rack.yaw, 0]}, hold: "one_hand"}}, steps: [{kind: "hold", st: rackSt}]};
+}
+
+/**
  * Pure function. The chop of a standing tree: stand at the tree, strike its face `strikes` times (Infinity: until the plan is replaced), holding the axe, then stand.
  * @param {{start: {x: number, z: number, yaw: number}, stand: number[], centre: number[], strikes: number, id: string}} g @returns {object} plan
  */

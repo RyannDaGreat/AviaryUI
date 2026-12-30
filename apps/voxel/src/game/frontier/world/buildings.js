@@ -21,12 +21,12 @@ const FORGE_OPEN = 1;
 /** Blocks a chimney stands above the roof surface before its cap. */
 const CHIMNEY_RISE = 2;
 /** Blocks of the tavern's sign pole (fence posts) before its board: the board hangs above the door height so it is seen along the street (invented, not approved by owner). */
-const SIGN_POLE = 2;
+const SIGN_POLE = 4; // 4: the board hangs a block over the veranda roof (VERANDA_H 3), so the veranda does not hide it from the lane
 /** A flat roof of slabs over an open room spans at most this many cells between its walls (sanity.js MAX_SPAN): a wider hall or tavern in a desert town gets a pitched roof instead. */
 const FLAT_MAX_SPAN = 8;
 
-/** Wall height of the library: two blocks taller than a house, so its two-block tall windows fit under the plate and it is the tall stone building of the street (invented, not approved by owner). */
-export const LIBRARY_H = 5;
+/** Wall height of the library: four blocks taller than a house, so its three-block tall windows (TALL_WINDOW_EXTRA more than a plain one) fit under the plate and it is the tall stone building of the street (invented, not approved by owner). */
+export const LIBRARY_H = 7, TALL_WINDOW_EXTRA = 2;
 /** Wall height of the tavern (a block over a house, so it is the tallest timber building after the hall) and its chimney rise (invented, not approved by owner). */
 export const TAVERN_H = 4, TAVERN_CHIMNEY_RISE = 3;
 
@@ -42,6 +42,18 @@ const TRADE_MARKS = {
 };
 /** The jobs whose front gets a stone apron under the forge opening. */
 const APRON_JOBS = ["smith"];
+
+/**
+ * Pure function. The front-margin cell of a trade mark of a job (TRADE_MARKS), so a villager can walk to the forge the painter stood there.
+ * @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot @param {string} job @param {string} key - the mark's block key (e.g. "forge")
+ * @returns {number[]} [x, z] of the cell
+ * @example markCell({x0: 0, z0: 0, x1: 10, z1: 6, face: "s"}, "smith", "forge").length // 2
+ */
+export function markCell(lot, job, key) {
+  const mark = (TRADE_MARKS[job] ?? []).find(m => m.key === key), f = lotFrame(lot);
+  if (!mark) throw new Error(`buildings: job ${job} has no trade mark ${key}`);
+  return f.at(mark.u < 0 ? f.w + mark.u : mark.u, -1);
+}
 
 /**
  * Command. Stands the trade marks of a job (TRADE_MARKS) in the front margin of a workshop lot, and a cobble apron before the forge of a smithy.
@@ -84,7 +96,7 @@ export function paintBuilding(put, lot, style, feat = {}) {
     solid(u, v, G + 2, G + h - (plate ? 1 : 0), style.wall);
     if (plate) solid(u, v, G + h, G + h, style.post);
   }
-  const win = (u, v) => solid(u, v, G + WINDOW_Y, G + WINDOW_Y + (feat.tallWindows ? 1 : 0), style.windows === "open" ? "air" : style.windows);
+  const win = (u, v) => solid(u, v, G + WINDOW_Y, G + WINDOW_Y + (feat.tallWindows ? TALL_WINDOW_EXTRA : 0), style.windows === "open" ? "air" : style.windows);
   for (const u of [doorU - 2, doorU + 2]) if (u > 0 && u < W - 1 && !open(u)) win(u, 0);
   win(0, D >> 1); win(W - 1, D >> 1); win(doorU, D - 1);
   const [dx, dz] = cell(doorU, 0);
@@ -112,7 +124,9 @@ export function paintBuilding(put, lot, style, feat = {}) {
 }
 
 /** Blocks over the floor the roof of a tavern's veranda lies at (the posts under it are VERANDA_H - 1 high: head room), and the blocks the belfry's posts stand over the ridge before the cap (invented, not approved by owner). */
-const VERANDA_H = 3, BELFRY_POST_H = 3;
+const VERANDA_H = 3, BELFRY_POST_H = 5;
+/** Blocks of the stone pole over the belfry cap, with a lantern on its tip: the hall's light and its top are seen over every roof from the far end of a lane (invented, not approved by owner). */
+const SPIRE_H = 2;
 /** The cells (u) the tavern's front margin keeps free of veranda posts: the doorway, and where the barrel, the sign and the hanging sign stand (paintBuilding). */
 const VERANDA_KEEP = (doorU, W) => new Set([doorU - 1, doorU, doorU + 1, doorU - 2, doorU + 2, doorU + 3, 1, W - 2]);
 
@@ -124,6 +138,7 @@ function veranda(put, cell, W, doorU, style, slabY) {
   const keep = VERANDA_KEEP(doorU, W), G = GROUND_Y;
   for (let u = 0; u < W; u++) { const [x, z] = cell(u, -1); put(x, slabY, z, idOf(`${style.roof}_slab`)); }
   for (let u = 0; u < W; u++) if ((u === 0 || u === W - 1 || u % VERANDA_POST_EVERY === 0) && !keep.has(u)) { const [x, z] = cell(u, -1); for (let y = G + 1; y < slabY; y++) put(x, y, z, idOf(style.post)); }
+  for (const u of [1, doorU - 2, doorU + 2, W - 2]) { const [x, z] = cell(u, -1); put(x, slabY - 1, z, idOf("lantern_chained")); } // a lantern hangs under the roof strip at each end and either side of the door: the veranda is lit in the evening
 }
 /** Cells between the posts of a tavern veranda. */
 const VERANDA_POST_EVERY = 4;
@@ -139,6 +154,9 @@ function belfry(put, cell, W, D, ridgeAlongU, roofAt) {
   const cr = (n - 1) / 2, a0 = m >> 1, uv = (a, c) => (ridgeAlongU ? [a, c] : [c, a]), ridgeY = roofAt(...uv(a0, cr)), brick = idOf("stone_brick");
   for (const da of [-1, 1]) for (const dc of [-1, 1]) { const [u, v] = uv(a0 + da, cr + dc), [x, z] = cell(u, v); for (let y = roofAt(u, v) + 1; y <= ridgeY + BELFRY_POST_H; y++) put(x, y, z, brick); }
   for (let da = -1; da <= 1; da++) for (let dc = -1; dc <= 1; dc++) { const [u, v] = uv(a0 + da, cr + dc), [x, z] = cell(u, v); put(x, ridgeY + BELFRY_POST_H + 1, z, idOf("stone_brick_slab")); }
+  const [sx, sz] = cell(...uv(a0, cr));
+  for (let k = 1; k <= SPIRE_H; k++) put(sx, ridgeY + BELFRY_POST_H + 1 + k, sz, brick);
+  put(sx, ridgeY + BELFRY_POST_H + SPIRE_H + 2, sz, idOf("lantern"));
 }
 
 /**
@@ -147,9 +165,11 @@ function belfry(put, cell, W, D, ridgeAlongU, roofAt) {
  */
 function portico(put, cell, doorU, G, h) {
   const brick = idOf("stone_brick");
-  for (const u of [doorU - 1, doorU + 1]) { const [x, z] = cell(u, -1); for (let y = G + 1; y <= G + h - 1; y++) put(x, y, z, brick); }
-  for (let u = doorU - 1; u <= doorU + 1; u++) { const [x, z] = cell(u, -1); put(x, G + h, z, brick); }
+  for (const u of [doorU - PORTICO_REACH, doorU + PORTICO_REACH]) { const [x, z] = cell(u, -1); for (let y = G + 1; y <= G + h - 1; y++) put(x, y, z, brick); }
+  for (let rise = 0; rise <= PORTICO_REACH; rise++) for (let u = doorU - PORTICO_REACH + rise; u <= doorU + PORTICO_REACH - rise; u++) { const [x, z] = cell(u, -1); put(x, G + h + rise, z, brick); } // the beam, then the stepped pediment over it: the front of a temple
 }
+/** Cells either side of the door the library's two pillars stand at; the pediment over them is a stepped triangle of the same width (invented, not approved by owner). */
+const PORTICO_REACH = 2;
 
 /** The furniture and blocks of a venue's inside: tables and seats (as a house's, meals/hall.js HALL_KEYS tier 1), the counters of the kitchen, and the store's barrels and crates (a crate on every other cell). */
 const VENUE_KEYS = {table: "table_dining_oak", seat: "stool_oak", pantry: "counter_drawers_oak", sink: "sink_kitchen_oak", hearth: "fireplace"};

@@ -13,7 +13,7 @@ import {lostShare} from "./damage.js";
 import {modelOf} from "./underway.js";
 import {wallModel, wallSigOf} from "./wallmodel.js";
 import {ringGeometry} from "./walls.js";
-import {squareSpots} from "./paint.js";
+import {squareSpots, standLevel} from "./paint.js";
 import {lotSig} from "./live.js";
 import {labourShare} from "./crewmath.js";
 import {firstWitness, SIGHT_RANGE, GUARD_FACTOR} from "./sight.js";
@@ -93,7 +93,7 @@ export const repairOrder = (order, holes, told) => order.filter(b => holes.has(c
 export class Mender {
   /** @param {object} rt - the FrontierRuntime (g.world, live.put, sim.command, avatars, state, clock, ground) */
   constructor(rt) {
-    this.rt = rt; this.structs = new Map(); this.holeKeys = new Set(); this.unplaced = new Set(); // unplaced: ids of residents whose place the avatars could not work out (reported once, outdoors)
+    this.rt = rt; this.structs = new Map(); this.holeKeys = new Set();
     rt.g.world.on("block", (x, y, z, old, id, record) => this.onBlock(x, y, z, old, id, record));
     rt.live.keeps = (x, y, z) => this.holeKeys.has(cellKey(x, y, z)); // the painters leave open holes alone: a repaint of the lot must not mend damage for free
   }
@@ -189,13 +189,9 @@ export class Mender {
   outdoors(planTown) {
     const rt = this.rt, tod = rt.timeOfDay(), out = [];
     for (const person of rt.state.people[planTown.id] ?? []) {
-      let at;
-      try { at = rt.avatars.placeAt(rt.avatars.entry(person, planTown), tod); } catch (err) {
-        if (!this.unplaced.has(person.id)) { this.unplaced.add(person.id); console.error(`frontier mend: cannot place ${person.name} (${err.message}); they cannot witness damage`); } // reported once per person; the others still can
-        continue;
-      }
+      const at = rt.avatars.placeAt(rt.avatars.entry(person, planTown), tod); // a resident who cannot be placed is a bug of the avatars: it fails loudly (systems.js reports it once) instead of being skipped here
       if (at.hidden || at.doing === "is asleep") continue;
-      out.push({id: person.id, name: person.name, job: person.job, x: at.x, y: rt.ground.heightAt(Math.floor(at.x), Math.floor(at.z)) + 1, z: at.z, guard: person.job === "guard"});
+      out.push({id: person.id, name: person.name, job: person.job, x: at.x, y: standLevel(planTown, rt.ground, at.x, at.z) + 1, z: at.z, guard: person.job === "guard"});
     }
     return out;
   }

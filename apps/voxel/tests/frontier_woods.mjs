@@ -17,10 +17,11 @@ import {roundOf} from "../src/game/frontier/world/workrounds.js";
 import {woodcutterRound} from "../src/game/frontier/world/woodround.js";
 import {roundTimeline, roundAt} from "../src/game/frontier/world/rounds.js";
 import {eventsBetween, runOf} from "../src/game/frontier/world/rigplan.js";
+import {REST_DOING} from "../src/game/frontier/world/woodcrew.js";
 import {landingOf, stripCells} from "../src/game/frontier/world/landing.js";
-import {rickCount, RICK_CAP} from "../src/game/frontier/world/rigpile.js";
+import {rickCount, rickOf, slotOf, RICK_STACKS, RICK_COURSES} from "../src/game/frontier/world/rigpile.js";
 /** Seconds of one frame of the played plans, and the most frames a played plan may run before the test calls it stuck (technical: a plan that never ends would hang the test). */
-const PLAY_STEP = 0.05, PLAY_LIMIT = 40000;
+const PLAY_STEP = 0.05, PLAY_LIMIT = 40000, REST_LIMIT = 300;
 import {poseOf2, CYCLE, CONTACTS} from "../src/game/frontier/world/activities.js";
 import {checkPainted, describe} from "../src/game/frontier/world/sanity.js";
 
@@ -135,7 +136,7 @@ for (const id of SIM_CHOICES) {
   const rt = {g: {renderer: {scene: {add() {}, remove() {}}, crackTextures: [], tileData: new Uint8Array(TILE_LAYERS_STAND_IN * TILE_SIZE * TILE_SIZE * 4)}, player: {body: {x: 0, z: 0}}, particles: {burst: (...a) => bursts.push(a)}, sound: (...a) => sounds.push(a)},
     ground, live: {setWorks: i => { items = i; }}, plan, avatars: {acts: {get now() { return clock; }, lightAt: () => 1}, openOf: () => () => true}, state: {people: {[town.id]: Array.from({length: 7}, () => ({job: "woodcutter"}))}}, timeOfDay: () => tod};
   const view = new WorkView(rt), stage = () => new Map(items.filter(i => i.id.startsWith(`tree:${town.id}:`)).map(i => [i.id, i.sig]));
-  const snap = (day, wood) => ({day, towns: plan.towns.map(t => ({id: t.id, produced: {wood: t.id === town.id ? wood : 0, stone: 0, ore: 0}}))});
+  const STOCK = 40, snap = (day, wood, stock = STOCK) => ({day, towns: plan.towns.map(t => ({id: t.id, stock: {wood: t.id === town.id ? stock : 0}, produced: {wood: t.id === town.id ? wood : 0, stone: 0, ore: 0, tools: 0}}))}); // the town holds STOCK logs
   const direct = (q, hauled = 0) => new Map(groveItems(grove, q, null, ground.heightAt, idOf, hauled).map(i => [i.id, i.sig]));
   const hauledOf = done => { const q = Math.floor(done / STROKES_PER_TREE), tr = q > 0 ? grove.trees[(q - 1) % n] : null; return tr && stageOf(tr.p, n, q) === "logs" ? haulTarget(done % STROKES_PER_TREE, tr.trunk - 1) : 0; }; // out of sight, the logs gone are the sim's strokes into the next tree
   view.take(snap(1200, 10078)); view.update(0.1);
@@ -184,8 +185,12 @@ for (const id of SIM_CHOICES) {
   check(sounds.filter(x => x[0] === "town_tree_fall").length === fells && fells === Math.floor(s.done / STROKES_PER_TREE) - Math.floor(startDone / STROKES_PER_TREE), `WorkView: the town_tree_fall sound plays once for each tree that fell (${fells})`);
   for (let k = 0; k < 40; k++) { clock += 0.1; view.seen(e, "fell"); view.update(0.05); } // the fall completes (the worker stays in sight)
   check(s.falling.size === 0 && same([...stage()], [...direct(Math.floor(s.done / STROKES_PER_TREE))]), "WorkView: when the falling trees have landed the grove shows exactly the sim's felled trees");
-  const lean = play(7, SL, 6, e);
-  check(lean.rig.mode === "work" && !lean.moving, "WorkView: with nothing left to cut the woodcutter stands ready, the axe in the hand");
+  let rest = play(7, SL, 6, e);
+  for (let i = 0; i < REST_LIMIT && rest.rig.mode !== "done"; i++) rest = play(7, SL, 1, e); // the last logs are carried off, then the axe goes back
+  check(rest.rig.mode === "done" && !rest.moving && rest.doing === REST_DOING && view.crew.toolState(7)?.place && !view.crew.toolState(7).held, "WorkView: with nothing left to cut or carry the axe hangs on the rail and the woodcutter rests at the landing (the card says so)");
+  const OWED_UNITS = 12; tod = 0.5; view.take(snap(2899, s.cum + OWED_UNITS)); clock += 1; view.seen(e, "fell"); view.update(0.1); // the sim makes wood again: the resting woodcutter fetches the axe
+  const again = play(7, SL, 0.5, e);
+  check(s.done < s.target && again.rig.mode === "fetch" , `WorkView: when the sim has wood to cut again the resting woodcutter takes the axe from the rail and goes out (${s.target - s.done} strokes owed)`);
   tod = 0.5; view.take(snap(2900, s.cum + 100000)); clock += 1; view.seen(e, "fell"); view.update(0.1);
   check(s.done === strokesOf(s.cum) && s.target - startDone > CATCHUP_STROKES, "WorkView: a jump far past what blows could replay snaps to the sim even in sight");
   const tree = grove.trees[Math.floor(s.done / STROKES_PER_TREE) % n];
@@ -212,19 +217,27 @@ for (const id of SIM_CHOICES) {
     const want = t.hauled; t.hauled = t.claimed = t.delivered = 0; v.dirty = true; // as if nobody had carried them yet; now a woodcutter is in sight
     const e2 = {person: {id: 8, job: "woodcutter"}, town: {id: town.id}}; let last = 0, ordered = true, mode = "";
     check(v.crew.rackFor(town.id, 0) !== null && v.crew.rickFor(town.id) !== null, "logs: the grove has a landing with a rack for the axe and a place for the rick");
-    let seenAt = null;
+    let seenAt = null, pile = v.crew.pileOf(t), pilesRight = true;
     for (let i = 0; i < PLAY_LIMIT && (t.delivered < want || t.hauler !== null); i++) {
       clock += PLAY_STEP; v.seen(e2, "fell"); const r = v.woodcutterAt(8, town.id, 0, clock, Infinity); mode = r.rig.mode;
       const prev = seenAt, t0 = prev?.run === runOf(r.rig.plan) ? prev.t : 0;
       for (const ev of eventsBetween(r.rig.plan, t0, r.rig.t)) v.rigEvent(e2, ev, {body: {y: 0}});
       seenAt = {run: runOf(r.rig.plan), t: r.rig.t}; v.update(PLAY_STEP);
       if (t.hauled < last || t.delivered > t.hauled) ordered = false; last = t.hauled;
+      const now = v.crew.pileOf(t); if (now !== pile && now !== pile + 1) pilesRight = false; pile = now; // the pile grows by the log laid, never otherwise
     }
     check(t.hauled === want && t.claimed === want && t.delivered === want && t.hauler === null, `logs: the woodcutter cut and carried off exactly the ${want} logs the sim's strokes call for, one at a time`);
     check(ordered, "logs: a log is cut loose before it is laid on the pile, and the count never goes back");
-    check(plotSig() === `logs:${want}` && v.crew.pileOf(t) === RICK_CAP, "logs: the lying tree shows the logs left and the landing's rick, long in use, is full");
-    const early = {grove, hauledQ: 2, delivered: 1, falling: new Map()}; // two trees down: the first one's logs are on the rick, and one log of the second
-    check(v.crew.pileOf(early) === rickCount(grove.trees[0].trunk - 1 + 1) && v.crew.pileOf({...early, hauledQ: 1, delivered: 0}) === 0, "logs: the rick holds the logs of the trees felled before the lying one and the lying tree's logs laid so far");
+    check(plotSig() === `logs:${want}`, "logs: the lying tree shows the logs left");
+    check(pilesRight, "logs: while the woodcutter works the pile grows by exactly the log laid, and by nothing else");
+    // the pile is the town's stock (less what the day's acting has not reached and the lying tree's logs not laid yet): no limit
+    const lying = grove.trees[(t.hauledQ - 1) % n], unlaid = delivered => lying.trunk - 1 - delivered;
+    check(v.crew.pileOf({...t, stock: 5000, cum: 100, shown: 100}, 0) === 5000 - unlaid(0), "logs: a stock of 5000 logs shows 5000 logs (less the lying tree's, not yet laid), with no cap");
+    check(v.crew.pileOf({...t, stock: 40, cum: 110, shown: 100}, 0) === 40 - 10 - unlaid(0) && v.crew.pileOf({...t, stock: 3, cum: 100, shown: 100}, 0) === 0, "logs: wood the sim made today that the trees have not come down for is not on the pile yet; a small stock never shows below nothing");
+    // where the logs lie: no two on one place, however many (stacks side by side, rows going out)
+    const rickAt = rickOf(v.crew.landingOf(town.id), 41), places = Array.from({length: 2000}, (_, i) => slotOf(rickAt, i).place.pos), keys = new Set(places.map(p => p.map(c => c.toFixed(3)).join()));
+    check(keys.size === places.length, "logs: 2000 logs lie on 2000 different places");
+    check(places.every(p => Number.isFinite(p[0])) && slotOf(rickAt, RICK_STACKS * RICK_COURSES).place.pos[1] === slotOf(rickAt, 0).place.pos[1], "logs: after a row of stacks full of courses the next piece starts a new row on the ground (the stack is as high as a hand reaches, the pile goes on in rows)");
   }
   // the round: a live step follows the view; the act has contacts and poses
   const round = roundOf({job: "woodcutter", id: 7}, 0, {fish: null, wood: {grove, view}}), tl = roundTimeline(round.morning, [0, 0], (a, b) => [b]);

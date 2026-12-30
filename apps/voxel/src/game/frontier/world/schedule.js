@@ -35,7 +35,7 @@ export const CHILD_AGE = 14, RETIRED_AGE = 65;
 /** The share of residents without a workplace who spend the working day reading in a library (when the town has one; the rest are out and about). */
 const READER_SHARE = 0.35; // children of SCHOOL_AGE and up all go to lessons in the morning (kids.js)
 /** Places (keys of placesOf) that are not spots to snap to open ground: routes, targets and flags. */
-export const UNSNAPPED_PLACES = /Route$|Target$|^(performer|elder|child|trader|post|stall|sleepsOutside|visitKind|kidCtx|workRound)$/;
+export const UNSNAPPED_PLACES = /Route$|Target$|^(performer|elder|child|trader|post|stall|sleepsOutside|visitKind|kidCtx|workRound|workLot|homeLot)$/;
 /** Time of day a trade's whole day is moved by: the baker's starts earlier (they work before dawn, sell their bread early and go to bed early). */
 const JOB_SHIFT = {baker: 0.12};
 /** Sim events that raise an alarm and the clock fraction of their day they start at (a fire in the day, zombies in the night), how long residents respond (days), and how long they take to go back. */
@@ -355,12 +355,13 @@ export function placesOf(town, person, people = [person], born = new Map(), site
   const stall = stallOf(town, person, people);
   const crew = people.filter(p => p.job === person.job && hasWork(town, p));
   const slot = works ? rankSlot(crew, person, shops.length) : null; // which of the trade's workshops, and the turn in it
+  const workLot = works ? shops[slot.at] : null; // the workshop lot they really work at (the midday pack is set down at its tool post, meals/pack.js)
   const workRound = works && sites ? roundOf(person, crew.findIndex(p => p.id === person.id), {...sites, field: {lot: shops[slot.at], turn: slot.turn, farmers: farmersPerField(shops.length, crew.length)[slot.at]}}) : null; // sites.field = their field, for the farmer round registered in farmround.js // out in the landscape: a round of walking and doing
   const field = works ? (({at, turn}) => workSpot(shops[at], person.job, turn))(rankSlot(crew, person, shops.length)) : null; // the workers of a trade fill its workshops in turn, a place each (a furrow, a bench, a spot on the bank)
   const libraries = town.lots.filter(l => l.kind === "library" && l.face !== "w"), readers = people.filter(p => !hasWork(town, p) && (p.age < CHILD_AGE ? p.age >= SCHOOL_AGE : hash01(p.id, 64) < READER_SHARE));
   const reads = !works && libraries.length && readers.some(p => p.id === person.id) ? (({at, turn}) => readSpot(libraries[at], turn))(rankSlot(readers, person, libraries.length)) : null; // readers fill the libraries in turn, a place each
   const angle = hash01(person.id, 5) * 2 * Math.PI, round = PLAY_RADIUS + hash01(person.id, 6) * PLAY_SPREAD;
-  return {home, work: works, wander, market, evening, performer: !!person.performer && !!venue, hall: venue ? evening : null, elder: person.age >= RETIRED_AGE, visit, visitKind: visit ? call[1] : null, child: person.age < CHILD_AGE, kidCtx: person.age < CHILD_AGE ? kidContext(town, person, people, born, {fire, home, shelter, built}) : null, homeIn: shelter ? doorRoute(shelter.lot, [0, 0]).slice(0, 3) : null, venueIn: venue ? doorRoute(venue, [0, 0]).slice(0, 3) : null, trader: person.job === "trader" && person.age >= CHILD_AGE && person.age < RETIRED_AGE,
+  return {home, work: works, workLot, wander, market, evening, performer: !!person.performer && !!venue, hall: venue ? evening : null, elder: person.age >= RETIRED_AGE, visit, visitKind: visit ? call[1] : null, child: person.age < CHILD_AGE, kidCtx: person.age < CHILD_AGE ? kidContext(town, person, people, born, {fire, home, shelter, built}) : null, homeIn: shelter ? doorRoute(shelter.lot, [0, 0]).slice(0, 3) : null, venueIn: venue ? doorRoute(venue, [0, 0]).slice(0, 3) : null, trader: person.job === "trader" && person.age >= CHILD_AGE && person.age < RETIRED_AGE,
     play: [home[0] + Math.cos(angle) * round, home[1] + Math.sin(angle) * round], guardPost: [town.cx + 4.5, town.cz - 6.5 + hash01(person.id, 8) * 4], boardSpot: [town.cx + 1.5, town.cz + 5.5], boardTarget: [town.cx + 1.5, town.cz + 6.5],
     homeLot: shelter?.lot ?? null, stall, post: POST_JOBS.has(person.job), sleepsOutside: shelter?.bed === null, bedRoute: bedRouteOf(houses, person, people), workRound, workRoute: field?.route ?? null, workTarget: field?.target ?? null, readRoute: reads?.route ?? null, readTarget: reads?.target ?? null};
 }
@@ -410,7 +411,11 @@ export function whereIn(places, leg, away, visiting = false, ctx = {}) {
       if (places.child) return places.kidCtx && ctx.day !== undefined ? kidPick(kidOptions({...places.kidCtx, day: ctx.day, half: ctx.half ?? 0, group: groupKey(places.kidCtx.person, ctx.day)}), places.kidCtx.id, ctx.day, ctx.half ?? 0).place : {spot: places.play, hidden: false, doing: "is playing"};
       return places.work ? {spot: places.work, hidden: false, doing: "waits for a free place at work"} : {spot: places.home, hidden: false, doing: "is at home"}; // the sim gives no free-time place: at home
     case "breakfast": case "lunch": case "supper": return {spot: places.home, hidden: false, doing: "is eating at home", meal: true}; // meal: the table of their house (life.js mealPlace) when they have one and are near enough to eat there
-    case "market": return places.stall ? {spot: places.stall.spot, hidden: false, doing: "is selling at the stall", target: places.stall.target} : {spot: places.home, hidden: false, doing: "is at home"}; // only sellers go to the square
+    case "market": { // only sellers go to the square; a worker without a stall carries on at their work through the market leg (the morning and afternoon work are one stretch for them, with no trip home between)
+      if (places.stall) return {spot: places.stall.spot, hidden: false, doing: "is selling at the stall", target: places.stall.target};
+      const work = whereIn(places, "work", false, false, ctx);
+      return work.doing === "works" && (work.route || work.round) ? work : {spot: places.home, hidden: false, doing: "is at home"}; // a work place without a way in (a guard at the tower door) is not carried on with: it is spread over the open ground with the others (life.js settle) and has no room for it
+    }
     case "evening":
       if (places.performer) return {spot: places.hall, hidden: false, doing: "plays at the hall"}; // a performer the sim has plays at the venue in the evening show
       if (visiting && places.visit) return {spot: places.visit, hidden: false, doing: "is visiting " + places.visitKind};

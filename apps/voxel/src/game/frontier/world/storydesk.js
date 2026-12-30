@@ -9,6 +9,7 @@
 import {townCard} from "./towncard.js";
 import {personCard} from "./peoplecard.js";
 import {houseCard} from "./housecard.js";
+import {tiesOf} from "./ties.js";
 import {BIOME_MATERIALS} from "./palette.js";
 import {ID} from "../../blocks.js";
 import {liveLine} from "./storyview.js";
@@ -16,6 +17,7 @@ import {legAt, whereIn, ownTime} from "./schedule.js";
 import {Follow} from "./follow.js";
 import {Labels} from "./labels.js";
 import {zombieComesBy} from "./scenes/stage.js";
+import {bornText} from "./scenes/births.js";
 
 /** Sim days after which a worker answer about the history is asked for again (one year: it changes slowly, and each question reads the whole history). */
 const STALE_DAYS = 12;
@@ -58,6 +60,24 @@ export class StoryDesk {
   lives() { return this.ask("lives", "lives"); }
   /** Query. One person's story. @param {number} id */
   life(id) { return this.ask(`life${id}`, "life", {id}); }
+  /**
+   * Query. A resident's family and friends as the sim holds them (ties.js tiesOf), or null when they are in no town now. The kin wait for the worker's answer about their life.
+   * @param {number} id @returns {ReturnType<typeof tiesOf>|null}
+   */
+  ties(id) {
+    const f = this.find(id);
+    return f ? tiesOf(this.life(id), f.person) : null;
+  }
+
+  /**
+   * Query. The living residents of a town, for the list a player picks someone from: id, name, who (name, age, trade), and what they do now. The notable-lives list holds the dead
+   * (a life is only notable after many events), so this is how a player finds someone alive.
+   * @param {number} townId @returns {Array<{id: number, name: string, who: string, now: string}>} sorted by name
+   */
+  residents(townId) {
+    return (this.rt.state?.people[townId] ?? []).map(p => this.personView(p.id)).filter(Boolean).map(v => ({id: v.id, name: v.name, who: v.who, now: v.now})).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   /** Query. A town's chronicle. @param {number} town */
   chronicle(town) { return this.ask(`chronicle${town}`, "chronicle", {town}); }
 
@@ -93,7 +113,7 @@ export class StoryDesk {
     const av = this.rt.avatars, e = av.entry(f.person, f.planTown), tod = this.rt.timeOfDay(), w = av.placeAt(e, tod);
     const doing = e.chat ? `is talking with ${e.chat.with.person.name}` : w.doing;
     const dest = w.moving ? whereIn(e.places, legAt(ownTime(f.person, tod)).name, f.person.away).doing : null;
-    return {...personCard(f.person, f.town, doing, dest), town: f.town.id, doing};
+    return {...personCard(f.person, f.town, doing, dest, w.note), town: f.town.id, doing};
   }
 
   /**
@@ -124,7 +144,7 @@ export class StoryDesk {
   deselect() { this.selected = null; this.building = null; }
 
   /** Query. The lines of the live log to show now, newest first: the real events of the town the player is in, and those that matter everywhere. @returns {object[]} */
-  liveLog() { const here = this.rt.townHere().town.id; return this.log.filter(l => l.town === here || EVERYWHERE.includes(l.kind)); }
+  liveLog() { const here = this.rt.townHere().town.id; return this.log.filter(l => l.town === here || l.from === here || EVERYWHERE.includes(l.kind)); }
 
   /** Command. Shows or hides the notes the Frontier lays over the world: the town name tags and the live log (the key on the shortcut bar). */
   toggleNotes() { this.notes = !this.notes; }
@@ -136,9 +156,10 @@ export class StoryDesk {
     const here = this.rt.townHere().town.id;
     for (const e of events.slice(this.logSeen)) {
       const line = liveLine(e);
+      if (line && e.kind === "born") line.text = bornText(e, this.rt.state.people[e.town] ?? []); // "a child is born to ..." (the scene acts it, scenes/births.js)
       if (line && e.kind === "hazard" && e.data?.hazard === "zombies" && e.data.victim !== undefined) line.text += ` Tonight at dusk the dead come in by ${zombieComesBy(this.rt.plan.towns.find(t => t.id === e.town), e.index)}.`; // where and when the scene plays (scenes/stage.js)
       const again = line && this.log.some(l => l.day === line.day && l.town === line.town && l.text === line.text); // the same words on the same day print once
-      if (line && !again && (line.town === here || EVERYWHERE.includes(line.kind))) this.log.unshift(line);
+      if (line && !again && (line.town === here || line.from === here || EVERYWHERE.includes(line.kind))) this.log.unshift(line);
     }
     this.logSeen = events.length;
     if (this.log.length > LOG_KEEP) this.log.length = LOG_KEEP;

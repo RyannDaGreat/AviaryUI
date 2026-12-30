@@ -135,6 +135,10 @@ export function createLand({rivers = [], towns = [], pads = true} = {}) {
   const groundSlope = (x, z) => { const h = profileAt(x, z).h; return Math.max(Math.abs(profileAt(x + GROUND_SPAN, z).h - h), Math.abs(profileAt(x - GROUND_SPAN, z).h - h), Math.abs(profileAt(x, z + GROUND_SPAN).h - h), Math.abs(profileAt(x, z - GROUND_SPAN).h - h)) / GROUND_SPAN; };
   /** Query. Whether a building may not stand here: water, or ground steeper than BUILD_SLOPE (the site.blocked hook of layout.js townPlan). Ask a land made without town pads: the plan is what the pads are made from. */
   const blocked = (x, z) => isWater(x, z) || groundSlope(x, z) > BUILD_SLOPE;
+  /** Query. `blocked`, and also the shore blocks the generator fills with sea (paint.js waterAt: the surface under SEA, flat ground a block or two over the sea level included): what a town plan must keep its lots off. Picking town sites keeps using `blocked` (this one drops two of the eight sites). */
+  const buildBlocked = (x, z) => blocked(x, z) || heightAt(x, z) < SEA;
+  /** Query. Whether this cell is under water as paint.js waterAt judges it (water, or the shore blocks the generator fills with sea): where no lane may run. */
+  const wetAt = (x, z) => isWater(x, z) || heightAt(x, z) < SEA;
   const rawBiomeAt = (x, z) => profileAt(x, z).biome;
   /** Query. Mean of fn over the grid points of a disc. */
   const discMean = (x, z, r, step, fn) => { let sum = 0, n = 0; for (let dz = -r; dz <= r; dz += step) for (let dx = -r; dx <= r; dx += step) if (dx * dx + dz * dz <= r * r) { sum += fn(Math.round(x + dx), Math.round(z + dz)); n++; } return n ? sum / n : 0; };
@@ -173,7 +177,7 @@ export function createLand({rivers = [], towns = [], pads = true} = {}) {
   };
   return {
     terrain, TOWN_Y, PAD_FADE, PAD_REACH, rivers, towns, padsOn: pads,
-    heightAt, waterAt, slopeAt, groundSlope, blocked, rawBiomeAt, treeCover, stoneAt, oreAt, fertileAt, fishAt, walkable, roadCost, resourcesAround, simBiomeOver,
+    heightAt, waterAt, slopeAt, groundSlope, blocked, buildBlocked, wetAt, rawBiomeAt, treeCover, stoneAt, oreAt, fertileAt, fishAt, walkable, roadCost, resourcesAround, simBiomeOver,
     biomeAt: (x, z) => simBiomeOfColumn(rawBiomeAt(x, z), isWater(x, z)),
     riverAt, padOut,
     profile: profileAt, isWater, up,

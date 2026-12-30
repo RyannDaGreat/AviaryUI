@@ -2,6 +2,7 @@
 <script>
   import {DEMO_GROUPS} from "../game/demos.js";
   import {demoTargets} from "../game/warp/demos.js";
+  import {secondAndThird} from "../game/demomenu.js";
   import {rankTargets} from "../game/warp/rank.js";
   import {VERSION_LABEL} from "../version.js";
   import {CURRENT_ERA} from "../game/world/era.js";
@@ -11,7 +12,7 @@
   let showNews = $state(false);
   let find = $state("");
   const targets = demoTargets(DEMO_GROUPS, []); // every demo, searchable by the same words as the Warp dialog (warp/rank.js, warp/tags.js)
-  const shown = $derived(rankTargets(targets, find).map(t => t.demo));
+  const shown = $derived(find.trim() ? rankTargets(targets, find).map(t => t.demo) : secondAndThird(targets.map(t => t.demo))); // no search: the Frontier demos second and third
   const MODES = [["survival", "Survival", "mdi:heart-pulse"], ["creative", "Creative", "mdi:hammer-wrench"], ["spectator", "Spectator", "mdi:ghost-outline"]];
 </script>
 

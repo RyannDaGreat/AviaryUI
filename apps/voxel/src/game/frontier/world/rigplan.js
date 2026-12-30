@@ -14,9 +14,12 @@ import {beatAt, beatSeconds} from "./rigscene.js";
 import {strikeSeconds, hitTimes, facing, TAKE_SECONDS} from "./rigacts.js";
 import {ease01} from "../../people/handwork.js";
 import {specOf} from "./strikes.js";
+import {RUNG_PITCH} from "./rigclimb.js";
 
 /** Seconds a person takes to turn on the spot to a station's facing before the step's own beat starts. Not approved by owner. */
 export const TURN_SECONDS = 0.4;
+/** Blocks a person climbs a ladder in a second (a rung is RUNG_PITCH: about three rungs a second). Not approved by owner. */
+export const CLIMB_SPEED = 0.9;
 
 /** Pure function. The length of a path of [x, z] waypoints from a point. @example pathLength([0, 0], [[3, 4]]) // 5 */
 export const pathLength = (from, path) => { let at = from, len = 0; for (const p of path) { len += Math.hypot(p[0] - at[0], p[1] - at[1]); at = p; } return len; };
@@ -33,11 +36,12 @@ export function pointAlong(from, path, dist) {
   return {x: at[0], z: at[1], dx: dir[0], dz: dir[1], done: true};
 }
 
-/** Pure function. The seconds a step lasts (Infinity for a step that goes on until the plan is replaced). */
-const stepSeconds = step => {
+/** Pure function. The seconds a step lasts (Infinity for a step that goes on until the plan is replaced). @param {object} step - a plan step (a walk with its `length`) @returns {number} @example stepSeconds({kind: "hold", dur: 5}) // 5.4 (the turn, then the hold) */
+export const stepSeconds = step => {
   if (step.kind === "walk") return step.length / step.speed;
   if (step.kind === "hold") return TURN_SECONDS + (step.dur ?? Infinity);
   if (step.kind === "strike") return TURN_SECONDS + strikeSeconds(step.strikes);
+  if (step.kind === "climb") return TURN_SECONDS + Math.abs(step.y1 - step.y0) / CLIMB_SPEED;
   return TURN_SECONDS + beatSeconds(step);
 };
 
@@ -102,22 +106,24 @@ export function stateAt(plan, t) {
  */
 export function planAt(rig, plan, t, groundAt) {
   const {cur, u, s, index, done, objects, heldId} = stateAt(plan, t), held = heldId ? objects[heldId] : null, out = {index, done, hit: false, clear: null, ok: true, walking: false, walked: 0, objects, step: s};
-  let st, beat, beatT = 0, handId = heldId, turning = false;
+  let st, beat, beatT = 0, handId = heldId, turning = false, soles;
   if (s.kind === "walk") {
     const walked = Math.min(u * s.speed, s.length), at = pointAlong([cur.from.x, cur.from.z], s.path, walked), ahead = s.length > 0 ? facing(at.dx, at.dz) : cur.from.yaw;
-    st = {x: at.x, z: at.z, yaw: turnTo(cur.from.yaw, ahead, ease01(u / TURN_SECONDS))};
+    st = {x: at.x, z: at.z, yaw: turnTo(cur.from.yaw, ahead, ease01(u / TURN_SECONDS))}; soles = solesOf(s, u, st.x, st.z, groundAt);
     Object.assign(out, {walking: s.length > 0 && !at.done, walked}); beat = holding(held, walked);
   } else {
     turning = u < TURN_SECONDS;
     st = {x: s.st.x, z: s.st.z, yaw: turnTo(cur.from.yaw, s.st.yaw, ease01(u / TURN_SECONDS))}; beatT = Math.max(0, u - TURN_SECONDS);
-    const ground = groundAt(st.x, st.z), up = place => ({...place, pos: [place.pos[0], place.pos[1] - ground, place.pos[2]]}); // heights above the soles
+    const ground = soles = solesOf(s, u, st.x, st.z, groundAt), up = place => ({...place, pos: [place.pos[0], place.pos[1] - ground, place.pos[2]]}); // heights above the soles
     if (turning || s.kind === "hold") beat = holding(held);
     else if (s.kind === "take") { beat = {kind: "take", thing: s.thing, hold: s.hold, place: up(s.place)}; handId = s.id; }
     else if (s.kind === "put") { beat = {kind: "put", thing: s.thing, hold: s.hold, place: up(s.place)}; handId = s.id; }
+    else if (s.kind === "climb") { const total = Math.abs(s.y1 - s.y0) / RUNG_PITCH, done = (ground - s.y0) / (s.y1 - s.y0 || 1); beat = {kind: "climb", rungs: s.y1 > s.y0 ? total * done : total * (1 - done), held: held && {thing: held.thing, hold: held.hold}}; }
+    else if (s.kind === "wear") { beat = {kind: "wear", thing: s.thing, from: s.from, to: s.to}; handId = s.id; }
     else if (s.kind === "strike") beat = {kind: "strike", tool: s.tool, spec: specOf(rig, s.style, {n: s.surface.n, d: s.surface.d - s.surface.n[1] * ground}), strikes: s.strikes};
     else throw new Error(`rigplan: unknown step kind "${s.kind}"`);
   }
-  out.ground = groundAt(st.x, st.z); Object.assign(out, {x: st.x, z: st.z, yaw: st.yaw});
+  out.ground = soles; Object.assign(out, {x: st.x, z: st.z, yaw: st.yaw});
   const r = beatAt(rig, {...beat, st}, beatT);
   out.fig = r.fig; out.ok = r.ok; out.hit = !turning && r.hit; out.clear = r.clear;
   if (handId && r.held) Object.assign(objects[handId], {held: true, frame: r.held.frame, place: null});
@@ -134,10 +140,14 @@ export function planAt(rig, plan, t, groundAt) {
  */
 export const runOf = plan => plan.run ?? plan;
 
-/** Command. Applies a finished step to the objects: a take leaves the object in the hand, a put leaves it at its place. @param {Record<string, object>} objects @param {object} step */
+/** Pure function. The height of the soles at `u` seconds into a step (the ground of the world, or the step's own `y` where the ground is not the world's: the floor of the gallery; a climb goes from y0 to y1). @param {object} step @param {number} u @param {number} x @param {number} z @param {(x: number, z: number) => number} groundAt */
+const solesOf = (step, u, x, z, groundAt) => step.kind === "climb" ? step.y0 + (step.y1 - step.y0) * Math.min(1, Math.max(0, (u - TURN_SECONDS) / (stepSeconds(step) - TURN_SECONDS))) : step.y ?? groundAt(x, z);
+
+/** Command. Applies a finished step to the objects: a take leaves the object in the hand, a put leaves it at its place, a wear changes how it is held. @param {Record<string, object>} objects @param {object} step */
 function settle(objects, step) {
   if (step.kind === "take") Object.assign(objects[step.id], {thing: step.thing, hold: step.hold, held: true, place: null});
   else if (step.kind === "put") Object.assign(objects[step.id], {held: false, place: step.place});
+  else if (step.kind === "wear") objects[step.id].hold = step.to;
 }
 
 /**

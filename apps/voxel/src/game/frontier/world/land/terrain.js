@@ -92,7 +92,7 @@ export function createVariedFrontierTerrain(seedString) {
   return {
     ...base,
     seed: seedString, age: FRONTIER_AGE, frontierPlan: PLAN, frontierGround: ground, frontierLand: land,
-    frontierSite: {blocked: siteBlocked(siteLand.blocked, LAND_DATA.sites)}, // layout.js worldPlan's site: the live plan bends its streets round water and cliffs of the natural ground
+    frontierSite: {blocked: siteBlocked(siteLand.buildBlocked, LAND_DATA.sites), wet: siteBlocked(siteLand.wetAt, LAND_DATA.sites)}, // layout.js worldPlan's site: the live plan bends its streets round water and cliffs of the natural ground
     generateColumn(cx, cz) {
       const col = base.generateColumn(cx, cz), c = editColumn(col, cx, cz);
       layRivers(c);

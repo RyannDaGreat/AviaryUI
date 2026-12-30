@@ -18,6 +18,8 @@
 
 /** Distance (blocks along a street) at which parcels begin: just past the market square. */
 export const STREET_START = 13;
+/** Blocks along a street a free slot (and the first water on its lane) is looked for: past this the street is taken to run on without a gap (an old limit of the layout, not approved by owner). */
+const STREET_SEARCH = 400;
 /**
  * Half the width of the lane between the two rows of parcels (lane cells = 2 * LANE_HALF - 1 = 5). Each building clears one block of margin, so 3 cells stay free: a cart street
  * (the main streets, which carry the roads' traffic) is 2 wide, a footpath 1 wide.
@@ -68,6 +70,33 @@ export function streetsOf(towards) {
 /** Pure function. Lateral offset (blocks) of a street at distance u along its axis: its drift plus its swing. @example lateralAt({slope: 0, phase: 0}, 0) // 0 */
 export const lateralAt = (street, u) => street.slope * u + BEND_AMPLITUDE * Math.sin(u / BEND_WAVELENGTH * 2 * Math.PI + street.phase) * Math.min(1, u / BEND_WAVELENGTH);
 
+/**
+ * Spare frontage (blocks) a parcel may have on top of its band's, and spare setback (blocks of yard between the lane and the building), each picked from a list by a hash of the parcel's number:
+ * buildings stand at unequal distances from their neighbours (3 to 11 blocks, never fewer than the 2 their margins need) and the front line of a street is not a ruler line. Most parcels get little
+ * or nothing, a few get a lot, as plots are in a town that grew by sale and inheritance (invented, not approved by owner).
+ */
+export const EXTRA_FRONTAGE = [0, 0, 0, 1, 2, 3, 5, 7], EXTRA_SETBACK = [0, 0, 0, 1, 1, 2];
+
+/**
+ * Pure function. A 32-bit hash of a parcel number and a salt (integer mixing, no randomness: the same parcel always gets the same value, and a parcel's number never changes: lotledger.js).
+ * @param {number} i - parcel number @param {number} salt
+ * @returns {number} 0 .. 2^32 - 1
+ * @example mix(3, 1) === mix(3, 1) // true
+ * @example mix(3, 1) !== mix(3, 2) // true
+ */
+export function mix(i, salt) {
+  let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b);
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
+  return h >>> 0;
+}
+
+/**
+ * Pure function. The spare frontage and spare setback of parcel number i.
+ * @param {number} i @returns {{extra: number, lead: number}}
+ * @example spareOf(0) // {extra: 0, lead: 1}
+ */
+export const spareOf = i => ({extra: EXTRA_FRONTAGE[mix(i, 1) % EXTRA_FRONTAGE.length], lead: EXTRA_SETBACK[mix(i, 2) % EXTRA_SETBACK.length]});
+
 /** Pure function. The band of the parcel at a distance from the centre. @example bandOf(10).frontage // 11 */
 export const bandOf = d => BANDS.find(b => d < b.until);
 
@@ -89,13 +118,13 @@ export const LANE_FROM = 3;
 export function parcelAt(st, side, u, size = {w: BASE_LOT, d: BASE_LOT}) {
   const [ox, oz] = st.origin, along = (st.axis === 0 ? ox : oz) + st.sign * u, lat0 = st.axis === 0 ? oz : ox;
   const mid = st.axis === 0 ? [along, lat0] : [lat0, along], band = bandOf(Math.hypot(...mid));
-  const frontage = size.w + band.frontage - BASE_LOT, depth = size.d + band.depth - BASE_LOT; // the building's size plus the band's spare room
+  const lead = size.lead ?? 0, frontage = size.w + band.frontage - BASE_LOT + (size.extra ?? 0), depth = size.d + band.depth - BASE_LOT + lead; // the building's size plus the band's spare room, plus this parcel's own (spareOf)
   let hi = -Infinity, lo = Infinity; // the lane drifts under the parcel: the parcel keeps clear of the lane at its worst point
   for (let k = 0; k < frontage; k++) { const l = laneLat(st, u + k); hi = Math.max(hi, l); lo = Math.min(lo, l); }
   const lat = lat0 + laneLat(st, u);
   const a0 = st.sign > 0 ? along : along - frontage + 1, a1 = a0 + frontage - 1;
   const l0 = side > 0 ? lat0 + hi + LANE_HALF : lat0 + lo - LANE_HALF - depth + 1, l1 = l0 + depth - 1;
-  return {rect: st.axis === 0 ? [a0, l0, a1, l1] : [l0, a0, l1, a1], band, lat, along, frontage, depth};
+  return {rect: st.axis === 0 ? [a0, l0, a1, l1] : [l0, a0, l1, a1], band, lat, along, frontage, depth, lead};
 }
 
 /** Pure function. Lane centre (blocks off the street's origin line, rounded) at distance u along the street; straight until the parcels begin. @example laneLat({slope: 0, phase: 0, start: 13}, 5) // 0 */
@@ -127,29 +156,44 @@ export function laneCells(st, from, to) {
  * @param {number} count - parcels wanted, oldest first (a parcel is for a building: see `sizes`)
  * @param {Array} streets - streetsOf result @param {number[]} square - [x0, z0, x1, z1] of the market square relative to the centre (cleared 2 blocks around it)
  * @param {(x: number, z: number) => boolean} [blocked] - relative cells a parcel may not cover (water, a cliff); default none
+ * @param {(x: number, z: number) => boolean} [wet] - relative cells under water: a street ends before its lane would run into one (default none)
  * @param {Array<{w: number, d: number}>} [sizes] - the building of each parcel in build order (w along the frontage, d inward): the parcel is that size plus its band's spare room; missing entries are BASE_LOT square
  * @returns {{parcels: Array<{rect: number[], face: string, street: number, side: number, band: object}>, lanes: object[]}} parcels (lanes: the streets, for laneCells); a parcel has rect [x0, z0, x1, z1] relative to the centre; face = the side of the parcel the street lies on, where the door looks
  * @example layoutParcels(2, streetsOf([{x: 1, z: 0}]), [-9, -9, 6, 6]).parcels.length // 2
  */
-export function layoutParcels(count, streets, square, blocked = () => false, sizes = []) {
+export function layoutParcels(count, streets, square, blocked = () => false, sizes = [], wet = () => false) {
   const padded = [square[0] - 2, square[1] - 2, square[2] + 2, square[3] + 2], placed = [], out = [];
   const all = streets.map(s => ({...s, origin: [0, 0], start: STREET_START, branchAt: STREET_START + BRANCH_EVERY}));
   const ends = []; // open ends: {street index, side, u, slot}
-  const free = (slot, k, side) => !overlaps(slot.rect, padded, 0) && !placed.some(r => overlaps(slot.rect, r.rect, r.k === k && r.side === side ? PARCEL_GAP : ROW_GAP)) && !cellsBlocked(slot.rect, blocked);
-  const sizeAt = i => sizes[i] ?? {w: BASE_LOT, d: BASE_LOT}; // the building the i-th parcel is for
-  const search = (e, size) => { // the free slot for a building of this size at or past the end's position (the end itself moves only when a parcel is placed on it)
-    const st = all[e.k];
-    for (let u = e.u; u < e.u + 400; u++) { const slot = parcelAt(st, e.side, u, size); if (free(slot, e.k, e.side)) { e.at = u; e.slot = slot; return; } }
+  const free = (slot, k, side) => !overlaps(slot.rect, padded, 0) && !placed.some(r => overlaps(slot.rect, r.rect, r.k === k && r.side === side ? PARCEL_GAP : ROW_GAP)) && !cellsBlocked(slot.rect.map((v, i) => v + (i < 2 ? -LANE_HALF : LANE_HALF)), blocked); // the lane the door opens on is in the check: a lane cell under water pulled a lot 26 blocks into the ground (paint.js levelLots)
+  const sizeAt = i => ({...(sizes[i] ?? {w: BASE_LOT, d: BASE_LOT}), ...spareOf(i)}); // the building the i-th parcel is for, with the spare room of that parcel
+  /** Query. The distance along a street where its lane first runs into blocked ground (water): the street ends before it, so no lane is under water. Infinity when the lane stays clear. */
+  let crossing = false; // set when every street has ended at water with parcels still to place: the streets then run on over it (a town hemmed in by water still gives every building a parcel)
+  const limitOf = st => {
+    if (crossing) return Infinity;
+    if (st.limit === undefined) {
+      const first = st.start === STREET_START ? st.start - LANE_FROM : 0;
+      st.limit = Infinity;
+      for (let u = first; u < st.start + STREET_SEARCH; u++) if (laneCells({...st, wide: st.start === STREET_START}, Math.max(first, u - 1), u).some(([x, z]) => wet(x, z))) { st.limit = u; break; }
+    }
+    return st.limit;
+  };
+  const search = (e, size) => { // the free slot for a building of this size at or past the end's position (the end itself moves only when a parcel is placed on it); none when the street ends at water
+    const st = all[e.k], limit = limitOf(st);
+    for (let u = e.u; u < e.u + STREET_SEARCH && u + size.w + size.extra < limit; u++) { const slot = parcelAt(st, e.side, u, size); if (free(slot, e.k, e.side)) { e.at = u; e.slot = slot; return; } }
+    if (limit < Infinity) { e.slot = null; return; }
     throw new Error("layoutParcels: no room found along a street");
   };
   const open = k => { for (const side of [-1, 1]) { const e = {k, side, u: all[k].start}; search(e, sizeAt(out.length)); ends.push(e); } };
   all.forEach((_, k) => open(k));
   for (let i = 0; i < count; i++) {
     const dist = e => Math.hypot((e.slot.rect[0] + e.slot.rect[2]) / 2, (e.slot.rect[1] + e.slot.rect[3]) / 2);
-    for (const x of ends) search(x, sizeAt(i)); // every open end offers its slot for this parcel's size
-    const e = ends.reduce((a, b) => (dist(b) < dist(a) ? b : a)), st = all[e.k], {slot} = e;
+    const offers = () => { for (const x of ends) search(x, sizeAt(i)); return ends.filter(x => x.slot); }; // every open end offers its slot for this parcel's size
+    let live = offers();
+    if (!live.length) { crossing = true; live = offers(); }
+    const e = live.reduce((a, b) => (dist(b) < dist(a) ? b : a)), st = all[e.k], {slot} = e;
     placed.push({rect: slot.rect, k: e.k, side: e.side});
-    out.push({rect: slot.rect, face: st.axis === 0 ? (e.side > 0 ? "n" : "s") : (e.side > 0 ? "w" : "e"), street: e.k, side: e.side, band: slot.band, frontage: slot.frontage, depth: slot.depth});
+    out.push({rect: slot.rect, face: st.axis === 0 ? (e.side > 0 ? "n" : "s") : (e.side > 0 ? "w" : "e"), street: e.k, side: e.side, band: slot.band, frontage: slot.frontage, depth: slot.depth, lead: slot.lead});
     e.u = e.at + slot.frontage + PARCEL_GAP; st.to = Math.max(st.to ?? 0, e.u);
     if (e.u >= st.branchAt && st.start >= 0) { // a cross lane leaves this side of the street here
       const gap = 2 * LANE_HALF - 1, center = slot.along + st.sign * (slot.frontage + (gap >> 1)), branch = {axis: 1 - st.axis, sign: e.side, slope: 0, phase: st.phase + e.u,
@@ -172,8 +216,8 @@ const cellsBlocked = (rect, blocked) => { for (let z = rect[1]; z <= rect[3]; z+
  * @example buildingIn({rect: [0, 0, 10, 13], face: "n", band: {setback: 0}}, 9) // [1, 0, 9, 8]
  * @example buildingIn({rect: [0, 0, 12, 13], face: "n", band: {setback: 0}}, 11, 7) // [1, 0, 11, 6] (wide and shallow)
  */
-export function buildingIn({rect: [x0, z0, x1, z1], face, band}, w, d = w) {
-  const alongX = face === "n" || face === "s", span = alongX ? x1 - x0 + 1 : z1 - z0 + 1, off = (span - w) >> 1, set = band.setback; // w along the frontage, d inward from the street
+export function buildingIn({rect: [x0, z0, x1, z1], face, band, lead = 0}, w, d = w) {
+  const alongX = face === "n" || face === "s", span = alongX ? x1 - x0 + 1 : z1 - z0 + 1, off = (span - w) >> 1, set = band.setback + lead; // w along the frontage, d inward from the street
   if (alongX) { const z = face === "n" ? z0 + set : z1 - set - d + 1; return [x0 + off, z, x0 + off + w - 1, z + d - 1]; }
   const x = face === "w" ? x0 + set : x1 - set - d + 1; return [x, z0 + off, x + d - 1, z0 + off + w - 1];
 }

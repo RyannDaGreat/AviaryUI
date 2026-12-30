@@ -75,40 +75,159 @@ export function quantileTime(times, share) {
  * Pure function. The test "no roof over this point": a point is roof-free when it is further than ROOF_MARGIN from every built lot (a lot's roof and eaves reach out a block or so past its walls).
  *
  * @param {Array<{kind: string, x0: number, z0: number, x1: number, z1: number}>} lots - a town's lots (empty plots are not buildings)
+ * @param {number[][]} [covered] - cells [x, z] with a roof that is no lot (the market stalls' awnings); a point within a cell of one is under a roof
  * @returns {(x: number, z: number) => boolean}
  * @example roofFree([{kind: "house", x0: 0, z0: 0, x1: 6, z1: 6}])(10, 3) // true (3 blocks past the wall)
  * @example roofFree([{kind: "house", x0: 0, z0: 0, x1: 6, z1: 6}])(8, 3) // false (1 block past the wall, under the eave)
  * @example roofFree([{kind: "plot", x0: 0, z0: 0, x1: 6, z1: 6}])(3, 3) // true (nothing is built on a plot)
+ * @example roofFree([], [[10, 10]])(11.5, 10.5) // false (an awning is over the cell beside it)
  */
-export const roofFree = lots => { const built = lots.filter(l => l.kind !== "plot"); return (x, z) => built.every(l => x < l.x0 - ROOF_MARGIN || x > l.x1 + 1 + ROOF_MARGIN || z < l.z0 - ROOF_MARGIN || z > l.z1 + 1 + ROOF_MARGIN); };
+export const roofFree = (lots, covered = []) => {
+  const built = lots.filter(l => l.kind !== "plot"), under = new Set(covered.map(([x, z]) => `${x},${z}`));
+  return (x, z) => built.every(l => x < l.x0 - ROOF_MARGIN || x > l.x1 + 1 + ROOF_MARGIN || z < l.z0 - ROOF_MARGIN || z > l.z1 + 1 + ROOF_MARGIN) && ![-1, 0, 1].some(dx => [-1, 0, 1].some(dz => under.has(`${Math.floor(x) + dx},${Math.floor(z) + dz}`)));
+};
+
+/** Cells between two guests' places along x and along z: a guest (or a pair, which takes two cells along x) has a place of its own with a body's room round it, so a dance is seen as dancers and not a crush. */
+export const PLACE_X = 3, PLACE_Z = 2;
+/** A cell is roomy when this share of the square of cells reaching ROOMY_REACH round it is open ground with no roof near: nobody stands in a lane, and a lane two blocks wide is not room. */
+export const ROOMY_REACH = 1, ROOMY_SHARE = 0.8;
+/** Blocks from the stage within which every guest must fit for a ground to be wide enough: a little past where the song stops being heard well enough to dance to (DANCE_MIN_GAIN, about 8.4 blocks), so the edge listens. */
+export const WIDE_REACH = 12;
+/** Blocks from the stage within which a real light (the square's fire and lamps, a tavern veranda's lanterns) lights it. */
+export const LIGHT_REACH = 7;
+/** The cost, in blocks of reach, of a ground with no real light at its stage when grounds are compared (invented, not approved by owner). */
+export const UNLIT_COST = 4;
 
 /**
- * Pure function. The cells a crowd stands on: open cells with no roof near them, nearest the stage first, in front of the stage (not behind its line), one cell for each guest, each guest moved a little
- * inside their cell so they do not stand in rows. The `ids` come nearest-first (the guests who live nearest take the front, as they get there first); the ground is as wide as it needs to be.
+ * Pure function. Whether a cell is open ground with room round it: at least ROOMY_SHARE of the cells in the square reaching ROOMY_REACH round it are open and have no roof near.
  *
- * @param {{open: (x: number, z: number) => boolean, clear: (x: number, z: number) => boolean, stage: number[], facing: number[]|null, ids: number[], salt: number}} o
- *   open = walkable cell test (integers); clear = no roof over this point; stage = [x, z]; facing = unit [x, z] the stage's front looks along, or null for all round (the square); salt = the occasion's id
- * @returns {Map<number, number[]>} guest id -> [x, z]
- * @example [...crowdSpots({open: () => true, clear: () => true, stage: [10.5, 10.5], facing: [0, 1], ids: [7, 8, 9], salt: 1}).values()].every(([x, z]) => z > 10.5 - GROUND_SIDE) // true
- * @example crowdSpots({open: () => true, clear: () => true, stage: [0.5, 0.5], facing: null, ids: Array.from({length: 40}, (_, i) => i), salt: 1}).size // 40
+ * @param {(x: number, z: number) => boolean} open @param {(x: number, z: number) => boolean} clear @param {number} cx @param {number} cz - the cell
+ * @returns {boolean}
+ * @example roomy(() => true, () => true, 5, 5) // true (open all round)
+ * @example roomy((x, z) => z === 5, () => true, 5, 5) // false (a lane one cell wide)
  */
-export function crowdSpots({open, clear, stage, facing, ids, salt}) {
-  const x0 = Math.floor(stage[0]), z0 = Math.floor(stage[1]);
-  for (let radius = Math.ceil(GROUND_NEAREST) + 1; radius <= SEARCH_LIMIT; radius *= 2) {
-    const cells = [];
-    for (let dx = -radius; dx <= radius; dx++) for (let dz = -radius; dz <= radius; dz++) {
-      const cx = x0 + dx, cz = z0 + dz, mx = cx + 0.5 - stage[0], mz = cz + 0.5 - stage[1], d = Math.hypot(mx, mz);
-      if (d < GROUND_NEAREST || d > radius || (facing && mx * facing[0] + mz * facing[1] < -GROUND_SIDE) || !open(cx, cz) || !clear(cx + 0.5, cz + 0.5)) continue;
-      cells.push({cx, cz, d, angle: Math.atan2(mz, mx)});
-    }
-    if (cells.length < ids.length) continue;
-    cells.sort((a, b) => a.d - b.d || a.angle - b.angle);
-    return new Map(ids.map((id, i) => {
-      const {cx, cz} = cells[i], jx = (hash01(id, salt * 7 + JITTER_SALT) - 0.5) * 2 * GROUND_JITTER, jz = (hash01(id, salt * 7 + JITTER_SALT + 1) - 0.5) * 2 * GROUND_JITTER;
-      return [id, [cx + 0.5 + jx, cz + 0.5 + jz]];
-    }));
+export function roomy(open, clear, cx, cz) {
+  if (!open(cx, cz) || !clear(cx + 0.5, cz + 0.5)) return false; // the cell itself is open ground
+  let free = 0;
+  for (let dx = -ROOMY_REACH; dx <= ROOMY_REACH; dx++) for (let dz = -ROOMY_REACH; dz <= ROOMY_REACH; dz++) if (open(cx + dx, cz + dz) && clear(cx + dx + 0.5, cz + dz + 0.5)) free++;
+  return free >= ROOMY_SHARE * (2 * ROOMY_REACH + 1) ** 2;
+}
+
+/**
+ * Pure function. The places a crowd can stand on round a stage: the roomy cells of a lattice (PLACE_X by PLACE_Z cells, anchored at the stage), nearest the stage first, in front of the stage when it has a
+ * front, none within GROUND_NEAREST of it. A place is `pair` when the cell beside it (one more along x) is roomy too: two friends can stand side by side there.
+ *
+ * @param {{open: Function, clear: Function, stage: number[], facing: number[]|null, reach: number}} o - reach = blocks from the stage
+ * @returns {Array<{cx: number, cz: number, d: number, pair: boolean}>} nearest first
+ * @example standingPlaces({open: () => true, clear: () => true, stage: [10.5, 10.5], facing: null, reach: 8}).every(p => p.d >= GROUND_NEAREST && p.d <= 8) // true
+ * @example standingPlaces({open: (x, z) => z === 10, clear: () => true, stage: [10.5, 10.5], facing: null, reach: 8}).length // 0 (a lane has no room)
+ */
+export function standingPlaces({open, clear, stage, facing, reach}) {
+  const x0 = Math.floor(stage[0]), z0 = Math.floor(stage[1]), places = [];
+  for (let dx = -Math.floor(reach / PLACE_X) * PLACE_X; dx <= reach; dx += PLACE_X) for (let dz = -Math.floor(reach / PLACE_Z) * PLACE_Z; dz <= reach; dz += PLACE_Z) {
+    const cx = x0 + dx, cz = z0 + dz, mx = cx + 0.5 - stage[0], mz = cz + 0.5 - stage[1], d = Math.hypot(mx, mz);
+    if (d < GROUND_NEAREST || d > reach || (facing && mx * facing[0] + mz * facing[1] < -GROUND_SIDE) || !roomy(open, clear, cx, cz)) continue;
+    places.push({cx, cz, d, pair: roomy(open, clear, cx + 1, cz), angle: Math.atan2(mz, mx)});
   }
-  throw new Error(`gathering: no room for ${ids.length} guests within ${SEARCH_LIMIT} blocks of the stage at ${stage}`);
+  return places.sort((a, b) => a.d - b.d || a.angle - b.angle);
+}
+
+/**
+ * Pure function. The units of a crowd: a pair of guests (two who may call on each other, spouses and friends, both going) or a guest alone; the ids come nearest-first and the units keep that order.
+ *
+ * @param {number[]} ids - guests, nearest first @param {(id: number) => number[]} callsOf - the ids a guest may call on
+ * @returns {number[][]} units of one or two ids
+ * @example pairUnits([1, 2, 3, 4], id => ({1: [3], 3: [1]})[id] ?? []) // [[1, 3], [2], [4]]
+ */
+export function pairUnits(ids, callsOf) {
+  const going = new Set(ids), used = new Set(), units = [];
+  for (const id of ids) {
+    if (used.has(id)) continue;
+    used.add(id);
+    const mate = callsOf(id).find(m => going.has(m) && !used.has(m) && m !== id);
+    if (mate !== undefined) used.add(mate);
+    units.push(mate === undefined ? [id] : [id, mate]);
+  }
+  return units;
+}
+
+/**
+ * Pure function. Gives every unit a place: nearest places to the first units, a pair a place with room beside it (when none is left the two stand apart), each guest moved a little inside their cell so they
+ * do not stand in rows. Null when the places are too few.
+ *
+ * @param {Array<{cx: number, cz: number, d: number, pair: boolean}>} places - standingPlaces @param {number[][]} units - pairUnits @param {number} salt
+ * @returns {{spots: Map<number, number[]>, reach: number}|null} guest id -> [x, z]; reach = blocks from the stage to the farthest place used
+ * @example [...assignPlaces([{cx: 0, cz: 0, d: 3, pair: true}, {cx: 3, cz: 0, d: 4, pair: false}], [[1, 2], [3]], 1).spots.values()].length // 3
+ */
+export function assignPlaces(places, units, salt) {
+  const taken = new Set(), spots = new Map(); let reach = 0;
+  const jitter = (id, k) => (hash01(id, salt * 7 + JITTER_SALT + k) - 0.5) * 2 * GROUND_JITTER;
+  const take = (id, place, beside) => { taken.add(place); reach = Math.max(reach, place.d); spots.set(id, [place.cx + (beside ? 1.5 : 0.5) + jitter(id, 0), place.cz + 0.5 + jitter(id, 1)]); };
+  const next = pair => places.find(p => !taken.has(p) && (!pair || p.pair));
+  for (const unit of units) {
+    const place = unit.length === 2 ? next(true) : null;
+    if (place) { take(unit[0], place, false); spots.set(unit[1], [place.cx + 1.5 + jitter(unit[1], 0), place.cz + 0.5 + jitter(unit[1], 1)]); continue; }
+    for (const id of unit) { const alone = next(false); if (!alone) return null; take(id, alone, false); }
+  }
+  return {spots, reach};
+}
+
+/**
+ * Pure function. The ground for a crowd round one stage: the smallest reach (starting at WIDE_REACH, doubling) at which every unit has a place. Null when no reach up to SEARCH_LIMIT has room.
+ *
+ * @param {{open: Function, clear: Function, stage: number[], facing: number[]|null, units: number[][], salt: number}} o
+ * @returns {{spots: Map<number, number[]>, reach: number}|null}
+ * @example groundFor({open: () => true, clear: () => true, stage: [0.5, 0.5], facing: null, units: [[1], [2]], salt: 1}).spots.size // 2
+ */
+export function groundFor({open, clear, stage, facing, units, salt}) {
+  for (let reach = WIDE_REACH; reach <= SEARCH_LIMIT; reach *= 2) {
+    const found = assignPlaces(standingPlaces({open, clear, stage, facing, reach}), units, salt);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Blocks round a centre (the market square's) within which the best open field is looked for, and the step between the stages tried (invented, not approved by owner: the square's stalls and lamps stand within about 10 blocks of its centre). */
+export const FIELD_SPAN = 16, FIELD_STEP = 3;
+/** The cost, in blocks of reach, of each block between a stage and the nearest real light: a field beside a lamp beats a slightly tighter one in the dark (invented, not approved by owner). */
+export const DARK_COST = 0.5;
+
+/**
+ * Pure function. The best open field for a crowd near a centre: among the stages on a grid round it (FIELD_SPAN, FIELD_STEP), the one where the units fit with the least reach, counting each block from
+ * the nearest light as DARK_COST blocks more. Null when no stage has room. This is how a town whose square is lined with stalls still gathers on open ground: beside the stalls, not in the lane between them.
+ *
+ * @param {{open: Function, clear: Function, around: number[], units: number[][], salt: number, lights: number[][]}} o - lights = [x, z] of the fire and lamps
+ * @returns {{stage: number[], reach: number, lit: boolean}|null}
+ * @example bestField({open: () => true, clear: () => true, around: [50, 50], units: [[1], [2]], salt: 1, lights: [[52, 50]]}).stage.length // 2
+ */
+export function bestField({open, clear, around, units, salt, lights}) {
+  let best = null;
+  for (let dx = -FIELD_SPAN; dx <= FIELD_SPAN; dx += FIELD_STEP) for (let dz = -FIELD_SPAN; dz <= FIELD_SPAN; dz += FIELD_STEP) {
+    const stage = [Math.floor(around[0]) + dx + 0.5, Math.floor(around[1]) + dz + 0.5];
+    if (!open(Math.floor(stage[0]), Math.floor(stage[1])) || !clear(stage[0], stage[1])) continue;
+    const found = groundFor({open, clear, stage, facing: null, units, salt});
+    if (!found) continue;
+    const dark = lights.length ? Math.min(...lights.map(l => Math.hypot(l[0] - stage[0], l[1] - stage[1]))) : Infinity, cost = found.reach + DARK_COST * (Number.isFinite(dark) ? dark : 0);
+    if (!best || cost < best.cost) best = {stage, reach: found.reach, lit: dark <= LIGHT_REACH, cost};
+  }
+  return best && {stage: best.stage, reach: best.reach, lit: best.lit};
+}
+
+/**
+ * Pure function. Picks where the crowd gathers among the candidate grounds (the hall's forecourt, the square, the open field beside the square's stalls): of those wide enough (every guest within WIDE_REACH of
+ * the stage) the one with the tightest crowd, counting UNLIT_COST blocks more for a ground with no real light; when none is wide enough, the one whose crowd needs the least reach. The `why` says it in words for the guests' cards.
+ *
+ * @param {Array<{name: string, stage: number[], facing: number[]|null, lit: boolean, open: Function, clear: Function}>} candidates - best liked first
+ * @param {number[][]} units - pairUnits @param {number} salt
+ * @returns {{name: string, stage: number[], facing: number[]|null, lit: boolean, spots: Map<number, number[]>, reach: number, why: string}}
+ * @example pickGround([{name: "the hall's forecourt", stage: [0.5, 0.5], facing: null, lit: true, open: () => true, clear: () => true}], [[1]], 1).name // "the hall's forecourt"
+ */
+export function pickGround(candidates, units, salt) {
+  const tried = candidates.map(c => ({...c, ...(groundFor({...c, units, salt}) ?? {spots: null, reach: Infinity})}));
+  const cost = c => c.reach + (c.lit ? 0 : UNLIT_COST), fits = tried.filter(c => c.reach <= WIDE_REACH), chosen = [...(fits.length ? fits : tried)].sort((a, b) => (fits.length ? cost(a) - cost(b) : a.reach - b.reach))[0];
+  if (!chosen.spots) throw new Error(`gathering: no ground with room for ${units.flat().length} guests within ${SEARCH_LIMIT} blocks of ${candidates.map(c => c.name).join(" or ")}`);
+  const guests = units.flat().length, others = tried.filter(c => c !== chosen).map(c => (c.spots ? `${c.name} would stretch the crowd ${Math.ceil(c.reach)} blocks` : `${c.name} has no room`)), light = chosen.lit ? " and it is lit by the town's own fire and lanterns" : "";
+  return {...chosen, why: `The town gathers at ${chosen.name}: ${guests} guests stand within ${Math.ceil(chosen.reach)} blocks of the singer${light}${others.length ? `; ${others.join(", ")}` : ""}.`};
 }
 
 /**

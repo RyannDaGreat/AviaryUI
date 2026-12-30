@@ -6,6 +6,7 @@
 import {aJob, JOBS, J, ID, MIND, ADULT_AGE, WORK_AGE, DAYS_PER_YEAR, COMFORT_BUFFER, G, MARRY_GAP, MARRY_MAX_AGE, BUILD} from "./data.js";
 import {ageOf} from "./world.js";
 import {log, nameOf, peopleOf, addProject} from "./sim.js";
+import {bookFlow} from "./market.js";
 import {remember, tie, comfortCoin} from "./mind.js";
 import {mutual, kinOf, nextValue} from "./identity.js";
 import {curved, curveYes} from "./curves.js";
@@ -222,7 +223,7 @@ export function startProject(w, t, n) {
  * sim.js, through giveStart).
  */
 export function payWorkshop(w, t, n, p) {
-  n.coin -= p.coin; t.treasury += p.coin;
+  n.coin -= p.coin; t.treasury += p.coin; bookFlow(t, "workshops", p.coin);
   addProject(t, {kind: "workplace", job: p.subject.id, cause: p.ev}, BUILD.workplace);
 }
 

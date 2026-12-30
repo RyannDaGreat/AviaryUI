@@ -26,6 +26,8 @@ import {Wayfarers} from "./wayfarers.js";
 import {Scenes} from "./scenes/stage.js";
 import {Racks} from "./scenes/racks.js";
 import {Raids} from "./scenes/raids.js";
+import {Births} from "./scenes/births.js";
+import {Honours} from "./scenes/honours.js";
 import {RoadCrews} from "./roadcrews.js";
 import {Chat} from "./chat.js";
 import {FrontierPanel} from "./panel.js";
@@ -52,6 +54,8 @@ const ANIM_STEP_MAX = 0.25;
 const MEND_NOTICE_SECONDS = 1;
 /** Days in a year when the sim has not spoken yet (v3..v7 all have 12). */
 const FALLBACK_DAYS_PER_YEAR = 12;
+/** Blocks from the player within which a resident has a figure to aim at (the same number as life.js HIDE_RADIUS: a resident past it is not drawn); the range of aimedResident. */
+const FIGURE_RANGE = 110;
 /** No weather: what a look at it gives while the game's weather is off. */
 const DRY = {rain: 0, snow: 0};
 // Play-god weather (spawnWeather): the game's kind word each spell forces, and how many game days it lasts. Invented, not approved by owner.
@@ -83,6 +87,8 @@ export class FrontierRuntime extends AgeRuntime {
     this.work = new WorkView(this); // the woods and workings follow the sim's amounts (workview.js)
     this.scenes = new Scenes(this); // the sim's events acted out near the player (scenes/stage.js); before the avatars, which ask it where the victims and guards are
     this.raids = new Raids(this); // the raids on caravans (scenes/raids.js)
+    this.births = new Births(this); // the births of the sim acted at the mother's door by day (scenes/births.js); before the avatars, which ask it where the household is
+    this.honours = new Honours(this); // a person reaching master rank acted at their workplace (scenes/honours.js)
     this.racks = new Racks(this); // where the guards keep their spears and torches (scenes/racks.js)
     this.avatars = new Avatars(this);
     this.works = new Works(this); this.live.works = this.works; this.wallDesigns = new Map(); // the builders' works: lots and wall under way, changes of houses (works.js); the wall designs held (wallstick.js)
@@ -153,7 +159,7 @@ export class FrontierRuntime extends AgeRuntime {
 
   /** Query. The outdoor work sites of a town (sites.js), found in the ground once and kept. @param {{id: number, cx: number, cz: number}} town @returns {{fish: object|null}} */
   sitesOf(town) {
-    if (!this.siteCache.has(town.id)) this.siteCache.set(town.id, {fish: fishSite(town, this.ground), wood: this.work.woodSite(town.id), pit: {view: this.work.pits, town: town.id}});
+    if (!this.siteCache.has(town.id)) this.siteCache.set(town.id, {fish: fishSite(town, this.ground), wood: this.work.woodSite(town.id), pit: {view: this.work.pits, town: town.id}, shop: {view: this.work.shops, town: town.id}});
     return this.siteCache.get(town.id);
   }
 
@@ -192,6 +198,17 @@ export class FrontierRuntime extends AgeRuntime {
     if (this.armedTool()?.aim === "person" && mob.frontier) { this.useGod(this.armedTool(), mob); return true; }
     if (mob.frontier && this.state) { this.g.emit("frontier-person", {id: mob.frontier.id, mob}); return true; } // the resident's menu: story, what they do, follow, eyes, family, talk (ui/FrontierPerson.svelte)
     return this.speakTo(mob);
+  }
+
+  /**
+   * Query. The resident of the Frontier the crosshair is on, however far (a block in front hides them; a creature of another kind in front too), or null. The arm's-length reach of a fist
+   * would make a villager impossible to meet from across a street. The only range is the one a resident's figure exists in (life.js HIDE_RADIUS: past it they are not drawn).
+   * @param {number[]} eye - [x, y, z] @param {number[]} dir - unit vector @returns {object|null} the creature
+   */
+  aimedResident(eye, dir) {
+    if (!this.state || this.armedTool()) return null;
+    const hit = this.g.mobs.rayHit(eye, dir, FIGURE_RANGE);
+    return hit?.mob.frontier && !this.g.world.raycast(eye, dir, hit.t, false) ? hit.mob : null;
   }
 
   /** Command. A plain click (left button) on a creature: a resident's card goes up (storydesk.js pick). Returns whether it was one of ours, so the click does not strike them. @param {object} mob */
@@ -337,9 +354,11 @@ export class FrontierRuntime extends AgeRuntime {
     if (due > 0) { this.asked += due; this.sim.step(due); }
     runSteps([ // one system throwing must not stop the ones after it: each failure is reported once (systems.js), the frame goes on
       ["scenes", () => this.scenes.update(dt)],
+      ["births", () => this.births.update()],
+      ["honours", () => this.honours.update()],
       ["racks", () => this.racks.update()],
       ["avatars", () => this.avatars.update(dt)],
-      ["fishLife", () => this.fishLife.update(dt)], ["goodsShow", () => this.goodsShow.update(dt)], ["work", () => { this.work.update(dt); this.work.crew.draw(); this.rig.sweep(); }],
+      ["fishLife", () => this.fishLife.update(dt)], ["goodsShow", () => this.goodsShow.update(dt)], ["work", () => { this.work.update(dt); this.work.crew.draw(); this.work.shops.draw(); this.work.farmers.draw(); this.rig.sweep(); }],
       ["bandits", () => this.bandits.update()],
       ["raids", () => this.raids.update(dt)], // before the wayfarers (a journey of theirs that cannot be drawn throws; a failure no longer stops the frame, but order is kept)
       ["wayfarers", () => this.wayfarers.update(dt)],

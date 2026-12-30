@@ -63,7 +63,7 @@ export function roundAt(timeline, seconds, left = Infinity) {
       if (seg.kind === "walk") { const w = walkAlong(seg.from, seg.path, k * (seg.len / seg.seconds)); return {x: w.x, z: w.z, dx: w.dx, dz: w.dz, moving: !w.done, act: null, t: 0, carry: seg.carry, laps, step: null}; }
       const {at, face} = seg.step;
       if (seg.step.live) { const now = seg.step.live(k, left); return {...now, carry: now.carry ?? seg.step.carry ?? null, laps, step: seg.step}; } // a live step may carry something itself (a woodcutter with a log) // a step whose place and act follow the world (workview.js): {x, z, dx, dz, moving, act, t}
-      return {x: at[0], z: at[1], dx: face[0] - at[0], dz: face[1] - at[1], moving: false, act: seg.step.act, t: k, carry: seg.step.carry ?? null, laps, step: seg.step};
+      return {x: at[0], z: at[1], dx: face[0] - at[0], dz: face[1] - at[1], moving: false, act: seg.step.act, t: k, carry: seg.step.carry ?? null, doing: seg.step.doing, laps, step: seg.step};
     }
     s -= seg.seconds; carry = seg.kind === "walk" ? seg.carry : seg.step.carry ?? null;
   }

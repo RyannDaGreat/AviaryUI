@@ -22,7 +22,7 @@ import {mealTownOf} from "../src/game/frontier/v8/travelfood.js";
 import {ADULT_AGE, HOUSE_BEDS, aJob, JOBS, JOB, SITE_MIN, FERTILE, applySwitches} from "../src/game/frontier/v8/data.js";
 import {richness} from "../src/game/frontier/v8/econ.js";
 import {variety, landAllows, tasteView, eaten} from "../src/game/frontier/v8/taste.js";
-import {rotated, fairShare, settle, gather, startMarket, claimedOf} from "../src/game/frontier/v8/market.js";
+import {rotated, fairShare, settle, gather, startMarket, claimedOf, splitEqual, splitCoin, raiseLevy, repayDebts, forgiveDebts, debtOf, endowShares} from "../src/game/frontier/v8/market.js";
 import {G, GOODS, Q} from "../src/game/frontier/v8/data.js";
 
 let failed = 0;
@@ -475,7 +475,7 @@ const digestOf = sim => { // FNV hash of the saved world without what step A add
   for (const e of w.events) for (const k of SCENE_RECORD_KEYS[e.kind] ?? []) delete e.data[k]; // what the events record for the 3D demo's scenes (zombie night, death, robbery) does not change the world
   const text = JSON.stringify(w); let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193); return h >>> 0;
 };
-const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0"); applySwitches(spec); try { return f(); } finally { applySwitches("all=1,curves=0,market=0"); } }; // curves stays off outside its own tests (default off, see the curves block at the end)
+const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0,stores=0"); applySwitches(spec); try { return f(); } finally { applySwitches("all=1,curves=0,market=0,stores=0"); } }; // the market sub-switches are off outside their own tests (all=1 never turns them on); curves stays off outside its own tests (default off, see the curves block at the end)
 {
   for (const seed of Object.keys(OLD_DIGEST)) {
     const d = withSwitches("all=0", () => { const sim = v8.create(seed); sim.step(12 * SWITCH_YEARS); return digestOf(sim); });
@@ -541,7 +541,7 @@ const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0"); ap
     const t = {name: "T", treasury: 0, stock: new Array(GOODS.length).fill(0), usedToday: new Array(GOODS.length).fill(0), price: new Array(GOODS.length).fill(1)}; startMarket(t);
     t.stock[0] = STORE; STALL.forEach(c => t.claims[0].push(c.slice()));
     t.stock[0] -= SOLD; settle(w, t, 0, SOLD, PAID); // the buyer paid before; coin is only moved to the sellers
-    check(people[0].coin === 4 && people[1].coin === 2 && t.treasury === 4 && people[0].coin + people[1].coin + t.treasury === PAID, "market: a sale pays the owners by what they sold (pro rata, rounded down) and the treasury the town's part (" + people[0].coin + ", " + people[1].coin + ", treasury " + t.treasury + ")");
+    check(people[0].coin === 4 && people[1].coin === 3 && t.treasury === 3 && people[0].coin + people[1].coin + t.treasury === PAID, "market: a sale pays the owners by what they sold (pro rata, the rounding coin to the biggest fraction) and the treasury the town's part (" + people[0].coin + ", " + people[1].coin + ", treasury " + t.treasury + ")");
     check(t.claims[0].map(c => c[1]).join() === "39,27" && claimedOf(t, 0) <= t.stock[0], "market: owners' claims fall by what they sold and never pass the store (" + t.claims[0].map(c => c[1]).join() + " of " + t.stock[0] + ")");
     let threw = false; t.stock[0] = 10; try { settle(w, t, 0, 1, 1); } catch (e) { threw = /on the stall and only/.test(e.message); }
     check(threw, "market: books that say more is owned than the store holds throw (a missed site would otherwise lose sellers' goods quietly)");
@@ -565,11 +565,11 @@ const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0"); ap
       const g = goodsOf(w), L = w.ledger;
       for (let i = 0; i < g.length; i++) if (g[i] !== L.produced[i] - L.used[i] - L.spoiled[i]) ledgerOk = false;
       if (w.npcs.some(n => !n.alive && n.hold.some(q => q !== 0))) deadEmpty = false;
-      for (const t of w.towns) if (t.alive) t.claims.forEach((book, i) => { if (claimedOf(t, i) > t.stock[i] || book.some(c => !w.npcs[c[0]].alive || w.npcs[c[0]].town !== t.id)) stallOk = false; });
+      for (const t of w.towns) if (t.alive) t.claims.forEach((book, i) => { if (claimedOf(t, i) > t.stock[i] || book.some(c => !w.npcs[c[0]].alive || w.npcs[c[0]].town < 0)) stallOk = false; });
     }
     check(moneyOk && brokeOk, "market on: money is constant for 15 years (buyers pay sellers, the treasury pays for common goods) and nobody ever owes coin (a trader leaving with an escort buys only what they can still pay for)");
     check(ledgerOk && deadEmpty, "market on: goods in the world = produced - used - spoiled every year, and a dead person holds nothing");
-    check(stallOk, "market on: every year every owner on a stall is alive and in that town, and owns no more than the store holds");
+    check(stallOk, "market on: every year every owner on a stall is alive and lives in a town (a trader's cargo lies on the stall of the town it was carried to, so not always their own), and owns no more than the store holds");
     const sold = {}; let farmerSales = 0, total = 0;
     for (const t of w.towns) { farmerSales += t.sales.byJob[J.farmer]; total += t.sales.coin; for (const j in t.sales.byJob) sold[j] = (sold[j] || 0) + t.sales.byJob[j]; }
     check(farmerSales > 0 && total > farmerSales, "market on: farmers are paid by the people who buy their grain (" + farmerSales + " coin of " + total + " sold in 15 years)");
@@ -578,6 +578,53 @@ const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0"); ap
   withSwitches("market=1", () => { // seed s28 had a trader leave with an escort and spend all their coin on cargo, then pay the fee: coin -3, and the sale threw (found by the 96-seed sweep)
     const sim = v8.create("s28"); sim.step(12 * 46);
     check(!sim.world.npcs.some(n => n.coin < 0), "market on: seed s28 for 46 years: nobody owes coin (the trader who paid an escort buys less cargo)");
+  });
+}
+// market stages (b) and (d): the levy (equal share per adult, a household that cannot pay owes it, repaid later), no sweep, the founding endowment to the founding households, the treasury's books close
+{
+  const OFF_HASH = 1642363523; // sim.hash() of seed t8-mkoff after 8 years, default switches (market off), the same on the tree before stages (b) and (d)
+  withSwitches("act=0,taste=0,goods=0,market=0", () => { const sim = v8.create("t8-mkoff"); sim.step(12 * 8); check(sim.hash() === OFF_HASH, "market off: the world is the one before stages (b) and (d) (hash " + sim.hash() + ")"); });
+  check(splitEqual(10, 4, 0).join() === "3,3,2,2" && splitEqual(10, 4, 1).join() === "2,3,3,2" && splitEqual(40, 3, 5).join() === "13,13,14" && splitEqual(0, 3, 0).join() === "0,0,0", "levy: whole coin split equally, the rounding coin moves with the day");
+  check(splitCoin(10, [20, 13, 17], 0).join() === "4,3,3" && splitCoin(5, [0, 3], 0).join() === "0,5" && splitCoin(7, new Array(10).fill(1), 3).join() === "0,0,0,1,1,1,1,1,1,1", "market: a sale's coin splits by the biggest fractions and adds up to what was paid");
+  check(endowShares(100, [3, 1, 1]).join() === "60,20,20" && endowShares(10, [1, 1, 1]).join() === "4,3,3", "endowment: equal per founding person, the rounding coin to the first households");
+  withSwitches("market=1", () => {
+    const KEEP = ID.market.levyKeep, mk = (id, coin, adult) => ({id, coin, adult, alive: true, town: 0, away: -1});
+    const ann = mk(0, 50, true), bo = mk(1, 40, true), kid = mk(2, 3, false), cy = mk(3, KEEP + 1, true), npcs = [ann, bo, kid, cy];
+    const t = {id: 0, name: "L", treasury: 0, levy: {raised: 0, collected: 0, repaid: 0, forgiven: 0, unraised: 0}, debts: {}, flow: {}};
+    const got = raiseLevy(t, [[ann, bo, kid], [cy]], n => n.adult, 9, 0); // 3 adults, 3 coin each
+    check(got === 7 && ann.coin === 44 && bo.coin === 40 && kid.coin === 3 && cy.coin === KEEP, "levy: equal share per adult (3 coin of 9 each); the household of two adults pays both shares (" + ann.coin + ", " + bo.coin + "), the child pays nothing, the poor adult pays only what is above " + KEEP);
+    check(t.debts[3] === 2 && debtOf(t) === 2 && t.levy.raised === 9 && t.levy.collected === 7 && t.treasury === 0, "levy: a household that cannot pay owes the rest (" + JSON.stringify(t.debts) + "), recorded on its first adult; the caller banks what was collected");
+    t.treasury += got; cy.coin = KEEP + 30; repayDebts(t, npcs);
+    check(cy.coin === KEEP + 28 && t.treasury === 9 && debtOf(t) === 0 && t.levy.repaid === 2, "levy: the debt is repaid from later coin above what they keep, into the treasury");
+    t.debts[3] = 5; forgiveDebts([t], 3); check(debtOf(t) === 0 && t.levy.forgiven === 5, "levy: a dead person's debt is forgiven and booked");
+    let threw = false; try { raiseLevy(t, [[ann]], n => n.adult, -1, 0); } catch (e) { threw = /levied -1/.test(e.message); }
+    check(threw, "levy: a negative levy throws");
+    const none = raiseLevy(t, [[kid]], n => n.adult, 4, 0); check(none === 0 && t.levy.unraised === 4, "levy: a town with no adult asks nobody and books the amount as unraised");
+  });
+  const off = withSwitches("market=0,goods=0", () => { const w = v8.create("t8-mkb").world; return w.towns.map(t => ({treasury: t.treasury, coin: w.npcs.filter(n => n.town === t.id).reduce((s, n) => s + n.coin, 0), people: w.npcs.filter(n => n.town === t.id).length})); });
+  withSwitches("market=1", () => {
+    const sim = v8.create("t8-mkb"), w = sim.world;
+    const on = w.towns.map(t => ({treasury: t.treasury, coin: w.npcs.filter(n => n.town === t.id).reduce((s, n) => s + n.coin, 0)}));
+    check(on.every(x => x.treasury === 0) && on.every((x, i) => x.coin === off[i].coin + off[i].treasury), "endowment: every original town's treasury starts empty and its founding households hold the coin (" + on.map(x => x.coin).join(",") + " = pockets + treasury " + off.map(x => x.coin + x.treasury).join(",") + ")");
+    check(off.every(x => x.treasury === 40 * x.people), "endowment: the market-off treasury is the old 40 per head (" + off.map(x => x.treasury) + ")");
+    const m0 = moneyOf(w); let moneyOk = true, booksOk = true, debtsOk = true;
+    for (let y = 0; y < 20; y++) {
+      sim.step(12);
+      if (moneyOf(w) !== m0) moneyOk = false;
+      for (const t of w.towns) {
+        const sum = Object.keys(t.flow).filter(k => k[0] !== "~" && k !== "endowment").reduce((s, k) => s + t.flow[k], 0);
+        if (t.treasury !== sum) { booksOk = false; if (y === 19) console.log("   books: " + t.name + " treasury " + t.treasury + " flows " + JSON.stringify(t.flow)); }
+        if (t.treasury < 0 || Object.values(t.debts).some(d => !(d > 0) || !Number.isInteger(d))) debtsOk = false;
+      }
+    }
+    check(moneyOk && debtsOk, "levy: money is constant for 20 years, no treasury goes below 0, every debt is a positive whole number");
+    check(booksOk, "the treasury's books close: its coin is exactly the sum of what flowed in and out by cause (levy, sales of town goods, common buys, wages, estates, bounties, gifts)");
+    const levied = w.towns.reduce((s, t) => s + t.levy.collected, 0), repaid = w.towns.reduce((s, t) => s + t.levy.repaid, 0);
+    check(levied > 0 && repaid > 0 && w.towns.every(t => !("sweep" in t.flow)), "levy: the town levied " + levied + " coin in 20 years and debts were repaid (" + repaid + ")");
+    // no sweep: every adult holds 1000 coin; with the old daily 15% sweep above 20 the treasuries would take 0.15 x 980 each at once
+    const adults = w.living.filter(n => n.alive && ageOf(w, n) >= ADULT_AGE); adults.forEach(n => { w.outside -= 1000 - n.coin; n.coin = 1000; });
+    const before = w.towns.reduce((s, t) => s + t.treasury, 0); sim.step(1); const gain = w.towns.reduce((s, t) => s + t.treasury, 0) - before;
+    check(gain < 0.15 * 980 * adults.length / 10, "market on: no daily sweep of coin above 20 into the treasury (gain " + gain + " coin from " + adults.length + " rich adults; the sweep would take " + Math.round(0.15 * 980 * adults.length) + ")");
   });
 }
 // mind view: goal is the first project, roads is returned, loved entries carry id and age (names repeat: they come from a pool)
@@ -744,6 +791,44 @@ const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0"); ap
   const off = giversBelow(0), on = giversBelow(1);
   check(off === 0 && on > 0, "curves: the CPU gives to kin below kindness 0.5 only with curves on (off " + off + ", on " + on + ")");
   withSwitches("curves=1", () => { const sim = v8.create("t8-curves"), w2 = sim.world; sim.step(12 * 20); check(moneyOf(w2) !== undefined && w2.living.some(n => n.alive), "curves: on, the world runs 20 years and keeps people alive"); });
+}
+// market sub-switch (stores.js): stores (h) real household stores; off by default, off is the landed market world (barter and noCharity were measured and their code deleted: verdict DROP)
+{
+  const MARKET_ON_HASH = 1613477229, STORES_ON_HASH = 2580153906, MARKET_OFF_HASH = 3676895461; // sim.hash() after 8 years of "t8-mkon" (market on; stores on) and "t8-mkoff" (market off), switches all=1,curves=0; taken before the barter and noCharity code was deleted, and the same after
+  const hash8 = (spec, seed) => withSwitches(spec, () => { const sim = v8.create(seed); sim.step(12 * 8); return sim.hash(); });
+  withSwitches("market=1", () => check(ID.market.stores === 0 && hash8("market=1", "t8-mkon") === MARKET_ON_HASH, "sub-switch: stores off gives the landed market world"));
+  check(hash8("market=1,stores=1", "t8-mkon") === STORES_ON_HASH, "sub-switch: stores on gives the stores world (hash unchanged by the deletion of barter and noCharity)");
+  check(hash8("market=0", "t8-mkoff") === MARKET_OFF_HASH && hash8("market=0,stores=1", "t8-mkoff") === MARKET_OFF_HASH, "sub-switch: with the market off the world is the old one whatever stores is");
+  applySwitches("stores=1"); applySwitches("all=1"); const stayed = ID.market.stores; applySwitches("all=0");
+  check(stayed === 1 && ID.market.stores === 0, "sub-switch: all=1 leaves stores as it is, all=0 turns it off");
+}
+// stores (h): cover to the next food, surplus sold, store spoils at the town store's rates
+{
+  const {leanMonths, foodMonths, shelfMonths, coverOf, spoilStores} = await import("../src/game/frontier/v8/stores.js");
+  const {keepOf} = await import("../src/game/frontier/v8/goods.js");
+  check([4, 8, 9, 10, 11].map(leanMonths).join() === "1,4,3,2,1", "stores: a farm household's cover is this month plus the lean (winter) months to come: " + [4, 8, 9, 10, 11].map(leanMonths).join());
+  check(foodMonths(J.farmer, 8) === 4 && foodMonths(J.fisher, 8) === 1 && foodMonths(J.baker, 2) === 1 && foodMonths(J.smith, 8) === null, "stores: a farmer's food comes after 4 months in the last month of autumn, a fisher's and baker's every month, a smith's never");
+  check(Math.abs(shelfMonths(G.fish) - 16.98) < 0.01 && shelfMonths(G.wood) === Infinity && shelfMonths(G.fish) > 4, "stores: at the sim's own spoil rates fish is half gone after 17 months, so the food cover never binds (" + shelfMonths(G.fish).toFixed(1) + " months)");
+  check(coverOf([{job: J.farmer, side: null}, {job: J.idle, side: null}], 8).months === 4 && coverOf([{job: J.smith, side: null}], 8).grows === false && coverOf([{job: J.idle, side: {job: J.fisher}}], 8).months === 1, "stores: a household's cover is the longest wait of its food makers' main or side jobs, else idleMonths");
+  const farm = {members: [{hold: new Array(GOODS.length).fill(0)}], meals: 3, cover: 4}, plain = {members: [{hold: new Array(GOODS.length).fill(0)}], meals: 3};
+  check(keepOf(farm, G.grain, 1500) === 1200 && 1500 - keepOf(farm, G.grain, 1500) === 300 && keepOf(plain, G.grain, 1500) === 150, "stores: a farm household 4 months from food keeps 12 grain of 15 and sells the surplus 3 (the old cover of half a month kept 1.5)");
+  farm.members[0].hold[G.grain] = 500; check(keepOf(farm, G.grain, 1500) === 700, "stores: what it already holds counts toward the cover");
+  const w = {ledger: {spoiled: GOODS.map(() => 0)}}, n = {hold: GOODS.map(() => 0)}; n.hold[G.grain] = 10000; n.hold[G.fish] = 10000; n.hold[G.wood] = 10000;
+  const lost = spoilStores(w, {}, [n]);
+  check(n.hold[G.grain] === 9950 && n.hold[G.fish] === 9600 && n.hold[G.wood] === 10000 && lost === 450 && w.ledger.spoiled[G.fish] === 400, "stores: a household's food store spoils at the town store's rates (grain 0.5%, fish 4%), wood and other goods not, and the ledger counts it");
+  const food = hh => hh.reduce((s, h) => s + h.meals, 0) / Math.max(1, hh.length);
+  const autumn = flag => withSwitches("market=1,stores=" + flag, () => { // meals held per household of farmers at the end of the last autumn month, in months of its meals
+    const sim = v8.create("t8-mkon"), w2 = sim.world; sim.step(12 * 10 + 9); const rows = [];
+    for (const t of w2.towns) if (t.alive) for (const f of householdsOf(w2, w2.living.filter(m => m.alive && m.town === t.id && m.away < 0))) if (f.some(m => m.job === J.farmer && ageOf(w2, m) >= ADULT_AGE)) rows.push({meals: f.reduce((s, m) => s + m.hold[G.grain] / Q, 0) / f.reduce((s, m) => s + (ageOf(w2, m) < ADULT_AGE ? 0.6 : ageOf(w2, m) >= 70 ? 0.8 : 1), 0)});
+    return food(rows);
+  });
+  const off = autumn(0), on = autumn(1);
+  check(on > 3 * off && on > 1, "stores: in the last month of autumn farm households hold " + on.toFixed(2) + " months of grain with stores on against " + off.toFixed(2) + " off");
+  withSwitches("market=1,stores=1", () => {
+    const sim = v8.create("t8-mkst"), w2 = sim.world, money0 = moneyOf(w2); let ledgerOk = true, deadEmpty = true, brokeOk = true;
+    for (let y = 0; y < 15; y++) { sim.step(12); const g = goodsOf(w2), L = w2.ledger; for (let i = 0; i < g.length; i++) if (g[i] !== L.produced[i] - L.used[i] - L.spoiled[i]) ledgerOk = false; if (w2.npcs.some(m => !m.alive && m.hold.some(q => q !== 0))) deadEmpty = false; if (w2.npcs.some(m => m.coin < 0 || m.hold.some(q => q < 0))) brokeOk = false; }
+    check(moneyOf(w2) === money0 && ledgerOk && deadEmpty && brokeOk, "stores on: 15 years, money constant, goods = produced - used - spoiled every year (household spoilage included), nobody holds negative coin or goods, the dead hold nothing");
+  });
 }
 console.log(failed ? failed + " FAILED" : "all passed");
 process.exit(failed ? 1 : 0);

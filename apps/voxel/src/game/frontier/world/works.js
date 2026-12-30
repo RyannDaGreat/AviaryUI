@@ -13,7 +13,7 @@
  * Every number here is invented, not approved by owner.
  */
 import {modelOf, placedAt, scaffoldKey} from "./underway.js";
-import {wallLayModel, wallLaidAt, wallSpan} from "./walls.js";
+import {wallLayModel, wallLaidAt, wallSpan, liftWallBlocks} from "./walls.js";
 import {paintLot as drawLot} from "./paint.js";
 import {homeSig, underwayProjects} from "./layout.js";
 import {designOf, changeOps, shownAfter, alreadyDone, builderDays, opsDone, paintChange} from "./buildwork.js";
@@ -49,7 +49,6 @@ export class Works {
    * @param {{towns: object[]}} plan - live plan @param {{towns: object[]}} snap - newest snapshot
    */
   sync(plan, snap) {
-    if (this.rt.ground.land) return; // the varied land levels its lots (lot.y): the builders' ops are in the flat frame, so there a redraw is still instant (not done)
     const seen = new Set();
     for (const town of plan.towns) {
       const b = snap.towns[town.id]?.buildings;
@@ -125,7 +124,7 @@ export class Works {
     if (w?.kind === "wall" && w.geo === geo) { Object.assign(w, {project: ring, pct, town}); return key; }
     if (w) this.retire(w);
     const model = wallLayModel(town, this.rt.ground), base = this.rt.base.towns.find(t => t.id === town.id);
-    this.make({key, kind: "wall", townId: town.id, geo, model, ops: model.blocks, laid: wallLaidAt(model.total, town.wallStage ?? 1, town.wallPct), project: ring, pct, town,
+    this.make({key, kind: "wall", townId: town.id, geo, model, ops: liftWallBlocks(model.blocks, town, this.rt.ground), laid: wallLaidAt(model.total, town.wallStage ?? 1, town.wallPct), project: ring, pct, town,
       fromBase: !!base?.wallUnderway && geoKey(base) === geo && base.wallPct === town.wallPct && base.wallStage === town.wallStage && !this.rt.live.applied.has(key)});
     return key;
   }
@@ -143,12 +142,12 @@ export class Works {
     return "";
   }
 
-  /** Command. Draws a lot as its work says (the laid blocks of a lot under way, the state a change of design has reached), or whole when it has no work. @param {Function} put @param {object} town @param {object} lot */
-  paintLot(put, town, lot) {
+  /** Command. Draws a lot as its work says (the laid blocks of a lot under way, the state a change of design has reached), or whole when it has no work. @param {Function} put @param {object} town @param {object} lot @param {object|null} [ground] - makeGround result: a lot at its own level on the varied land gets its footing with it (paint.js paintLot) */
+  paintLot(put, town, lot, ground = null) {
     const w = this.works.get(lotKey(lot));
-    if (w?.kind === "build") drawLot(put, town, lot, null, w.laid);
+    if (w?.kind === "build") drawLot(put, town, lot, ground, w.laid);
     else if (w?.kind === "change") paintChange(put, w.from, w.ops, w.laid);
-    else drawLot(put, town, lot);
+    else drawLot(put, town, lot, ground);
   }
 
   /**

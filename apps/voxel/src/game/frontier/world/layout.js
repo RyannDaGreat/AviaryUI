@@ -17,7 +17,7 @@ export const MAP_SCALE = 0.4;
  */
 export const HOUSE_SIZES = {poor: {w: 7, d: 7}, poorFamily: {w: 9, d: 9}, average: {w: 9, d: 9}, rich: {w: 11, d: 9}, richLarge: {w: 13, d: 9}};
 export const VENUE_SIZES = {tavern: {w: 13, d: 11}, hall: {w: 15, d: 13}};
-export const LIBRARY_SIZE = {w: 11, d: 9};
+export const LIBRARY_SIZE = {w: 9, d: 13}; // narrow on the street, deep behind: with its tall walls (buildings.js LIBRARY_H) it is the one tall narrow building of a street (invented, not approved by owner)
 export const WORKSHOP_SIZES = {smith: {w: 11, d: 7}, sawyer: {w: 11, d: 7}, baker: {w: 9, d: 9}};
 export const OTHER_SHOP_SIZE = {w: 9, d: 7}, SMALL_LOT = {w: 7, d: 7};
 /** A rich household of this many people or more gets the 13-wide lot. */
@@ -248,11 +248,11 @@ export function townPlan(t, towards = [], site = {}, ledger = {entries: []}) {
   const kinds = lotKinds(t.buildings);
   const ringAt = t.buildings.underway.indexOf("ring"), wallBegun = ringAt >= 0 && (stagesOf(t.buildings)?.[ringAt] ?? 0) > 0; // a wall nobody has begun is not drawn
   const rank = placementRank(kinds), homes = homesOf(t), homeOf = new Map(kinds.flatMap((k, i) => (k === "house" ? [i] : [])).map((i, n) => [i, homes[n]])); // the household of each house lot, in lot order
-  const laid = ledger.entries.length > 0, ids = lotIds(kinds, t.buildings.list ?? []); // a site first staked after the town was laid is sized for the building it will be (the ones the first plan staked keep the small lot they always had)
+  const laid = ledger.entries.length > 0, ids = lotIds(kinds, t.buildings.list); // a site first staked after the town was laid is sized for the building it will be (the ones the first plan staked keep the small lot they always had)
   const demands = kinds.map((kind, i) => ({kind, id: ids[i], rank: rank[i], size: lotSizeOf(laid && kind.startsWith("underway:") ? finishedKind(kind.split(":")[1]) : kind, homeOf.get(i))}));
   const {slots, extra} = assignLots(ledger.entries, demands); // which parcel each lot stands on: a building keeps its parcel for good (lotledger.js)
   ledger.towards ??= towards; ledger.slots = [...slots, ...extra]; // the streets are the roads the town had when it was laid
-  const {parcels, lanes} = layoutParcels(ledger.entries.length, streetsOf(ledger.towards), SQUARE_OFFSETS, site.blocked && ((x, z) => site.blocked(cx + x, cz + z)), ledger.entries.map(e => e.size));
+  const {parcels, lanes} = layoutParcels(ledger.entries.length, streetsOf(ledger.towards), SQUARE_OFFSETS, site.blocked && ((x, z) => site.blocked(cx + x, cz + z)), ledger.entries.map(e => e.size), site.wet && ((x, z) => site.wet(cx + x, cz + z)));
   let far = MIN_REACH;
   const lotAt = (kind, slot) => {
     const parcel = parcels[slot], size = ledger.entries[slot].size, [bx0, bz0, bx1, bz1] = buildingIn(parcel, size.w, size.d);

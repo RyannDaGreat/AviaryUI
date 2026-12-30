@@ -18,8 +18,17 @@ export const LOG_BOXES = [{size: [0.8, 0.28, 0.28], at: [0, 0, 0], hex: "#7a5028
 /** Length and thickness (blocks) of a log, from LOG_BOXES: what a pile is laid out in. */
 export const LOG_LENGTH = 0.8, LOG_THICK = 0.28;
 
+/** A bound sheaf of wheat lying on its side, as long and as thick as a log (so a rick of sheaves is laid out like a rick of logs): the stalks, the ears at one end, the binding. */
+export const SHEAF_BOXES = [{size: [0.8, 0.28, 0.28], at: [0, 0, 0], hex: "#d4a017"}, {size: [0.12, 0.3, 0.3], at: [0.34, 0, 0], hex: "#ffe066"}, {size: [0.05, 0.31, 0.31], at: [-0.05, 0, 0], hex: "#6b3e1a"}];
+
+/** A rubble basket 0.4 wide, 0.5 tall, 0.3 deep (handwork.js THINGS.basket half-sizes): wicker floor and four walls, a leather strap over the rim that goes over the shoulders when it is worn. Colours and shape not approved by owner. */
+export const BASKET_BOXES = [{size: [0.4, 0.04, 0.3], at: [0, -0.23, 0], hex: "#8a6a3a"}, {size: [0.4, 0.5, 0.03], at: [0, 0, 0.135], hex: "#b8945a"}, {size: [0.4, 0.5, 0.03], at: [0, 0, -0.135], hex: "#b8945a"},
+  {size: [0.03, 0.5, 0.3], at: [0.185, 0, 0], hex: "#a8844a"}, {size: [0.03, 0.5, 0.3], at: [-0.185, 0, 0], hex: "#a8844a"}, {size: [0.04, 0.04, 0.34], at: [0.12, 0.25, 0], hex: "#4a3020"}, {size: [0.04, 0.04, 0.34], at: [-0.12, 0.25, 0], hex: "#4a3020"}];
+/** The same basket full to the brim of broken stone (the heap's grey is the pit's rubble). */
+export const BASKET_FULL_BOXES = [...BASKET_BOXES, {size: [0.34, 0.14, 0.24], at: [0, 0.2, 0], hex: "#8a8a8a"}, {size: [0.2, 0.1, 0.14], at: [0.03, 0.3, 0], hex: "#9a9a9a"}];
+
 /** The boxes of each thing the live acts handle, by name. Tools come from rigacts.js TOOLS (so the head that touches the work is the head that is drawn). */
-export const MODELS = {log: LOG_BOXES, ...Object.fromEntries(Object.entries(TOOLS).map(([name, t]) => [name, t.boxes]))};
+export const MODELS = {log: LOG_BOXES, sheaf: SHEAF_BOXES, basket: BASKET_BOXES, basket_full: BASKET_FULL_BOXES,...Object.fromEntries(Object.entries(TOOLS).map(([name, t]) => [name, t.boxes]))};
 
 /** Pure function. The 8 corners of every box of a model after the thing's rotation (a box may be turned itself: `rot`), in the thing's frame turned by `rot`. */
 function cornersOf(boxes, rot) {
@@ -59,6 +68,8 @@ export const RACK_SIDE = -3;
 export const PEG_HEIGHT = 0.8, RAIL_OUT = 0.3;
 /** The four pegs of one rack cell as [along the frontage, out from the wall] offsets from the middle of the cell; the next four pegs are on the next cell along. Not approved by owner. */
 const PEGS = [[-0.22, 0], [0.22, 0], [-0.22, 0.3], [0.22, 0.3]];
+/** Pegs on one rack cell: a rack hangs this many tools before the next cell along starts. */
+export const PEGS_PER_CELL = PEGS.length;
 /** Blocks in front of a peg the person stands at to take or hang a tool: the hand reaches 0.34 and the body is 0.5 deep, so the person stands this far from the peg (the body leans in). */
 const STAND_OFF = 0.25, SHOULDER_X = 0.32;
 /** Unit vectors, by the side of the lot the door is on, of the direction OUT of the lot and ALONG the frontage. */

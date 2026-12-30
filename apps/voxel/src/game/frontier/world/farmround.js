@@ -1,18 +1,26 @@
 /**
- * The round of a farmer: the work of the sim day on their field (farming.js dayTasks) laid out as walking and doing, as rounds.js wants it. The morning stretch does the first half of the
- * farmer's tasks, the afternoon stretch the rest; each cell's ops are done in order at the furrow beside it (plough, sow, reap then bind), the sheaves of a stretch are carried to the field's
- * store at its end, and with nothing to do the farmer mends the fence at the gate. What a farmer does is read from the field, so nobody works a field the sim has no farmer for.
- * Every duration here comes from farmacts.js (invented, not approved by owner).
+ * The round of a farmer: the work of the sim day on their field (farming.js dayTasks) laid out as walking and doing, as rounds.js wants it, with every act a step of the rig (farmplans.js). A stretch is:
+ * fetch the tool of an op from the rack outside the gate, work its cells, hang it back (the next op's tool in turn), and, after the reaping, lift each cut sheaf from the ground, carry it to the stack by the
+ * gate and lay it on it; then the farmer rests at the rack. With nothing to do the farmer rests at the rack the whole stretch. What a farmer does is read from the field, so nobody works a field the sim
+ * has no farmer for; the tasks that do not fit the stretch's seconds are left for the sim's next picture of the field (nobody is left with a tool in the hand when the stretch ends).
+ * Every duration here comes from the rig (rigacts.js) and the walking pace (rounds.js); the places and numbers are invented, not approved by owner.
  */
 import {doorOf} from "./paint.js";
 import {registerRound} from "./roundregistry.js";
 import {cellsOf, dayTasks, tasksOf, headlandX} from "./farming.js";
-import {FARM_CYCLE, STAND_SIDE, STAND_BACK} from "./farmacts.js";
+import {ROUND_WALK_SPEED} from "./rounds.js";
+import {LIVE_STEP_SECONDS} from "./woodround.js";
+import {rickCount} from "./rigpile.js";
+import {OP_TOOL, toolId, soilY, pegOf, rackStation, toolObjects, fetchStep, stowStep, strikeStep, gatherStep, stackStep, stackSlot, restStep, sheafOnCell, seconds, lastHit} from "./farmplans.js";
 
-/** Seconds the farmer mends the fence between tasks (activities.js CYCLE.repair is 8). */
-const TEND_SECONDS = 8;
-/** The good the farmer carries to the store (a prop name of activities.js). */
-const SHEAF_PROP = "wheat";
+/** The ops in the order of the crop cycle (farming.js STAGES): a cell that has two ops in a day gets them in this order, so each pass over the tasks takes the ops of one rank. */
+const OPS = ["reap", "plough", "sow"];
+/** The working stretches of a farmer's day in order: the work leg, the market leg (a farmer without a stall carries on) and the afternoon (schedule.js LEGS). */
+const STRETCHES = ["morning", "market", "afternoon"];
+/** What a winding walk adds to a straight line, for the estimate of whether a stretch's tasks fit it. Not approved by owner. */
+const ROUTE_SLACK = 1.4;
+/** What the card of a resting farmer says (peoplecard.js knows the words). */
+export const REST_DOING = "rests by the tool rack";
 
 /**
  * Pure function. The doorstep route into a field: outside the gate, the gate, inside it, then the spot.
@@ -24,38 +32,6 @@ export function gateRoute(lot, spot) {
   const {door, out} = doorOf(lot), centre = c => [c[0] + 0.5, c[1] + 0.5];
   return [centre(out), centre(door), centre([door[0] + (door[0] - out[0]), door[1] + (door[1] - out[1])]), spot];
 }
-
-/**
- * Pure function. Where sheaves are stacked: the far corner of the field (fieldpaint.js STORE), reached from the furrow beside it.
- * @param {{x1: number, z1: number}} lot @returns {{stand: number[], face: number[]}}
- * @example storeOf({x1: 6, z1: 6}) // {stand: [4.3, 5.5], face: [5.5, 5.5]}
- */
-export const storeOf = lot => ({stand: [lot.x1 - 1.5 - STAND_BACK.stack, lot.z1 - 0.5], face: [lot.x1 - 0.5, lot.z1 - 0.5]});
-
-/**
- * Pure function. The steps of one working stretch: the given tasks in order, then (if a sheaf was cut) the walk to the store.
- *
- * @param {object} lot @param {Array<{k: number, ops: string[]}>} tasks @returns {object[]} steps (rounds.js): {at, face, act, dur, carry, cell, op, lot}
- * @example stretchSteps({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, [{k: 0, ops: ["reap"]}]).map(s => s.act).join() // "reap,bind,stack"
- */
-export function stretchSteps(lot, tasks) {
-  const cells = cellsOf(lot), steps = [];
-  const push = step => { const prev = steps.at(-1), via = prev ? laneWaypoints(lot, prev.at, step.at) : []; steps.push(via.length ? {...step, via} : step); };
-  for (const {k, ops} of tasks) for (const op of ops) {
-    const c = cells[k], at = standOf(c, op), base = {at, face: [at[0], at[1] + 1], carry: null, cell: k, lot};
-    push({...base, act: op, dur: FARM_CYCLE[op], op});
-    if (op === "reap") push({...base, at: standOf(c, "bind"), face: [standOf(c, "bind")[0], at[1] + 1], act: "bind", dur: FARM_CYCLE.bind, op: "bind"});
-  }
-  if (steps.some(s => s.op === "reap")) { const s = storeOf(lot); push({at: s.stand, face: s.face, act: "stack", dur: FARM_CYCLE.stack, carry: SHEAF_PROP, op: "stack", lot}); }
-  return steps;
-}
-
-/**
- * Pure function. Where a farmer stands to do an act on a cell: in the furrow north of it, shifted east by the act's side and back from the cell by STAND_BACK (farmacts.js), facing south.
- * @param {{x: number, z: number}} cell - a cellsOf row @param {string} op @returns {number[]} [x, z]
- * @example standOf({x: 2, z: 4}, "plough") // [2.9, 2.75]
- */
-export const standOf = (cell, op) => [cell.x + 0.5 + STAND_SIDE[op], cell.z - 0.5 - STAND_BACK[op]];
 
 /**
  * Pure function. The waypoints that take a walker from one spot to another inside a field without treading on a crop: nothing when both are in the same furrow, otherwise along the furrow to
@@ -73,29 +49,118 @@ export function laneWaypoints(lot, from, to) {
 }
 
 /**
- * Pure function. The round of a farmer of a field: a function of the sim day (tasks differ by day) with the rest round (mend the fence at the gate) as its plain form.
+ * Pure function. Whether a point is inside the field's fence (on its soil).
+ * @param {{x0: number, z0: number, x1: number, z1: number}} lot @param {number[]} p - [x, z]
+ * @example insideField({x0: 0, z0: 0, x1: 6, z1: 6}, [3.5, 6.5]) // false (the doorstep)
+ */
+export const insideField = (lot, p) => p[0] > lot.x0 + 1 && p[0] < lot.x1 && p[1] > lot.z0 + 1 && p[1] < lot.z1;
+
+/**
+ * Pure function. The waypoints to pass between two spots of a farmer's stretch: in the field the lanes; through the gate when one spot is in and the other out.
+ * @param {object} lot @param {number[]} from @param {number[]} to @returns {number[][]}
+ * @example viaOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, [3.5, 7.5], [3.5, 3.5]).length // 3 (outside the gate, the gate, inside it)
+ */
+export function viaOf(lot, from, to) {
+  const a = insideField(lot, from), b = insideField(lot, to), [out, door, inside] = gateRoute(lot, to);
+  if (a && b) return laneWaypoints(lot, from, to);
+  if (!a && b) return [out, door, inside, ...laneWaypoints(lot, inside, to)];
+  if (a && !b) return [...laneWaypoints(lot, from, inside), inside, door, out];
+  return [];
+}
+
+/** Pure function. A timeline step (rounds.js) of a plan step: it stands where the plan step's station is, faces the way it faces, and lasts the plan step's own seconds. @param {object} lot @param {object} planStep @param {object} fields - act, objects and the cell's op */
+function stepOf(lot, planStep, {objects = {}, dur, ...rest}) {
+  const {x, z, yaw} = planStep.st;
+  return {at: [x, z], face: [x - Math.sin(yaw), z - Math.cos(yaw)], carry: null, lot, dur: dur ?? seconds(planStep), rig: {step: planStep, objects}, ...rest};
+}
+
+/** Pure function. The sheaf of a cell as a thing of the plan: lying on the cell from the last blow of the scythe on it. */
+const sheafId = (lot, turn, k) => `sheaf:${lot.x0},${lot.z0}:${turn}:${k}`;
+
+/**
+ * Pure function. The steps of one working stretch: the ops of the given tasks, each op with its tool (fetched, used on every cell of the op, hung back), the reaped sheaves lifted and laid on the stack, in order.
+ *
+ * @param {object} lot @param {Array<{k: number, ops: string[]}>} tasks
+ * @param {{turn: number, base: number, farmers: number}} who - turn: the farmer's turn among the field's farmers (their pegs, their share of the stack places); base: the pieces the farmer's stack already holds (the first sheaf goes after them); farmers: how many farmers the field has
+ * @returns {object[]} timeline steps (rounds.js): {at, face, dur, act, cell, op, hitAt, via, rig}
+ * @example stretchSteps({x0: 0, z0: 0, x1: 6, z1: 6, face: "s", y: 40}, [{k: 0, ops: ["reap"]}], {turn: 0, base: 0, farmers: 1}).map(s => s.act).join() // "fetch,reap,stow,gather,stack"
+ */
+export function stretchSteps(lot, tasks, {turn, base, farmers}) {
+  const cells = cellsOf(lot), ground = soilY(lot), steps = [], passes = Math.max(0, ...tasks.map(t => t.ops.length));
+  let here = rackStation(pegOf(lot, turn, OP_TOOL.reap).rack), sheaves = 0;
+  here = [here.x, here.z];
+  const push = (planStep, fields) => { const s = stepOf(lot, planStep, fields), via = viaOf(lot, here, s.at); steps.push(via.length ? {...s, via} : s); here = s.at; };
+  for (let rank = 0; rank < passes; rank++) for (const op of OPS) {
+    const group = tasks.filter(t => t.ops[rank] === op), tool = OP_TOOL[op];
+    if (!group.length) continue;
+    push(fetchStep(lot, turn, tool), {act: "fetch", objects: toolObjects(lot, turn)});
+    for (const [i, {k}] of group.entries()) {
+      const strike = strikeStep(op, cells[k], ground, toolId(lot, turn, tool)), sheaf = {[sheafId(lot, turn, k)]: {thing: "sheaf", model: "sheaf", place: sheafOnCell(cells[k], ground), hold: "two_hands", appearsAtThis: true}};
+      push(strike, {act: op, cell: k, op, hitAt: lastHit(strike), objects: op === "reap" && stackSlot(lot, turn, farmers, base + sheaves + i) ? sheaf : {}}); // a sheaf with no clear ground left to stack on is not drawn at all
+    }
+    push(stowStep(lot, turn, tool), {act: "stow"});
+    if (op === "reap") for (const {k} of group) {
+      const stack = stackStep(lot, turn, farmers, base + sheaves, sheafId(lot, turn, k));
+      sheaves++;
+      if (!stack) continue; // every place on the field's ground is full: this sheaf is not carried
+      push(gatherStep(cells[k], ground, sheafId(lot, turn, k)), {act: "gather"});
+      push(stack, {act: "stack"});
+    }
+  }
+  return steps;
+}
+
+/**
+ * Pure function. Seconds a list of steps takes from the rack: the steps' own seconds and the walks between them (a straight line stretched by ROUTE_SLACK, until the paths are known), and the walk back to the rack.
+ * @param {object[]} steps @param {number[]} rackAt - [x, z] @param {number[]} [from] - where the stretch begins (default: the rack) @returns {number}
+ * @example secondsOf([{at: [0, 3], dur: 2}], [0, 0]) // about 5.5 (2 s of work, 3 blocks there and 3 back at 1.4 times as long)
+ */
+export function secondsOf(steps, rackAt, from = rackAt) {
+  let at = from, total = 0;
+  for (const s of steps) { total += s.dur + (Math.hypot(s.at[0] - at[0], s.at[1] - at[1]) * ROUTE_SLACK) / ROUND_WALK_SPEED; at = s.at; }
+  return total + (Math.hypot(rackAt[0] - at[0], rackAt[1] - at[1]) * ROUTE_SLACK) / ROUND_WALK_SPEED;
+}
+
+/**
+ * Pure function. The most tasks, from the first, whose stretch fits the seconds the stretch has (so nothing is left in a hand when it ends).
+ * @param {object} lot @param {Array<{k: number, ops: string[]}>} tasks @param {number} turn @param {number} budget - seconds @param {number[]} [from] - where the stretch begins @returns {Array<{k: number, ops: string[]}>}
+ * @example fitTasks({x0: 0, z0: 0, x1: 6, z1: 6, face: "s", y: 40}, [{k: 0, ops: ["reap"]}], 0, 1) // [] (one second is not enough)
+ */
+export function fitTasks(lot, tasks, turn, budget, from, farmers = 1) {
+  const rack = rackStation(pegOf(lot, turn, OP_TOOL.reap).rack), rackAt = [rack.x, rack.z];
+  for (let n = tasks.length; n > 0; n--) if (secondsOf(stretchSteps(lot, tasks.slice(0, n), {turn, base: 0, farmers}), rackAt, from) <= budget) return tasks.slice(0, n);
+  return [];
+}
+
+/**
+ * Pure function. The share of the town's grain that one farmer of a field keeps in their stack: the grain dealt out evenly, the first farmers getting the odd units.
+ * @param {number} grain - the town's stock of grain @param {number} turn @param {number} farmers @returns {number}
+ * @example shareOf(10, 0, 3) // 4
+ * @example shareOf(10, 2, 3) // 3
+ */
+export const shareOf = (grain, turn, farmers) => Math.floor(grain / farmers) + (turn < Math.floor(grain) % farmers ? 1 : 0);
+
+/**
+ * Pure function. The round of a farmer of a field: a function of the sim day (tasks differ by day), of the seconds a stretch has and of the town's grain (the stack's height), with the rest round (rest at the rack) as its plain form.
+ * A stretch also says who it is for (`who`: the field and the farmer's turn, whose stack it lays on) and how many sheaves the day's later stretch will still lay (`after`), for the stack's count.
  *
  * @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot - their field @param {number} turn - 0, 1, 2... among the farmers of this field @param {number} farmers - farmers of this field
- * @returns {{carryOut: null, leave: number[][], morning: object, afternoon: object, byDay: (day: number) => {morning: object, afternoon: object}}}
- * @example farmerRound({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, 0, 1).morning.loop[0].act // "repair"
- * @example farmerRound({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, 0, 1).byDay(4).morning.pre.length >= 0 // true
+ * byDay(day, {budgets, froms, grain}) gives the three stretches of the day (STRETCHES): the day's tasks dealt out in order, each stretch taking what fits its seconds (budgets[i]) from where it begins (froms[i]).
+ * @returns {{carryOut: null, morning: object, afternoon: object, byDay: (day: number, ctx: {budgets: number[], froms: Array<number[]|undefined>, grain: number}) => {morning: object, market: object, afternoon: object}}}
+ * @example farmerRound({x0: 0, z0: 0, x1: 6, z1: 6, face: "s", y: 40}, 0, 1).morning.loop[0].act // "rest"
  */
 export function farmerRound(lot, turn, farmers) {
-  const cells = cellsOf(lot), rest = cells[(turn * 3) % cells.length], restAt = standOf(rest, "plough"), gate = gateRoute(lot, restAt), inside = gate[2];
-  const leave = [...gate.slice(0, 3), ...laneWaypoints(lot, inside, restAt), restAt]; // the way in and out: through the gate, along the furrow and the headland, to the spot
-  const loopAt = at => [{at, face: [at[0], at[1] + 1], act: "repair", dur: TEND_SECONDS, carry: null}];
-  const viaGate = s => ({...s, via: [...gate.slice(0, 3), ...laneWaypoints(lot, inside, s.at)]}); // the first walk of a stretch goes in through the gate and by the lanes
-  const stretch = pre => (pre.length ? {pre: pre.map((s, i) => (i === 0 ? viaGate(s) : s)), loop: loopAt(pre.at(-1).at)} : {pre: [], loop: loopAt(restAt).map(viaGate)});
-  const plain = () => stretch([]);
-  let memo = null;
-  const byDay = day => {
-    if (memo?.day !== day) {
-      const mine = tasksOf(dayTasks(lot, day, farmers), turn, farmers), half = Math.ceil(mine.length / 2);
-      memo = {day, rounds: {morning: stretch(stretchSteps(lot, mine.slice(0, half))), afternoon: stretch(stretchSteps(lot, mine.slice(half)))}};
-    }
-    return memo.rounds;
+  const rack = rackStation(pegOf(lot, turn, OP_TOOL.reap).rack), who = {lot, turn};
+  const loop = () => [stepOf(lot, restStep(rack, LIVE_STEP_SECONDS), {act: "rest", doing: REST_DOING})];
+  const stretch = (pre, after) => ({pre, loop: loop(), who, after});
+  const reaps = ts => ts.filter(t => t.ops.includes("reap")).length;
+  const byDay = (day, {budgets, froms, grain}) => {
+    let rest = tasksOf(dayTasks(lot, day, farmers), turn, farmers);
+    const parts = budgets.map((budget, i) => { const part = fitTasks(lot, rest, turn, budget, froms[i], farmers); rest = rest.slice(part.length); return part; }), share = rickCount(shareOf(grain, turn, farmers));
+    const after = parts.map((_, i) => reaps(parts.slice(i + 1).flat())); // the stack holds this farmer's share of the town's grain once the day's sheaves are on it: a stretch's first sheaf goes after what was there before the day's later ones
+    return Object.fromEntries(parts.map((part, i) => [STRETCHES[i], stretch(stretchSteps(lot, part, {turn, base: Math.max(0, share - reaps(part) - after[i]), farmers}), after[i])]));
   };
-  return {carryOut: null, leave, morning: plain(), afternoon: plain(), byDay};
+  return {carryOut: null, morning: stretch([], 0), afternoon: stretch([], 0), byDay};
 }
 
 registerRound("farmer", (person, slot, sites) => (sites.field?.lot ? farmerRound(sites.field.lot, sites.field.turn, sites.field.farmers) : null));

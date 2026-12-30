@@ -31,7 +31,7 @@ const CLAUSE_SPREAD = 10;
 
 /** What a person is doing, as they would say it (schedule.js doing words). */
 const NOW = {
-  "is asleep": "I was asleep", "sleeps outside": "I slept out in the cold", "is eating at home": "I am at my meal", "is selling at the stall": "I am at my stall", "is at the market": "I am at the market",
+  "is asleep": "I was asleep", "sleeps outside": "I slept out in the cold", "is eating at home": "I am at my meal", "is having a picnic with workmates": "I am at my picnic", "is resting after the picnic": "I am resting after my picnic", "is selling at the stall": "I am at my stall", "is at the market": "I am at the market",
   "is playing": "I am at play", "is at school": "I am at my lessons", "is reading": "I am reading", "sits on a bench": "I am resting on a bench", "plays at the hall": "I am playing at the hall",
   "reads the bounty board": "I am reading the bounty board", "is out for the evening": "I am out for the evening", "is at home for the evening": "I am at home for the evening", "is heading home": "I am on my way home",
   "stands watch": "I am on watch", "fights the fire": "I am fighting the fire", "is sheltering at home": "I am sheltering at home", "is out and about": "I am out and about",

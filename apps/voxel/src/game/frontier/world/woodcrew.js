@@ -13,12 +13,15 @@ import {lineOf, stateAt, runOf, TURN_SECONDS} from "./rigplan.js";
 import {strokesDone} from "./rigacts.js";
 import {rackOf} from "./rigthings.js";
 import {landingOf} from "./landing.js";
-import {rickOf, slotOf, rickCount, RICK_CAP} from "./rigpile.js";
-import {fetchPlan, returnPlan, chopPlan, haulPlan, walkPlan, looseLog, facePoint, LIFT_STAND, CUT_STROKES} from "./woodplans.js";
+import {rickOf, slotOf, rickCount} from "./rigpile.js";
+import {fetchPlan, returnPlan, restPlan, chopPlan, haulPlan, walkPlan, looseLog, facePoint, LIFT_STAND, CUT_STROKES} from "./woodplans.js";
 import {ROUND_WALK_SPEED} from "./rounds.js";
 import {logCell, STAND_DISTANCE} from "./woods.js";
 import {CHILD_AGE, RETIRED_AGE} from "./schedule.js";
 import {CRACK_STAGES} from "../../textures/cracks.js";
+
+/** What the card of a woodcutter says while the sim has nothing for them to cut and the axe hangs on the rail (peoplecard.js knows the words). */
+export const REST_DOING = "rests at the landing";
 
 /** Seconds a worker's record may go without a call before it is stale: its tool is then back on the rack (nobody near the town: the person is not drawn, so nothing may be half-carried). */
 const STALE_SECONDS = 4;
@@ -65,18 +68,19 @@ export class WoodCrew {
   }
 
   /** Query. The woodpile of a town's landing (rigpile.js rickOf). */
-  rickFor(townId) { return rickOf(this.landingOf(townId), this.landingGround(townId)); }
+  rickFor(townId) { return rickOf(this.landingOf(townId), (x, z) => this.groundAt(x, z)); }
 
   /**
-   * Query. The logs the landing's pile shows now: every log cut from the trees felled before the lying one (a cart takes what the rick cannot hold, out of sight), and the lying tree's logs laid on it so far,
-   * as many as fit. A pure function of the sim's felled count and the logs laid.
-   * @param {object} s - town record (workview.js) @param {number} [delivered] - logs of the lying tree laid on the pile (default s.delivered)
+   * Query. The logs the landing's pile shows now: the town's stock of wood (the sim's, as of the last snapshot), less the wood the day's acting has not reached yet (what the sim made today but the trees
+   * have not come down for), less the lying tree's logs that are not on the pile yet (they lie in the grove or are in a hand). No limit: the pile grows by stacks and rows (rigpile.js).
+   * A pure function of the sim's stock and production and the logs laid.
+   * @param {{stock: number, cum: number, shown: number, hauledQ: number, grove: object}} s - town record (workview.js) @param {number} [delivered] - logs of the lying tree laid on the pile (default s.delivered)
+   * @returns {number} whole logs
+   * @example // stock 20, the day's acting has shown all that was made, the lying tree has 4 logs of which 1 is laid: the pile shows 20 - 3 = 17 logs
    */
   pileOf(s, delivered = s.delivered ?? 0) {
-    const n = s.grove.trees.length, q = s.hauledQ;
-    let logs = q > 0 && this.view.lyingTree(s, q) ? delivered : 0;
-    for (let j = q - 2; j >= 0 && logs < RICK_CAP; j--) logs += s.grove.trees[j % n].trunk - 1; // the trees felled before the lying one, newest first, until the rick is full
-    return rickCount(logs);
+    const lying = s.hauledQ > 0 ? this.view.lyingTree(s, s.hauledQ) : null, unlaid = lying ? lying.trunk - 1 - delivered : 0;
+    return rickCount(Math.floor(s.stock - (s.cum - s.shown) - unlaid));
   }
 
   /** Query. A route (waypoints after `from`, up to and including `to`) through the town's streets. */
@@ -98,13 +102,24 @@ export class WoodCrew {
     if (w && k < w.k - 0.5) { this.release(s, w, personId); w = null; } // a new stretch: the last one's record is over
     if (!w) {
       const id = `axe:${personId}`;
-      w = {k, last: now, mode: "fetch", t0: now - k, plot: spot.tree.p, hauledQ: s.hauledQ, claimedLog: null, nHandled: 0, id, plan: this.firstPlan(townId, id, rack, spot)};
+      const call = this.due(s, null, spot);
+      w = {k, last: now, mode: call ? "fetch" : "done", t0: now - k, plot: spot.tree.p, hauledQ: s.hauledQ, claimedLog: null, nHandled: 0, noHaul: null, id, plan: call ? this.firstPlan(townId, id, rack, spot) : restPlan({rack, id})};
       this.workers.set(personId, w);
     }
     w.k = k; w.last = now;
     this.advance(w, personId, townId, slot, s, spot, rack, left);
     const t = now - w.t0, at = stateAt(w.plan, t);
-    return {x: at.x, z: at.z, dx: -Math.sin(at.yaw), dz: -Math.cos(at.yaw), moving: at.walking, act: null, t: 0, carry: null, rig: {plan: w.plan, t, act: "fell", mode: w.mode}};
+    return {x: at.x, z: at.z, dx: -Math.sin(at.yaw), dz: -Math.cos(at.yaw), moving: at.walking, act: null, t: 0, carry: null, doing: w.mode === "done" ? REST_DOING : undefined, rig: {plan: w.plan, t, act: "fell", mode: w.mode}};
+  }
+
+  /**
+   * Query. Whether the sim calls for the axe now: strokes owed on the standing tree, or a lying log to cut and carry that nobody has claimed (and that this worker has not found too long for the stretch).
+   * @param {object} s - town record @param {object|null} w - the worker's record (null: a stretch just begun) @param {{active: boolean}} spot @returns {boolean}
+   */
+  due(s, w, spot) {
+    const chop = spot.active && s.done < s.target;
+    const haul = s.hauler === null && s.claimed < s.haulWanted && s.hauled === s.claimed && !!this.view.lyingTree(s, s.hauledQ) && w?.noHaul !== `${s.hauledQ}:${s.claimed}`;
+    return chop || haul;
   }
 
   /** Query. The plan a stretch begins with: take the axe from the rack and walk to the tree. */
@@ -120,6 +135,10 @@ export class WoodCrew {
     if ((w.mode === "fetch" || w.mode === "walk" || w.mode === "haul") && inLast) { if (w.mode === "haul") this.endHaul(s, w, personId); w.mode = "work"; }
     if (w.mode === "closing" && inLast) w.mode = "work";
     if (w.mode === "return" && inLast) w.mode = "done";
+    if (w.mode === "done") { // the axe hangs on the rail: the person rests there until the sim calls for it again and the stretch has time for the walk out and back
+      if (this.due(s, w, spot) && left > 2 * this.returnSeconds(rack, spot.stand)) { w.plot = spot.tree.p; w.nHandled = 0; this.startPlan(w, now, "fetch", this.firstPlan(townId, w.id, rack, spot)); }
+      return;
+    }
     if (w.mode === "chop") {
       const n = strokesDone(t - TURN_SECONDS), tree = w.plot !== spot.tree.p;
       if (n > w.nHandled) {
@@ -138,6 +157,7 @@ export class WoodCrew {
       this.startPlan(w, now, "chop", chopPlan(w.chopArgs)); return;
     }
     this.startHaul(s, w, personId, townId, here, spot, rack, left);
+    if (w.mode === "work") this.startPlan(w, now, "return", returnPlan({start: here, rack, route: this.view.routeOf(townId, [here.x, here.z], rack.stand), id: w.id})); // nothing to cut or carry: the axe goes back on the rail
   }
 
   /** Command. Begins a plan now. */
@@ -154,11 +174,11 @@ export class WoodCrew {
     if (!lying || !rick) return;
     const j = s.claimed + 1, [lx, , lz] = logCell(lying, j, v.rt.ground.heightAt), centre = [lx + 0.5, lz + 0.5], side = [-lying.dir[1], lying.dir[0]];
     const cut = {stand: [centre[0] + side[0] * STAND_DISTANCE, centre[1] + side[1] * STAND_DISTANCE], centre, ground: this.groundAt(lx, lz)}, lift = {stand: [centre[0] + side[0] * LIFT_STAND, centre[1] + side[1] * LIFT_STAND]};
-    const slot = slotOf(rick, Math.min(this.pileOf(s), RICK_CAP - 1)), id = `log:${townId}:${s.hauledQ}:${j}`;
+    const slot = slotOf(rick, this.pileOf(s)), id = `log:${townId}:${s.hauledQ}:${j}`;
     const plan = haulPlan({start: here, id: w.id, logId: id, cut, lift, logPlace: looseLog(centre, lying.dir, cut.ground), pile: {stand: slot.stand, yaw: slot.yaw, place: slot.place},
       route: this.routeFn(townId), tree: spot, groundAt: (x, z) => this.groundAt(x, z)});
     const seconds = lineOf(plan).at(-1).start; // everything but the last step (which goes on)
-    if (left < seconds + this.returnSeconds(rack, spot.stand)) return; // not enough of the stretch left
+    if (left < seconds + this.returnSeconds(rack, spot.stand)) { w.noHaul = `${s.hauledQ}:${s.claimed}`; return; } // not enough of the stretch left: this log is for the next one
     s.hauler = personId; s.claimed = j;
     Object.assign(w, {claimedLog: j, haulQ: s.hauledQ, centre, logCell: [lx, logCell(lying, j, v.rt.ground.heightAt)[1], lz]});
     this.startPlan(w, v.now, "haul", plan);
@@ -223,7 +243,7 @@ export class WoodCrew {
         stage.lay(`axe:${p.id}`, "axe", st?.place ?? {pos: rack.peg, rot: [0, rack.yaw, 0]});
       });
       const rick = this.rickFor(id), count = this.pileOf(s);
-      for (let n = 0; n < count; n++) stage.lay(`rick:${id}:${n}`, "log", slotOf(rick, n).place);
+      stage.pile(`rick:${id}`, "log", count, n => slotOf(rick, n).place);
     }
   }
 }

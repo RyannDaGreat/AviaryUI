@@ -12,7 +12,8 @@
  * Every number below not taken from the game is invented and not approved by the owner.
  */
 import {strikeAt, TAKE_SECONDS, footTargets, toRoot, surfaceInRoot} from "./rigacts.js";
-import {takeAt, putAt, holdFrame, stanceFigure, poseFigure} from "../../people/handwork.js";
+import {takeAt, putAt, holdFrame, stanceFigure, poseFigure, mixFrame, mix, ease01} from "../../people/handwork.js";
+import {climbFigure} from "./rigclimb.js";
 import {eulerMatrix, eulerOf, mul, transpose} from "../../people/limbs.js";
 
 /** Radians the free arms swing front and back at the most while walking, and how far (blocks) a walked distance of one stride moves the swing round once (rigacts.js STRIDE is 0.5 a step). Not approved by owner. */
@@ -52,6 +53,23 @@ export function walkFigure(rig, walked) {
   return poseFigure(rig, {feet: footTargets(rig, walked), arms: {L: {rot: [HANG.L.rot[0] - swing, 0, HANG.L.rot[2]], flex: HANG.L.flex}, R: {rot: [HANG.R.rot[0] + swing, 0, HANG.R.rot[2]], flex: HANG.R.flex}}});
 }
 
+/** Seconds a thing takes to go from the arms to the back or from the back to the arms, and blocks it rises on the way (over the shoulder). Not approved by owner. */
+export const WEAR_SECONDS = 0.9, WEAR_ARC = 0.25;
+
+/** Pure function. A figure's angles mixed from one to another `k` of the way. @param {{angles: object, drop: number}} a @param {{angles: object, drop: number}} b */
+const mixFigure = (a, b, k) => ({...b, angles: Object.fromEntries(Object.keys(b.angles).map(n => [n, mix(a.angles[n], b.angles[n], k)])), drop: a.drop + (b.drop - a.drop) * k});
+
+/**
+ * Pure function. The figure and the frame of a thing being put on the back or taken off it: the thing goes from its hold to the other (over the shoulder: it rises WEAR_ARC on the way), the arms from where they hold it to hanging, or the reverse.
+ * @param {object} rig @param {{thing: string, from: string, to: string}} beat - holds (handwork.js THINGS) @param {number} t - seconds into the beat
+ * @returns {{fig: object, frame: {pos: number[], rot: number[]}}}
+ */
+export function wearAt(rig, {thing, from, to}, t) {
+  const A = holdFrame(rig, thing, from), B = holdFrame(rig, thing, to), k = ease01(t / WEAR_SECONDS), figOf = h => Object.keys(h.grips).length ? stanceFigure(rig, h.grips, footTargets(rig, 0)).fig : walkFigure(rig, 0);
+  const frame = mixFrame(A.frame, B.frame, k);
+  return {fig: mixFigure(figOf(A), figOf(B), k), frame: {...frame, pos: [frame.pos[0], frame.pos[1] + WEAR_ARC * Math.sin(Math.PI * k), frame.pos[2]]}};
+}
+
 /**
  * Pure function. Seconds a beat lasts (a take or a put has an end; a strike with unknown strokes, a hold and a walk go on).
  * @param {{kind: string}} beat @returns {number} Infinity for a beat that goes on
@@ -60,6 +78,7 @@ export function walkFigure(rig, walked) {
 export function beatSeconds(beat) {
   if (beat.kind === "take") return TAKE_SECONDS.close + TAKE_SECONDS.lift;
   if (beat.kind === "put") return TAKE_SECONDS.open + TAKE_SECONDS.retreat;
+  if (beat.kind === "wear") return WEAR_SECONDS;
   return Infinity;
 }
 
@@ -86,6 +105,11 @@ export function beatAt(rig, beat, t) {
     const r = kind === "take" ? takeAt(rig, {thing: beat.thing, hold: beat.hold, place, close: TAKE_SECONDS.close, lift: TAKE_SECONDS.lift}, t) : putAt(rig, {thing: beat.thing, hold: beat.hold, place, open: TAKE_SECONDS.open, retreat: TAKE_SECONDS.retreat}, t);
     return {fig: r.fig, held: r.attached ? {frame: r.frame} : null, attached: r.attached, hit: false, clear: null, ok: r.ok};
   }
+  if (kind === "climb") {
+    const fig = climbFigure(rig, beat.rungs), h = beat.held ? holdFrame(rig, beat.held.thing, beat.held.hold) : null;
+    return {fig, held: h && {frame: h.frame}, attached: !!h, hit: false, clear: null, ok: Object.values(fig.flags).every(f => !f.length)};
+  }
+  if (kind === "wear") { const r = wearAt(rig, beat, t); return {fig: r.fig, held: {frame: r.frame}, attached: true, hit: false, clear: null, ok: true}; }
   if (kind === "strike") {
     const r = strikeAt(rig, {...beat.spec, tool: beat.tool, strikes: beat.strikes, surface: surfaceInRoot(st, beat.spec.surface)}, t);
     return {fig: r.fig, held: {frame: r.frame}, attached: true, hit: r.hit, clear: r.clear, ok: r.ok};

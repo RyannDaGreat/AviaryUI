@@ -4,25 +4,24 @@
  * (a column loading) draws the work already done. A farmer who is shown late (the player arrives mid-day) finds the work before their now already done: every impact due by the time
  * is applied, not only those that happen in view. At the next sim day the field's picture is made again from the day (farming.js) and the overrides are dropped.
  *
- * Glossary: impact time = seconds into the working stretch at which a step's tool meets the work (start of the step + IMPACT fraction of its stroke).
+ * Glossary: impact time = seconds into the working stretch at which a step's tool meets the work (start of the step + its `hitAt`: the moment the last blow of its strike lands in the rig plan, farmplans.js lastHit).
  */
 import {GROUND_Y, levelOf, idOf} from "./paint.js";
 import {opResult} from "./farming.js";
 import {cellsOf} from "./farming.js";
 import {cellBlocks, snowLies} from "./fieldpaint.js";
-import {IMPACT} from "./farmacts.js";
 
 /**
  * Pure function. The impacts of a round's timeline that change a cell, with their time in seconds into the stretch.
  *
  * @param {{segs: object[], preCount: number}} timeline - rounds.js roundTimeline result
  * @returns {Array<{at: number, cell: number, op: string, lot: object}>} in time order
- * @example impactsOf({segs: [{kind: "walk", seconds: 2}, {kind: "act", seconds: 3.6, step: {act: "reap", op: "reap", cell: 4, dur: 3.6, lot: {}}}], preCount: 2}).map(i => i.at) // [3.35]
+ * @example impactsOf({segs: [{kind: "walk", seconds: 2}, {kind: "act", seconds: 3.6, step: {act: "reap", op: "reap", cell: 4, dur: 3.6, hitAt: 1.2, lot: {}}}], preCount: 2}).map(i => i.at) // [3.2]
  */
 export function impactsOf(timeline) {
   const out = []; let t = 0;
   timeline.segs.slice(0, timeline.preCount).forEach(seg => {
-    if (seg.kind === "act" && seg.step.cell !== undefined && opResult(seg.step.op)) out.push({at: t + IMPACT[seg.step.op] * seg.step.dur, cell: seg.step.cell, op: seg.step.op, lot: seg.step.lot});
+    if (seg.kind === "act" && seg.step.cell !== undefined && opResult(seg.step.op)) out.push({at: t + seg.step.hitAt, cell: seg.step.cell, op: seg.step.op, lot: seg.step.lot});
     t += seg.seconds;
   });
   return out;

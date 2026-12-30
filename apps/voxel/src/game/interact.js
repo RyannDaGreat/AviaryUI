@@ -187,6 +187,8 @@ export class Interact {
   /** Command. Left button held: strike a creature, or mine the targeted block. */
   attackOrMine(dt, held) {
     const g = this.g, creative = g.player.mode === "creative";
+    const far = !this.mobTarget && !this.asmTarget ? g.ages.run?.aimedResident?.(g.player.eye, g.player.dir) : null; // a resident of the Frontier far off in the crosshair (frontier/world/runtime.js)
+    if (far) { this.mining = null; if (this.attackCd === 0 && g.ages.run.pick(far)) this.attackCd = SWING_COOLDOWN; return; }
     if (this.mobTarget) {
       this.mining = null;
       if (this.attackCd > 0) return;

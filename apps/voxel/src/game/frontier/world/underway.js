@@ -20,6 +20,8 @@ const BUILDER_REACH = 2;
 const SCAFFOLD_DOWN_PHASES = new Set(["fittings", "loose"]);
 /** Memo of models by building (a model is a pure function of the lot and its finished kind; the sequence is expensive to compute). */
 const MODELS = new Map();
+/** Memo of the models lifted to a lot's own level on the varied land (the same blocks as MODELS, in the world's cells). */
+const LIFTED = new Map();
 
 /**
  * Pure function. Which scaffolding stands (scaffold.js: 1 low trestle, 2 first lift, 3 both lifts) when the highest block laid is `top` blocks over the floor level and the next ones are
@@ -40,14 +42,34 @@ export function scaffoldStage(top, nextPhase) {
 }
 
 /**
+ * Pure function. Blocks written `dy` higher (a model drawn at the flat level, standing on a lot's own level on the varied land). Extra fields of a block (a take flag) are kept.
+ * @param {number[][]} blocks - [x, y, z, id] @param {number} dy
+ * @returns {number[][]}
+ * @example liftBlocks([[3, 40, 4, 7]], 5) // [[3, 45, 4, 7]]
+ * @example liftBlocks([[3, 40, 4, 7]], 0)[0][1] // 40
+ */
+export const liftBlocks = (blocks, dy) => (dy === 0 ? blocks : blocks.map(b => [b[0], b[1] + dy, b[2], ...b.slice(3)]));
+
+/**
  * Query (runs the painter, memoised). The model of a building under way: the blocks of the finished building in laying order (the floor first, then sequence.js steps flattened), the phase of each,
- * and `tops[k]` = the height over the floor level of the highest of the first k blocks.
+ * and `tops[k]` = the height over the floor level of the highest of the first k blocks. The blocks are where they stand in the world: a lot with its own level (`y`, the varied land) has its model
+ * lifted to it (the builders' ops, the holes of a repair and the painters all use these cells); the phases and tops are the same at any level.
  *
- * @param {{biome: string}} town @param {{kind: string, x0: number, z0: number, x1: number, z1: number, face: string}} lot - the lot (its kind is ignored) @param {string} name - the project's name
+ * @param {{biome: string}} town @param {{kind: string, x0: number, z0: number, x1: number, z1: number, face: string, y?: number}} lot - the lot (its kind is ignored) @param {string} name - the project's name
  * @returns {{blocks: number[][], phases: string[], tops: number[]}} blocks [x, y, z, id]
  * @example modelOf({biome: "plains"}, {kind: "underway:house:0", x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, "house").blocks.length > 100 // true
+ * @example modelOf({biome: "plains"}, {kind: "house", x0: 0, z0: 0, x1: 6, z1: 6, face: "s", y: GROUND_Y + 5}, "house").blocks[0][1] // GROUND_Y + 5 (the floor of a lot five blocks up)
  */
 export function modelOf(town, lot, name) {
+  const {y, ...flat} = lot, dy = y === undefined ? 0 : y - GROUND_Y, model = flatModelOf(town, flat, name);
+  if (dy === 0) return model;
+  const key = `${town.biome}|${finishedKind(name)}|${flat.x0},${flat.z0},${flat.x1},${flat.z1},${flat.face}|${flat.home ? homeSig(flat.home) : ""}|${dy}`;
+  if (!LIFTED.has(key)) LIFTED.set(key, {...model, blocks: liftBlocks(model.blocks, dy)});
+  return LIFTED.get(key);
+}
+
+/** Query (runs the painter, memoised). The model of a lot drawn at the flat level (GROUND_Y): see modelOf. @param {{biome: string}} town @param {object} lot - no `y` @param {string} name @returns {{blocks: number[][], phases: string[], tops: number[]}} */
+function flatModelOf(town, lot, name) {
   const finished = {...lot, kind: finishedKind(name)}, key = `${town.biome}|${finished.kind}|${lot.x0},${lot.z0},${lot.x1},${lot.z1},${lot.face}|${lot.home ? homeSig(lot.home) : ""}`; // a house's interior follows who lives in it
   if (MODELS.has(key)) return MODELS.get(key);
   const written = new Map();

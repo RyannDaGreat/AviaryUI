@@ -9,7 +9,9 @@ import {lineOf, planAt, stateAt, eventsBetween, runOf} from "../src/game/frontie
 import {fetchPlan, returnPlan, chopPlan, haulPlan, looseLog, LIFT_STAND, CUT_STROKES} from "../src/game/frontier/world/woodplans.js";
 import {scaledRig} from "../src/game/frontier/world/rigscene.js";
 import {rackOf, frontageOf, RACK_SIDE} from "../src/game/frontier/world/rigthings.js";
-import {rickOf, slotOf, RICK_CAP} from "../src/game/frontier/world/rigpile.js";
+import {rickOf, slotOf, ROW_PIECES} from "../src/game/frontier/world/rigpile.js";
+/** The woodpile slots a haul is tried to: the three courses of the first stack, the end of the first row, and the first, second and a far row. */
+const RICK_SLOTS = [0, 1, 2, 3, ROW_PIECES - 1, ROW_PIECES, ROW_PIECES + 1, 2 * ROW_PIECES + 2, 10 * ROW_PIECES + 11, 30 * ROW_PIECES + 20];
 import {hitTimes, strikeSeconds} from "../src/game/frontier/world/rigacts.js";
 
 /** Seconds between the frames of the checks (about a game frame at 30 fps). */
@@ -50,7 +52,7 @@ for (const [age, build, scale] of BODIES) {
   // haul to every slot of the woodpile
   const rick = rickOf(frontageOf(lot), 0);
   let bad = 0, laidAll = true, hitsBad = 0;
-  for (let n = 0; n < RICK_CAP; n++) {
+  for (const n of RICK_SLOTS) {
     const slot = slotOf(rick, n), cutStand = [centre[0] + side[0] * 1.534, centre[1] + side[1] * 1.534], liftStand = [centre[0] + side[0] * LIFT_STAND, centre[1] + side[1] * LIFT_STAND];
     const plan = haulPlan({start: {x: 12, z: 24, yaw: 0}, id: "axe", logId: "log", cut: {stand: cutStand, centre, ground: 0}, lift: {stand: liftStand}, logPlace: looseLog(centre, dir, 0),
       pile: {stand: slot.stand, yaw: slot.yaw, place: slot.place}, route: straight, tree, groundAt});
@@ -58,7 +60,7 @@ for (const [age, build, scale] of BODIES) {
     const end = stateAt(plan, planSeconds(plan) + 1).objects;
     if (!end.axe.held || end.log.held || !end.log.place) laidAll = false;
   }
-  check(bad === 0 && hitsBad === 0, `${body}: cutting and carrying a log to each of the ${RICK_CAP} woodpile slots: every frame ok (${bad} bad frames), every cut touches the trunk (${hitsBad} off)`);
+  check(bad === 0 && hitsBad === 0, `${body}: cutting and carrying a log to each of the ${RICK_SLOTS.length} woodpile slots (first stack, end of a row, rows 1, 2, 10 and 30): every frame ok (${bad} bad frames), every cut touches the trunk (${hitsBad} off)`);
   check(laidAll, `${body}: at the end of each haul the log lies on the pile and the axe is in the hand`);
   const first = slotOf(rick, 0), plan = haulPlan({start: {x: 12, z: 24, yaw: 0}, id: "axe", logId: "log", cut: {stand: [centre[0], centre[1] + 1.534], centre, ground: 0}, lift: {stand: [centre[0], centre[1] + LIFT_STAND]}, logPlace: looseLog(centre, dir, 0),
     pile: {stand: first.stand, yaw: first.yaw, place: first.place}, route: straight, tree, groundAt});

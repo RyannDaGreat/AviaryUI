@@ -1,7 +1,8 @@
 // House forms and civic silhouettes (palette.js form/yard/patched, homepaint.js ridgeOf/patchCells/yardWall, buildings.js belfry/veranda/portico):
 // a cottage turns its gable to the lane and a long house its eaves; the rich fence their yard, the poor patch their roof; the hall, tavern and library each carry a feature a house never has,
 // and the hall stands higher than any house.
-import {paintLot, GROUND_Y, idOf} from "../src/game/frontier/world/paint.js";
+import {paintLot, GROUND_Y, LOT_TOP, idOf} from "../src/game/frontier/world/paint.js";
+import {LIBRARY_H} from "../src/game/frontier/world/buildings.js";
 import {paletteOf, TIER} from "../src/game/frontier/world/palette.js";
 import {ridgeOf, patchCells} from "../src/game/frontier/world/homepaint.js";
 import {lotSizeOf} from "../src/game/frontier/world/layout.js";
@@ -34,8 +35,14 @@ check(has(poorHouse, idOf("oak_planks")) && [...poorHouse.keys()].filter(k => Nu
 
 const hall = paint(lotOf("venue:hall", lotSizeOf("venue:hall")), {...town, lots: []}), tavern = paint(lotOf("venue:tavern", lotSizeOf("venue:tavern"))), library = paint(lotOf("library", lotSizeOf("library")));
 check(has(hall, idOf("stone_brick_slab")), "the hall has a stone belfry cap on its ridge");
+check(has(hall, idOf("red_brick_stair_n")) || has(hall, idOf("red_brick_stair_s")), "the hall has a red clay tile roof");
+check(["n", "s", "e", "w"].some(f => has(library, idOf(`slate_tile_stair_${f}`))), "the library has a slate roof (the 9x13 library's ridge runs along its depth, so its stairs face east and west)");
 check(has(tavern, idOf("thatch_slab")), "the tavern has a veranda of roof slabs along its front");
-check([...library.entries()].filter(([k, id]) => id === idOf("stone_brick") && Number(k.split(",")[1]) === GROUND_Y + 5 && Number(k.split(",")[2]) === 100 + lotSizeOf("library").d).length >= 3, "the library has a beam on pillars in front of its door");
+check([...library.entries()].filter(([k, id]) => id === idOf("stone_brick") && Number(k.split(",")[1]) === GROUND_Y + LIBRARY_H && Number(k.split(",")[2]) === 100 + lotSizeOf("library").d).length >= 5, "the library has a beam on pillars in front of its door");
+const libSize = lotSizeOf("library");
+check(library.get(`${100 + ((libSize.w - 1) >> 1)},${GROUND_Y + LIBRARY_H + 2},${100 + libSize.d}`) === idOf("stone_brick"), "the library has a stepped pediment over the beam, its apex over the door");
+check(has(hall, idOf("lantern")) && has(tavern, idOf("lantern_chained")), "the hall spire and the tavern veranda carry lanterns");
+check(topOf(hall) - GROUND_Y <= LOT_TOP, `a lot repaint clears the whole hall (${topOf(hall) - GROUND_Y} over the ground, LOT_TOP ${LOT_TOP})`);
 check(topOf(hall) > topOf(richHouse) + 2, `the hall (${topOf(hall) - GROUND_Y} over the ground) stands higher than the tallest house (${topOf(richHouse) - GROUND_Y})`);
 // the inside of the tavern and the hall: furniture at the published places, every seat and the cook's place reached from the door over open cells
 for (const [kind, lot, cells] of [["tavern", lotOf("venue:tavern", lotSizeOf("venue:tavern")), tavern], ["hall", lotOf("venue:hall", lotSizeOf("venue:hall")), hall]]) {

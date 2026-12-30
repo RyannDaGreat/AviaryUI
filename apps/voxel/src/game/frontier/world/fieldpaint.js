@@ -24,8 +24,6 @@ export const LOOKS = {
 const WITHERED = "dry_brush", SNOW = "snow_layer_1";
 /** Sim biomes whose ground does not lie under snow in winter (sand). Invented. */
 const NO_SNOW_BIOMES = new Set(["desert", "coast"]);
-/** Hay bales of the sheaf store at the far corner of a field lot, in the furrow row no farmer stands in. */
-const STORE_BALES = 1;
 
 /**
  * Pure function. The ground block and the block above of a cell or furrow.
@@ -56,20 +54,19 @@ export function cellBlocks(cell, stage, look, level = GROUND_Y) {
 }
 
 /**
- * Pure function. Every block a field's picture sets: the cells by stage, the furrows, and the sheaf store; air where the old picture had a block (the yard stack of the plain field).
+ * Pure function. Every block a field's picture sets: the cells by stage, the furrows; air where the old picture had a block (the yard stack of the plain field; the sheaves are stacked by the gate now, on the rig, farmplans.js).
  *
  * @param {{x0: number, z0: number, x1: number, z1: number}} lot
  * @param {{fallow: boolean, blight: boolean, stages: string[]}} state - farming.js fieldState (with any override already applied)
  * @param {{snow: boolean}} o
  * @returns {Array<[number, number, number, string|null]>} [x, y, z, block key or null for air]
- * @example fieldBlocks({x0: 0, z0: 0, x1: 6, z1: 6}, {fallow: false, blight: false, stages: Array(10).fill("ripe")}, {snow: false}).length // 69
+ * @example fieldBlocks({x0: 0, z0: 0, x1: 6, z1: 6}, {fallow: false, blight: false, stages: Array(10).fill("ripe")}, {snow: false}).length // 68
  */
 export function fieldBlocks(lot, state, {snow}) {
   const G = levelOf(lot), out = [], look = {blight: state.blight, snow};
   for (const c of cellsOf(lot)) out.push(...cellBlocks(c, state.fallow ? "fallow" : state.stages[c.k], look, G));
   for (const [x, z] of furrowsOf(lot)) { const l = lookOf(null, look); out.push([x, G, z, l.ground], [x, G + 1, z, l.above], [x, G + 2, z, null]); }
   out.push([lot.x0 + 1, G + 1, lot.z0 + 1, null], [lot.x0 + 1, G + 2, lot.z0 + 1, null]); // the plain field's hay stack stood where a farmer stands
-  for (let i = 0; i < STORE_BALES; i++) out.push([lot.x1 - 1, G + 1 + i, lot.z1 - 1, "hay_bale"]);
   return out;
 }
 

@@ -16,6 +16,8 @@
     const out = Math.hypot(Math.max(d[0], 0), Math.max(d[1], 0), Math.max(d[2], 0));
     return out > 0 ? out : Math.max(d[0], d[1], d[2]);
   };
+  /** The review camera (QA.playerCam): the worker's height in blocks (a villager is about 1.25), the share of the frame height it fills, the distance from it and the angle off its front (the coordinator's gate; not approved by owner). */
+  const WORKER_HEIGHT = 1.25, WORKER_FRAME_FRACTION = 0.55, PLAYER_VIEW_DISTANCE = 2.75, PLAYER_VIEW_AZIMUTH = 45;
   const QA = window.QA = {M};
   QA.init = async () => {
     M.A = await import("/src/game/frontier/world/activities.js"); M.P = await import("/src/game/occupations/poses.js"); M.B = await import("/src/game/blocks.js");
@@ -75,7 +77,7 @@
   /** Command. Camera at azimuth az (degrees: 0 in front of the figure, 90 its right side, 180 behind), distance, height above its feet, looking at a point `look` high. */
   QA.cam = (id, az, dist, camH = 1.0, lookH = 0.9) => {
     const m = av().entries.get(id).mob, b = m.body, f = [-Math.sin(m.yaw), -Math.cos(m.yaw)], r = [Math.cos(m.yaw), -Math.sin(m.yaw)], w = g().world, p = g().player;
-    const solid = (x, y, z) => { const i = w.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)); return i > 0 && M.B.blocks[i].opaque; }; // what hides a figure: opaque blocks (a fence does not)
+    const solid = (x, y, z) => { const i = w.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)); const blk = M.B.blocks[i]; return i > 0 && blk.solid && blk.shape === "cube"; }; // what hides a figure: whole solid blocks, leaves too (a fence does not)
     const at = (a, d) => [b.x + d * (f[0] * Math.cos(a) + r[0] * Math.sin(a)), b.z + d * (f[1] * Math.cos(a) + r[1] * Math.sin(a))];
     /** Nothing solid between the camera and the figure's feet, hips, chest and head, and none within CAM_ROOM round the camera. */
     const clear = (cx, cz, cy) => {
@@ -92,6 +94,16 @@
     p.teleport(used.cx, b.y + used.h - PLAYER_EYE, used.cz);
     p.yaw = Math.atan2(used.cx - b.x, used.cz - b.z); p.pitch = Math.atan2(lookH - used.h, used.d);
     return {asked: az, az: used.az, d: +used.d.toFixed(2), h: used.h, blocked: !!used.blocked};
+  };
+  /**
+   * Command. The review camera of every trade, a player's view: eye height (PLAYER_EYE above the feet), PLAYER_VIEW_DISTANCE blocks from the worker, on the side of the tool hand (the right: tools are taken with the right hand), facing the
+   * worker's front quarter (PLAYER_VIEW_AZIMUTH degrees off the front), and the field of view (the player's own setting) narrowed so the worker is WORKER_FRAME_FRACTION of the frame height. The player moves and turns; sets `settings.fov`.
+   * @returns {{asked: number, az: number, d: number, h: number, blocked: boolean, fov: number}} where the camera ended up (QA.cam moves it off walls: az, d and h tell how far) and the field of view
+   */
+  QA.playerCam = id => {
+    const info = QA.cam(id, PLAYER_VIEW_AZIMUTH, PLAYER_VIEW_DISTANCE, PLAYER_EYE, WORKER_HEIGHT * 0.5), fov = 2 * Math.atan(WORKER_HEIGHT / WORKER_FRAME_FRACTION / (2 * info.d)) * 180 / Math.PI;
+    g().settings.fov = fov;
+    return {...info, fov: +fov.toFixed(1)};
   };
   /** Command. Sets the act clock so that a non-round act (w.act undefined) is `t` seconds into its cycle. */
   QA.setActT = async (id, act, t) => {

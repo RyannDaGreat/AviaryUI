@@ -89,10 +89,13 @@ export function bendToReach(rig, targets, turn = 0) {
 const TOOL_CARRY_TILT = 0.9;
 export const THINGS = {
   log: {grips: {two_hands: {L: [-0.25, 0, 0], R: [0.25, 0, 0]}, shoulder: {R: [0.3, -0.12, 0]}}, half: [0.4, 0.14, 0.14]},
+  sheaf: {grips: {two_hands: {L: [-0.25, 0, 0], R: [0.25, 0, 0]}}, half: [0.4, 0.14, 0.14]}, // a bound sheaf of stalks, as long and thick as a log, carried in both arms
   plank: {grips: {two_hands: {L: [-0.22, 0, 0], R: [0.22, 0, 0]}, shoulder: {R: [0.3, -0.05, 0]}}, half: [0.5, 0.03, 0.1]},
   block: {grips: {two_hands: {L: [-0.2, 0, 0], R: [0.2, 0, 0]}}, half: [0.25, 0.25, 0.25]},
   sack: {grips: {two_hands: {L: [-0.2, 0, 0], R: [0.2, 0, 0]}, shoulder: {R: [0.1, -0.1, 0]}}, half: [0.2, 0.25, 0.15]},
   tool: {grips: {one_hand: {R: [0, 0, 0]}}, half: [0.05, 0.3, 0.05], holdRot: {one_hand: [TOOL_CARRY_TILT, 0, 0]}}, // carried with the head forward and down (hanging straight, an axe head is at the ground)
+  basket: {grips: {two_hands: {L: [-0.2, 0, 0], R: [0.2, 0, 0]}, back: {}}, half: [0.2, 0.25, 0.15]}, // the miner's rubble basket: in both arms, or on the back on its strap with the hands free
+  get basket_full() { return this.basket; }, // the same basket with rubble in it (rigthings.js BASKET_FULL_BOXES)
   scythe: {grips: {one_hand: {R: [0, 0, 0]}}, half: [0.4, 0.5, 0.05], holdRot: {one_hand: [Math.PI, 0, 0]}}, // carried pole up (the blade is 1 block below the hand otherwise: it would be in the ground)
 };
 
@@ -105,7 +108,9 @@ export const THINGS = {
  * @example holdFrame({hipY: 0.4, shoulder: {L: [-0.32, 0.4, 0], R: [0.32, 0.4, 0]}}, "log", "two_hands").frame.pos // [0, 0.55, -0.3]
  */
 export function holdFrame(rig, thing, hold, {drop = 0} = {}) {
-  const g = THINGS[thing].grips[hold], sh = shoulderAt(rig, "R", [0, 0, 0], drop), rot = THINGS[thing].holdRot?.[hold] ?? (hold === "shoulder" ? [0, Math.PI / 2, 0] : [0, 0, 0]);
+  const g = THINGS[thing].grips[hold], sh = shoulderAt(rig, "R", [0, 0, 0], drop);
+  if (hold === "back") return {frame: {pos: [0, sh[1] - BACK_BELOW, BACK_BEHIND], rot: THINGS[thing].holdRot?.back ?? [0, 0, 0]}, grips: {}}; // on the strap: against the back, below the shoulders, no hand on it
+  const rot = THINGS[thing].holdRot?.[hold] ?? (hold === "shoulder" ? [0, Math.PI / 2, 0] : [0, 0, 0]);
   const lead = hold === "two_hands" ? [0, 0, 0] : Object.values(g)[0]; // two hands: the frame is centred between the hands; else it is placed so the right hand is on its grip
   const build = (below, ahead) => {
     const hand = [hold === "two_hands" ? 0 : sh[0], sh[1] - below, -ahead], frame = {pos: sub(hand, apply(eulerMatrix(rot), lead)), rot};
@@ -115,6 +120,8 @@ export function holdFrame(rig, thing, hold, {drop = 0} = {}) {
   for (const [below, ahead] of HOLD_SPOTS) { const h = build(below, ahead); if (reachable(h)) return h; }
   throw new Error(`holdFrame: no hold of a ${thing} (${hold}) is within reach of this body`);
 }
+/** Blocks below the shoulder and behind the person (root frame +z) that a thing worn on the back hangs. Not approved by owner. */
+const BACK_BELOW = 0.2, BACK_BEHIND = 0.22;
 /** Where the hand(s) hold a load, tried in order: [blocks below the shoulder, blocks ahead of it]; the first that every hand reaches wins (a bigger body holds it further out). Not approved by owner. */
 const HOLD_SPOTS = [[0.25, 0.12], [0.22, 0.08], [0.2, 0.04], [0.18, 0.02], [0.15, 0]];
 

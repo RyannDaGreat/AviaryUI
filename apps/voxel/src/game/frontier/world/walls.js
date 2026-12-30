@@ -206,6 +206,17 @@ export function wallLayModel(town, ground) {
 }
 
 /**
+ * Pure function. The blocks of a wall model where they stand in the world: on the varied land (a town with its own level `y`) every column of the ring is lifted to its own ground, as the wall is
+ * painted (paint.js onGround); the flat Frontier's wall stands at the flat level and keeps them. The builders' ops are these cells.
+ *
+ * @param {number[][]} blocks - wallLayModel blocks [x, y, z, id] @param {{y?: number}} town @param {{heightAt: (x: number, z: number) => number}} ground - makeGround result
+ * @returns {number[][]} [x, y, z, id]
+ * @example liftWallBlocks([[3, GROUND_Y + 1, 4, 7]], {y: 45}, {heightAt: () => GROUND_Y + 6}) // [[3, GROUND_Y + 7, 4, 7]]
+ * @example liftWallBlocks([[3, GROUND_Y + 1, 4, 7]], {}, {heightAt: () => GROUND_Y + 6}) // [[3, GROUND_Y + 1, 4, 7]] (the flat wall)
+ */
+export const liftWallBlocks = (blocks, town, ground) => (town.y === undefined ? blocks : blocks.map(b => [b[0], b[1] + ground.heightAt(b[0], b[2]) - GROUND_Y, b[2], ...b.slice(3)]));
+
+/**
  * Pure function. How many blocks of a wall of `total` blocks are laid when the sim's stage or percent of the ring project is all that is known (the world generator, which has no builders).
  * @param {number} total @param {number} stage - 0..3 @param {number|undefined} pct - whole percent of the labour done, when the sim says
  * @returns {number}

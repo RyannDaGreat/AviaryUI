@@ -154,6 +154,8 @@
   let menuFromPause = false;
   /** The pointer is locked (or drag-look is on), from the game's lock event at once. The HUD snapshot's `locked` comes up to HUD_PERIOD later, or stays stale while a menu stops the world: it flashed the pause card when the lock came back, and hid "Click to resume" after a menu closed. */
   let pointerLocked = $state(false);
+  /** The cursor is free while the game runs (Tab in the Frontier, and while following a villager: game/input.js setFreeCursor): the menu commands apply as they do with the pause card. */
+  let cursorFree = $state(false);
   let packRef = $state(null), crateRef = $state(null), settingsRef = $state(null), helpRef = $state(null), tradeRef = $state(null), onlineRef = $state(null), bookRef = $state(null);
   let ageTitle = $state(null); // {name, blurb, trim, key}: the card is up while this is set; the card clears it when its animation ends
   let fade = $state({on: false, seconds: 0.5, color: null}); // the cover over the view while the player links to another world (ages/manager.js); color null is the usual dark one
@@ -271,7 +273,7 @@
    * gameplay with nothing open shows the pause screen.
    */
   function lockChanged(locked) {
-    pointerLocked = locked;
+    pointerLocked = locked; cursorFree = game.input.free;
     if (locked) { if (!escapeClosingNow()) backToGame = false; }
     else if (lockLost() === BACK) backToGame = true;
   }
@@ -391,6 +393,7 @@
     {id: "open", label: "Open world file", group: "World", icon: "mdi:folder-open", keys: ["Mod", "O"], run: openFile, when: ctx => !ctx.locked},
     {id: "save", label: "Save world to file", group: "World", icon: "mdi:content-save", keys: ["Mod", "S"], enabled: ctx => ctx.playing, run: saveFile, when: ctx => !ctx.locked},
     {id: "frontier-stories", label: "Frontier: towns and stories", hint: "Stories", group: "World", icon: "mdi:book-open-page-variant", keys: ["Shift", "J"], run: () => openDialog("frontierstories", {tab: "towns"}), enabled: ctx => ctx.playing && frontierOn, palette: true},  // ui/FrontierStories.svelte
+    {id: "frontier-cursor", label: "Frontier: free the cursor to click the panels, press again to aim", hint: "Cursor", group: "View", icon: "mdi:cursor-default", keys: ["Tab"], run: toggleCursor, enabled: ctx => ctx.playing && frontierOn, palette: true},  // game/input.js setFreeCursor
     {id: "frontier-notes", label: "Frontier: show or hide the town name tags and the live log", hint: "Notes", group: "World", icon: "mdi:tag-off-outline", keys: ["Shift", "L"], run: () => game.ages.run.story.toggleNotes(), enabled: ctx => ctx.playing && frontierOn, palette: true},  // game/frontier/world/storydesk.js
     {id: "locate", label: "Find: guide me to a place", hint: "Find", group: "World", icon: "mdi:map-search", keys: ["O"], run: () => { if (playing) openDialog("locate"); }, enabled: ctx => ctx.playing, palette: true},
     {id: "places", label: "Warp: teleport to any place or player", hint: "Warp", group: "World", icon: "mdi:map-marker-star", keys: ["J"], run: openPlaces, palette: true},
@@ -419,7 +422,7 @@
     if (!asked && (r.recovered || r.seen)) return;
     reportFault(r.recovered ? "info" : "error", `${headline(r)} Report saved: copy it and send it with your message.`, errors ? `${reportText(r)}\n\n${errors}` : reportText(r));
   }
-  const context = $derived({playing, locked: !!hud?.locked && !dialog, spectator: hud?.mode === "spectator"});
+  const context = $derived({playing, locked: !!hud?.locked && !dialog && !cursorFree, spectator: hud?.mode === "spectator"});
 
   /** Command. The browser's context menu never opens in this app, anywhere, text fields included (the owner: "no point in time at all"). Capture phase on window: runs before everything, and the app's own right-click actions (slots, recipe lookup, place / use) still get the event. */
   const noContextMenu = e => e.preventDefault();
@@ -627,6 +630,11 @@
       e.preventDefault(); openChat(prefill); return;
     }
     if ((dialog === "pack" || dialog === "crate") && game && e.code === bindings.inventory && !e.repeat && chordOf(e) === "" && e.target.tagName !== "INPUT") { e.preventDefault(); closeDialog(); }
+  }
+  /** Command. Tab in the Frontier: the cursor is freed (the game goes on, the panels and buttons can be clicked, a drag on the view turns it) or taken back for aiming. While following a villager it stays free. */
+  function toggleCursor() {
+    if (game.ages.run.story.follow.active) { game.say("The cursor stays free while you follow someone. Esc leaves."); return; }
+    game.input.setFreeCursor(!game.input.freeWanted);
   }
   /** The Demos menu: newest demo first by default, or under the sections of demos.js DEMO_GROUPS (game/demomenu.js); the choice is saved in this browser. */
   let demoOrder = $state(loadDemoOrder());

@@ -10,8 +10,8 @@
 import {add, sub, length, apply, eulerMatrix, transpose, shoulderAt} from "../../people/limbs.js";
 import {takeAt, putAt, holdFrame, bendToReach, stanceFigure, ease01, mix, atFrame, THINGS} from "../../people/handwork.js";
 
-/** Tools as boxes in the tool frame (origin = where the hand holds it; the handle hangs along -y), from the game's props (activities.js axe, gear.js hammer, farmacts.js reaper). `head`: the boxes that may touch the work. */
-const SCYTHE_TILT = 1.0;
+/** Tools as boxes in the tool frame (origin = where the hand holds it; the handle hangs along -y), from the game's props (activities.js axe, gear.js hammer). `head`: the boxes that may touch the work. */
+export const SCYTHE_TILT = 1.0;
 export const TOOLS = {
   axe: {boxes: [{size: [0.045, 0.62, 0.045], at: [0, -0.28, 0], hex: "#7a5a34"}, {size: [0.22, 0.17, 0.06], at: [0.1, -0.58, 0], hex: "#9aa0a8", head: true}, {size: [0.05, 0.17, 0.06], at: [0.22, -0.58, 0], hex: "#d0d4da", head: true}]},
   hammer: {boxes: [{size: [0.05, 0.34, 0.05], at: [0, -0.15, 0], hex: "#7a5a34"}, {size: [0.2, 0.11, 0.11], at: [0, -0.34, 0], hex: "#6a6e78", head: true}]},
@@ -19,8 +19,14 @@ export const TOOLS = {
   scythe: {boxes: [{size: [0.04, 1.1, 0.04], at: [0, -0.5, 0], hex: "#8a6a3a"}, {size: [0.8, 0.05, 0.16], at: [-0.42, -1.05, 0], hex: "#e4e8f0", head: true, rot: [-SCYTHE_TILT, 0, 0]}, {size: [0.12, 0.05, 0.16], at: [-0.88, -1.0, 0], hex: "#e4e8f0", head: true, rot: [-SCYTHE_TILT, 0, 0]}]},
 };
 
-/** Pure function. The THINGS key a tool is carried as (people/handwork.js): the scythe is carried pole up. @example thingOf("axe") // "tool" */
-export const thingOf = tool => tool === "scythe" ? "scythe" : "tool";
+/** Tools the farmers use, in the same frame: the hoe's blade at the end of a long handle (a hoe), and the seed bag on its strap (the bag's spout is its `head`: seeds pour from it). */
+Object.assign(TOOLS, {
+  hoe: {boxes: [{size: [0.04, 1.0, 0.04], at: [0, -0.45, 0], hex: "#8a6a3a"}, {size: [0.3, 0.22, 0.06], at: [0, -1.0, -0.1], hex: "#c8ccd4", head: true}]},
+  seedbag: {boxes: [{size: [0.03, 0.16, 0.03], at: [0, -0.08, 0], hex: "#6a4a2a"}, {size: [0.3, 0.3, 0.2], at: [0, -0.31, 0], hex: "#c8a86a"}, {size: [0.12, 0.05, 0.1], at: [0, -0.48, 0], hex: "#e8c84a", head: true}]},
+});
+
+/** Pure function. The THINGS key a tool is carried as (people/handwork.js): the scythe and the hoe are carried pole up. @example thingOf("axe") // "tool" @example thingOf("hoe") // "scythe" */
+export const thingOf = tool => tool === "scythe" || tool === "hoe" ? "scythe" : "tool";
 
 /** Pure function. The corners of a tool's head boxes in the root frame, for a tool frame. @example headPoints("hammer", {pos: [0, 1, 0], rot: [0, 0, 0]}).length // 8 */
 export function headPoints(tool, frame) {

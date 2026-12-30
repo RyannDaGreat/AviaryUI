@@ -21,7 +21,6 @@ import {MealFx} from "./mealfx.js";
 import {BITE_VOLUME} from "./meals/mealpose.js";
 import {CAST_SECONDS} from "./workrounds.js";
 import {fishLevelOf} from "./sites.js";
-import {FARM_CYCLE, FARM_PROPS, FARM_PROPS_FOR, FARM_CONTACTS, FARM_FX, FARM_POSED, farmPose} from "./farmacts.js";
 import {SCENE_POSES, SCENE_PROPS_FOR, SCENE_CYCLE, TORCH_PROP} from "./scenes/acts.js";
 import {WORK_CYCLE, WORK_PROPS_FOR, WORK_POSES, WORK_TURN, WORK_CONTACTS, WORK_FX} from "./workacts.js";
 import {MEND_CYCLE, MEND_PROPS_FOR, MEND_CONTACTS, MEND_FX, MEND_POSES} from "./mendacts.js";
@@ -52,13 +51,14 @@ export const PROPS = {
   spear: [{size: [0.04, 1.7, 0.04], at: [0, 0.45, 0], hex: "#7a5a34"}, {size: [0.07, 0.22, 0.04], at: [0, 1.38, 0], hex: "#d0d4da"}, {size: [0.16, 0.05, 0.04], at: [0, 1.25, 0], hex: "#b04a3a"}],
   seedbag: [{size: [0.3, 0.36, 0.2], at: [0, 0, 0], hex: "#c8a860"}, {size: [0.32, 0.06, 0.22], at: [0, 0.2, 0], hex: "#8a6a34"}, {size: [0.2, 0.05, 0.12], at: [0, 0.25, 0], hex: "#e8c84a"}],
   bucket: [{size: [0.22, 0.2, 0.22], at: [0, -0.12, 0], hex: "#5a7a9a"}, {size: [0.26, 0.03, 0.26], at: [0, -0.02, 0], hex: "#8a8f98"}],
-  bighammer: [{size: [0.05, 0.7, 0.05], at: [0, -0.3, 0], hex: "#7a5a34"}, {size: [0.3, 0.2, 0.2], at: [0, -0.68, 0], hex: "#4a4e58"}],
+  // The sledge hammer (road crews, builders, the smith): a long handle with a pale grip, a broad light steel head with dark end caps. Box 1 is the head (tests aim its lowest point at the work: its bottom stays at -0.78 as before).
+  // It was a dark 0.3 by 0.2 block on a 0.05 handle that read as a loaf of bread at a few blocks. Sizes and colours invented, not approved by owner.
+  bighammer: [{size: [0.07, 0.82, 0.07], at: [0, -0.37, 0], hex: "#8a5a2a"}, {size: [0.52, 0.26, 0.26], at: [0, -0.65, 0], hex: "#c8ccd4"}, {size: [0.07, 0.3, 0.3], at: [0.275, -0.65, 0], hex: "#3a3e48"}, {size: [0.07, 0.3, 0.3], at: [-0.275, -0.65, 0], hex: "#3a3e48"}, {size: [0.1, 0.22, 0.1], at: [0, -0.05, 0], hex: "#e0c088"}],
   anvil: [{size: [0.3, 0.3, 0.3], at: [0, -0.15, 0], hex: "#3a3e46"}, {size: [0.7, 0.12, 0.26], at: [0, 0.06, 0], hex: "#5a5e68"}, {size: [0.3, 0.06, 0.1], at: [0.05, 0.14, 0], hex: "#ff8a2a"}],
   oven: [{size: [0.9, 0.7, 0.5], at: [0, 0, 0], hex: "#a8502a"}, {size: [0.5, 0.3, 0.06], at: [0, -0.05, -0.27], hex: "#ff8a2a"}, {size: [0.9, 0.08, 0.52], at: [0, 0.38, 0], hex: "#6a2a14"}],
   peel2: [{size: [0.04, 0.9, 0.04], at: [0, -0.45, 0], hex: "#8a6a3a"}, {size: [0.34, 0.5, 0.03], at: [0, -1.0, 0], hex: "#b89a62"}, {size: [0.12, 0.2, 0.1], at: [-0.08, -1.0, 0.05], hex: "#d8a050"}, {size: [0.12, 0.2, 0.1], at: [0.08, -1.0, 0.05], hex: "#c8903c"}],
   pot: [{size: [0.45, 0.35, 0.45], at: [0, -0.2, 0], hex: "#2a2a30"}, {size: [0.58, 0.3, 0.58], at: [0, 0.1, 0], hex: "#3a3a44"}, {size: [0.66, 0.06, 0.66], at: [0, 0.28, 0], hex: "#5a5a66"}, {size: [0.5, 0.03, 0.5], at: [0, 0.3, 0], hex: "#6ad060"}, {size: [0.1, 0.18, 0.1], at: [0, 0.45, 0], hex: "#f4f4f4"}, {size: [0.12, 0.2, 0.12], at: [0.1, 0.7, 0.05], hex: "#e8e8e8"}, {size: [0.14, 0.2, 0.14], at: [0, 0.95, 0], hex: "#dcdcdc"}, {size: [0.8, 0.12, 0.12], at: [0, -0.45, 0], hex: "#ff8a2a"}, {size: [0.12, 0.12, 0.8], at: [0, -0.45, 0], hex: "#c84a1a"}],
   lute: [{size: [0.38, 0.38, 0.1], at: [0, 0, 0], hex: "#b8782e"}, {size: [0.13, 0.13, 0.02], at: [0, 0, -0.06], hex: "#2a1808"}, {size: [0.65, 0.07, 0.07], at: [0.5, 0.1, 0], hex: "#6a4420"}, {size: [0.14, 0.16, 0.08], at: [0.88, 0.1, 0], hex: "#3a2210"}],
-  bubble: [{size: [0.55, 0.34, 0.05], at: [0, 0, 0], hex: "#f6f6f6"}, {size: [0.08, 0.08, 0.06], at: [-0.15, 0, -0.01], hex: "#303030"}, {size: [0.08, 0.08, 0.06], at: [0, 0, -0.01], hex: "#303030"}, {size: [0.08, 0.08, 0.06], at: [0.15, 0, -0.01], hex: "#303030"}, {size: [0.1, 0.1, 0.05], at: [-0.1, -0.2, 0], hex: "#f6f6f6"}],
   desk: [{size: [0.8, 0.5, 0.45], at: [0, 0, 0], hex: "#7a5a34"}, {size: [0.7, 0.04, 0.42], at: [0, 0.27, 0], hex: "#ffffff"}, {size: [0.4, 0.02, 0.02], at: [0, 0.3, -0.1], hex: "#303040"}, {size: [0.4, 0.02, 0.02], at: [0, 0.3, 0.02], hex: "#303040"}, {size: [0.12, 0.14, 0.12], at: [0.32, 0.34, 0.14], hex: "#202030"}],
   quill: [{size: [0.025, 0.5, 0.025], at: [0, -0.25, 0], hex: "#f0f0f0"}, {size: [0.14, 0.4, 0.03], at: [0, 0.2, 0], hex: "#ffffff"}, {size: [0.05, 0.1, 0.05], at: [0, -0.52, 0], hex: "#202030"}],
   wheat: [...[-0.4, -0.15, 0.1, 0.35].flatMap(x => [-0.3, 0, 0.3].map(z => ({size: [0.08, 0.7, 0.08], at: [x, 0, z], hex: "#e0b83a"}))), ...[-0.4, -0.15, 0.1, 0.35].flatMap(x => [-0.3, 0, 0.3].map(z => ({size: [0.18, 0.2, 0.18], at: [x, 0.42, z], hex: "#f4d466"})))],
@@ -74,7 +74,7 @@ export const PROPS = {
   crate: [{size: [0.55, 0.22, 0.4], at: [0, 0, 0], hex: "#9a7040"}, {size: [0.45, 0.1, 0.3], at: [0, 0.12, 0], hex: "#d8b860"}],
 };
 /** Where a prop hangs when not in the right hand: the part and the offset from its origin [x, y, z] in blocks (body parts face -z; y is up). */
-export const MOUNT = {torch: {part: "armL", at: HAND}, wormbag: {part: "body", at: [-0.42, -0.25, 0.05]}, fish_basket: {part: "body", at: [0, 0.05, -0.62]}, worm: {part: "armL", at: HAND}, seedbag: {part: "body", at: [0.45, 0, 0.05]}, anvil: {part: "body", at: [0, -0.2, -0.7]}, oven: {part: "body", at: [0, 0.05, -0.85]}, pot: {part: "body", at: [0, -0.1, -0.7]}, lute: {part: "body", at: [-0.2, 0.25, -0.42]}, bubble: {part: "head", at: [0, 0.8, -0.15]}, desk: {part: "body", at: [0, -0.1, -0.6]}, wheat: {part: "body", at: [0, -0.7, -0.9]}, log: {part: "body", at: [0, 0.05, -0.55]}, vat: {part: "body", at: [0, 0.05, -0.6]}, tome: {part: "body", at: [0, 0.45, -0.4]}, crate: {part: "body", at: [0, 0.1, -0.5]}};
+export const MOUNT = {torch: {part: "armL", at: HAND}, wormbag: {part: "body", at: [-0.42, -0.25, 0.05]}, fish_basket: {part: "body", at: [0, 0.05, -0.62]}, worm: {part: "armL", at: HAND}, seedbag: {part: "body", at: [0.45, 0, 0.05]}, anvil: {part: "body", at: [0, -0.2, -0.7]}, oven: {part: "body", at: [0, 0.05, -0.85]}, pot: {part: "body", at: [0, -0.1, -0.7]}, lute: {part: "body", at: [-0.2, 0.25, -0.42]}, desk: {part: "body", at: [0, -0.1, -0.6]}, wheat: {part: "body", at: [0, -0.7, -0.9]}, log: {part: "body", at: [0, 0.05, -0.55]}, vat: {part: "body", at: [0, 0.05, -0.6]}, tome: {part: "body", at: [0, 0.45, -0.4]}, crate: {part: "body", at: [0, 0.1, -0.5]}};
 /** Which props (PROPS keys) each act made here shows. */
 const PROPS_FOR = {reap: ["scythe", "wheat"], sow: ["seedbag"], chop: ["axe"], saw: ["saw", "log"], guard: ["spear"], bucket: ["bucket"], stir: ["paddle"], hammer: ["bighammer"], pound: ["bighammer"], cast: ["wormbag"], dig_bait: ["trowel", "wormbag", "worm"], bake: ["peel2"], play_lute: ["lute"], write: ["quill"], mine: ["pickaxe"], read: ["tome"], offer: ["crate"]};
 Object.assign(PROPS_FOR, WORK_PROPS_FOR, SCENE_PROPS_FOR); Object.assign(PROPS, {torch: TORCH_PROP, accordion: TOOLS.accordion}); // the performer carries the accordion like the lute (gear.js draws it) Object.assign(CYCLE, SCENE_CYCLE);
@@ -114,7 +114,7 @@ export function actOf(person, leg, doing, season) {
 }
 
 /** The act of each doing that is not work: where a resident has a purpose (schedule.js whereIn, alarmPlace). */
-const DOING_ACT = {"is without a table": "idle", "eats on the go": "eat", "has nothing to eat": "idle", "plays at the hall": "idle", "is visiting family": "idle", "is at the festival": "idle", "is at a wedding": "idle", "is visiting a friend": "idle", "sits at their door": "rest", "is at home": "idle", "reads the bounty board": "read", "is at school": "read", "chases the other children": "play", "plays ball with the other children": "play", "is hiding": "rest", "splashes at the pond": "play", "helps with the chores at home": "tidy", "is at lessons in the library": "read", "is carried": "sleep", "stands at the funeral": "idle", "is playing": "play", "is eating at home": "eat", "sleeps outside": "sleep", "fights the fire": "bucket", "stands watch": "guard"};
+const DOING_ACT = {"is without a table": "idle", "eats on the go": "eat", "has nothing to eat": "idle", "is having a picnic with workmates": "idle", "is resting after the picnic": "idle", "plays at the hall": "idle", "is visiting family": "idle", "is at the festival": "idle", "is at a wedding": "idle", "is visiting a friend": "idle", "sits at their door": "rest", "is at home": "idle", "reads the bounty board": "read", "is at school": "read", "chases the other children": "play", "plays ball with the other children": "play", "is hiding": "rest", "splashes at the pond": "play", "helps with the chores at home": "tidy", "is at lessons in the library": "read", "is carried": "sleep", "stands at the funeral": "idle", "is playing": "play", "is eating at home": "eat", "sleeps outside": "sleep", "fights the fire": "bucket", "stands watch": "guard"};
 
 /** Pure function. A blank pose (every limb at rest, nothing shown). @example restPose().show // [] */
 const restPose = () => poseOf(null, 0, 0);
@@ -145,7 +145,6 @@ const smooth = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a
  * @example poseOf2("rest", 5).drop > 0 // true (sits low)
  */
 export function poseOf2(act, t, {speaking = false} = {}) {
-  if (FARM_POSED.has(act)) return farmPose(act, t); // ploughing, binding, stacking (farmacts.js)
   if (GAME_ACTS.has(act)) { const g = poseOf(act, t, CYCLE[act], {carry: GAME_CARRY[act]?.[0] ?? null}); g.show = [...g.show.filter(n => n !== "pick" && n !== "book"), ...(PROPS_FOR[act] ?? [])]; return g; }
   const p = restPose();
   if (WORK_POSES[act]) return WORK_POSES[act](t, p);
@@ -258,9 +257,9 @@ export function poseOf2(act, t, {speaking = false} = {}) {
       p.drop = 0.38; p.legL[0] = 1.35; p.legR[0] = 1.35; p.body[0] = 0.12; p.head[0] = 0.3 + 0.05 * Math.sin(t * 0.7); p.armL = [0.9, 0, -0.1]; p.armR = [0.9, 0, 0.1];
       break;
     }
-    case "talk": { // hands gesture while speaking, the other nods and keeps still
+    case "talk": { // hands gesture while speaking, the other nods and keeps still (the words are the DOM bubble of chat.js: a white 3D box over the head read as an egg)
       const s = Math.sin(t * 3.1);
-      p.show = speaking ? ["bubble"] : []; p.head[0] = speaking ? 0.05 : 0.12 + 0.12 * Math.max(0, Math.sin(t * 2.1)); p.head[1] = speaking ? 0.2 * Math.sin(t * 1.3) : 0;
+      p.head[0] = speaking ? 0.05 : 0.12 + 0.12 * Math.max(0, Math.sin(t * 2.1)); p.head[1] = speaking ? 0.2 * Math.sin(t * 1.3) : 0;
       p.armR = [speaking ? 0.9 + 0.5 * s : 0.25, 0, speaking ? 0.35 + 0.2 * Math.cos(t * 2.3) : 0.1]; p.armL = [speaking ? 0.7 + 0.4 * Math.cos(t * 2.7) : 0.2, 0, speaking ? -0.3 : -0.1];
       break;
     }
@@ -291,8 +290,6 @@ export const FX = {
   dig_bait: [[0.1, [0.42, 0.3, 0.18], 6, 1.1, 0.06, 0.5, 7], [0.3, [0.42, 0.3, 0.18], 6, 1.1, 0.06, 0.5, 7], [0.5, [0.42, 0.3, 0.18], 6, 1.1, 0.06, 0.5, 7]],
   reap: [[0.5, [0.85, 0.78, 0.3], 10, 2, 0.08, 0.6, 5]], sow: [[0.5, [0.96, 0.85, 0.3], 12, 3, 0.05, 0.7, 6]], hammer: [[0.6, [1, 0.7, 0.2], 10, 3, 0.05, 0.4, 6]], pound: [[0.6, [1, 0.7, 0.2], 10, 3, 0.05, 0.4, 6]],
 };
-// The farmers' acts (farmacts.js) join the tables above: their cycle lengths, props, the sound at each impact and the puff.
-Object.assign(CYCLE, FARM_CYCLE); Object.assign(PROPS, FARM_PROPS); Object.assign(PROPS_FOR, FARM_PROPS_FOR); Object.assign(CONTACTS, FARM_CONTACTS); Object.assign(FX, FARM_FX);
 Object.assign(FX, WORK_FX);
 Object.assign(CYCLE, MEND_CYCLE); Object.assign(PROPS_FOR, MEND_PROPS_FOR); Object.assign(CONTACTS, MEND_CONTACTS); Object.assign(FX, MEND_FX); Object.assign(WORK_POSES, MEND_POSES); // the builders block by block work (mendacts.js, crew.js)
 /** Blocks ahead of a figure, and above its feet, where its work puffs appear (about the hand's reach). */

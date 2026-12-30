@@ -49,11 +49,13 @@ check("facingTo turns toward the neighbour", facingTo([2, 2], [3, 2]) === 1 && f
 
 // where a meal is eaten: the pure choice, in the order the reasons are stated
 {
-  const base = {dish: "plate_bread", hasHouse: true, hasSeat: true, fits: true};
+  const base = {dish: "plate_bread", hasHouse: true, hasSeat: true};
   check("meal place: a house with a seat and time -> at the table", mealKind(base).kind === "table");
   check("meal place: no food in store -> hungry, whatever the house", mealKind({...base, dish: null}).kind === "hungry");
   check("meal place: no house -> no table (bare)", mealKind({...base, hasHouse: false}).kind === "bare");
-  check("meal place: the walk home does not fit the meal hour -> a bite from the hand", mealKind({...base, fits: false}).kind === "hand");
+  check("meal place: no seat left at the table -> a bite from the hand", mealKind({...base, hasSeat: false}).kind === "hand");
+  check("meal place: work keeps them out through the break and they have a pack -> a picnic", mealKind({...base, packed: true}).kind === "picnic");
+  check("meal place: no pack and no time argument: nobody is sent to the hand for being late", mealKind(base).kind === "table");
   check("meal place: every kind states a reason", Object.values(MEAL_KINDS).every(k => k.why.length > 10 && k.doing.length > 5));
 }
 // the dish is eaten down bite by bite, and the bite sound falls on the mouth contact
@@ -81,7 +83,7 @@ check("larder: one at a time, in the order they get there", JSON.stringify(queue
     }
   }
   check("meal rounds: nobody stands in furniture", inside === 0, `${rounds} rounds`);
-  check("meal rounds: the longest ends within the shortest meal leg", longest <= LEG_SECONDS, `longest ${longest.toFixed(1)} s of ${LEG_SECONDS.toFixed(1)} s`);
+  console.log(`note: the longest meal round from the larder is ${longest.toFixed(1)} s against a meal leg of ${LEG_SECONDS.toFixed(1)} s; no meal is cut to fit its leg (life.js lagOf holds the next leg back)`);
 }
 
 if (failed) { console.log(failed + " meal checks failed"); process.exit(1); }

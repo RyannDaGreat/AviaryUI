@@ -58,7 +58,7 @@ export function weddingGuests(people, couple) {
  * hall's (or the house's) door, or the square's middle; a funeral is at the grave.
  *
  * @param {{cx: number, cz: number, lots: object[]}} town - plan town @param {Array<{id: number}>} people @param {{kind: string, couples: number[][]}} occasion
- * @returns {{kind: "hall" | "square" | "house" | "grave", spot: number[], stage?: number[], facing?: number[]|null}} spot [x, z]
+ * @returns {{kind: "hall" | "square" | "house" | "grave", spot: number[], stage?: number[], facing?: number[]|null, square?: {stage: number[], facing: null}}} spot [x, z]; square = the market square's stage, the other ground when the first has no room
  * @example occasionSite({cx: 10, cz: 20, lots: []}, [], {kind: "festival", couples: []}) // {kind: "square", spot: [10, 20], stage: [10.5, 20.5], facing: null}
  * @example occasionSite({cx: 0, cz: 0, lots: [{kind: "venue:hall", x0: 0, z0: 0, x1: 12, z1: 10, face: "s"}]}, [], {kind: "festival", couples: []}).stage // [6.5, 12.5] (the door's cell outside is row 11, the stage one block on)
  */
@@ -66,12 +66,13 @@ export function occasionSite(town, people, occasion) {
   if (occasion.kind === "funeral") return {kind: "grave", spot: occasion.grave}; // a funeral is at the grave, hall or not
   const stageOf = lot => { const [x, z] = outsideDoor(lot), [fx, fz] = FACING[lot.face]; return {stage: [x + fx * STAGE_OUT, z + fz * STAGE_OUT], facing: FACING[lot.face]}; };
   const hall = lotsOf(town, "venue")[0];
-  if (hall) return {kind: "hall", spot: [(hall.x0 + hall.x1) / 2 + 0.5, (hall.z0 + hall.z1) / 2 + 0.5], ...stageOf(hall)};
+  const square = {stage: [town.cx + 0.5, town.cz + 0.5], facing: null}; // beside the square's fire (paint.js squareSpots): the other ground, when the first has no room (life.js buildEvening decides from the open cells)
+  if (hall) return {kind: "hall", spot: [(hall.x0 + hall.x1) / 2 + 0.5, (hall.z0 + hall.z1) / 2 + 0.5], ...stageOf(hall), square};
   if (occasion.kind === "wedding") {
     const bride = people.find(p => p.id === occasion.couples[0][0]), lot = bride && homeOf(lotsOf(town, "house").filter(l => l.kind === "house"), bride, people)?.lot;
-    if (lot) return {kind: "house", spot: doorSpot(lot, bride.id, 0, 0), ...stageOf(lot)};
+    if (lot) return {kind: "house", spot: doorSpot(lot, bride.id, 0, 0), ...stageOf(lot), square};
   }
-  return {kind: "square", spot: [town.cx, town.cz], stage: [town.cx + 0.5, town.cz + 0.5], facing: null};
+  return {kind: "square", spot: [town.cx, town.cz], ...square};
 }
 
 /**

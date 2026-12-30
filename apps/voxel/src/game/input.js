@@ -118,6 +118,8 @@ export class Input {
     this.wheel = 0;
     this.locked = false;
     this.dragLook = false;
+    /** Free cursor (follow mode: the player does not steer, so the pointer is not locked and every panel can be clicked). `freeWanted` is the request (kept while a menu is open); `free` is on while the game takes input without a lock: a drag on the view looks. */
+    this.freeWanted = false; this.free = false;
     this.sensitivity = 0.0024;
     this.invertY = false;
     this.flipLook = false; // the player is in a room with flipped gravity: the view is turned over, so the mouse turns the other way (gravity/flip.js)
@@ -144,7 +146,7 @@ export class Input {
   }
 
   /** Query. Whether game input is live: the pointer is locked, or drag-look is on and no dialog is open. */
-  active() { return this.enabled && (this.locked || this.scripted || this.dragLook || this.touchLive); }
+  active() { return this.enabled && (this.locked || this.scripted || this.dragLook || this.free || this.touchLive); }
 
   /**
    * Command. Asks the browser to capture the pointer (needs a user click); every click or Resume calls it again, so the lock always comes back.
@@ -153,6 +155,7 @@ export class Input {
    */
   capture() {
     if (!this.canCapture() || this.locked || this.touchLive) return;
+    if (this.freeWanted) { this.free = true; this.lockFailed = null; this.onLockChange(true); return; }
     if (this.touchMode) { this.touchLive = true; this.lockFailed = null; this.onLockChange(true); return; } // a touch screen has no pointer to lock
     if (!this.surface.requestPointerLock) { this.dragLook = true; this.lockFailed = "This browser cannot lock the pointer. Drag with the mouse to look around."; this.onLockChange(true); return; }
     this.request(true);
@@ -177,7 +180,7 @@ export class Input {
 
   /** Command. Gives the pointer back (dialogs, the menu). */
   release() {
-    this.dragLook = false;
+    this.dragLook = false; this.free = false; this.dragging = false;
     this.down.clear(); this.chords.clear();
     this.stick.x = 0; this.stick.y = 0; this.heldActions.clear();
     if (this.touchLive) { this.touchLive = false; this.onLockChange(false); return; }
@@ -189,7 +192,20 @@ export class Input {
     this.locked = document.pointerLockElement === this.surface;
     if (this.locked) this.lockFailed = null;
     else { this.down.clear(); this.chords.clear(); }
-    this.onLockChange(this.locked);
+    this.onLockChange(this.locked || this.free);
+  }
+
+  /**
+   * Command. Turns the free cursor on or off (see `free`). On: gives the pointer back if it is locked, and the game goes on without it. Off: takes the pointer again (a click
+   * or the Leave button allows it; after Escape the browser refuses and the game waits with "Click to resume").
+   * @param {boolean} on
+   */
+  setFreeCursor(on) {
+    this.freeWanted = on; this.dragging = false; this.down.clear(); this.chords.clear();
+    if (on) { this.free = true; if (document.pointerLockElement) document.exitPointerLock(); this.onLockChange(true); return; }
+    this.free = false;
+    if (this.locked) return;
+    if (this.canCapture()) this.capture(); else this.onLockChange(false);
   }
 
   /** Command. A key went down. The game keeps the key's chord; with Ctrl, Alt or Meta held the browser keeps the key too (Ctrl+V pastes, Ctrl+W closes the tab). */
@@ -210,11 +226,11 @@ export class Input {
     }
     e.preventDefault();
     this.down.add(code); this.pressed.add(code);
-    if (this.dragLook && !this.locked) this.dragging = true;
+    if ((this.dragLook || this.free) && !this.locked) this.dragging = true;
   }
   mouseUp(e) { this.down.delete(`Mouse${e.button}`); this.dragging = false; }
   mouseMove(e) {
-    if (this.locked || (this.dragLook && this.dragging)) { this.look.dx += e.movementX; this.look.dy += e.movementY; }
+    if (this.locked || ((this.dragLook || this.free) && this.dragging)) { this.look.dx += e.movementX; this.look.dy += e.movementY; }
   }
 
   isBound(code) { return Object.values(this.bindings).includes(code); }

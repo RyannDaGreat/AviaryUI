@@ -50,7 +50,7 @@ export function diffTown(base, live, goods, ground, touched = new Set(), works =
     const same = a && b && lotSig(a) === lotSig(b), id = `lot:${lot.x0},${lot.z0}`, w = works?.get(id);
     const rect = [lot.x0 - 1, lot.z0 - 1, lot.x1 + 1, lot.z1 + 1];
     if (w) { // a lot under way, or a house being changed: the builders' laid count says what is drawn (works.js), and only a change of what is not blocks (the scaffold) repaints it
-      if (!(same && w.fromBase) || touched.has(id)) items.push({id, sig: lotLook(lot) + (works.lookOf(w) ? "|" + works.lookOf(w) : ""), isBase: !!(same && w.fromBase), rect, paint: put => works.paintLot(put, live, lot)});
+      if (!(same && w.fromBase) || touched.has(id)) items.push({id, sig: lotLook(lot) + (works.lookOf(w) ? "|" + works.lookOf(w) : ""), isBase: !!(same && w.fromBase), rect, paint: put => works.paintLot(put, live, lot, ground)});
       continue;
     }
     if (same && !touched.has(id)) continue;

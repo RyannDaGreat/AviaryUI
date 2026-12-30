@@ -7,6 +7,7 @@
  * (a thing that is not touched in a frame is hidden by `sweep`).
  */
 import * as THREE from "three";
+import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {boxGroup} from "../../occupations/gear.js";
 import {sinkTo} from "../../occupations/poses.js";
 import {setFigure} from "../../people/handwork.js";
@@ -19,6 +20,24 @@ import {MODELS} from "./rigthings.js";
 const MIN_LIGHT = 0.15;
 /** Parts that are bent at the elbows and knees by the rig: straightened again when a person leaves a rig act (the walk animation sets only the upper limbs). */
 const JOINT_PARTS = ["foreL", "foreR", "shinL", "shinR"];
+/** Pieces an instanced pile has room for when first made, and the factor its room grows by when it is full (technical: an instanced mesh has a fixed capacity). */
+const PILE_MIN_CAPACITY = 64, PILE_GROWTH = 2;
+
+/** The merged geometry of each model's boxes (a model's boxes in one geometry: one draw call for a tool instead of one for each of its boxes); shared by every thing of the model, never disposed (as gear.js's geometries). */
+const MERGED = new WeakMap();
+
+/**
+ * Query (builds the geometry the first time a model is asked for). One geometry holding all the boxes of a model, each box at its place in the model's frame.
+ * @param {Array<{size: number[], at: number[], hex: string, rot?: number[]}>} boxes - a MODELS entry @param {THREE.Material} material @returns {THREE.BufferGeometry}
+ */
+function mergedGeometry(boxes, material) {
+  if (!MERGED.has(boxes)) {
+    const parts = boxGroup(boxes, material).children.map(mesh => { mesh.updateMatrix(); return mesh.geometry.clone().applyMatrix4(mesh.matrix); });
+    MERGED.set(boxes, mergeGeometries(parts));
+    for (const part of parts) part.dispose();
+  }
+  return MERGED.get(boxes);
+}
 
 export class RigStage {
   /** Command. @param {object} rt - the FrontierRuntime (g, ground, avatars) */
@@ -32,7 +51,7 @@ export class RigStage {
   /** Command. Makes the thing `id` (a mesh of the model's boxes) when it does not exist yet. @param {string} id @param {string} model - MODELS key @returns {THREE.Group} */
   thing(id, model) {
     let t = this.things.get(id);
-    if (!t) { const boxes = MODELS[model]; if (!boxes) throw new Error(`rigstage: no model "${model}" for thing ${id}`); t = {node: boxGroup(boxes, this.material), seen: -1, model}; this.things.set(id, t); this.group.add(t.node); }
+    if (!t) { const boxes = MODELS[model]; if (!boxes) throw new Error(`rigstage: no model "${model}" for thing ${id}`); t = {node: new THREE.Mesh(mergedGeometry(boxes, this.material), this.material), seen: -1, model}; this.things.set(id, t); this.group.add(t.node); }
     return t;
   }
 
@@ -41,6 +60,44 @@ export class RigStage {
     const t = this.thing(id, model);
     if (t.node.parent !== this.group) this.group.add(t.node);
     t.node.position.set(...place.pos); t.node.rotation.set(...place.rot); t.node.scale.setScalar(1); t.node.visible = true; t.seen = this.frame;
+  }
+
+  /**
+   * Command. Shows `count` copies of a model lying in the world, drawn as ONE instanced mesh per box of the model (a rick of hundreds of logs costs the same draw calls as one log). The places are read
+   * again only when the count changes (a pile's pieces do not move: piece n is always at the same place). Technical: an instanced mesh has a fixed capacity, so one that is too small is made anew with room to grow.
+   *
+   * @param {string} id @param {string} model - MODELS key @param {number} count - pieces shown (0: none) @param {(n: number) => {pos: number[], rot: number[]}} placeOf - the place of piece n
+   */
+  pile(id, model, count, placeOf) {
+    let t = this.things.get(id);
+    if (!t) { t = {node: new THREE.Group(), seen: -1, model, count: -1, capacity: 0, meshes: []}; this.things.set(id, t); this.group.add(t.node); }
+    if (t.node.parent !== this.group) this.group.add(t.node);
+    if (count > t.capacity) this.growPile(t, Math.max(count, t.capacity * PILE_GROWTH, PILE_MIN_CAPACITY));
+    if (t.count !== count) { this.placePile(t, count, placeOf); t.count = count; }
+    t.node.visible = count > 0; t.seen = this.frame;
+  }
+
+  /** Command. Makes the instanced meshes of a pile again with room for `capacity` pieces (the shown ones are placed by the next `placePile`). */
+  growPile(t, capacity) {
+    for (const m of t.meshes) { t.node.remove(m); m.dispose(); } // the geometry is shared (gear.js boxGeometry cache): only the instance buffer goes
+    const boxes = MODELS[t.model], source = boxGroup(boxes, this.material).children;
+    t.meshes = source.map(box => { const mesh = new THREE.InstancedMesh(box.geometry, this.material, capacity); mesh.frustumCulled = false; t.node.add(mesh); return mesh; }); // not culled: the instances' own bounds are not kept
+    t.boxes = boxes; t.capacity = capacity; t.count = -1;
+  }
+
+  /** Command. Writes the matrices of pieces 0..count-1 into a pile's instanced meshes: piece place times the box's own place in the model. */
+  placePile(t, count, placeOf) {
+    const piece = new THREE.Matrix4(), own = new THREE.Matrix4(), euler = new THREE.Euler(), quat = new THREE.Quaternion(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    for (let n = 0; n < count; n++) {
+      const place = placeOf(n);
+      piece.compose(pos.set(...place.pos), quat.setFromEuler(euler.set(...place.rot)), one);
+      t.meshes.forEach((mesh, i) => {
+        const b = t.boxes[i];
+        own.compose(pos.set(...b.at), quat.setFromEuler(euler.set(...(b.rot ?? [0, 0, 0]))), one);
+        mesh.setMatrixAt(n, own.premultiply(piece));
+      });
+    }
+    for (const mesh of t.meshes) { mesh.count = count; mesh.instanceMatrix.needsUpdate = true; }
   }
 
   /** Command. Shows a thing hung on a figure (held): at a frame in the figure's root frame. @param {string} id @param {string} model @param {THREE.Object3D} root @param {{pos: number[], rot: number[]}} frame @param {number} [scale] - 1 over the figure's scale: a thing in the hand of a smaller figure is not smaller */
@@ -95,6 +152,6 @@ export class RigStage {
   lightNow() { const b = this.g.player.body; return Math.min(1, Math.max(MIN_LIGHT, this.rt.avatars.acts.lightAt(b.x, b.y, b.z))); }
 
   /** Command. Removes everything drawn (leaving the world); things still hung on a figure go with the figure. */
-  dispose() { this.g.renderer.scene.remove(this.group); this.group.clear(); // the box geometries are shared (gear.js boxGeometry cache): not disposed here
+  dispose() { for (const t of this.things.values()) for (const m of t.meshes ?? []) m.dispose(); this.g.renderer.scene.remove(this.group); this.group.clear(); // the box geometries are shared (gear.js boxGeometry cache): not disposed here
     this.things.clear(); this.material.dispose(); }
 }

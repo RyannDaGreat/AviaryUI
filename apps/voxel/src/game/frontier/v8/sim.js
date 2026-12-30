@@ -30,7 +30,8 @@ import {chores, term, leftHome, noteLeftHome} from "./schedule.js";
 import {believe, knows, knowTrades, practisedIn} from "./beliefs.js";
 import {wantedCost, mealCap, eaten} from "./taste.js";
 import {keeps, keepOf, keep, buildPools, heldMeals, heldOf, eatHeld, restock, shareOf, cheapestFirst, bequeath, householdView} from "./goods.js";
-import {rotated, fairShare, withdraw, lose, listFor, payTown, payBasket, buyCommon, gather, askMove} from "./market.js";
+import {rotated, fairShare, withdraw, lose, listFor, payTown, payBasket, buyCommon, gather, askMove, bookFlow, raiseLevy, repayDebts, forgiveDebts, endowShares, splitEqual, bookMeals} from "./market.js";
+import {storesOn, setCovers, spoilStores} from "./stores.js";
 import {activities} from "./activity.js";
 import {travelMeals} from "./travelfood.js";
 import {trainBase} from "./skills.js";
@@ -238,7 +239,7 @@ let owedBook = null;
 function pay(t, n, amount) {
   if (owedBook) { const c = Math.max(0, Math.floor(amount)); owedBook.set(n, (owedBook.get(n) || 0) + c); return c; }
   const c = Math.max(0, Math.min(t.treasury, Math.floor(amount)));
-  t.treasury -= c; n.coin += c;
+  t.treasury -= c; n.coin += c; bookFlow(t, "wages", -c);
   return c;
 }
 
@@ -262,7 +263,7 @@ export function wageShareOf(owed, treasury) { return owed <= 0 ? 1 : Math.max(0,
 export function settleWages(t, owed) {
   let total = 0; for (const c of owed.values()) total += c;
   const share = wageShareOf(total, t.treasury);
-  for (const [n, c] of owed) { const got = Math.floor(c * share); t.treasury -= got; n.coin += got; }
+  for (const [n, c] of owed) { const got = Math.floor(c * share); t.treasury -= got; n.coin += got; bookFlow(t, "wages", -got); }
   return share;
 }
 
@@ -311,13 +312,72 @@ function outputPay(t, n, amount) {
 /** Command. The town takes q centi-units of good g for its common use (project materials, tools worn, paper, fireworks, works upkeep): the treasury pays the stall's owners for them with the market on (market.js buyCommon: only what it can pay for); with it off they come out of the store free, as before. Returns what it got. */
 function takeCommon(w, t, g, q) { return ID.market.on ? buyCommon(w, t, g, q, take) : take(w, t, g, q); }
 
+/** Command (market on only). Person n takes everything they have on any town's stall back into their own store (a trader's cargo may lie in a town that is not their home; it goes to them wherever they are). */
+function withdrawAll(w, n) { for (const o of w.towns) withdraw(o, n); }
+
+/**
+ * Command (market on only; stage (b)). The town levies `amount` coin (rounded up) from its households, an equal share per adult (market.js raiseLevy; what a household cannot pay it owes), and the coin collected goes
+ * into the treasury. Returns the coin collected. The rule is invented, not approved by owner.
+ * @param {object[][]} households the town's households today, as householdsOf gives them @param {string} key the cause the treasury books the coin under
+ * @example levyTo(w, t, 30, householdsOf(w, peopleOf(w, t.id)), "levy") // 30 asked of 10 adults: 3 coin each; t.treasury grows by what they paid
+ */
+function levyTo(w, t, amount, households, key) {
+  const got = raiseLevy(t, households, n => ageOf(w, n) >= ADULT_AGE, Math.ceil(amount), w.day);
+  t.treasury += got; bookFlow(t, key, got);
+  return got;
+}
+
+/**
+ * Command (market on only; stage (b)). Every project the town has decided and not yet levied for is levied for now: the materials it needs at today's town prices go into the treasury (it buys them from the stall's
+ * owners as the project takes them), a works' coin for its builders goes into the project (p.coin, paid to its builders when it is done). A project the households build themselves is not levied.
+ * @example // a road stretch of 4 stone at price 3 decided today: the town levies 12 coin, once (p.levied)
+ */
+function levyProjects(w, t) {
+  let hh = null;
+  for (const p of t.projects) {
+    if (p.levied) continue;
+    p.levied = true;
+    if (p.selfBuilt) continue;
+    hh = hh || householdsOf(w, peopleOf(w, t.id).filter(n => n.away < 0));
+    let materials = 0; for (const g in p.cost0) materials += p.cost0[g] / Q * t.price[G[g]];
+    if (materials > 0) levyTo(w, t, materials, hh, "levy");
+    if (p.kind === "works") { const got = raiseLevy(t, hh, n => ageOf(w, n) >= ADULT_AGE, FOOD_WORKS[p.tier].coin, w.day); p.coin = got; bookFlow(t, "levy", got); bookFlow(t, "worksCoin", -got); }
+  }
+}
+
+/** Query. Coin the town could raise today: its treasury and what its residents hold (stage (b): a town decides a works or a wall when it could pay for it; with the market off the treasury alone is asked). */
+function townCoin(w, t) {
+  let c = t.treasury;
+  if (ID.market.on) for (const n of peopleOf(w, t.id)) c += n.coin;
+  return c;
+}
+
+/**
+ * Command (world creation; stage (d), market on only). The founding endowment of each original town (TREASURY_PER_HEAD per head, which world.js put in its treasury) goes to its founding households instead,
+ * equal per person (market.js endowShares), and within a household equal among its adults (a household with no adult: its first member). Money is conserved. Off: nothing.
+ */
+export function endowFounders(w) {
+  if (!ID.market.on) return;
+  for (const t of w.towns) {
+    const hh = householdsOf(w, peopleOf(w, t.id));
+    if (!hh.length || t.treasury <= 0) continue;
+    const total = t.treasury, give = endowShares(total, hh.map(h => h.length));
+    hh.forEach((h, i) => { const adults = h.filter(n => ageOf(w, n) >= ADULT_AGE), who = adults.length ? adults : [h[0]]; splitEqual(give[i], who.length, 0).forEach((c, k) => { who[k].coin += c; }); });
+    t.treasury = 0; bookFlow(t, "endowment", -total);
+  }
+}
+
 /**
  * Query. The household pools of a town's people today (goods.js buildPools), made once for `list` (the day's residents: work and consume share it).
  * Only called when ID.goods.on.
  */
 const POOLS = new WeakMap();
 function poolsOf(w, list) {
-  if (!POOLS.has(list)) POOLS.set(list, buildPools(householdsOf(w, list), n => mealsOf(ageOf(w, n)), n => ageOf(w, n) >= ADULT_AGE));
+  if (!POOLS.has(list)) {
+    const pools = buildPools(householdsOf(w, list), n => mealsOf(ageOf(w, n)), n => ageOf(w, n) >= ADULT_AGE);
+    if (storesOn()) setCovers(pools.all, w.day); // stores.js: a household's food cover is the months until its own food next comes in
+    POOLS.set(list, pools);
+  }
   return POOLS.get(list);
 }
 
@@ -330,6 +390,7 @@ function deposit(w, t, n, j, g, q, pools) {
   t.stock[g] += q - kept; if (kept) keep(n, g, kept);
   if (ID.market.on) listFor(t, n, g, q - kept); // market.js: what the household does not keep is on the stall, theirs until it sells
   w.ledger.produced[g] += q; t.produced[g] += q; t.madeToday[g] += q;
+  if (ID.market.on) { bookMeals(t, "made", g, q); bookMeals(t, "kept", g, kept); } // measurement only
   return kept;
 }
 
@@ -762,6 +823,7 @@ function work(w, t, list) {
     if (owedBook) rows.push(row); else learnPay(row, 1); // switch off: paid at once, beliefs move person by person as before
   }
   if (owedBook) {
+    if (ID.market.on) { let owed = 0; for (const c of owedBook.values()) owed += c; if (owed > t.treasury) levyTo(w, t, owed - t.treasury, pools.all.map(p => p.members), "levy"); } // stage (b): the town levies what the day's wages are short
     const share = settleWages(t, owedBook); // one share for everyone owed today
     owedBook = null;
     wageSum = (wageSum - imputedSum) * share + imputedSum;
@@ -983,7 +1045,7 @@ function finish(w, t, p) {
     t.works++; t.foodMult *= FOOD_WORKS[p.tier].yield; t.spoilMult *= FOOD_WORKS[p.tier].spoil;
     const paid = Object.keys(p.crew).map(id => w.npcs[+id]).filter(n => n.alive && n.town === t.id);
     if (paid.length) { const each = Math.floor(p.coin / paid.length); paid.forEach((n, i) => { n.coin += each + (i === 0 ? p.coin - each * paid.length : 0); }); }
-    else t.treasury += p.coin;
+    else { t.treasury += p.coin; bookFlow(t, "worksCoin", p.coin); }
     p.coin = 0;
     const W = FOOD_WORKS[p.tier];
     addBuilding(w, t, W.name, -1, log(w, "building_done", t.id, crew, p.cause ?? -1, t.name + " finished its " + W.name + (W.yield > 1 ? ": each farmer and fisher brings in more food" : ": food keeps longer in store"), {kind: W.name, leader: p.leader ?? -1}));
@@ -1254,7 +1316,8 @@ function sell(w, c, n, from, to) {
     rot = Math.floor(c.q * spoilShare(g, days)); c.q -= rot; w.ledger.spoiled[g] += rot;
     to.stock[g] += c.q; to.importToday[g] += c.q;
     const due = Math.floor(c.q / Q * to.price[g]);
-    paid = Math.min(to.treasury, due); to.treasury -= paid; n.coin += paid;
+    if (ID.market.on) { paid = due; if (n.alive) listFor(to, n, g, c.q); } // stage (b): the treasury pays no caravan; the cargo is the trader's claim on the stall, paid for as buyers take it (what it is worth today stands in for the leg's pay in what the trader learns)
+    else { paid = Math.min(to.treasury, due); to.treasury -= paid; n.coin += paid; }
     const ev = log(w, "caravan_arrived", to.id, [n.id], -1, nameOf(n) + " brought " + (c.q / Q).toFixed(0) + " " + GOODS[g] + " from " + from.name + " to " + to.name + " and sold it for " + paid + " coin (paid " + c.cost + ")", {good: GOODS[g], qty: c.q / Q, paid, cost: c.cost, fee: c.fee, spoiled: rot / Q, profit: paid - c.cost - c.fee, ...(c.meals !== undefined && {meals: c.meals})}); // meals: coin the trader paid for food on the leg (travelFood), not part of profit
     const profit = paid - c.cost - c.fee;
     if (profit < 0) {
@@ -1305,7 +1368,7 @@ export function campStrength(members) { return members * CAMP_STRENGTH / BANDIT.
 /** Command. Person n joins camp c (its leader if first): they leave town life (town -1, origin kept); event bandit_joined caused by their despair. */
 function joinCamp(w, c, n, d) {
   const from = w.towns[n.town];
-  if (ID.market.on) withdraw(from, n); // market.js: a bandit has no stall
+  if (ID.market.on) withdrawAll(w, n); // market.js: a bandit has no stall
   n.origin = n.town; n.jobBefore = n.job; n.town = -1; n.camp = c.id; n.away = -3; n.side = null; n.job = J.idle;
   if (n.plan) n.plan = null;
   from.performers = from.performers.filter(id => id !== n.id);
@@ -1328,7 +1391,7 @@ export function leaveCamp(w, c, n, how, actor = -1) {
   if (c.leader === n.id) c.leader = c.members.length ? c.members[0] : -1;
   const e = w.edges[c.edge], back = w.towns[n.origin] && w.towns[n.origin].alive ? w.towns[n.origin] : w.towns[e.a].alive ? w.towns[e.a] : w.towns[e.b];
   n.camp = -1;
-  if (how === "caught") { back.treasury += n.coin; n.coin = 0; } // the guards take what they carry
+  if (how === "caught") { back.treasury += n.coin; bookFlow(back, "caught", n.coin); n.coin = 0; } // the guards take what they carry
   if (how !== "died") { n.town = back.id; n.away = -1; peopleChanged(w); }
   else n.town = back.id;
   c.strength = campStrength(c.members.length) - c.pressure;
@@ -1464,15 +1527,16 @@ function eat(w, t, n, ration, cost, pool = null) {
   const {shares, craving, order} = EAT, age = ageOf(w, n), full = mealsOf(age);
   wantedCost(n, cost, craving); shares.fill(0); order[0] = 0; order[1] = 1; order[2] = 2; order.sort((a, b) => craving[a] - craving[b] || FOODS[a] - FOODS[b]);
   let paid = 0, coin = 0;
-  const atHome = pool ? full - feed(n, full, full, (g, q) => eatHeld(w, t, pool.members, g, q)) : 0, asked = full - atHome; // goods.js: meals from their household's store first, then the meals asked of the town
+  const payer = age >= ADULT_AGE ? n : [n.mother, n.father].map(id => (id >= 0 ? w.npcs[id] : null)).find(p => p && p.alive && p.town === t.id);
+  const atHome = pool ? full - feed(n, full, full, (g, q) => { const got = eatHeld(w, t, pool.members, g, q); if (ID.market.on) bookMeals(t, "eatenHome", g, got); return got; }) : 0, asked = full - atHome; // goods.js: meals from their household's store first, then the meals asked of the town
   const meals = asked * ration, total = atHome + meals;
   if (ID.market.on) EAT.bought.fill(0);
-  const need = feed(n, meals, total, (g, q) => { const got = take(w, t, g, q); paid += got / Q * t.price[g]; if (ID.market.on) EAT.bought[g] += got; return got; });
+  const need = feed(n, meals, total, (g, q) => { const got = take(w, t, g, q); paid += got / Q * t.price[g]; if (ID.market.on) { EAT.bought[g] += got; bookMeals(t, "eatenStall", g, got); } return got; });
   const ate = total - need || 1;
   if (ID.taste.on && total > 0) { for (let k = 0; k < FOODS.length; k++) shares[k] /= ate; eaten(w, t, n, shares); }
-  const payer = age >= ADULT_AGE ? n : [n.mother, n.father].map(id => (id >= 0 ? w.npcs[id] : null)).find(p => p && p.alive && p.town === t.id);
   if (payer) { coin = Math.min(payer.coin, Math.floor(paid)); payer.coin -= coin; if (!ID.market.on) t.treasury += coin; }
   if (ID.market.on) payBasket(w, t, EAT.bought, t.price, coin); // market.js: the sellers of what they took are paid what the payer could pay (nothing with no payer: they still eat)
+  if (ID.market.on) bookFlow(t, "~mealsUnpaid", Math.max(0, paid - coin)); // not coin (the "~" marks it): what the stall gave the payer for nothing, the sellers carry it
   const missed = Math.max(0, need) + asked * (1 - ration); // meals short today: the ration cut plus what the store could not give
   const short = missed / full;
   if (short > 1 / 4) n.hungry++; else n.hungry = 0;
@@ -1487,6 +1551,7 @@ function eat(w, t, n, ration, cost, pool = null) {
  */
 function consume(w, t, list) {
   const cost = mealCosts(t);
+  if (ID.market.on) repayDebts(t, w.npcs); // stage (b): levy debts are repaid from coin above what a person keeps
   // v4 rationing: a short store is shared out evenly, so everyone eats less (and works less) before anyone goes without
   const pools = ID.goods.on ? poolsOf(w, list) : null; // goods.js: a household eats from its own store first, and only what that cannot give is asked of the town
   let wanted = 0; if (pools) for (const p of pools.all) wanted += Math.max(0, p.meals - heldMeals(p.members)); else for (const n of list) wanted += mealsOf(ageOf(w, n));
@@ -1514,7 +1579,7 @@ function consume(w, t, list) {
         const c = Math.min(n.coin, Math.floor(got / Q * t.price[g])); n.coin -= c; payTown(w, t, g, got, c);
       }
     }
-    if (n.coin > COMFORT_BUFFER && !saving) { const c = Math.floor((n.coin - COMFORT_BUFFER) * SPEND); n.coin -= c; t.treasury += c; }
+    if (!ID.market.on && n.coin > COMFORT_BUFFER && !saving) { const c = Math.floor((n.coin - COMFORT_BUFFER) * SPEND); n.coin -= c; t.treasury += c; } // stage (b): with the market on there is no daily sweep of coin into the treasury
   }
   if (pools) { // goods.js: below cover, a household buys ahead at the market; with the market on they all get the same share of their gap when the store is short, and start one household further each day
     const cheapest = cheapestFirst(cost), share = ID.market.on ? shareOf(pools.all, foodMeals(t), t.stock[G.wood] - projectNeed[G.wood]) : undefined;
@@ -1558,7 +1623,7 @@ function* culture(w, t, list, res) {
         if (!h.alive || h.town !== o.id || h.away >= 0 || n.coin + h.coin < TRIP_COST * 2 || rand(s, CH.trip, n.id, 0, d) >= TRIP_P) continue;
         const fam = [n, h, ...n.kids.map(id => w.npcs[id]).filter(k => k.alive && k.town === o.id && k.away < 0 && ageOf(w, k) < ADULT_AGE)];
         if (!(yield* tripDecision(w, o, t, [n, h], fam, days))) continue; // item 6: a possessed person is never sent on a trip by the sim, they are asked
-        for (const p of [n, h]) { const c = Math.min(p.coin, TRIP_COST); p.coin -= c; t.treasury += c; }
+        for (const p of [n, h]) { const c = Math.min(p.coin, TRIP_COST); p.coin -= c; t.treasury += c; bookFlow(t, "trips", c); }
         for (const p of fam) { p.away = -2; p.trip = ev; p.back = d + FESTIVAL_NOTICE + days; }
         log(w, "trip_start", o.id, fam.map(p => p.id), ev, "The " + h.fam + " family (" + fam.length + ") set out from " + o.name + " to see the fireworks in " + t.name, {to: t.id});
       }
@@ -1605,7 +1670,7 @@ function moveHousehold(w, n, to, why, cause = -1, reason = "") {
   if (n.spouse >= 0 && w.npcs[n.spouse].alive && w.npcs[n.spouse].town === from) fam.push(w.npcs[n.spouse]);
   for (const p of fam.slice()) for (const id of p.kids) { const k = w.npcs[id]; if (k.alive && k.town === from && ageOf(w, k) < ADULT_AGE && !fam.includes(k)) fam.push(k); }
   const left = marketOf(w, w.towns[from]);
-  for (const p of fam) { if (ID.market.on) withdraw(w.towns[from], p); if (!p.naive) seeTown(w, p, w.towns[from], attractOf(w.towns[from]), left); p.town = to.id; p.movedDay = w.day; if (reason === "fear") p.fear *= FEAR_AFTER_MOVE; } // v6: they know the town they left
+  for (const p of fam) { if (ID.market.on) withdrawAll(w, p); if (!p.naive) seeTown(w, p, w.towns[from], attractOf(w.towns[from]), left); p.town = to.id; p.movedDay = w.day; if (reason === "fear") p.fear *= FEAR_AFTER_MOVE; } // v6: they know the town they left
   peopleChanged(w);
   w.towns[from].performers = w.towns[from].performers.filter(id => !fam.some(p => p.id === id));
   log(w, "moved", to.id, fam.map(p => p.id), cause, "The " + n.fam + " household (" + fam.length + ") moved from " + w.towns[from].name + " to " + to.name + " " + why, {from, ...(reason ? {why: reason} : {})});
@@ -1827,9 +1892,9 @@ export function kill(w, n, cause, ev) {
   if (heirs.length) { // the estate is split equally among the heirs; the rounding remainder goes to the first
     const share = Math.floor(n.coin / heirs.length);
     heirs.forEach((p, i) => { p.coin += share + (i === 0 ? n.coin - share * heirs.length : 0); });
-  } else t.treasury += n.coin;
+  } else { t.treasury += n.coin; bookFlow(t, "estates", n.coin); }
   n.coin = 0;
-  if (ID.market.on) withdraw(t, n); // market.js: what they had on the stall comes back to their store first
+  if (ID.market.on) { withdrawAll(w, n); forgiveDebts(w.towns, n.id); } // market.js: what they had on any stall (a trader's cargo may be in another town) comes back to their store first; what they owed the levy is forgiven (booked)
   if (n.hold) bequeath(n, heirs, t); // goods.js: their store goes the way their coin does
   t.performers = t.performers.filter(id => id !== n.id);
   const c = n.away > 0 ? w.caravans.find(k => k.id === n.away) : null;
@@ -1848,7 +1913,7 @@ function* plan(w, t, list) {
   if (pop === 0) {
     t.alive = false; t.abandoned = d;
     log(w, "town_abandoned", t.id, [], -1, t.name + " is empty now", {});
-    for (const bo of t.bounties) if (!bo.filled) { t.treasury += bo.escrow; bo.escrow = 0; bo.filled = true; }
+    for (const bo of t.bounties) if (!bo.filled) { t.treasury += bo.escrow; bookFlow(t, "bounties", bo.escrow); bo.escrow = 0; bo.filled = true; }
     return;
   }
   for (let g = 0; g < GOODS.length; g++) {
@@ -1858,7 +1923,9 @@ function* plan(w, t, list) {
     t.exportEma[g] += EMA * (t.exportToday[g] / Q - t.exportEma[g]);
     const spoil = Math.floor(t.stock[g] * GOOD[GOODS[g]].spoil * (GOOD[GOODS[g]].food ? t.spoilMult : 1)); // v5: a granary keeps food
     t.stock[g] -= spoil; if (ID.market.on) lose(t, g, spoil); w.ledger.spoiled[g] += spoil;
+    if (ID.market.on) bookMeals(t, "spoiledStall", g, spoil); // measurement only
   }
+  if (storesOn()) spoilStores(w, t, people); // stores.js: a household's food store loses food at the town store's plain rates
   t.popNow = pop;
   if (t.blightUntil >= 0 && d >= t.blightUntil) { t.blight = 1; t.blightUntil = -1; }
   t.level = 0.5 + t.treasury / (t.treasury + TREASURY_PER_HEAD * pop);
@@ -1888,6 +1955,7 @@ function* plan(w, t, list) {
   selfBuild(w, t, homes(w, t, people));
   reserve(w, t);
   chooseProjects(w, t, pop);
+  if (ID.market.on) levyProjects(w, t); // stage (b): what the town just decided is paid by a levy
   if (d % 6 === t.id % 6) { found(w, t, people); yield* migrate(w, t, people); }
 }
 
@@ -2007,9 +2075,9 @@ function chooseProjects(w, t, pop) {
   }
   // v5: the next food works, when the town is big enough, has room and can pay for it twice over
   const works = FOOD_WORKS[t.works];
-  if (works && !pending("works").length && pop >= works.pop && free >= works.plots && t.treasury >= WORKS_COIN_MARGIN * works.coin && knowerOf(w, t, works.name)) { // v7 N2: someone here must know how
+  if (works && !pending("works").length && pop >= works.pop && free >= works.plots && townCoin(w, t) >= WORKS_COIN_MARGIN * works.coin && knowerOf(w, t, works.name)) { // v7 N2: someone here must know how
     const p = addProject(t, {kind: "works", tier: t.works}, works);
-    p.coin = works.coin; t.treasury -= works.coin;
+    if (ID.market.on) p.coin = 0; else { p.coin = works.coin; t.treasury -= works.coin; } // market on: the works' coin is levied at once (levyProjects), not taken from the treasury
   }
   const L = zeros(JOBS.length);
   for (const n of peopleOf(w, t.id)) L[n.job]++;
@@ -2040,7 +2108,7 @@ function wallOrClearing(w, t) {
     return;
   }
   const decider = knowerOf(w, t, "ring");
-  const spare = t.stock[G.stone] - want(t, G.stone) * Q >= cost.stone * Q || t.treasury >= cost.stone * t.price[G.stone];
+  const spare = t.stock[G.stone] - want(t, G.stone) * Q >= cost.stone * Q || townCoin(w, t) >= cost.stone * t.price[G.stone];
   if (!decider || !spare) return;
   const ev = log(w, "wall_decided", t.id, [decider.id], threat, nameOf(decider) + " convinced " + t.name + " to build wall ring " + (t.rings + 1) + " after " + (w.events[threat].kind === "raid" ? "the robbery on the road" : "the zombie night"), {rings: t.rings + 1, threat});
   addProject(t, {kind: "ring", cause: ev}, {plots: 0, cost, labor});
@@ -2064,7 +2132,7 @@ function roads(w, t) {
 /** Command. Posts a bounty: the reward moves from the treasury into escrow (as much as the treasury has). */
 function postBounty(w, t, kind, reward, text, cause, data) {
   const escrow = Math.max(0, Math.min(t.treasury, Math.floor(reward)));
-  t.treasury -= escrow;
+  t.treasury -= escrow; bookFlow(t, "bounties", -escrow);
   const bo = {id: ++t.nextBounty, kind, escrow, reward: escrow, text, filled: false, posted: w.day, data, event: -1};
   bo.event = log(w, "bounty_posted", t.id, [], cause, text + " (reward " + escrow + ")", {bounty: bo.id, kind, reward: escrow});
   t.bounties.push(bo);
@@ -2077,7 +2145,7 @@ function fillBounty(w, t, bo, people, text) {
   if (people.length) {
     const each = Math.floor(bo.escrow / people.length);
     people.forEach((n, i) => { n.coin += each + (i === 0 ? bo.escrow - each * people.length : 0); });
-  } else t.treasury += bo.escrow;
+  } else { t.treasury += bo.escrow; bookFlow(t, "bounties", bo.escrow); }
   bo.escrow = 0;
   log(w, "bounty_filled", t.id, people.map(n => n.id), bo.event, text, {bounty: bo.id, kind: bo.kind});
   t.bounties = t.bounties.filter(b => !b.filled || w.day - b.posted < DAYS_PER_YEAR);
@@ -2108,7 +2176,7 @@ function found(w, t, people) {
   for (const g of FOODS) { const q = Math.min(t.stock[g], Math.ceil(meals * FOOD_COVER * 1.5 / GOOD[GOODS[g]].food / FOODS.length * Q)); t.stock[g] -= q; if (ID.market.on) lose(t, g, q); o.stock[g] += q; }
   for (const [g, u] of [["wood", 15], ["plank", 15], ["stone", 10], ["tools", 2]]) { const q = Math.min(t.stock[G[g]], u * Q); t.stock[G[g]] -= q; if (ID.market.on) lose(t, G[g], q); o.stock[G[g]] += q; }
   const gift = Math.floor(Math.min(t.treasury / 3, TREASURY_PER_HEAD * group.length));
-  t.treasury -= gift; o.treasury += gift;
+  t.treasury -= gift; o.treasury += gift; bookFlow(t, "gifts", -gift); bookFlow(o, "gifts", gift);
   w.lastFound = w.day;
   addEdge(w, t, o, false);
   const near = w.towns.filter(x => x.alive && x !== t && x !== o).sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z) || a.id - b.id)[0];

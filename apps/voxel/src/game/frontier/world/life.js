@@ -8,26 +8,30 @@
  * cache); shown = the entry has a creature in the world (residents far from the player, asleep or on a trip have none).
  * Every number here is invented, not approved by owner.
  */
-import {LEGS, hash01, legAt, placesOf, whereIn, dayCtx, visitsOn, townOpen, workFaceOf, spreadOut, separate, UNSNAPPED_PLACES, ownTime, alarmOf, alarmOn, alarmPlace, backSince, responseSince, lotsOf, homeOf, CHILD_AGE} from "./schedule.js";
+import {LEGS, hash01, legAt, placesOf, whereIn, dayCtx, visitsOn, townOpen, workFaceOf, spreadOut, separate, UNSNAPPED_PLACES, ownTime, alarmOf, alarmOn, alarmPlace, backSince, responseSince, lotsOf, homeOf, callsOf, outsideDoor, CHILD_AGE, doorRoute} from "./schedule.js";
 import {classOf, parentOf, parentsFromEvents} from "./ages.js";
 import {kidOrbit} from "./kids.js";
 import {episodeOf, wetDoing, wetKind, OUTDOOR_JOBS, LOOK_STEP} from "./shelter.js";
 import {eventBaseDay, clockFractionOf} from "./scenes/clock.js";
 import {findPath, walkAlong, nearestOpen} from "./pathfind.js";
-import {standLevel} from "./paint.js";
+import {standLevel, squareSpots} from "./paint.js";
 import {JOB_ROLE} from "./goods.js";
 import {figureAppearance} from "../../people/index.js";
 import {Activities} from "./activities.js";
 import {Performances, PLAYS_DOING} from "./performances.js";
 import {occasionOn, attends, ringAround, OCCASION_DOING, DANCING_DOING, WATCHING_DOING, FACING} from "./occasions.js";
-import {crowdSpots, launchSpot, roofFree, programOf, phaseAt, dances, occasionTime, EVENING_LEG} from "./gathering.js";
+import {pickGround, bestField, pairUnits, launchSpot, roofFree, programOf, phaseAt, dances, occasionTime, EVENING_LEG, LIGHT_REACH} from "./gathering.js";
 import {venueFloor, placesOf as lotPlacesOf} from "./places.js";
 import {songFor} from "../../performers/repertoire.js";
 import {FestivalSky} from "./festivalsky.js";
 import {roundTimeline, roundAt, ROUND_WALK_SPEED} from "./rounds.js";
+import {planOfTimeline} from "./farmplans.js";
 import {homeSite} from "./meals/homesite.js";
-import {mealRound, arrivalOrder, bitesOf} from "./meals/script.js";
-import {mealKind} from "./meals/choice.js";
+import {mealRound, arrivalOrder, bitesOf, soloMealSeconds, stepOf, MEAL_S} from "./meals/script.js";
+import {mealKind, MEAL_KINDS} from "./meals/choice.js";
+import {packKindOf, ringCentres, ringSlots, roomSlots, picnicSteps, setDownSteps, pickUpStep, takeStep, putBackStep, secondsToEnd, PACK_S} from "./meals/pack.js";
+import {doorOf} from "./paint.js";
+import {START_TIME} from "./calendar.js";
 import {dishFor, COOKED} from "./dishfx.js";
 
 /** Walking pace (blocks per second) and the longest a resident waits at the start of a leg before setting off (seconds), so a town does not move as one. */
@@ -37,8 +41,8 @@ const PANIC_DELAY_SHARE = 0.12, FLEE_PACE = 2;
 /** Seconds after the meal hour begins that a household starts its meal, all together (a household does not set out one by one like workers do): up to this, by the house. Not approved by owner. */
 const MAX_MEAL_DELAY = 6;
 const INSIDE_WALK = 4; // INSIDE_WALK: seconds from the door (or the bed) to the larder, invented
-/** Seconds of the dance's cycle that one guest's steps are moved on by (their own hash), so the crowd does not step as one: salt of the hash and the spread (the dance cycle is 3.2 s: activities.js CYCLE.dance). */
-const DANCE_PHASE_SALT = 53, DANCE_PHASE_SPREAD = 3.2;
+/** Seconds of the dance cycle that one guest's steps are moved on by (their own hash): the crowd keeps the song's time and is not a machine; salt of the hash and the spread (the dance cycle is 3.2 s: activities.js CYCLE.dance; invented, not approved by owner). */
+const DANCE_PHASE_SALT = 53, DANCE_PHASE_SPREAD = 0.4;
 /** A resident gets a creature within SHOW_RADIUS blocks of the player and loses it past HIDE_RADIUS (performance: each is an animated model; the gap stops flicker at the edge). */
 const SHOW_RADIUS = 90, HIDE_RADIUS = 110;
 /** Towns are looked at while the player is within this many blocks of their centre (their reach plus the show radius). */
@@ -70,6 +74,16 @@ export const faceOf = (e, now, w) => (now.doing === "works" && e.workFace ? {dx:
 export const walkSeconds = path => path.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0) / ROUND_WALK_SPEED;
 
 /**
+ * Pure function (given a fixed walkable test). The points of the walk from a place to a spot: out of the place's building when it has a route (the way in reversed), then the town's path. Reads the walkable test `open`.
+ * @param {(x: number, z: number) => boolean} open @param {{spot: number[], route?: number[][]}} place - whereIn result @param {number[]} to - [x, z] @returns {number[][]} points, the start first
+ * @example pathHome(() => true, {spot: [0.5, 0.5]}, [4.5, 0.5]) // [[0.5, 0.5], [4.5, 0.5]]
+ * @example pathHome(() => true, {spot: [2.5, 2.5], route: [[1.5, 0.5], [1.5, 1.5], [2.5, 2.5]]}, [9.5, 0.5]).length // 4
+ */
+export const pathHome = (open, place, to) => (place.route
+  ? [place.spot, ...place.route.slice(0, -1).reverse(), ...(findPath(open, place.route[0], to) ?? [to])]
+  : [place.spot, ...(findPath(open, place.spot, to) ?? [to])]);
+
+/**
  * Pure function. The appearance of a resident: the outfit of their job (everyday clothes when idle) without the outfit's hand tool, so only the animated prop of the act is seen.
  * @param {string} job - sim job id @param {string} id - person id (the seed) @param {string[]} ages - e.g. ["adult"] @returns {object} appearance record
  * @example workerAppearance("miner", "p1", ["adult"]).look.tool // "none"
@@ -89,7 +103,11 @@ export function workerAppearance(job, id, ages) {
 export const paceOf = person => classOf(person.age).walk || 1;
 
 /** LEGS indexes of the two working stretches of the day (schedule.js LEGS): the morning one and the afternoon one. */
-const MORNING_LEG = 1;
+const MORNING_LEG = 1, MARKET_LEG = 2, LUNCH_LEG = 3, AFTERNOON_LEG = 4, SUPPER_LEG = 5;
+/** The word of the carry phase (meals/mealpose.js, meals/packpose.js) for what a walker holds on a stretch of the meal timeline. */
+const CARRY_PHASE = {dish: "carry", dish_empty: "carry_empty", pack: "carry_pack", pack_empty: "carry_pack_empty"};
+/** How many cells outward from the tool post a workmates' ring is tried at before one fits on open ground (the search must end). */
+const RING_CENTRES = 8;
 
 /** Blocks across which walkers keep to their own side of a path (a door is one block wide: the sides stay inside it). */
 const LANE_WIDTH = 0.6;
@@ -180,18 +198,20 @@ export class Avatars {
   /**
    * Query. A place with the resident's standing spot moved clear of the others who stand in the same leg (personal space): places with a route (field, library, bed) are single
    * spots already and keep theirs. The spots of a town's leg are worked out once a sim day and kept (they depend on who lives there and who is away).
-   * @param {object} e - entry @param {{spot: number[], hidden: boolean, route?: number[][]}} place - whereIn result @param {string} leg - leg name @returns {object} place
+   * The town is the one the caller holds NOW (the live plan's), never the `town` an entry remembers: the entry of a resident not looked at since the plan changed keeps the lots of the old plan, and a table
+   * worked out from those lots (and shared by everyone for the day) put spots deep inside lots that stand there now ("frontier pathfind: no open cell within 3 blocks").
+   * @param {object} town - the live plan's town @param {{id: number}} person - the resident whose spot is wanted @param {{spot: number[], hidden: boolean, route?: number[][]}} place - whereIn result @param {string} leg - leg name @returns {object} place
    */
-  settle(e, place, leg) {
+  settle(town, person, place, leg) {
     if (place.route || place.hidden || place.round) return place;
     const group = place.doing.includes("home") ? "home" : leg; // heading home and the evening at home are the same doorsteps: one table
-    const key = `${e.town.id}|${group}|${this.version}|${this.rt.state.snap.day}`;
+    const key = `${town.id}|${group}|${this.version}|${this.rt.state.snap.day}`;
     if (!this.settled.has(key)) {
-      const open = this.openOf(e.town), who = [], spots = [];
-      const people = this.rt.state.people[e.town.id];
-      for (const person of people) { // from the plan and the people alone (never from the entries, which exist only for those near the player): the same on any run
-        const places = placesOf(e.town, person, people, this.born, this.rt.sitesOf(e.town)), p = whereIn(places, group === "home" ? "home" : leg, person.away, visitsOn(person, this.rt.state.snap.day), dayCtx(this.rt.state.snap.day, LEGS.find(l => l.name === leg)));
-        if (!p.route && !p.hidden) { who.push(person.id); spots.push(p.spot); }
+      const open = this.openOf(town), who = [], spots = [];
+      const people = this.rt.state.people[town.id];
+      for (const one of people) { // from the plan and the people alone (never from the entries, which exist only for those near the player): the same on any run
+        const places = placesOf(town, one, people, this.born, this.rt.sitesOf(town)), p = whereIn(places, group === "home" ? "home" : leg, one.away, visitsOn(one, this.rt.state.snap.day), dayCtx(this.rt.state.snap.day, LEGS.find(l => l.name === leg)));
+        if (!p.route && !p.hidden) { who.push(one.id); spots.push(p.spot); }
       }
       let pts = spots;
       for (let pass = 0; pass < SETTLE_PASSES; pass++) pts = spreadOut(pts).map(s => nearestOpen(open, s)); // pushing apart can push into a wall; snapping back can undo it: a few passes of both settle it
@@ -199,7 +219,7 @@ export class Avatars {
       this.settled.set(key, table);
       for (const k of this.settled.keys()) if (!k.endsWith(`|${this.version}|${this.rt.state.snap.day}`)) this.settled.delete(k); // older days and plans
     }
-    return {...place, spot: this.settled.get(key).get(e.person.id) ?? place.spot};
+    return {...place, spot: this.settled.get(key).get(person.id) ?? place.spot};
   }
 
   /** Command. The lots of the live plan changed (not just its numbers): residents get new places and paths, and walkable tests are made again. */
@@ -211,11 +231,13 @@ export class Avatars {
    * @returns {{x: number, z: number, dx: number, dz: number, moving: boolean, hidden: boolean, doing: string, lift: number}} lift = blocks above the ground (a sleeper on a bed)
    */
   placeAt(e, tod, alarm = this.alarmOf(e.town)) {
-    const acted = this.rt.scenes?.placeOf(e); // a scene the sim's event is acted out in (scenes/stage.js) puts its victim and guards where it needs them
+    const acted = this.rt.scenes?.placeOf(e) ?? this.rt.births?.placeOf(e) ?? this.rt.honours?.placeOf(e); // a scene the sim's event is acted out in (scenes/stage.js) puts its victim and guards where it needs them
     if (acted) return acted;
     if (classOf(e.person.age).name === "baby") return this.carried(e, tod, alarm);
     const weather = !!alarm?.weather; // a fire, zombies or a storm of the sim call everybody; rain does not: the guests of an occasion stay (under the hall's roof when it rains at the start)
-    return (alarm && !weather ? this.inAlarm(e, tod, alarm) : null) ?? this.inOccasion(e, tod) ?? (alarm && weather ? this.inAlarm(e, tod, alarm) : null) ?? this.placeNormal(e, tod);
+    const packLife = weather && this.isFar(e) ? this.placeNormal(e, tod) : null; // a worker with a pack finishes with it in the hand or in the lap before the rain sends them in: a pack is never left in the air
+    if (packLife?.meal?.kind === "pack") return packLife;
+    return (alarm && !weather ? this.inAlarm(e, tod, alarm) : null) ?? this.inOccasion(e, tod) ?? (alarm && weather ? this.inAlarm(e, tod, alarm) : null) ?? packLife ?? this.placeNormal(e, tod);
   }
 
   /**
@@ -253,14 +275,15 @@ export class Avatars {
     const daySeconds = this.g.ages.daySeconds, from = occasionTime(EVENING_LEG.from), open = this.openOf(town), {site} = occasion, hall = lotsOf(town, "venue")[0];
     const fields = this.rt.weatherAt?.(town, Math.floor(this.rt.clock) + clockFractionOf(EVENING_LEG.from)), wet = !!fields && !!wetKind(fields);
     const indoors = wet && site.kind === "hall", floor = indoors ? venueFloor(hall) : null;
-    const performers = site.kind === "hall" ? people.filter(p => p.performer && !p.away).sort((a, b) => a.id - b.id) : [], lead = performers[0] ?? null;
+    const performers = hall && site.kind !== "grave" ? people.filter(p => p.performer && !p.away).sort((a, b) => a.id - b.id) : [], lead = performers[0] ?? null;
     const goers = people.filter(p => !p.away && (p.id === lead?.id || attends(p, occasion)));
     const entries = new Map(goers.map(p => [p.id, this.entry(p, town)])), starts = new Map(goers.map(p => [p.id, this.whereAt(entries.get(p.id), EVENING_LEG.from).spot]));
-    const stage = indoors ? floor.at(-1).spot : site.stage ?? null, facing = indoors ? null : site.facing ?? null, crowdIds = goers.filter(p => p.id !== lead?.id).sort((a, b) => Math.hypot(...[0, 1].map(i => starts.get(a.id)[i] - (stage ?? site.spot)[i])) - Math.hypot(...[0, 1].map(i => starts.get(b.id)[i] - (stage ?? site.spot)[i])) || a.id - b.id).map(p => p.id);
+    const crowdIds = goers.filter(p => p.id !== lead?.id).sort((a, b) => Math.hypot(...[0, 1].map(i => starts.get(a.id)[i] - (site.stage ?? site.spot)[i])) - Math.hypot(...[0, 1].map(i => starts.get(b.id)[i] - (site.stage ?? site.spot)[i])) || a.id - b.id).map(p => p.id);
+    const ground = indoors || site.kind === "grave" ? null : this.groundOf(town, occasion, open, crowdIds, people), stage = indoors ? floor.at(-1).spot : ground?.stage ?? site.stage ?? null, facing = ground?.facing ?? null, note = indoors ? "It rains, so the town gathers under the hall's roof and there are no fireworks." : site.kind === "grave" ? "The town stands round the newest grave to bury its dead." : ground?.why ?? null;
     let spotOf; // guest id -> {spot, route?}
     if (site.kind === "grave") spotOf = id => ({spot: nearestOpen(open, ringAround(site.spot, id, occasion.id))});
     else if (indoors) { const slots = new Map(crowdIds.map((id, i) => [id, floor[Math.min(i, floor.length - 1)]])); spotOf = id => slots.get(id) ?? floor.at(-1); }
-    else { const ground = crowdSpots({open, clear: roofFree(town.lots), stage, facing, ids: crowdIds, salt: occasion.id}); spotOf = id => ({spot: ground.get(id)}); }
+    else spotOf = id => ({spot: ground.spots.get(id)});
     const lit = lead ? songFor(lead.id, "tavern", EVENING_LEG.from) : null, song = occasion.kind === "funeral" ? null : lit;
     const guests = new Map();
     for (const p of goers) {
@@ -271,8 +294,38 @@ export class Avatars {
     }
     const program = programOf({kind: occasion.kind, from, daySeconds, arrivals: [...guests.values()].map(g => g.arrive), performer: lead ? guests.get(lead.id).arrive : null, song, shells: occasion.shells ?? 0, dry: !wet});
     const spots = crowdIds.map(id => guests.get(id).dest.spot), middle = spots.length ? [0, 1].map(i => spots.reduce((sum, s) => sum + s[i], 0) / spots.length) : stage ?? site.spot;
-    const launch = occasion.kind === "festival" && !indoors && stage ? launchSpot({open, clear: roofFree(town.lots), stage, facing, spots, salt: occasion.id}) : null;
-    return {occasion, program, guests, stage: stage ?? site.spot, middle, launch, song, lead: lead?.id ?? null, indoors, hall};
+    const launch = occasion.kind === "festival" && !indoors && stage ? launchSpot({open, clear: this.clearOf(town), stage, facing, spots, salt: occasion.id}) : null;
+    return {occasion, program, guests, stage: stage ?? site.spot, facing, middle, launch, song, lead: lead?.id ?? null, indoors, hall, note, ground: ground && {name: ground.name, reach: ground.reach}};
+  }
+
+  /**
+   * Query. The test "no roof over this point" of a town (gathering.js roofFree): its buildings' eaves and the awnings of the market stalls (paint.js paintStall: over the counter, the seller's row and the customer's row).
+   * @param {object} town @returns {(x: number, z: number) => boolean}
+   */
+  clearOf(town) {
+    const awnings = squareSpots(town, Object.keys(town.stock)).stalls.flatMap(st => { const [[, cz]] = st.counter, behind = st.stand[0][1], toward = Math.sign(behind - cz); return st.counter.flatMap(([x]) => [cz - toward, cz, behind].map(z => [x, z])); });
+    return roofFree(town.lots, awnings);
+  }
+
+  /**
+   * Query. Where an occasion's crowd gathers outdoors: the first of the hall's (or the couple's house's) forecourt and the market square with room for everyone (gathering.js pickGround: every guest within
+   * WIDE_REACH of the stage, nobody in a lane or under a roof, a body's room round each guest, friends and couples side by side), preferring the one a real light stands at (the square's fire and lamps, a
+   * tavern veranda's lanterns).
+   * @param {object} town @param {{id: number, site: object}} occasion @param {(x: number, z: number) => boolean} open @param {number[]} crowdIds - guests but the singer, nearest the stage first @param {object[]} people
+   * @returns {{name: string, stage: number[], facing: number[]|null, spots: Map<number, number[]>, reach: number, why: string}}
+   */
+  groundOf(town, occasion, open, crowdIds, people) {
+    const {site} = occasion, clear = this.clearOf(town), byId = new Map(people.map(p => [p.id, p])), units = pairUnits(crowdIds, id => callsOf(byId.get(id)).map(([m]) => m));
+    const sq = squareSpots(town, Object.keys(town.stock)), lights = [sq.fire, ...sq.lamps].map(([x, z]) => [x + 0.5, z + 0.5]), hall = lotsOf(town, "venue")[0];
+    const veranda = lot => lot?.kind === "venue:tavern" ? [outsideDoor(lot)] : []; // a tavern's veranda hangs a lantern either side of its door (buildings.js veranda)
+    const litAt = (stage, extra) => [...lights, ...extra].some(([x, z]) => Math.hypot(x - stage[0], z - stage[1]) <= LIGHT_REACH);
+    const candidates = [];
+    if (site.kind === "hall" || site.kind === "house") candidates.push({name: site.kind === "hall" ? "the hall's forecourt" : "the couple's door", stage: site.stage, facing: site.facing, lit: litAt(site.stage, site.kind === "hall" ? veranda(hall) : [])});
+    const square = site.square ?? {stage: site.stage, facing: null};
+    candidates.push({name: "the market square", stage: square.stage, facing: null, lit: litAt(square.stage, [])});
+    const around = [town.cx + 0.5, town.cz + 0.5], field = bestField({open, clear, around, units, salt: occasion.id, lights}); // the square is lined with stalls: the best open ground beside them
+    if (field) { const dx = field.stage[0] - around[0], dz = field.stage[1] - around[1], side = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? "east" : "west") : dz > 0 ? "south" : "north"; candidates.push({name: `the open ground ${side} of the market square`, stage: field.stage, facing: null, lit: field.lit}); }
+    return pickGround(candidates.map(c => ({...c, open, clear})), units, occasion.id);
   }
 
   /**
@@ -297,8 +350,8 @@ export class Avatars {
     const carry = g.prop && (g.viaAt === null || blocks >= g.viaAt) ? {prop: g.prop, count: 1} : null;
     if (!walked.done) { const side = (hash01(e.person.id, 71) - 0.5) * LANE_WIDTH; return {x: walked.x - walked.dz * side, z: walked.z + walked.dx * side, dx: walked.dx, dz: walked.dz, moving: true, hidden: false, doing: "is walking", lift: 0, carry}; }
     const phase = phaseAt(program, t), dist = Math.hypot(walked.x - evening.stage[0], walked.z - evening.stage[1]);
-    const watching = phase === "watch" && evening.launch, face = watching ? evening.launch : evening.stage;
-    const base = {x: walked.x, z: walked.z, dx: face[0] - walked.x, dz: face[1] - walked.z, moving: false, hidden: false, lift: 0, exact: true, carry, target: face};
+    const watching = phase === "watch" && evening.launch, face = watching ? evening.launch : g.lead ? evening.middle : evening.stage; // the singer faces the crowd
+    const base = {x: walked.x, z: walked.z, dx: face[0] - walked.x, dz: face[1] - walked.z, moving: false, hidden: false, lift: 0, exact: true, carry, target: face, note: evening.note};
     if (g.lead && phase === "song") return {...base, doing: PLAYS_DOING, song: {row: evening.song, seconds: (t - program.songFrom) * daySeconds}};
     if (g.lead) return {...base, doing: OCCASION_DOING[occasion.kind]};
     if (dances(phase, dist)) return {...base, doing: DANCING_DOING, act: "dance", actT: (t - program.songFrom) * daySeconds + hash01(e.person.id, DANCE_PHASE_SALT) * DANCE_PHASE_SPREAD};
@@ -358,8 +411,82 @@ export class Avatars {
 
   /** Query. The place (whereIn result, settled) a resident's day has them at a time of day. */
   whereAt(e, tod) {
-    const t = ownTime(e.person, tod), leg = legAt(t);
-    return this.settle(e, whereIn(e.places, leg.name, e.person.away, this.visits(e), dayCtx(this.rt.state.snap.day, leg)), leg.name);
+    return this.whereLeg(e, LEGS.indexOf(legAt(ownTime(e.person, tod))));
+  }
+
+  /**
+   * Query. The place of a leg of a resident's day (whereIn, settled), except that a far worker with a pack today (packDay) stays out: they keep working through the market leg and the lunch leg is the picnic
+   * at their workplace (meals/pack.js). Nobody is brought home to eat at midday if their walk would eat the break.
+   * @param {object} e - entry @param {number} idx - LEGS index @param {object} [town] - the live plan's town (settle: never the one a stale entry remembers; default: the entry's own, right for the caller's own entry) @returns {object} place (whereIn shape; `picnic: true` for the picnic)
+   */
+  whereLeg(e, idx, town = e.town) {
+    const day = this.rt.state.snap.day, at = i => this.settle(town, e.person, whereIn(e.places, LEGS[i].name, e.person.away, this.visits(e), dayCtx(day, LEGS[i])), LEGS[i].name);
+    const pk = idx === MARKET_LEG || idx === LUNCH_LEG ? this.packDay(e) : null;
+    if (!pk) return at(idx);
+    return idx === MARKET_LEG ? at(MORNING_LEG) : {spot: pk.put.at, hidden: false, doing: MEAL_KINDS.picnic.doing, meal: true, picnic: true};
+  }
+
+  /** Query. A resident's leg, the one before, and the places of both (whereLeg). @returns {{leg: object, prev: object, was: object, now: object}} */
+  legPlaces(e, idx) {
+    const prevIdx = (idx + LEGS.length - 1) % LEGS.length;
+    return {leg: LEGS[idx], prev: LEGS[prevIdx], now: this.whereLeg(e, idx), was: this.whereLeg(e, prevIdx)};
+  }
+
+  /**
+   * Query. Whether a resident's work is so far from their house that the walk home and back takes longer than the meal itself (soloMealSeconds); they then stay out through midday and eat out of a pack (packDay). Not approved by owner: the rule is mine, from "the road must not cost more than the table gives".  Kept on the entry.
+   * @param {object} e - entry @returns {boolean}
+   */
+  isFar(e) {
+    if (e.far !== undefined) return e.far;
+    const work = whereIn(e.places, LEGS[MORNING_LEG].name, false), site = e.places.homeLot && work.doing === "works" ? homeSite(e.places.homeLot) : null; // far means they work, so a child at play or a reader is never far
+    e.far = !!site && 2 * walkSeconds(pathHome(this.openOf(e.town), work, site.out)) / paceOf(e.person) > soloMealSeconds();
+    return e.far;
+  }
+
+  /**
+   * Query. What a resident's house gives them at meals today: the house, its site, the household that sits at its table, their seat and the dish the town can serve them. Kept for the sim day.
+   * @param {object} e - entry @returns {{lot: object|null, site: object|null, dish: string|null, members: object[], rank: number, hasSeat: boolean, seated: number}}
+   */
+  homeFacts(e) {
+    const day = this.rt.state.snap.day, key = "mealfactsd" + day;
+    if (e.paths.has(key)) return e.paths.get(key);
+    const lot = e.places.homeLot, site = lot ? homeSite(lot) : null, dish = dishFor(e.person, e.town.stock);
+    const members = (lot ? this.householdsOf(e.town).get(lot) ?? [] : []).filter(p => !p.away && classOf(p.age).name !== "baby").sort((a, b) => a.id - b.id); // the table seats everyone at home but a baby (carried)
+    const rank = members.findIndex(p => p.id === e.person.id), seated = site ? Math.min(members.length, site.seats.length) : 0;
+    const facts = {lot, site, dish, members, rank, seated, hasSeat: rank >= 0 && rank < seated};
+    e.paths.set(key, facts);
+    return facts;
+  }
+
+  /** Query. The entry of another resident as it is (entry() would remake a stale one and drop its creature in the middle of the update pass). */
+  entryOf(person, town) { return this.entries.get(person.id) ?? this.entry(person, town); }
+
+  /**
+   * Query. A resident's midday pack today, or null: it exists only when their work is far (isFar), their house has a seat for them and the town has food in store to put in it. The workmates of one workshop who
+   * have a pack sit in a ring on open ground by the workshop's tool post (meals/pack.js ringSlots); in rain, the workers of a roofed workshop sit in a row inside it. Kept for the sim day.
+   * @param {object} e - entry @returns {{kind: string, dish: string, dry: object, roof: object|null, put: object, wet: boolean}|null} dry: where the pack is set down in the morning; put: where the empty one is left
+   */
+  packDay(e) {
+    const shift = ownTime(e.person, 0), td = Math.floor(START_TIME + this.rt.clock + shift), key = `packd${td}s${this.rt.state.snap.day}`; // the pack's day runs from midnight to midnight of their own time (breakfast to sleep), not from the sim's day change, which falls in the middle of breakfast; it is planned from the sim's stock, so a new sim day plans it again
+    if (e.paths.has(key)) return e.paths.get(key);
+    for (const k of [...e.paths.keys()]) if (k.startsWith("packd") && k !== key) e.paths.delete(k);
+    let pack = null;
+    const lot = e.places.workLot, eligible = (p, ep) => !p.away && this.isFar(ep) && this.homeFacts(ep).hasSeat && !!this.homeFacts(ep).dish;
+    if (lot && eligible(e.person, e)) {
+      const peers = this.rt.state.people[e.town.id].filter(p => p.id !== e.person.id ? this.entryOf(p, e.town).places.workLot === lot && eligible(p, this.entryOf(p, e.town)) : true).sort((a, b) => a.id - b.id), mine = peers.findIndex(p => p.id === e.person.id);
+      const {door, out} = doorOf(lot), tool = lotPlacesOf(lot, e.person.job).tool, free = this.openOf(e.town), away = [out[0] - door[0], out[1] - door[1]], face = away.map(v => -v);
+      const anchor = whereIn(this.entryOf(peers[0], e.town).places, LEGS[MORNING_LEG].name, false), spot = anchor.round && !anchor.route ? anchor.spot : null; // work out in the landscape (the shore): the workmates sit where the work is, not at the shed
+      let dry = null;
+      for (const c of ringCentres(spot, [tool.x, tool.z], away, RING_CENTRES)) { dry = ringSlots(c, peers.length, free)?.[mine] ?? null; if (dry) break; }
+      if (dry) {
+        const wet = !!this.rt.weatherAt && !!wetKind(this.rt.weatherAt(e.town, td - START_TIME - shift + LEGS[LUNCH_LEG].from));
+        const route = doorRoute(lot, [0, 0]).slice(0, 3), inside = route[2], deeper = inside.map((v, k) => v + (inside[k] - (door[k] + 0.5))), room = wet ? roomSlots([inside, deeper], peers.length, face.map(v => -v))[mine] : null;
+        const roof = room ? {...room, via: route} : null, dish = this.homeFacts(e).dish;
+        pack = {kind: packKindOf(e.person, dish), dish, dry, roof, put: roof ?? dry, wet};
+      }
+    }
+    e.paths.set(key, pack);
+    return pack;
   }
 
   /**
@@ -388,14 +515,27 @@ export class Avatars {
     return {prop: was.round.carryOut, count: roundAt(tl, ends).laps};
   }
 
+  /**
+   * Query. What a farmer's day needs to be planned (farmround.js byDay): the seconds each of their working stretches has (the morning's walk from the door and a pack's set-down are not work time; with a pack the work
+   * leg and the market leg are one stretch, as the clock reads them), where each begins, and the town's grain for the stack's height.
+   * @param {object} e - entry @param {object|null} pk - the pack of the day, if any @returns {{budgets: number[], froms: Array<number[]|undefined>, grain: number}} stretches: work, market, afternoon
+   */
+  farmDay(e, pk) {
+    const m = pk ? this.morningRun(e) : null, seconds = i => this.legSeconds(i) - e.delay;
+    const morning = m ? this.legSeconds(MORNING_LEG) + this.legSeconds(MARKET_LEG) - m.delay - m.total : seconds(MORNING_LEG);
+    return {budgets: [morning, m ? 0 : seconds(MARKET_LEG), seconds(AFTERNOON_LEG)], froms: [pk ? pk.dry.at : this.whereLeg(e, 0).spot, undefined, this.whereLeg(e, LUNCH_LEG).spot], grain: this.rt.state.snap.towns.find(t => t.id === e.town.id).stock.grain};
+  }
+
   /** Query. The cached timeline (rounds.js) of a worker's round in a working stretch: it starts from where they were in the stretch before. */
   roundTimelineOf(e, idx, was) {
-    const rounds = e.places.workRound, day = this.rt.state.snap.day, key = "round" + idx + (rounds.byDay ? "d" + day : ""); // a round with byDay (a farmer's) is the work of that sim day
+    const rounds = e.places.workRound, day = this.rt.state.snap.day, pk = idx === MORNING_LEG || idx === MARKET_LEG ? this.packDay(e) : null, key = "round" + idx + (pk ? "pk" : "") + (rounds.byDay ? "d" + day : ""); // a round with byDay (a farmer's) is the work of that sim day
     if (rounds.byDay) for (const k of [...e.paths.keys()]) if (k.startsWith("round") && /d\d+$/.test(k) && !k.endsWith("d" + day)) e.paths.delete(k); // the days before are over
     if (!e.paths.has(key)) {
-      const prev = LEGS[(idx + LEGS.length - 1) % LEGS.length], before = this.settle(e, whereIn(e.places, prev.name, e.person.away), prev.name), open = this.openOf(e.town);
-      const round = (rounds.byDay ? rounds.byDay(day) : rounds)[idx === MORNING_LEG ? "morning" : "afternoon"];
-      e.paths.set(key, roundTimeline(round, before.spot, (a, b) => findPath(open, a, b) ?? [b], ROUND_WALK_SPEED));
+      const before = pk ? {spot: pk.dry.at} : this.whereLeg(e, (idx + LEGS.length - 1) % LEGS.length), open = this.openOf(e.town); // a worker with a pack begins the morning's round where they set it down
+      const parts = rounds.byDay ? rounds.byDay(day, this.farmDay(e, pk)) : rounds, part = idx === MORNING_LEG || idx === MARKET_LEG ? (parts.market && !pk && idx === MARKET_LEG ? "market" : "morning") : "afternoon"; // the market leg carries on the morning work (a worker without a stall does not go home between); a farmer's market leg takes on the tasks the morning had no time for
+      const round = parts[part], timeline = roundTimeline(round, before.spot, (a, b) => findPath(open, a, b) ?? [b], ROUND_WALK_SPEED);
+      if (rounds.byDay) timeline.plan = {...planOfTimeline(timeline), who: round.who, after: round.after}; // a farmer's stretch is one plan of the rig (farmplans.js)
+      e.paths.set(key, timeline);
     }
     return e.paths.get(key);
   }
@@ -407,7 +547,7 @@ export class Avatars {
   roundPlace(e, idx, now, elapsed, left) {
     const timeline = this.roundTimelineOf(e, idx, now), r = roundAt(timeline, elapsed, left);
     const carry = r.carry ? {prop: r.carry, count: r.laps} : null;
-    return {x: r.x, z: r.z, dx: r.dx, dz: r.dz, moving: r.moving, hidden: false, doing: r.moving ? "is walking" : "works", lift: r.lift ?? 0, act: r.act, actT: r.t, carry, laps: r.laps, round: true, rig: r.rig ?? null,
+    return {x: r.x, z: r.z, dx: r.dx, dz: r.dz, moving: r.moving, hidden: false, doing: r.moving ? "is walking" : r.doing ?? "works", lift: r.lift ?? 0, act: r.act, actT: r.t, carry, laps: r.laps, round: true, rig: timeline.plan ? {plan: timeline.plan, t: elapsed, act: r.act ?? "farm", mode: "farm"} : r.rig ?? null,
       farm: now.round.byDay ? {key: `${this.rt.state.snap.day}|${idx}`, timeline, elapsed, step: r.step} : null}; // farm: what the field's work needs of this frame (farmfx.js progress)
   }
 
@@ -422,65 +562,183 @@ export class Avatars {
   }
 
   /**
-   * Query. How a resident takes a meal in a leg (meals/choice.js), with the timeline of it when it is at the table of their house (meals/script.js). Kept for the sim day: it depends on the household,
-   * the town's food in store and where the resident was.
-   * @param {object} e - entry @param {number} idx - LEGS index @param {{from: number, to: number}} leg @param {object} was - the place before @param {object} now - the meal place (whereIn)
-   * @returns {{kind: string, doing: string, why: string, timeline: object|null, site: object|null, lot: object|null, seat: number, dish: string|null, delay: number}}
+   * Query. How a resident takes a meal in a leg (meals/choice.js), with the timeline of it: at the table of their house with the household (meals/script.js), or the picnic with the workmates when
+   * their work keeps them out (packDay). No meal is cut to fit a window: a meal starts when the resident gets there and lasts as long as it lasts (`total`); the next leg waits for it (lagOf).
+   * Kept for the sim day: it depends on the household, the town's food in store and where the resident was.
+   * @param {object} e - entry @param {number} idx - LEGS index of the meal leg
+   * @returns {{kind: string, doing: string, why: string, timeline: object|null, total: number, site: object|null, lot: object|null, seat: number, dish: string|null, delay: number, packKind: string|null}}
    */
-  mealPlan(e, idx, leg, was, now) {
+  mealPlan(e, idx) {
     const day = this.rt.state.snap.day, key = `meal${idx}d${day}`;
     for (const k of [...e.paths.keys()]) if (k.startsWith("meal") && !k.endsWith("d" + day)) e.paths.delete(k); // meals of the days before are over
     if (e.paths.has(key)) return e.paths.get(key);
-    const lot = e.places.homeLot, site = lot ? homeSite(lot) : null, stock = e.town.stock, dish = dishFor(e.person, stock);
-    const members = (lot ? this.householdsOf(e.town).get(lot) ?? [] : []).filter(p => !p.away && classOf(p.age).name !== "baby").sort((a, b) => a.id - b.id); // the table seats everyone at home but a baby (carried)
-    const rank = members.findIndex(p => p.id === e.person.id), seated = site ? Math.min(members.length, site.seats.length) : 0, hasSeat = rank >= 0 && rank < seated;
-    const delay = hash01(lot ? lot.x0 * 7 + lot.z0 : e.person.id, 9) * MAX_MEAL_DELAY;
-    let timeline = null, total = Infinity;
-    if (site && dish && hasSeat) {
-      const occupied = arrivalOrder(site).filter(i => i < seated), cook = members.find(p => p.job === "baker") ?? members.find(p => p.age >= CHILD_AGE) ?? members[0];
-      const cooked = members.some(p => COOKED.has(dishFor(p, stock))), open = this.openOf(e.town), pathOf = (a, b) => findPath(open, a, b) ?? [b], from = was.spot;
-      // arrivalOf reads the entry of another member as it is: entry() would remake a stale one and drop its creature in the middle of the update pass
-      const prevIdx = (idx + LEGS.length - 1) % LEGS.length, prev = LEGS[prevIdx], arrivalOf = p => { const ep = this.entries.get(p.id) ?? this.entry(p, e.town), w = this.settle(ep, whereIn(ep.places, prev.name, ep.person.away, this.visits(ep), dayCtx(day, prev)), prev.name); return INSIDE_WALK + (w.route || w.hidden ? 0 : walkSeconds([w.spot, ...(findPath(open, w.spot, site.out) ?? [site.out])])); };
-      const arrivals = occupied.map(s => arrivalOf(members[s])), round = mealRound({site, seatIx: rank, order: occupied.indexOf(rank), cooks: cook.id === e.person.id, cooked, bites: bitesOf(e.person.id), people: occupied.length, arrivals, from, fromBed: !!was.route, end: now.spot, pathOf});
-      timeline = roundTimeline(round, from, pathOf);
-      total = timeline.segs.reduce((t, s) => t + s.seconds, 0);
+    const {was, now} = this.legPlaces(e, idx), f = this.homeFacts(e), pk = this.packDay(e), open = this.openOf(e.town), pathOf = (a, b) => findPath(open, a, b) ?? [b], prevIdx = (idx + LEGS.length - 1) % LEGS.length;
+    const exit = was.route && idx !== 0 ? [...was.route.slice(0, -1)].reverse() : [], exitStep = exit.length ? [stepOf("exit", exit.at(-1), exit.at(-1), 0, {via: exit})] : []; // a worker comes out of their workshop first
+    let timeline = null, delay = hash01(f.lot ? f.lot.x0 * 7 + f.lot.z0 : e.person.id, 9) * MAX_MEAL_DELAY;
+    const meal = pk && {kind: "pack", dish: pk.dish, packKind: pk.kind};
+    if (now.picnic) {
+      const lot = e.places.workLot;
+      delay = hash01(lot.x0 * 7 + lot.z0, 9) * MAX_MEAL_DELAY; // workmates sit down together
+      timeline = roundTimeline({pre: [...exitStep, ...picnicSteps(pk, meal, bitesOf(e.person.id)).steps], loop: []}, was.spot, pathOf);
+    } else if (f.site && f.dish && f.hasSeat) {
+      const occupied = arrivalOrder(f.site).filter(i => i < f.seated), pool = f.members.filter(p => !this.isFar(this.entryOf(p, e.town)));
+      const cook = pool.find(p => p.job === "baker") ?? pool.find(p => p.age >= CHILD_AGE) ?? pool[0] ?? f.members[0], cooked = f.members.some(p => COOKED.has(dishFor(p, e.town.stock)));
+      const arrivalOf = p => { // when a member of the household gets to the larder: the walk home from where their last leg left them
+        const ep = this.entryOf(p, e.town), w = this.whereLeg(ep, prevIdx, e.town), pkp = idx === SUPPER_LEG ? this.packDay(ep) : null; // a packer first picks the empty pack up from where it lies
+        if (w.hidden || (w.route && idx === 0)) return INSIDE_WALK;
+        return INSIDE_WALK + (p.id === cook.id && cooked && !pkp ? MEAL_S.stir : 0) + (pkp ? walkSeconds(pathHome(open, w, pkp.put.at)) + PACK_S.pick_up + walkSeconds(pathHome(open, {spot: pkp.put.at}, f.site.out)) : walkSeconds(pathHome(open, w, f.site.out)));
+      };
+      const larder = f.site.larder, anyPack = f.members.some(m => this.packDay(this.entryOf(m, e.town))), mine = !pk ? {} : idx === 0 ? {after: [takeStep(larder, meal)], carryOut: "pack"} : idx === SUPPER_LEG ? {before: [pickUpStep(pk.put, meal)], carryIn: "pack_empty", atLarder: [putBackStep(larder, meal)]} : {};
+      const pack = {...mine, ...(anyPack && idx === 0 ? {leaveGap: PACK_S.take} : {}), ...(anyPack && idx === SUPPER_LEG ? {takeGap: PACK_S.put_back} : {})}; // the household leaves the larder more slowly when someone takes a pack there, and takes more slowly when one puts a pack back
+      const round = mealRound({site: f.site, seatIx: f.rank, order: occupied.indexOf(f.rank), cooks: cook.id === e.person.id, cooked, bites: bitesOf(e.person.id), people: occupied.length, arrivals: occupied.map(s => arrivalOf(f.members[s])), from: was.spot, fromBed: !!was.route && idx === 0, exit, end: now.spot, pathOf, pack});
+      timeline = roundTimeline(round, was.spot, pathOf);
     }
-    const budget = (leg.to - leg.from) * this.g.ages.daySeconds - delay, plan = {...mealKind({dish, hasHouse: !!lot, hasSeat, fits: total <= budget}), timeline, site, lot, seat: rank, dish, delay};
+    const total = timeline ? timeline.segs.reduce((t, s) => t + s.seconds, 0) : 0;
+    const plan = {...mealKind({dish: now.picnic ? pk.dish : f.dish, hasHouse: !!f.lot || !!now.picnic, hasSeat: f.hasSeat || !!now.picnic, packed: !!now.picnic}), timeline, total, site: now.picnic ? null : f.site, lot: now.picnic ? null : f.lot, seat: f.rank, dish: now.picnic ? pk.dish : f.dish, delay, packKind: pk?.kind ?? null};
     e.paths.set(key, plan);
     return plan;
   }
 
   /**
-   * Query. Where a resident is `elapsed` seconds into a meal at the table of their house: walking, or at a step of the meal (meals/script.js), with the record the figure and the dish follow (mealfx.js).
-   * @param {object} plan - mealPlan result of kind table @param {number} elapsed @param {object} now - the meal place @returns {object} placeAt result with `meal`, `act` (stir) and `exact` (indoors: nobody pushes them)
+   * Query. The meal of the leg before, when it is still going on at the start of this leg: {lag, plan, now, prevIdx}, or null. A meal is never hurried to fit its leg: whoever is still at it stays in it,
+   * and their next leg starts when the meal ends (the walk to the workshop begins after the dishes are back).
+   * @param {object} e - entry @param {number} idx - LEGS index of the leg that follows the meal @returns {{lag: number, plan: object, now: object, prevIdx: number}|null} lag = seconds into this leg the meal runs on
    */
-  tablePlace(plan, elapsed, now) {
-    const r = roundAt(plan.timeline, elapsed), step = r.step, phase = step?.meal.phase ?? (r.carry ? (r.carry === "dish" ? "carry" : "carry_empty") : null);
-    const meal = phase ? {...(step?.meal ?? {seat: plan.seat}), phase, dur: step?.dur ?? 0, lot: plan.lot, dish: plan.dish} : null;
-    return {x: r.x, z: r.z, dx: r.dx, dz: r.dz, moving: r.moving, hidden: false, doing: now.doing, lift: 0, exact: plan.site.contains(r.x, r.z), act: step?.act === "stir" ? "stir" : null, actT: r.t, meal};
+  lagOf(e, idx) {
+    const day = this.rt.state.snap.day, key = `meallag${idx}d${day}`;
+    if (e.paths.has(key)) return e.paths.get(key);
+    let lag = null, offset = 0;
+    for (let k = 1; k < LEGS.length && !lag; k++) { // back to the nearest meal leg: its meal may run on through more than one leg
+      const m = (idx - k + LEGS.length) % LEGS.length, now = this.whereLeg(e, m), plan = m === MORNING_LEG ? this.morningRun(e) : now.meal ? this.mealPlan(e, m) : null; // a morning with a pack runs like a meal
+      offset += this.legSeconds(m);
+      if (!plan) continue;
+      const over = plan.timeline ? plan.delay + plan.total - offset : 0;
+      lag = over > 0 ? {lag: over, plan, now, prevIdx: m, offset} : {lag: 0};
+    }
+    lag = lag?.lag > 0 ? lag : null;
+    e.paths.set(key, lag);
+    return lag;
+  }
+
+  /** Query. Seconds a leg lasts. @param {number} idx - LEGS index @returns {number} */
+  legSeconds(idx) { return (LEGS[idx].to - LEGS[idx].from) * this.g.ages.daySeconds; }
+
+  /**
+   * Query. The walk of a worker with a pack from the door of their house to the pack's place at work, and setting it down: what their morning starts with. It may run on past the end of the morning leg (a far
+   * walk is long): then they are still at it in the next one (lagOf). Kept on the pack record for the pack's day.
+   * @param {object} e - entry @returns {{timeline: object, total: number, setEnd: number, slot: object, lot: null, site: null, dish: string, packKind: string, seat: number, delay: number, doing: string}|null} delay = seconds into the morning leg it starts
+   */
+  morningRun(e) {
+    const pk = this.packDay(e);
+    if (!pk) return null;
+    if (!pk.morning) {
+      const open = this.openOf(e.town), timeline = roundTimeline({pre: setDownSteps(pk.dry, {kind: "pack", dish: pk.dish, packKind: pk.kind}), loop: []}, this.whereLeg(e, 0).spot, (a, b) => findPath(open, a, b) ?? [b]);
+      pk.morning = {timeline, total: timeline.segs.reduce((t, s) => t + s.seconds, 0), setEnd: secondsToEnd(timeline.segs, "set_pack"), slot: pk.dry, lot: null, site: null, dish: pk.dish, packKind: pk.kind, seat: 0, delay: Math.max(e.delay, this.lagOf(e, MORNING_LEG)?.lag ?? 0), doing: "is walking"};
+    }
+    return pk.morning;
+  }
+
+  /**
+   * Query. Where a resident is `elapsed` seconds into a timeline of a meal or of the pack's walk: walking, or at a step (meals/script.js, meals/pack.js), with the record the figure and the dish or pack
+   * follow (mealfx.js, packfx.js).
+   * @param {object} plan - mealPlan or morningRun result @param {number} elapsed @param {object} now - the leg's place @returns {object} placeAt result with `meal`, `act` (stir) and `exact` (indoors: nobody pushes them)
+   */
+  planPlace(plan, elapsed, now, e) {
+    const r = roundAt(plan.timeline, elapsed), over = plan.kind === "picnic" && elapsed >= plan.total; // the picnic is over: the pack lies on the ground, the hands are empty, and the workmates rest until the leg ends
+    if (over) return {x: r.x, z: r.z, dx: r.dx, dz: r.dz, moving: false, hidden: false, doing: MEAL_KINDS.picnic.after, lift: 0, exact: false, act: null, actT: 0, meal: null};
+    const step = r.step, phase = step ? step.meal?.phase ?? null : CARRY_PHASE[r.carry] ?? null;
+    const isPack = step?.meal?.kind === "pack" || /pack/.test(phase ?? ""); // leave_pack and the carries are the pack's, whatever record they come in
+    const meal = phase ? {...(step?.meal ?? {seat: plan.seat}), phase, dur: step?.dur ?? 0, lot: plan.lot, dish: plan.dish, ...(isPack ? {kind: "pack", packKind: plan.packKind} : {})} : null;
+    const side = r.moving && !plan.site?.contains(r.x, r.z) ? (hash01(e.person.id, 71) - 0.5) * LANE_WIDTH : 0; // out of doors each walks a little to one side of the path, like every other walker
+    return {x: r.x - r.dz * side, z: r.z + r.dx * side, dx: r.dx, dz: r.dz, moving: r.moving, hidden: false, doing: plan.doing ?? now.doing, lift: 0, exact: !!plan.site?.contains(r.x, r.z), act: step?.act === "stir" ? "stir" : null, actT: r.t, meal};
+  }
+
+  /**
+   * Query. Where a resident's pack lies on the ground at a time of day, or null when it is in the larder or in a hand (then the figure draws it): {slot, full}. Read from the pack's plan and the time alone,
+   * so a jump in time leaves it where it lies: full by the workshop from the morning's set-down to the picnic, empty from the picnic to the supper pick-up.
+   * @param {object} e - entry @param {number} tod @returns {{slot: object, full: boolean}|null}
+   */
+  packOnGround(e, tod) {
+    const pk = this.isFar(e) ? this.packDay(e) : null;
+    if (!pk) return null;
+    tod = ownTime(e.person, tod);
+    let idx = LEGS.indexOf(legAt(tod)), raw = ((tod < LEGS[0].from ? tod + 1 : tod) - LEGS[idx].from) * this.g.ages.daySeconds;
+    const held = this.lagOf(e, idx), lying = (slot, full) => ({slot, full}), startOf = plan => plan.delay + secondsToEnd(plan.timeline.segs, "pick_pack") - PACK_S.pick_up; // seconds into its leg the crouch for the pack begins
+    if (held && raw < held.lag) { raw += held.offset; idx = held.prevIdx; }
+    switch (idx) {
+      case MORNING_LEG: { const m = this.morningRun(e); return raw - m.delay >= m.setEnd ? lying(pk.dry, true) : null; }
+      case MARKET_LEG: return lying(pk.dry, true);
+      case LUNCH_LEG: { const plan = this.mealPlan(e, LUNCH_LEG); return raw < startOf(plan) ? lying(pk.dry, true) : raw >= plan.delay + secondsToEnd(plan.timeline.segs, "put_pack") ? lying(pk.put, false) : null; }
+      case LUNCH_LEG + 1: return lying(pk.put, false);
+      case SUPPER_LEG: return raw < startOf(this.mealPlan(e, SUPPER_LEG)) ? lying(pk.put, false) : null;
+      default: return null;
+    }
   }
 
   /** Query. Where a resident is at a time of day by their ordinary day (no alarm). */
   placeNormal(e, tod) {
     tod = ownTime(e.person, tod);
-    const idx = LEGS.indexOf(legAt(tod)), prevIdx = (idx + LEGS.length - 1) % LEGS.length, leg = LEGS[idx], prev = LEGS[prevIdx];
-    const day = this.rt.state.snap.day;
-    let now = this.settle(e, whereIn(e.places, leg.name, e.person.away, this.visits(e), dayCtx(day, leg)), leg.name), was = this.settle(e, whereIn(e.places, prev.name, e.person.away, this.visits(e), dayCtx(day, prev)), prev.name);
-    const t = tod < LEGS[0].from ? tod + 1 : tod, elapsed = (t - leg.from) * this.g.ages.daySeconds - e.delay;
+    const idx = LEGS.indexOf(legAt(tod)), prevIdx = (idx + LEGS.length - 1) % LEGS.length, {leg, prev, was: was0, now: now0} = this.legPlaces(e, idx);
+    let now = now0, was = was0;
+    const t = tod < LEGS[0].from ? tod + 1 : tod, raw = (t - leg.from) * this.g.ages.daySeconds, held = this.lagOf(e, idx);
+    if (held && raw < held.lag) return this.planPlace(held.plan, held.offset + raw - held.plan.delay, held.now, e); // still at the meal of the leg before
+    let elapsed = raw - Math.max(e.delay, held?.lag ?? 0);
+    if (idx === AFTERNOON_LEG && !held) { const early = this.earlyBack(e); if (early > 0) elapsed = raw + early; } // the afternoon work began in the lunch leg when the meal was over
     const carry = this.carryOf(e, prevIdx, was); // a worker leaving a round takes their basket along
-    if (now.meal) { // a meal hour: at the table of their house, at the door, on the spot or hungry (meals/choice.js)
-      const plan = this.mealPlan(e, idx, leg, was, now), mealElapsed = (t - leg.from) * this.g.ages.daySeconds - plan.delay;
-      if (plan.kind === "table") return mealElapsed <= 0 ? {x: was.spot[0], z: was.spot[1], dx: 0, dz: 1, moving: false, hidden: was.hidden, doing: was.doing, lift: liftOf(was), carry} : this.tablePlace(plan, mealElapsed, now);
+    const stand = () => ({x: was.spot[0], z: was.spot[1], dx: 0, dz: 1, moving: false, hidden: was.hidden, doing: was.doing, lift: liftOf(was), carry});
+    if (now.meal) { // a meal hour: at the table of their house, the picnic at work, at the door, on the spot or hungry (meals/choice.js)
+      const plan = this.mealPlan(e, idx), mealElapsed = raw - plan.delay;
+      if (plan.timeline) {
+        if (mealElapsed <= 0) return stand();
+        const back = idx === LUNCH_LEG && mealElapsed >= plan.total ? this.backToWork(e, mealElapsed - plan.total, raw) : null; // the meal is over: the afternoon's work starts now, not when the leg ends
+        return back ?? this.planPlace(plan, mealElapsed, now, e);
+      }
       now = {...now, doing: plan.doing, meal: undefined, spot: plan.kind === "hand" && !was.route && !was.hidden ? was.spot : now.spot};
     }
-    if (elapsed <= 0) return {x: was.spot[0], z: was.spot[1], dx: 0, dz: 1, moving: false, hidden: was.hidden, doing: was.doing, lift: liftOf(was), carry};
-    if (now.round) return this.roundPlace(e, idx, now, elapsed, (leg.to - leg.from) * this.g.ages.daySeconds - e.delay - elapsed);
-    const key = prev.name + ">" + leg.name;
+    const morning = idx === MORNING_LEG || idx === MARKET_LEG ? this.morningRun(e) : null; // a worker with a pack sets it down at the workshop first, then goes on to the work from there
+    if (morning) {
+      const since = (idx === MORNING_LEG ? 0 : this.legSeconds(MORNING_LEG)) + raw - morning.delay; // seconds since their morning began (the next leg carries on from the one before)
+      if (since <= 0) return {...this.planPlace(morning, 0, now, e), moving: false}; // waiting to set off with the pack in the hand
+      if (since < morning.total) return this.planPlace(morning, since, now, e);
+      elapsed = since - morning.total; was = {spot: morning.slot.at, hidden: false, doing: "is walking"};
+    } else if (elapsed <= 0) return stand();
+    if (now.round) return this.roundPlace(e, idx, now, elapsed, this.legSeconds(idx) - raw); // the last argument: seconds the leg still has (the round winds up before it ends)
+    return this.arrive(e, prev.name + ">" + leg.name + (morning ? "pk" : ""), was, now, elapsed);
+  }
+
+  /**
+   * Query. Where a resident is `elapsed` seconds into the walk from one place of their day to the next: on the way (a little to one side of the path), or at the place, facing its work (paths cached per `key`).
+   * @param {object} e - entry @param {string} key - cache key of the path @param {object} was @param {object} now @param {number} elapsed @returns {object} placeAt result
+   */
+  arrive(e, key, was, now, elapsed) {
     if (!e.paths.has(key)) e.paths.set(key, routeBetween(this.openOf(e.town), was, now));
     const w = walkAlong(was.spot, e.paths.get(key), elapsed * WALK_SPEED * paceOf(e.person));
     if (!w.done) { const side = (hash01(e.person.id, 71) - 0.5) * LANE_WIDTH; return {x: w.x - w.dz * side, z: w.z + w.dx * side, dx: w.dx, dz: w.dz, moving: true, hidden: false, doing: "is walking", lift: 0}; } // each walks a little to one side of the path
     const face = now.target ? {dx: now.target[0] - w.x, dz: now.target[1] - w.z} : faceOf(e, now, w); // at a work or reading spot they face the work; a sleeper lies on their back facing the door
     return {x: w.x, z: w.z, ...face, moving: false, hidden: now.hidden, doing: now.doing, lift: liftOf(now), orbit: now.orbit};
+  }
+
+  /**
+   * Query. The seconds before the end of the lunch leg that a resident's midday meal is over (the dish or pack put away, and for the table the walk out to the door done), when their afternoon is work: they do not wait
+   * for the leg to end, the afternoon starts when the meal does (so the work leg is entered that many seconds in). 0 when the meal runs to the end of the leg or past it, or the afternoon is not work.
+   * @param {object} e - entry @returns {number}
+   */
+  earlyBack(e) {
+    if (this.whereLeg(e, AFTERNOON_LEG).doing !== "works" || !this.whereLeg(e, LUNCH_LEG).meal) return 0;
+    const plan = this.mealPlan(e, LUNCH_LEG);
+    return plan.timeline ? Math.max(0, this.legSeconds(LUNCH_LEG) - plan.delay - plan.total) : 0;
+  }
+
+  /**
+   * Query. Where a resident is `since` seconds after their midday meal ended, still inside the lunch leg: already on the way back to the work of the afternoon (the work round, or the walk to the place), or null
+   * when their afternoon is not work (then they stay where the meal left them).
+   * @param {object} e - entry @param {number} since @param {number} raw - seconds into the lunch leg @returns {object|null} placeAt result
+   */
+  backToWork(e, since, raw) {
+    const now = this.whereLeg(e, AFTERNOON_LEG);
+    if (now.doing !== "works") return null;
+    if (now.round) return this.roundPlace(e, AFTERNOON_LEG, now, since, this.legSeconds(LUNCH_LEG) - raw + this.legSeconds(AFTERNOON_LEG));
+    return this.arrive(e, LEGS[LUNCH_LEG].name + ">" + LEGS[AFTERNOON_LEG].name, this.whereLeg(e, LUNCH_LEG), now, since);
   }
 
   /**
@@ -531,6 +789,20 @@ export class Avatars {
     console.error(`frontier: resident ${e.person.id} (${e.person.name}) was listed as shown in the "${pass}" pass but has no creature: something dropped it while it was still listed`);
   }
 
+  /**
+   * Command. Draws the midday packs that lie on the ground (packOnGround) within SHOW_RADIUS of the player: nothing a resident carries to work is ever missing from the world while it is not in a hand or the larder.
+   * @param {number} tod - time of day
+   */
+  showPacks(tod) {
+    const b = this.g.player.body, packs = this.acts.meals.packs;
+    for (const e of this.entries.values()) {
+      const lie = this.packOnGround(e, tod);
+      if (!lie || Math.hypot(b.x - lie.slot.pack[0], b.z - lie.slot.pack[1]) > SHOW_RADIUS) continue;
+      const [x, z] = lie.slot.pack, y = this.standY(e, x, z), pk = this.packDay(e);
+      packs.draw(e.person.id, {kind: pk.kind, dish: pk.dish}, {at: [x, y, z], open: false, portion: lie.full ? 1 : 0, visible: true}, this.acts.lightAt(x, y, z), Math.atan2(-lie.slot.face[0], -lie.slot.face[1]));
+    }
+  }
+
   /** Command. One game step: selects now and then, and moves (from the clock's schedule) and animates (by `rt.animStep`) every shown resident. @param {number} dt real seconds */
   update(dt) {
     const rt = this.rt, game = rt.animStep(dt);
@@ -548,17 +820,19 @@ export class Avatars {
       s.w = {...s.w, doing: wetDoing(s.w.doing, s.e.person.job, wet)};
     }
     for (const s of shown) if (s.w.orbit && !s.e.chat) s.w = {...s.w, ...kidOrbit(s.w.orbit, rt.clock * this.g.ages.daySeconds + hash01(s.e.person.id, 79)), moving: true}; // the chase runs round its circle
-    for (const s of shown) if (s.w.meal) s.w = this.acts.meals.frameOf(s.e, s.w); // a meal at the table: the pose, the lift onto the seat and the dish (mealfx.js)
+    for (const s of shown) if (s.w.meal) s.w = this.acts.meals.frameOf(s.e, s.w, this.standY(s.e, s.w.x, s.w.z)); // a meal at the table: the pose, the lift onto the seat and the dish (mealfx.js)
     const apart = separate(shown.map(s => s.w)); // nobody's body overlaps another's: whoever walks steps aside
     shown.forEach((s, i) => { if (!s.w.scene) s.w = {...s.w, x: apart[i][0], z: apart[i][1]}; }); // a scene's actors stand where the scene puts them (the contact is measured there)
-    this.sky.update(tod, p, dt, town => this.occasionOf(town)); // the fireworks of a festival (festivalsky.js)
+    this.showPacks(tod); // the packs that lie on the ground (a figure that holds one draws it after this, over it)
+    this.sky.update(tod, p, dt, town => this.occasionOf(town), rt.speed); // the fireworks of a festival (festivalsky.js), played on the clock at its speed
     this.perf.update(shown, tod, game); // the shows of the performers the sim has (performances.js): the song of the occasion's program, or an ordinary evening's
     for (const {e, w} of shown) {
       const m = e.mob;
       if (!m) { this.reportNoCreature(e, "update"); continue; } // listed with a creature at the top of the frame, none now: skipped so the frame goes on, and reported
-      if (w.farm) rt.farm.progress(e, w.farm.key, w.farm.timeline, w.farm.elapsed); // the cells the farmer has worked by now are worked (farmfx.js)
+      if (w.farm) { rt.farm.progress(e, w.farm.key, w.farm.timeline, w.farm.elapsed); rt.work?.farmers.note(w); } // the cells the farmer has worked by now are worked (farmfx.js)
       const near = Math.hypot(p.x - w.x, p.z - w.z) < PLAYER_ROOM;
       if (!near) { m.body.x = w.x; m.body.z = w.z; m.body.y = this.standY(e, w.x, w.z) + (w.lift ?? 0); m.yaw = Math.atan2(-w.dx, -w.dz); m.state = w.moving ? "wander" : "idle"; }
+      else if (w.lift) m.body.y = this.standY(e, m.body.x, m.body.z) + w.lift; // a figure beside the player keeps its own x and z, but still sits down onto the ground (not hovering over it)
       m.doing = this.notes.get(e.person.id) ?? w.doing; // a resident carrying news of damage says so (mend.js)
       m.body.vx = m.body.vy = m.body.vz = 0;
       m.flash = w.scene?.flash ? HURT_FLASH : 0; // the blow's red flash, on the frame the scene says

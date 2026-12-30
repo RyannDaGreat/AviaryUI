@@ -8,6 +8,7 @@ import {DEMO, FRONTIER_AGE, SIM_CHOICES, simOfSeed} from "../src/game/frontier/w
 import {spiralCells, lotKinds, worldPlan} from "../src/game/frontier/world/layout.js";
 import {doorOf, pileHeight, squareSpots, townSignLines, boardLines, pileLines, spotY, makeGround, farPoint, paintLot, paintTown, GROUND_Y, idOf} from "../src/game/frontier/world/paint.js";
 import {makeFarTowns} from "../src/game/frontier/world/farland.js";
+import {flatPlanOf} from "../src/game/frontier/world/flatplan.js";
 import {blocks, BLOCK_COUNT} from "../src/game/blocks.js";
 import {createAgeTerrain} from "../src/game/ages/terrainAge.js";
 import {ageById, ageSeed} from "../src/game/ages/catalog.js";
@@ -24,7 +25,7 @@ const sims = {}, fresh = {}; // one generator for every sim the demo can show: t
 for (const id of SIM_CHOICES) {
   sims[id] = iterations[id].create(DEMO.seed);
   sims[id].step(DEMO.years * sims[id].snapshot().daysPerYear);
-  fresh[id] = {sim: id, ...JSON.parse(JSON.stringify(worldPlan(sims[id].snapshot())))};
+  fresh[id] = {sim: id, ...JSON.parse(JSON.stringify(flatPlanOf(sims[id].snapshot())))};
 }
 console.log(`pre-sims of ${DEMO.years} years: ${(performance.now() - t0).toFixed(0)} ms in node`);
 if (process.argv.includes("--write")) {

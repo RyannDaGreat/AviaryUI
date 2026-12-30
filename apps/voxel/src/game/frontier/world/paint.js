@@ -44,8 +44,10 @@ const TREE_GRID = 7, TREE_CLEAR = 6, TRUNK = [4, 6], LEAF_R = 2;
 const TREE_CHANCE = {forest: 0.75, plains: 0.06, hills: 0.12, snow: 0.35, coast: 0.05, desert: 0};
 /** Desert cactus chance per TREE_GRID square. */
 const CACTUS_CHANCE = 0.25;
-/** Height (blocks over the ground) a lot repaint clears: the tallest building (the guard tower) and its roof fit under it. */
-export const LOT_TOP = 12;
+/** Height (blocks over the ground) a lot repaint clears: the tallest building (the hall with its belfry, spire and lantern, which tops out about 24 over the ground; tests/frontier_forms.mjs checks it) and its roof fit under it. */
+export const LOT_TOP = 26;
+/** The roof of the hall (the fired clay tile the wealthiest households buy, here paid by the town) and of the library (slate, split from the stone its walls are cut from): materials a town can make, not paint (invented, not approved by owner). */
+const CIVIC_ROOFS = {hall: "red_brick", library: "slate_tile"};
 /** Wall height (blocks), the height of a wall still being built, and scaffold spacing along it. */
 const WALL_H = 3, WALL_UNDERWAY_H = 1, WALL_SCAFFOLD_EVERY = 8;
 /** Stock pile height: PILE_PER_DECADE blocks per factor of ten units (14 856 stone is a 9-block pile, 10 grain a 3-block one). */
@@ -74,7 +76,7 @@ export const WORKSHOP = {
   farmer: {kind: "field", yard: "hay_bale"}, fisher: {kind: "shed", yard: "barrel", props: [{u: 1, v: 3, key: "barrel"}, {u: 2, v: 3, key: "barrel"}, {u: 4, v: 3, key: "crate"}, {u: 5, v: 3, key: "crate"}]}, baker: {wall: "stone_brick", roof: "shingle_red", yard: "crate", chimney: "campfire", station: {key: "kiln"}},
   woodcutter: {kind: "shed", yard: "oak_log", station: {key: "oak_log", h: 2}}, sawyer: {kind: "shed", yard: "oak_planks", station: {key: "workbench"}},
   quarrier: {kind: "pit", yard: "cobble", station: {key: "stone", h: 3}}, miner: {kind: "pit", yard: "iron_ore", station: {key: "iron_ore", h: 3}},
-  smith: {wall: "stone_brick", roof: "basalt_brick", yard: "anvil", chimney: "smokestack", station: {key: "anvil"}}, papermaker: {roof: "thatch", yard: "crate", station: {key: "cauldron"}},
+  smith: {wall: "stone_brick", roof: "basalt_brick", yard: "anvil", chimney: "smokestack", station: {key: "stone_brick_slab"}}, papermaker: {roof: "thatch", yard: "crate", station: {key: "cauldron"}},
   scribe: {yard: "bookshelf", station: {key: "desk_oak"}}, pyrotechnist: {wall: "sandstone_brick", yard: "lantern_paper_red", station: {key: "cauldron"}}, builder: {yard: "scaffold", station: {key: "fletch_bench"}},
   trader: {yard: "crate", station: {key: "counter_oak"}}, guard: {kind: "tower", yard: "cobble"},
   musician: {yard: "bell"}, idle: {},
@@ -606,10 +608,11 @@ export function paintLot(put, town, lot, ground = null, laid) {
   if (kind === "ruin") { ruin(put, lot); return; }
   if (kind === "underway") { paintUnderway(put, town, lot, what, Number(stage ?? 0), laid); return; }
   if (kind === "workplace") { workshop(put, lot, pal, what); return; }
-  if (kind === "library") { paintBuilding(put, lot, {...pal, wall: "stone_brick", roof: "stone_brick", footing: null}, {height: LIBRARY_H, tallWindows: true, portico: true}); box(put, x0 + 1, G + 1, z0 + 1, x0 + 1, G + LIBRARY_H - 1, z1 - 1, idOf("bookshelf")); return; }
+  if (kind === "library") { paintBuilding(put, lot, {...pal, wall: "stone_brick", roof: CIVIC_ROOFS.library, footing: null},{height: LIBRARY_H, tallWindows: true, portico: true}); box(put, x0 + 1, G + 1, z0 + 1, x0 + 1, G + LIBRARY_H - 1, z1 - 1, idOf("bookshelf")); return; }
   if (kind === "venue") {
     const hall = what === "hall";
-    paintBuilding(put, lot, hall ? {...pal, wall: "stone_brick", footing: null} : pal, hall ? {height: HALL_H, bell: true, belfry: true, banners: true, venue: "hall", chimney: "smokestack"} : {sign: true, benches: true, chimney: "smokestack", hangingSign: true, height: TAVERN_H, veranda: true, venue: "tavern", chimneyRise: TAVERN_CHIMNEY_RISE});
+    const civic = pal.flat || !hall ? pal : {...pal, roof: CIVIC_ROOFS.hall}; // a flat desert roof stays the town's own slabs, and the tavern keeps the town's own roof
+    paintBuilding(put, lot, hall ? {...civic, wall: "stone_brick", footing: null} : civic,hall ? {height: HALL_H, bell: true, belfry: true, banners: true, venue: "hall", chimney: "smokestack"} : {sign: true, benches: true, chimney: "smokestack", hangingSign: true, height: TAVERN_H, veranda: true, venue: "tavern", chimneyRise: TAVERN_CHIMNEY_RISE});
     return;
   }
   throw new Error(`frontier paint: unknown lot kind "${lot.kind}"`);
@@ -705,6 +708,12 @@ export function paintTown(put, sign, town, ground, hits) {
   // the footpaths first: lots and the square paint over their margins. On the varied land a lane follows the ground (the square's own level inside the square).
   for (const lane of town.lanes ?? []) for (const [x, z] of laneCells(lane, lane.from, lane.to)) {
     if (!hits(x, z, x, z)) continue;
+    if (leveled && ground.waterAt(x, z)) { // a lane the layout had to run over water (a town hemmed in by it) is a plank walk at the water's level, on log piles every other cell, as a road crosses water (line 406)
+      const wy = ground.waterY(x, z), bed = ground.heightAt(x, z);
+      put(x, wy, z, idOf("oak_planks")); put(x, wy + 1, z, 0);
+      if ((x + z) % 2 === 0) for (let py = bed + 1; py < wy; py++) put(x, py, z, idOf("oak_log"));
+      continue;
+    }
     const y = !leveled ? G : inSquare(x, z) ? S : ground.heightAt(x, z);
     if (leveled) for (let up = 1; up <= TREE_ROOM; up++) put(x, y + up, z, 0); // the trees of the natural ground do not grow in a lane
     put(x, y, z, idOf("path"));

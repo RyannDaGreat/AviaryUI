@@ -9,6 +9,7 @@
  */
 import {SHORE_WOBBLE} from "./lakes.js";
 import {GROUND_Y} from "./paint.js";
+import {laneCells} from "./streets.js";
 
 /** Blocks between two neighbouring anglers on the shore (so rods and bodies do not overlap). */
 export const FISH_SPACING = 2.6;
@@ -16,7 +17,7 @@ export const FISH_SPACING = 2.6;
 export const CAST_REACH = 2.2;
 /** Blocks the bait patch lies inland of the shore line, and its width and depth in cells. */
 export const BAIT_INLAND = 4, BAIT_SIZE = 3;
-/** How many blocks further inland the bait patch may be moved to find flat dry ground (not approved by owner). */
+/** How many blocks further inland, and how many blocks to each side along the shore, the bait patch may be moved to find flat dry ground clear of lanes and lots (not approved by owner). */
 const BAIT_SEARCH = 8;
 /** Blocks of jetty built out over the water from the shore, and the blocks it is wide. */
 export const JETTY_LENGTH = 3;
@@ -93,16 +94,18 @@ export function fishSite(town, ground) {
   const first = rayShore(lake, facing, wet);
   if (!first && lake.level !== undefined) return null; // the ray toward the town missed the water of a natural shore: the caller tries another shore
   const inward = [Math.cos(facing), Math.sin(facing)]; // `inward` points from the lake toward the town
-  const patchAt = back => { // the patch's corner cell, `back` blocks inland of the shore, and its cells
-    const corner = [first.land[0] + inward[0] * back, first.land[1] + inward[1] * back].map(Math.floor), cells = [];
+  const patchAt = (back, side = 0) => { // the patch's corner cell, `back` blocks inland of the shore and `side` blocks along it, and its cells
+    const corner = [first.land[0] + inward[0] * back - inward[1] * side, first.land[1] + inward[1] * back + inward[0] * side].map(Math.floor), cells = [];
     for (let dz = 0; dz < BAIT_SIZE; dz++) for (let dx = 0; dx < BAIT_SIZE; dx++) cells.push([corner[0] + dx, corner[1] + dz]);
     return {centre: corner, cells};
   };
-  const flatDry = ({cells}) => cells.every(([x, z]) => !wet(x, z) && Math.abs(ground.heightAt(x, z) - level) <= flatness);
+  const lanes = new Set((town.lanes ?? []).flatMap(l => laneCells(l, l.from, l.to).map(([x, z]) => x + "," + z))), onLot = (x, z) => (town.lots ?? []).some(l => x >= l.x0 - 1 && x <= l.x1 + 1 && z >= l.z0 - 1 && z <= l.z1 + 1); // the town's footpaths and the lots with their margins: bait is not dug in them
+  const flatDry = ({cells}) => cells.every(([x, z]) => !wet(x, z) && !lanes.has(x + "," + z) && !onLot(x, z) && Math.abs(ground.heightAt(x, z) - level) <= flatness);
   let patch = patchAt(BAIT_INLAND);
-  for (let back = BAIT_INLAND + 1; !flatDry(patch) && back <= BAIT_INLAND + BAIT_SEARCH; back++) patch = patchAt(back); // a curved or hilly shore: move the patch inland until it is flat and dry
+  const sideways = [0, ...Array.from({length: BAIT_SEARCH}, (_, i) => [i + 1, -(i + 1)]).flat()]; // along the shore: 0, 1, -1, 2, -2 ...
+  for (const side of sideways) for (let back = BAIT_INLAND; !flatDry(patch) && back <= BAIT_INLAND + BAIT_SEARCH; back++) patch = patchAt(back, side); // a curved or hilly shore, or houses on it: move the patch inland, then along the shore, until it is flat, dry and clear
   if (!flatDry(patch) && lake.level !== undefined) return null; // natural ground may have no level plot at this shore: the caller tries another shore
-  if (!flatDry(patch)) throw new Error(`fishSite: no flat dry bait patch within ${BAIT_SEARCH} blocks inland of town ${town.id}'s shore`);
+  if (!flatDry(patch)) throw new Error(`fishSite: no flat dry bait patch within ${BAIT_SEARCH} blocks inland or along the shore of town ${town.id}'s shore`);
   const {centre, cells} = patch;
   // diggers stand on the patch's ring and face its middle cell
   const mid = [centre[0] + (BAIT_SIZE >> 1) + 0.5, centre[1] + (BAIT_SIZE >> 1) + 0.5], ring = [];

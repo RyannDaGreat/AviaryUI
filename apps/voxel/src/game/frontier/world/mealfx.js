@@ -12,6 +12,8 @@ import {DISH_MODELS} from "./goodsmodels.js";
 import {mealPose, biteBetween, SET_DOWN_AT, BITE_VOLUME} from "./meals/mealpose.js";
 import {sinkTo} from "../../occupations/poses.js";
 import {homeSite} from "./meals/homesite.js";
+import {packPose} from "./meals/packpose.js";
+import {PackFx} from "./packfx.js";
 
 /** Least light the dish is drawn with, so it is never black at night. */
 const MIN_LIGHT = 0.15;
@@ -22,13 +24,40 @@ const SET_VOLUME = 0.12;
 /** Parts that carry the arms: a carrying walk moves only these (the walk animation keeps the legs and body). */
 const ARM_PARTS = /^(arm|fore)[LR]$/;
 
+/** Parts whose meshes are not the torso's hem: the limbs and the head hang from the body node but do not hang below the hips when sitting. */
+const NOT_HEM = ["armL", "armR", "foreL", "foreR", "head", "hat", "legL", "legR", "shinL", "shinR"];
+const HEMS = new WeakMap();
+
+/**
+ * Query. Blocks the lowest point of the torso and its clothes (a long coat, an apron) hangs below the hip pivot, in the model's own units (0 or less), cached per model: when seated on the ground the coat's hem must
+ * not sink into it. Reads the parts' local offsets and boxes only (the torso is not rotated at the moment of reading).
+ * @param {Record<string, object>} P - model parts @returns {number}
+ * @example hemOf(model.parts) // -0.31 (a coat 0.31 below the hips); -0.1 for a bare torso
+ */
+export function hemOf(P) {
+  if (HEMS.has(P.body)) return HEMS.get(P.body);
+  const skip = new Set(NOT_HEM.map(n => P[n]).filter(Boolean)), low = (node, y) => {
+    let lowest = 0;
+    for (const o of node.children) {
+      if (skip.has(o)) continue;
+      const at = y + o.position.y * o.scale.y;
+      if (o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); lowest = Math.min(lowest, at + o.geometry.boundingBox.min.y * o.scale.y); }
+      lowest = Math.min(lowest, low(o, at));
+    }
+    return lowest;
+  }, hem = low(P.body, 0);
+  HEMS.set(P.body, hem);
+  return hem;
+}
+
 export class MealFx {
   /** Command. @param {object} g - the game (g.renderer.scene, g.sound) */
-  constructor(g) { this.g = g; this.group = null; this.items = new Map(); this.frame = 0; this.material = new THREE.MeshBasicMaterial({vertexColors: true}); this.last = new Map(); }
+  constructor(g) { this.g = g; this.group = null; this.items = new Map(); this.frame = 0; this.material = new THREE.MeshBasicMaterial({vertexColors: true}); this.last = new Map(); this.packs = new PackFx(g); }
 
-  /** Command. Once per frame before the residents are posed: hides the dishes of residents not drawn eating last frame. */
+  /** Command. Once per frame before the residents are posed: hides the dishes (and packs) of residents not drawn eating last frame. */
   next() {
     this.frame++;
+    this.packs.next();
     for (const item of this.items.values()) if (item.frame < this.frame - 1) item.node.visible = false;
   }
 
@@ -36,10 +65,15 @@ export class MealFx {
    * Query. The pure plan of a resident's meal for this frame, with the body's lift: what `placeAt` gave plus `frame` (mealPose result) and the lift of the seat.
    * @param {{mob: object}} e - Avatars entry @param {{x: number, z: number, dx: number, dz: number, actT: number, meal: object}} w - a place with a meal record (life.js) @returns {object} w with `lift` and `frame`
    */
-  frameOf(e, w) {
-    const m = e.mob, rig = m.model.rig, site = homeSite(w.meal.lot);
+  frameOf(e, w, floorY) {
+    const m = e.mob, rig = m.model.rig;
     if (!rig) throw new Error(`mealfx: the figure of ${e.person.name} has no rig (people/limbs.js rigOfParts)`);
-    const seat = site.seats[w.meal.seat], body = {x: w.x, z: w.z, yaw: Math.atan2(-w.dx, -w.dz), scale: m.model.group.scale.x};
+    const body = {x: w.x, z: w.z, yaw: Math.atan2(-w.dx, -w.dz), scale: m.model.group.scale.x};
+    if (w.meal.kind === "pack") { // the midday pack (meals/packpose.js): at the larder, on the ground at work, in the lap
+      const frame = packPose({...rig, hem: hemOf(m.model.parts)}, w.meal, w.actT ?? 0, w.meal.dur, body, w.meal.lot ? homeSite(w.meal.lot) : null);
+      return {...w, lift: frame.lift, frame: {...frame, floorY}};
+    }
+    const site = homeSite(w.meal.lot), seat = site.seats[w.meal.seat];
     const frame = mealPose(rig, w.meal, w.actT ?? 0, w.meal.dur, body, site, seat.top);
     return {...w, lift: frame.lift, frame};
   }
@@ -51,7 +85,8 @@ export class MealFx {
    */
   show(e, w, light, unpose) {
     const m = e.mob, P = m.model.parts, {frame} = w, key = e.person.id;
-    this.dish(key, w.meal.dish, frame.dish, light, m.yaw);
+    if (frame.pack) this.packs.draw(key, {kind: w.meal.packKind, dish: w.meal.dish}, {...frame.pack, at: [frame.pack.at[0], frame.pack.at[1] + frame.floorY, frame.pack.at[2]]}, light, m.yaw);
+    else this.dish(key, w.meal.dish, frame.dish, light, m.yaw);
     this.sound(e, w);
     if (!frame.fig) return false;
     if (m.posedAct && m.posedAct !== "meal") unpose(m);
@@ -84,9 +119,9 @@ export class MealFx {
     this.last.set(key, {phase: meal.phase, t});
     if (!was || was.phase !== meal.phase || t < was.t) return; // first frame of a step: no sound is due yet
     if (meal.phase === "eat" && biteBetween(was.t, t, meal.bites)) this.g.sound("eat_soft", m.body.x, m.body.y + 1, m.body.z, {volume: BITE_VOLUME});
-    if (meal.phase === "set_down" && was.t < SET_DOWN_AT && t >= SET_DOWN_AT) this.g.sound("cup_set_down", m.body.x, m.body.y + 1, m.body.z, {volume: SET_VOLUME});
+    if ((meal.phase === "set_down" || (meal.kind === "pack" && /^(set|put)_pack/.test(meal.phase))) && was.t < SET_DOWN_AT && t >= SET_DOWN_AT) this.g.sound("cup_set_down", m.body.x, m.body.y + 1, m.body.z, {volume: SET_VOLUME});
   }
 
   /** Command. Removes everything (leaving the world). */
-  dispose() { if (this.group) { this.g.renderer.scene.remove(this.group); this.group.clear(); this.group = null; } this.items.clear(); this.last.clear(); }
+  dispose() { this.packs.dispose(); if (this.group) { this.g.renderer.scene.remove(this.group); this.group.clear(); this.group = null; } this.items.clear(); this.last.clear(); }
 }

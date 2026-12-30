@@ -21,7 +21,7 @@ export const BITE = {grab: 0.35, mouth: 0.7};
 /** Volume of every bite of a resident (the table meal and the bite from the hand: one number so the town is as quiet as the owner asked). Not approved by owner. */
 export const BITE_VOLUME = 0.4;
 /** Seconds the hand takes from the dish to the counter on a take, and the hand's release / retreat times for a put (take close, lift; put open, retreat). */
-const TAKE = {close: 0.8, lift: 0.6}, PUT = {open: 0.9, retreat: 0.5};
+export const TAKE = {close: 0.8, lift: 0.6}, PUT = {open: 0.9, retreat: 0.5};
 /** Seconds into the set-down at which the dish touches the table (the hand lets go): the sound of it. */
 export const SET_DOWN_AT = PUT.open;
 /** Share of the sit-down spent rising onto the seat before sliding in (script.js sit_down moves from 0.35 on). */
@@ -62,7 +62,7 @@ export function biteBetween(t0, t1, bites) {
 }
 
 /** Pure function. The hand's point during a bite at `k` (0..1 of the bite): from the food up to the mouth and holding there. @param {number[]} food @param {number[]} mouth @param {number} k @returns {number[]} */
-const bitePoint = (food, mouth, k) => (k < BITE.grab ? mix(mouth, food, ease01(k / BITE.grab)) : k < BITE.mouth ? mix(food, mouth, ease01((k - BITE.grab) / (BITE.mouth - BITE.grab))) : mouth);
+export const bitePoint = (food, mouth, k) => (k < BITE.grab ? mix(mouth, food, ease01(k / BITE.grab)) : k < BITE.mouth ? mix(food, mouth, ease01((k - BITE.grab) / (BITE.mouth - BITE.grab))) : mouth);
 
 /**
  * Pure function. The pose of the figure and where the dish is for one moment of a meal.

@@ -45,7 +45,7 @@ check(tripsToStart({total: 10, placed: 2, inFlight: 0, shareAhead: 0.5, free: 2}
 check(standNear(() => true, x => x !== 3, [3.5, 2.5], 3)?.join() === "2.5,2.5" && standNear(() => false, () => true, [0, 0], 3) === null, "standNear: nearest standable cell, null when none");
 
 // the Mender against a fake runtime: a forced hole, a witness who sees it, the tell, the command
-const LOT = {kind: "house", x0: 100, z0: 100, x1: 106, z1: 106, face: "s"}, TOWN = {id: 0, biome: "plains", lots: [LOT], stock: {}, wall: null};
+const LOT = {kind: "house", x0: 100, z0: 100, x1: 106, z1: 106, face: "s"}, TOWN = {id: 0, biome: "plains", lots: [LOT], stock: {}, wall: null, square: [94, 94, 98, 98]}; // square: every plan town has one (paint.js standLevel reads it)
 const model = modelOf(TOWN, LOT, "house"), cell = model.blocks.find(b => b[3] !== 0);
 const listeners = [], sent = [], notes = new Map(), building = {id: 7, kind: "house", job: null, damage: 0};
 const person = {id: 11, name: "Edda Carter", job: "farmer", age: 30};

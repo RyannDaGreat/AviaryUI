@@ -59,12 +59,17 @@ export const pctOf = kind => (kind.startsWith("underway:") ? Number(kind.split("
  * Pure function. The sim's building id of each lot of a town, by lot kind order: the k-th house lot is the k-th house the sim lists, the k-th workshop of a trade the k-th of that trade, the venue the
  * listed building of its name, and a library's two plots are `<id>` and `<id>+`. Ruins, sites and plots have no id (null).
  *
- * @param {string[]} kinds - lotKinds result @param {Array<{id: number, kind: string, job?: string|null}>} list - TOWN.buildings.list
+ * @param {string[]} kinds - lotKinds result @param {Array<{id: number, kind: string, job?: string|null}>} list - TOWN.buildings.list (undefined: the sim lists none)
  * @returns {Array<string|null>}
  * @example lotIds(["house", "house", "workplace:smith", "ruin:smith", "plot"], [{id: 4, kind: "house"}, {id: 9, kind: "workplace", job: "smith"}, {id: 5, kind: "house"}]) // ["4", "5", "9", null, null]
  * @example lotIds(["library", "library"], [{id: 7, kind: "library"}]) // ["7", "7+"]
+ * @example lotIds(["house", "house", "plot"], undefined) // ["house:#0", "house:#1", null] (no list: numbered by order)
  */
 export function lotIds(kinds, list) {
+  if (list === undefined) { // the sim (v3, v6) lists no buildings: the k-th lot of a kind is called "<kind>#k", so a plan after a plan finds each building in the parcel it had (a house that burns takes the last number: its parcel then goes to the ruin)
+    const count = new Map();
+    return kinds.map(kind => { const [what, name = ""] = kind.split(":"); if (what !== "house" && what !== "workplace" && what !== "venue" && what !== "library") return null; const key = what + ":" + name, k = count.get(key) ?? 0; count.set(key, k + 1); return `${key}#${k}`; });
+  }
   const used = new Map();
   return kinds.map(kind => {
     const [what, name] = kind.split(":");
