@@ -25,7 +25,27 @@ export const SKY = {
   hop: [110, 420], cone: 1.1, hops: [3, 9], pickFrom: 3,
   bulge: [-25, 70], lift: [40, 80], crazy: [120, 240], crazyShare: 0.3,
   stationRadius: 11, over: 14, tunnel: 9, tunnelThick: 13, ground: 8, built: 70, reach: 8, fall: 3, loopDrop: 40, ds: 4, smoothing: 8, arch: 0.4, clear: 3,
+  tunnelShare: 0.5, // chance that an island with rock enough is bored through
 };
+/**
+ * How much a sky coaster of a world of ERA_VARIETY draws its character from the seed (all ranges not approved by owner; the ride check rejects a course that cannot be ridden, so a range
+ * needs no safety margin): `bulgeScale`, `liftScale`: factors of SKY.bulge and SKY.lift (flat legs to towering ones); `crazyShare`: share of courses with crazy legs (0 to mostly);
+ * `loopDrop`: drop (blocks) after which a loop sits at the foot (low: many loops); `tunnelShare`: chance an island is bored through.
+ */
+export const SKY_VARIATION = {bulgeScale: [0.5, 1.8], liftScale: [0.7, 1.5], crazyShare: [0, 0.7], loopDrop: [25, 70], tunnelShare: [0.15, 0.9]};
+
+/**
+ * Near-pure function (advances the random stream). SKY with its character drawn from a random stream (the seed), within SKY_VARIATION.
+ *
+ * @param {() => number} rnd
+ * @returns {object} a copy of SKY
+ * @example varySky(() => 0).crazyShare // 0
+ * @example varySky(() => 0).bulge // [-12.5, 35] (the lowest scale of the arches)
+ */
+export function varySky(rnd) {
+  const V = SKY_VARIATION, pick = ([lo, hi]) => lo + (hi - lo) * rnd(), bulge = pick(V.bulgeScale), lift = pick(V.liftScale);
+  return {...SKY, bulge: SKY.bulge.map(b => b * bulge), lift: SKY.lift.map(b => b * lift), crazyShare: pick(V.crazyShare), loopDrop: pick(V.loopDrop), tunnelShare: pick(V.tunnelShare)};
+}
 /** Blocks behind an island's middle where the first station starts (the station is 12 long, so it ends 6 past the middle), and the straight lead (blocks) kept at each end. */
 const START_BACK = STATION / 2, LEAD = 3 * STEP;
 /** The path ends this far before the last island's middle: the finish (FINISH_RUN of run-out, then the 14 block station) ends at the middle. */
@@ -142,13 +162,13 @@ export function heightsAlong(n, at, level, bulge) {
  * @returns {number[]} sample indexes
  * @example loopSteps([0, 0, 0, 0, 60, 30, 0, 10, 20, 40, 60, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80], 16) // [6]
  */
-export function loopSteps(y, ds = STEP) {
+export function loopSteps(y, ds = STEP, loopDrop = SKY.loopDrop) {
   const k = Math.max(1, Math.round(STEP / ds)), steps = [];
   for (let i = 0; i < y.length; i += k) steps.push(y[i]);
   const out = [];
   for (let i = LEVEL_STEPS + 2; i < steps.length - RUN_OUT - 2; i++) {
     if (!(steps[i] <= steps[i - 1] && steps[i] < steps[i + 1]) || (out.length && i - out.at(-1) < LOOP_GAP)) continue;
-    if (Math.max(...steps.slice(Math.max(0, i - 8), i)) - steps[i] >= SKY.loopDrop) out.push(i);
+    if (Math.max(...steps.slice(Math.max(0, i - 8), i)) - steps[i] >= loopDrop) out.push(i);
   }
   return out.map(i => i * k);
 }
@@ -177,25 +197,25 @@ export function finishHeights(raw, floor, start, end, ds) {
  * over the ground and over structures.
  *
  * @param {object} gen - terrain (surfaceY, islandAt) @param {object[]} chain - islands from pickChain (at least two) @param {object[]} islands - every island nearby
- * @param {() => number} rnd @param {(x: number, z: number) => number} blocked - 0..1, 1 where a structure stands
+ * @param {() => number} rnd @param {(x: number, z: number) => number} blocked - 0..1, 1 where a structure stands @param {object} [sky] - SKY, or varySky(rnd) in a world of ERA_VARIETY
  * @returns {{xz: number[][], ds: number, y: number[], loops: number[], tunnels: number[], exempt: Set<number>}} tunnels: indexes in the chain of the islands that are bored through; loops: sample indexes; exempt: ids of the islands the rails may meet (stations, bored)
  */
-export function skyCourse(gen, chain, islands, rnd, blocked) {
+export function skyCourse(gen, chain, islands, rnd, blocked, sky = SKY) {
   const {pts, node} = controlPoints(chain), {xz, at, ds} = resample(pts), n = xz.length;
   const dir = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
   const stripTop = (x, z, u) => Math.max(...[0, 3, 6, 9, 12].map(a => gen.islandAt(Math.round(x + u[0] * a), Math.round(z + u[1] * a))?.top ?? -Infinity)); // the highest rock under a station
   const u0 = dir(xz[0], xz[1]), u1 = dir(xz.at(-2), xz.at(-1)), endAt = xz.at(-1);
   const startTop = stripTop(xz[0][0], xz[0][1], u0), endTop = stripTop(endAt[0] + u1[0] * (FINISH_RUN + 1), endAt[1] + u1[1] * (FINISH_RUN + 1), u1);
-  const crazy = rnd() < SKY.crazyShare, tunnels = [];
+  const crazy = rnd() < sky.crazyShare, tunnels = [];
   const level = chain.map((isl, j) => {
     if (j === 0) return startTop + 1 + STATION_RISE;
     if (j === chain.length - 1) return endTop + 1 + STATION_RISE;
-    if (isl.thick >= SKY.tunnelThick && rnd() < 0.5) { tunnels.push(j); return isl.top - SKY.tunnel; }
+    if (isl.thick >= SKY.tunnelThick && rnd() < sky.tunnelShare) { tunnels.push(j); return isl.top - SKY.tunnel; }
     return isl.top + 1 + SKY.over;
   });
   const pick = ([lo, hi]) => lo + (hi - lo) * rnd(), last = chain.length - 2;
   const bulge = Array.from({length: chain.length - 1}, (_, k) => {
-    const wanted = k === 0 ? pick(SKY.lift) : crazy && rnd() < 0.5 ? pick(SKY.crazy) : pick(SKY.bulge), room = SKY.arch * (at[node[k + 1]] - at[node[k]]) * ds;
+    const wanted = k === 0 ? pick(sky.lift) : crazy && rnd() < 0.5 ? pick(SKY.crazy) : pick(sky.bulge), room = SKY.arch * (at[node[k + 1]] - at[node[k]]) * ds;
     return Math.max(-room, Math.min(k === last ? 0 : wanted, room)); // the last leg only descends: the final approach must be gentle
   });
   const exempt = new Set([chain[0].id, chain.at(-1).id, ...tunnels.map(j => chain[j].id)]); // the stations' islands and the bored ones need no room over them
@@ -205,7 +225,7 @@ export function skyCourse(gen, chain, islands, rnd, blocked) {
     return f;
   });
   const y = finishHeights(heightsAlong(n, node.map(k => at[k]), level, bulge), floor, level[0], level.at(-1), ds);
-  return {xz, ds, y, loops: loopSteps(y, ds), tunnels, exempt};
+  return {xz, ds, y, loops: loopSteps(y, ds, sky.loopDrop), tunnels, exempt};
 }
 
 /**

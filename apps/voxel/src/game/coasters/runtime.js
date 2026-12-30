@@ -15,6 +15,11 @@ import {ReturnGates, CLOSE_RANGE} from "./returns_runtime.js";
 
 /** A segment's rails load when the player is this close to it (blocks, along the ground; a cart at top speed covers about 50 blocks a second, and a segment is 64), and go when further than UNLOAD (more, so they do not flicker). */
 export const LOAD = 280, UNLOAD = 360;
+/** A rider's rails load this many seconds of ride ahead at least (so a cart's next segment exists before it arrives, however fast it goes: at the top speed of 52 blocks a second, 6 s is 312 blocks, more than LOAD), and go UNLOAD - LOAD blocks beyond. Not approved by owner. */
+const LOAD_SECONDS = 6;
+
+/** Pure function. The distance (blocks) within which a segment's rails load for a viewer going `speed` blocks per second. @example loadReach(0) // 280 @example loadReach(52) // 312 */
+export const loadReach = speed => Math.max(LOAD, speed * LOAD_SECONDS);
 /** A player this near the first station (blocks) may be about to board: the land along the whole course is loaded and kept from then on (World.setCorridor), so the ride can leave quickly and never stops for land. It is let go again when the player is this far from the station, twice as far, and not riding. */
 export const PREPARE = 250;
 /** Seconds between looks at the segments, and the most segments loaded in one look (a load builds a Track and a mesh). */
@@ -52,15 +57,16 @@ export class GreatCoasters {
   }
 
   /** Command. Loads the segments that came near and lets go of those that went far. */
-  scan(x, z) {
+  scan(x, z, speed = 0) {
     let budget = LOADS_PER_SCAN;
-    for (const plan of this.nearPlans(x, z, LOAD)) {
+    const reach = loadReach(speed), keep = reach + UNLOAD - LOAD;
+    for (const plan of this.nearPlans(x, z, reach)) {
       for (const [k, part] of plan.parts.entries()) {
         const key = `${plan.coaster.id}#${k}`;
-        if (!this.loaded.has(key) && budget > 0 && distanceToRect(part.rect, x, z) <= LOAD) { this.load(plan, k, key); budget--; }
+        if (!this.loaded.has(key) && budget > 0 && distanceToRect(part.rect, x, z) <= reach) { this.load(plan, k, key); budget--; }
       }
     }
-    for (const [key, seg] of this.loaded) if (distanceToRect(seg.plan.parts[seg.k].rect, x, z) > UNLOAD) this.unload(key);
+    for (const [key, seg] of this.loaded) if (distanceToRect(seg.plan.parts[seg.k].rect, x, z) > keep) this.unload(key);
     this.prepare(x, z);
     this.returns.tend(this.nearPlans(x, z, CLOSE_RANGE));
   }
@@ -104,7 +110,7 @@ export class GreatCoasters {
     this.scanT -= dt;
     if (this.scanT > 0) return;
     this.scanT = SCAN_PERIOD;
-    this.scan(p.x, p.z);
+    this.scan(p.x, p.z, Math.abs(this.g.rails.ride?.cart.v ?? 0));
   }
 
   /** Command. Shades the rails by the light of the day. Call once per frame. */

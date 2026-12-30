@@ -7,6 +7,9 @@
 import {PHYS} from "./cart.js";
 import {ROUTE_STEP, brakingSpeed} from "../world/lookahead.js";
 
+/** Seconds of ride (at the cart's current speed) whose land is asked for ahead of a moving cart, before every other job of the world (World.setAhead, tier 0). Not approved by owner: 8 s is 400 blocks at the top speed of 52. */
+export const AHEAD_SECONDS = 8;
+
 /**
  * Command (tells the world its route ahead). Streams the land along a cart's route and returns the most speed the loaded land allows.
  *
@@ -19,19 +22,43 @@ import {ROUTE_STEP, brakingSpeed} from "../world/lookahead.js";
  * @param {import("./cart.js").Cart} cart
  * @param {import("./net.js").RailNet} net
  * @param {-1|0|1} wish - junction choice
- * @returns {number | undefined} the cap for `intent.cap` (Cart.step), or undefined when the whole route ahead is loaded
+ * @param {boolean} [slow] - the setting "Slow rides while the world loads" (settings.slowRides): true, a moving cart is braked toward the land that is loaded; false (the setting's default), a moving cart is never held back: the land ahead is loaded for AHEAD_SECONDS of ride at least and the cart keeps its physical speed. A cart waiting in a station is held until the first stretch is there either way (it has not started yet).
+ * @returns {number | undefined} the cap for `intent.cap` (Cart.step), or undefined when the whole route ahead is loaded (or `slow` is false and the cart is moving)
  */
-export function streamAhead(world, cart, net, wish) {
+export function streamAhead(world, cart, net, wish, slow = true) {
   const waiting = !!cart.station, speed = waiting ? cartTopSpeed(cart) : Math.abs(cart.v), stop = speed * speed / (2 * PHYS.brake);
   const estimate = world.lookAheadFor(speed, PHYS.gravity); // the speed can grow by gravity on a drop while the land loads; a cart waiting in a station is looked ahead for as if at its top speed
-  const points = cart.routeAhead(net, wish, Math.max(estimate?.blocks ?? 0, stop), ROUTE_STEP);
+  const seconds = waiting ? 0 : speed * AHEAD_SECONDS; // a moving cart: the land of its next AHEAD_SECONDS is asked for with priority, whatever the workers' measured times say
+  const points = cart.routeAhead(net, wish, Math.max(estimate?.blocks ?? 0, stop, seconds), ROUTE_STEP);
   world.setAhead(points);
+  if (!slow && !waiting) return undefined;
   const unready = world.routeReadyUntil(points);
   if (waiting) {
     const gate = corridorGate(world, cart, speed);
-    return Number.isFinite(unready) || gate && !gate.safe ? 0 : undefined; // boarding: the cart leaves once the route it could cover while the land loads is there, and the whole corridor will be loaded before it could get to the end
+    const routeLate = Number.isFinite(unready) && !(!slow && gate); // setting off and a corridor: the corridor gate alone decides; the first stretch not drawn yet does not hold the cart (it held a rider in the Emberdeep hall for minutes, the stretch never showed)
+    return routeLate || gate && !gate.safe ? 0 : undefined; // boarding: the cart leaves once the route it could cover while the land loads is there, and the whole corridor will be loaded before it could get to the end
   }
   return Number.isFinite(unready) ? brakingSpeed(unready, PHYS.brake) : undefined;
+}
+
+/** Blocks of track the walk of railAhead may cross: only a guard against a ring of zero-length tracks (every real piece is far longer), so the walk always ends. */
+const RAIL_WALK_GUARD = 10000;
+
+/**
+ * Query. Blocks of loaded track ahead of the cart, following the way it goes (`wish` at junctions), counted up to `reach`: the walk stops at `reach` (returned as it is, or more) or at the
+ * end of the loaded rails (a dead end, or a piece not loaded yet).
+ *
+ * @param {import("./cart.js").Cart} cart @param {import("./net.js").RailNet} net @param {-1|0|1} wish @param {number} reach
+ * @returns {number} blocks, at most one track past `reach`
+ */
+export function railAhead(cart, net, wish, reach) {
+  let tr = cart.track, end = cart.v < 0 ? 0 : 1, d = end === 1 ? tr.length - cart.s : cart.s;
+  for (let k = 0; d < reach && k < RAIL_WALK_GUARD; k++) {
+    const next = net.exits(tr, end, wish);
+    if (!next) return d;
+    tr = next.track; end = 1 - next.end; d += tr.length;
+  }
+  return d;
 }
 
 /** Query. The most speed a cart can have on its track (the cap Cart.substep applies). */

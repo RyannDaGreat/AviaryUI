@@ -110,7 +110,7 @@ const kindAt = (terrain, x, y, z) => y >= 0 ? (y > terrain.surfaceY(x, z) + SKY_
  * such a place, the share of the columns within the view distance that are meshed (view completeness), the jobs the workers did, all by kind of place.
  * @returns {Array<{ridden: number, seconds: number, jobs: object, kinds: object, held: number, slowed: number, top: number, worstLag: number}>} one per ride
  */
-async function simulate({request, lookAheadOn, maxSeconds, workers, rides}) {
+async function simulate({request, lookAheadOn, maxSeconds, workers, rides, slow = true}) {
   clock.now = 0; pending.length = 0;
   const world = new World({seed: UNIVERSE_SEED, era: ERA_HELL, extras: [request], workers});
   const plan = forcedPlan(world.terrain, request), {course, ranges} = plan.coaster;
@@ -121,16 +121,16 @@ async function simulate({request, lookAheadOn, maxSeconds, workers, rides}) {
   const before = tracks.map((_, k) => tracks.slice(0, k).reduce((sum, t) => sum + t.length, 0));
   const out = [];
   for (let ride = 0; ride < rides; ride++) {
-    const cart = startCart(tracks, FROM);
-    const eye = () => [cart.frame.p[0] + cart.frame.u[0] * EYE, cart.frame.p[1] + cart.frame.u[1] * EYE, cart.frame.p[2] + cart.frame.u[2] * EYE];
+    const cart = startCart(tracks, FROM), predicted = predictTrace(tracks, before, endStation);
+    const eye =() => [cart.frame.p[0] + cart.frame.u[0] * EYE, cart.frame.p[1] + cart.frame.u[1] * EYE, cart.frame.p[2] + cart.frame.u[2] * EYE];
     const tick = () => { clock.now += DT; deliverDue(); world.update(...eye()); };
     if (lookAheadOn) world.setCorridor(plan.coaster.id, courseRoute(course)); // the player came near the station (coasters/runtime.js prepare): the corridor of the whole course is kept from now on
     for (let i = 0; i < 100000 && !world.shownAt(...cart.frame.p.map(Math.floor)); i++) tick(); // the loading screen: the place round the start station
-    const jobs0 = {...world.stats}, seen = new Set(), kinds = {}, stats = {held: 0, prepared: 0, slowed: 0, top: 0, worstLag: 0, first: null};
+    const jobs0 = {...world.stats}, seen = new Set(), kinds = {}, stats = {held: 0, prepared: 0, slowed: 0, top: 0, worstLag: 0, first: null, trace: [], departed: null};
     const start = clock.now;
     let ridden = 0, lag = 0;
     while (clock.now - start < maxSeconds) {
-      const cap = lookAheadOn ? streamAhead(world, cart, net, 0) : undefined;
+      const cap = lookAheadOn ? streamAhead(world, cart, net, 0, slow) : undefined;
       const speedBefore = Math.abs(cart.v);
       cart.step(DT, net, {go: true, cap});
       if (cart.derailed) throw new Error(`the cart derailed at ${(clock.now - start).toFixed(1)} s: ${cart.events.find(e => e.type === "derail")?.why}`);
@@ -147,14 +147,28 @@ async function simulate({request, lookAheadOn, maxSeconds, workers, rides}) {
       k.completeSum += meshed / within; k.completeMin = Math.min(k.completeMin, meshed / within);
       const waiting = cart.station && cap !== undefined && cap < 3.5; // the cart is held for land
       if (waiting && ridden < LEAVING) stats.prepared++; else if (waiting) stats.held++; else if (cap !== undefined && speedBefore > cap) stats.slowed++; // before leaving: the preparing of the ride; after: a stop in the ride for land (a hold) or a slowing of the cart
-      stats.top = Math.max(stats.top, Math.abs(cart.v));
+      stats.top = Math.max(stats.top, Math.abs(cart.v)); if (!cart.station && stats.departed === null) stats.departed = clock.now; if (stats.departed !== null) stats.trace.push(Math.abs(cart.v)); // the speed at every tick from the departure on
       ridden = before[tracks.indexOf(cart.track)] + cart.s;
       if (cart.station && ridden >= endStation.from) break;
     }
-    out.push({...stats, ridden, seconds: clock.now - start, kinds, jobs: {gen: world.stats.genJobs - jobs0.genJobs, deep: world.stats.deepJobs - jobs0.deepJobs, mesh: world.stats.meshJobs - jobs0.meshJobs}, jobMs: {...world.jobMs}, memory: world.memory()});
+    out.push({...stats, predicted, ridden, seconds: clock.now - start, kinds, jobs: {gen: world.stats.genJobs - jobs0.genJobs, deep: world.stats.deepJobs - jobs0.deepJobs, mesh: world.stats.meshJobs - jobs0.meshJobs}, jobMs: {...world.jobMs}, memory: world.memory()});
   }
   for (const w of world.pool) w.unwatch?.();
   return out;
+}
+
+/**
+ * Command (steps its own cart). The speed (blocks per second, absolute) at every DT tick of a ride on the same tracks with no loading at all: the physics' own prediction of the ride, from the tick the cart leaves the station to the end station.
+ * @returns {number[]}
+ */
+function predictTrace(tracks, before, endStation) {
+  const cart = startCart(tracks, FROM), net = new RailNet({getBlock: () => 0}, () => undefined), trace = [];
+  tracks.forEach((t, k) => { net.addSpline(t); if (k) net.connect(tracks[k - 1], 1, t, 0); });
+  for (let i = 0; i < 1e6; i++) {
+    cart.step(DT, net, {go: true});
+    if (!cart.station) trace.push(Math.abs(cart.v)); else if (trace.length && before[tracks.indexOf(cart.track)] + cart.s >= endStation.from) break;
+  }
+  return trace;
 }
 
 /** Command. The cart of a ride: held in the start station, or (from > 0) already rolling at the speed of the coaster's chain lift, `from` blocks into the route (to ride a stretch of it alone). */
@@ -188,7 +202,19 @@ if (old) report("round the eye only (before)", old);
 const next = await simulate({request, lookAheadOn: true, maxSeconds: SECONDS, workers: WORKERS, rides: RIDES});
 report("route ahead first    (after) ", next);
 check("the corridor: no stop and no slowing of the cart in either ride", next.every(r => r.held === 0 && r.slowed === 0), next.map(r => `held ${(r.held / 30).toFixed(1)} s, slowed ${(r.slowed / 30).toFixed(1)} s`).join("; "));
-const late = rides => rides.reduce((n, r) => n + Object.values(r.kinds).reduce((m, k) => m + k.late, 0), 0);
+/* ---- the setting "Slow rides while the world loads" OFF (the default): the ride keeps the speed the physics gives it ---- */
+const SPEED_TOLERANCE = 0.01, DURATION_TOLERANCE_S = 0.1; // blocks per second at any tick; seconds over the whole ride (the same physics on the same tracks: only a rounding error may differ)
+const fast = await simulate({request, lookAheadOn: true, maxSeconds: SECONDS, workers: WORKERS, rides: RIDES, slow: false});
+report("route ahead, no slowing (setting off)", fast);
+fast.forEach((r, i) => {
+  const n = Math.min(r.trace.length, r.predicted.length), dip = Math.max(...r.trace.slice(0, n).map((v, k) => Math.abs(v - r.predicted[k])));
+  check(`setting off, ride ${i + 1}: the speed follows the physics at every tick (largest difference from the prediction)`, dip <= SPEED_TOLERANCE, `${dip.toFixed(3)} b/s over ${n} ticks`);
+  check(`setting off, ride ${i + 1}: the ride lasts as long as predicted`, Math.abs(r.trace.length - r.predicted.length) / 30 <= DURATION_TOLERANCE_S, `${(r.trace.length / 30).toFixed(1)} s against ${(r.predicted.length / 30).toFixed(1)} s predicted`);
+  check(`setting off, ride ${i + 1}: no hold and no slowing after the departure`, r.held === 0 && r.slowed === 0);
+  const lateCols = Object.values(r.kinds).reduce((m, k) => m + k.late, 0), lateTicks = Object.values(r.kinds).reduce((m, k) => m + k.lateTicks, 0);
+  check(`setting off, ride ${i + 1}: the land is there before the cart arrives (columns entered whose place was not shown)`, lateCols === 0, `${lateCols} columns, ${lateTicks} ticks at an unshown place`);
+});
+const late = rides =>rides.reduce((n, r) => n + Object.values(r.kinds).reduce((m, k) => m + k.late, 0), 0);
 if (old) check("the old streaming does not keep up (the owner's report R272)", late(old) > 0, `${late(old)} columns late`);
 if (old) check("the route ahead: at least ten times fewer columns entered before their place is shown", late(next) * LATE_FACTOR <= late(old), `${late(old)} -> ${late(next)} columns late`);
 if (old) check("the route ahead: the longest stretch at a place not shown is short", Math.max(...next.map(r => r.worstLag)) < MAX_LAG_SECONDS, `${Math.max(...old.map(r => r.worstLag)).toFixed(1)} s -> ${Math.max(...next.map(r => r.worstLag)).toFixed(1)} s`);

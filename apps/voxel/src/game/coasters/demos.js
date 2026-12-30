@@ -57,7 +57,7 @@ export const COASTER_STARTS = {
   wild: {x: -1422.109, y: 45, z: 3611.405, yaw: 2.832, pitch: START_PITCH},
   hyper: {x: -600.914, y: 101, z: 601.914, yaw: 2.356, pitch: START_PITCH},
   extreme: {x: -1000.914, y: 42, z: -398.086, yaw: 2.356, pitch: START_PITCH},
-  sky: {x: 1701.357, y: 111, z: -5982.459, yaw: 2.546, pitch: START_PITCH},
+  sky: {x: 713.541, y: 175, z: -5148.809, yaw: -1.398, pitch: START_PITCH},
   wooden: {x: -748.086, y: 60, z: -748.087, yaw: -2.356, pitch: START_PITCH},
   inverted: {x: -997.5, y: 56, z: 1750.5, yaw: -1.571, pitch: START_PITCH},
   launch: {x: 502.5, y: 56, z: 750.5, yaw: -1.571, pitch: START_PITCH},
@@ -128,6 +128,6 @@ export const COASTER_DEMOS = [
   }),
   coasterDemo("sky", {
     id: "sky_coaster", name: "Sky Island Coaster", icon: "mdi:island",
-    blurb: "A coaster nearly 1900 blocks long from one floating island to the next, high over the land, through tunnels bored in the islands (lined with brick and lit) and over the gaps between them. You start on the station of the first island, looking at the rails: right click to get in.",
+    blurb: "A coaster about 1100 blocks long from one floating island to the next, high over the land, through tunnels bored in the islands (lined with brick and lit) and over the gaps between them. You start on the station of the first island, looking at the rails: right click to get in.",
   }),
 ];

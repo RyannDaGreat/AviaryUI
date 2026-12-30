@@ -74,8 +74,10 @@ export const ERA_FESTIVE_TIDY = 24;
 export const ERA_SPIRAL = 25;
 /** The era of Tokyo: a rare dense neon district beside every Kyoto, with a scramble crossing and its crowd, towers with signs and big screens, a konbini, vending machines, a rail viaduct with a station and trains, a lantern alley, a small shrine between two towers and a red-and-white lattice tower (tokyo/); older worlds have none, and nothing else changes. The ground is the era 25 ground. */
 export const ERA_TOKYO = 26;
+/** The era of coaster variety: the hell coasters of a world are no longer one design. Each is a design drawn from the world seed and its cell (coasters/spiral.js designOf: how many turns the sky helix takes, the lift, the low run, the helices in the rock, the loops and corkscrews over the lava, the way back up), more cells have one (plan.js HELL_SHARE_VARIETY), and each is ridden by the cart physics before it is built (coasters/ridecheck.js). Older worlds keep their coasters, and so do the demo coasters. */
+export const ERA_VARIETY = 27;
 /** The era a new world gets. */
-export const CURRENT_ERA = ERA_TOKYO;
+export const CURRENT_ERA = ERA_VARIETY;
 
 /**
  * Pure function. The era of a world file or game spec: its `era`, or ERA_OLD when it has none.

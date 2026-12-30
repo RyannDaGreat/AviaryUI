@@ -17,7 +17,11 @@ import {opposite} from "./pieces.js";
 import {cageStep} from "./cage.js";
 import {aimBoard, clickMessage, promptText, waitingStation} from "./boarding.js";
 import {RideAudio} from "./ridesound.js";
-import {streamAhead, stopStreaming} from "./stream.js";
+import {streamAhead, stopStreaming, railAhead} from "./stream.js";
+import {limitCatchUp, RAIL_MARGIN} from "./pace.js";
+
+/** The most speed (blocks per second) a cart on a coaster can reach: the spline cap plus a booster's push (cart.js PHYS). The catch-up is worked out for it. */
+const FASTEST = PHYS.maxSpline + PHYS.boost;
 
 /** How far (blocks) a rail block may be to hop in (a coaster's reach is rails/boarding.js BOARD). */
 const BOARD_REACH = 5;
@@ -283,11 +287,13 @@ export class Rails {
     r.wish = side || turned;
     const f = cart.frame, forwardKey = input.isDown("forward") ? 1 : 0;
     const facing = lookAlong(r.look.yaw, r.frame.t, f.t); // which end of the track the view looks toward (turning round turns the push round)
-    const cap = carried ? undefined : streamAhead(this.g.world, cart, this.net, r.wish);
+    const slow = !!this.g.settings.slowRides, cap = carried ? undefined : streamAhead(this.g.world, cart, this.net, r.wish, slow);
+    let extra = this.g.rideExtra ?? 0; this.g.rideExtra = 0; // real time a long frame left over (game.js runFrame): the cart takes it in this first step, so the ride keeps pace with the clock
+    if (extra > 0) extra = limitCatchUp(extra, dt, railAhead(cart, this.net, r.wish, FASTEST * (dt + extra) + RAIL_MARGIN), FASTEST); // not past the rails that are loaded (the cart would hit the end and derail)
     const waiting = cap === 0 && !!cart.station, status = waiting ? this.g.world.corridorLast : null, percent = status ? Math.floor(100 * status.fraction / PREPARE_PERCENT_STEP) * PREPARE_PERCENT_STEP : 0;
-    if (waiting && (!r.preparing || percent !== r.percent)) this.g.say(status ? `Preparing the ride: ${percent}% of the land loaded` : "Preparing the ride: loading the land ahead"); // said when the wait starts and as it passes each step
+    if (waiting && (!r.preparing || percent !== r.percent)) this.g.say(status ? (status.fraction >= 1 ? "Preparing the ride: drawing the land just ahead (the train leaves when it shows)" : `Preparing the ride: ${percent}% of the land loaded`) : "Preparing the ride: loading the land ahead"); // said when the wait starts and as it passes each step
     r.preparing = waiting; r.percent = percent;
-    const events = carried ? [] : cart.step(dt, this.net, {wish: r.wish, go: forwardKey > 0 && !cart.station?.zone.cage, push: forwardKey * facing, cap, brake: input.isDown("back") && !cart.station?.zone.cage}); // W and S work the cage's cab while the cart is held in it
+    const events = carried ? [] : cart.step(dt + extra, this.net, {wish: r.wish, go: forwardKey > 0 && !cart.station?.zone.cage, push: forwardKey * facing, cap, brake: input.isDown("back") && !cart.station?.zone.cage}); // W and S work the cage's cab while the cart is held in it
     for (const e of events) this.onEvent(e, cart);
     this.rideAudio.rider(dt, cart, events, (name, c, volume) => this.sound(name, c, volume));
     this.meet();

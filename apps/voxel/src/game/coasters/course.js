@@ -41,6 +41,27 @@ export const STYLES = {
   hell: {turn: 0.5, pitch: 1.4, pitchRate: 0.3, chain: 14, loopRadius: 20, corkscrew: [30, 3.5]}, // sky to the Underworld and back (hell.js lays the legs itself): slopes of up to 80 degrees, pull-outs of a 53 block radius
 };
 /**
+ * How a world of ERA_VARIETY varies a style's numbers (varyStyle): the drops of a course are `count` plus a whole number in `extraDrops` ([fewest, most]), their heights are scaled by a factor in `dropScale`, the amplitude of the rolling hills by
+ * `hillScale` and the steps per hill by `hillSteps`. Not approved by owner: ranges chosen so the shipped value lies inside each.
+ */
+export const VARIATION = {extraDrops: [-1, 2], dropScale: [0.7, 1.4], hillScale: [0.5, 2], hillSteps: [0.8, 1.5]};
+
+/**
+ * Near-pure function (advances the random stream). A style with its numbers drawn from a random stream (the seed): the count and the heights of the drops, the hills' amplitude and length. A style that is built on one exact shape (`strict`:
+ * wooden, inverted and launch coasters, whose cart must clear what the drop gave it) or has no drops (sky, hell) comes back as it is.
+ *
+ * @param {object} style - one of STYLES @param {() => number} rnd
+ * @returns {object}
+ * @example varyStyle(STYLES.ridge, () => 0).drops // [1, 14, 32.2] (one drop fewer, the lowest scale of the heights)
+ * @example varyStyle(STYLES.wooden, () => 0) === STYLES.wooden // true
+ */
+export function varyStyle(style, rnd) {
+  if (style.strict || !style.drops) return style;
+  const V = VARIATION, between = ([lo, hi]) => lo + (hi - lo) * rnd(), [count, lo, hi] = style.drops, scale = between(V.dropScale), extra = Math.floor(between([V.extraDrops[0], V.extraDrops[1] + 1]));
+  return {...style, drops: [Math.max(1, count + extra), lo * scale, hi * scale], hills: [style.hills[0] * between(V.hillScale), Math.max(2, Math.round(style.hills[1] * between(V.hillSteps)))]};
+}
+
+/**
  * The end of the course: a brake run `length` blocks (a cart at the top speed of 52 blocks a second needs about 95 to slow to 8 at 14 blocks per second squared)
  * down to `speed`, then `tail` blocks of chain at `crawl` (a brake never pulls, so a cart that slowed on the level would stop short), then the station.
  */

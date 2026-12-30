@@ -25,6 +25,7 @@ import {BEDS, BIOME_BED_LEVEL, EMITTER_RANGE, LINGER, createBed, createEmitter} 
 import {buildTables, CLASS} from "./materials.js";
 import {createOcclusion} from "./occlusion.js";
 import {slapbackEchoes} from "./echoes.js";
+import {createPlayerWhoosh} from "./whoosh.js";
 import {blocks} from "../blocks.js";
 import {BIRDY, FROGGY, NO_CRICKETS, OWLISH, FALL_MIN, birdRate, humLevel, scanNear, scanSea, surfLevel} from "./scene.js";
 import {lifeless} from "../space/air.js";
@@ -84,6 +85,7 @@ export class Soundscape {
     this.g = game; this.tables = null; this.world = null; this.env = null; this.occ = null;
     this.rain = 0; this.rainSmooth = 0;
     this.acousticsFrame = -1; this.acousticsCache = null;
+    this.whoosh = createPlayerWhoosh(); // the rush of blocks passing close at speed (sound/whoosh.js)
     this.reset();
     game.chat.commands.register({
       name: "rainsound", usage: "/rainsound [0..1]", help: "Rain on the ground, leaves or the roof you stand under, 0 to 1 (0 = off). A stand-in until the world has weather.",
@@ -104,6 +106,7 @@ export class Soundscape {
     this.cover = NO_COVER; this.coverTimer = 0; // what covers the listener: {open, roof, leaf} from game.weather.coverAt
     this.biomeBed = null; // the name of the deep biome's bed that is playing (runBiomeBed)
     this.events = this.makeEvents();
+    this.whoosh.reset();
   }
 
   /** Command. A world started: builds the scan and occlusion on its blocks and tells the audio to use them. */
@@ -180,6 +183,8 @@ export class Soundscape {
     if (this.emitterTimer <= 0) { this.emitterTimer = EMITTER_PERIOD; this.runEmitters(I, now); }
     for (const e of this.emitters.values()) e.tick?.(now);
     this.runEvents(I, now);
+    const rideEye = g.rails?.view()?.position, airy = !underwater && !lifeless(g.world); // no air, or under water: no wind to echo
+    this.whoosh.step(I, (x, y, z) => this.world.getBlock(x, y, z), this.tables.solid, rideEye ?? p.eye, p.yaw, dt, airy ? audio.volumes.whoosh : 0, rideEye ? "ride" : "feet");
     const held = g.interact.held;
     this.warmTimer -= dt;
     if (this.warmTimer <= 0) { // the large recorded groups: decoded before what makes their sounds can be heard, kept while it is near (sfx/samples.js)

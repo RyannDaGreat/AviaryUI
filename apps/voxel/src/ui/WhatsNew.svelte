@@ -8,6 +8,13 @@
   onMount(() => modal.open());
   /** Each release: its number and [title, text] per new thing, newest first. */
   const RELEASES = [
+    {version: "2.3.35", news: [
+      ["Whoosh","When you fly, fall or ride a coaster fast past blocks, you hear a soft rush as posts, walls and tunnel sides go by close, in the ear on their side. It is silent when you walk or stand. New Whoosh slider under Sound, default 50%, 0 = off. On coasters the ride's own sound still covers it; you hear it when you fly or fall past blocks."],
+      ["Rides keep their speed while the world loads","A coaster ride follows the cart physics on real time, and the world is loaded ahead of the cart. If the land is not there yet you see unloaded sky or void and the rails still draw. A long frame can no longer throw the rider out of the cart. The setting Slow rides while the world loads (off by default) brings the old braking back. The train now leaves the Hell stations by itself."],
+      ["Coasters differ by seed","Coasters built from the seed now differ in arches, lift hills, loops and tunnels. The Underworld coasters are in the Demos menu: Sky to Hell and Back and Spiral Hell Coaster; they are still very rare in new worlds."],
+      ["Sky Island Coaster starts on its station","The Sky Island Coaster demo starts on the station of the plan that stands there now; before, it started in mid air."],
+      ["Coaster hoops and hell-coaster lamps are one look","Coaster hoops and the lamps of the Sky to Hell coaster are now all glowing cubes, not a mix of cubes and small lamps."],
+    ]},
     {version: "2.3.34", news: [
       ["Frontier villagers are real bodies","Villagers stand on the real top block, fall when the ground under them is dug away, and cannot walk through a wall, a house or a roof. They walk routes found on the real blocks (one-block hops, round a wall you build, through a door that opens for them) and go round again when you change the blocks. Wall one in and they wait where they are, and the town log says so once. Following a villager rides on the real body."],
       ["Meet a villager by looking at them","With the crosshair on a villager a prompt says Meet and their name. A left click (or a right click) opens their card and frees the mouse so the card's buttons work at once; Close gives the mouse back. A click is no longer lost at a low frame rate."],

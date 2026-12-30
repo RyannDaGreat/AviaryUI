@@ -8,7 +8,7 @@ import {COASTER_STARTS, RIDGE_REQUEST, HYPER_REQUEST, EXTREME_REQUEST, WOODEN_RE
 
 let failed = 0;
 const check = (name, ok, info = "") => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", name, info); };
-const gen = terrainFor(UNIVERSE_SEED), ROUND = 1e-3, MIN_LENGTH = {ridge: 1500, hyper: 900, extreme: 1200, wild: 800, sky: 1500, wooden: 900, inverted: 900, launch: 750, hell: 5000}, FORCED = {ridge: RIDGE_REQUEST, hyper: HYPER_REQUEST, extreme: EXTREME_REQUEST, wooden: WOODEN_REQUEST, inverted: INVERTED_REQUEST, launch: LAUNCH_REQUEST, hell: HELL_REQUEST};
+const gen = terrainFor(UNIVERSE_SEED), ROUND = 1e-3, MIN_LENGTH = {ridge: 1500, hyper: 900, extreme: 1200, wild: 800, sky: 1000, wooden: 900, inverted: 900, launch: 750, hell: 5000}, FORCED = {ridge: RIDGE_REQUEST, hyper: HYPER_REQUEST, extreme: EXTREME_REQUEST, wooden: WOODEN_REQUEST, inverted: INVERTED_REQUEST, launch: LAUNCH_REQUEST, hell: HELL_REQUEST};
 /** The grid cell of each natural coaster demo. */
 const CELLS = {wild: [-1, 1], sky: [0, -3]};
 const rounded = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, +v.toFixed(3)]));

@@ -16,17 +16,18 @@ import {BIOME} from "../biomes.js";
 import {hash3, rng} from "../noise.js";
 import {Track} from "../rails/track.js";
 import {rectsOverlap} from "../structures/kit.js";
-import {STEP, STATION, LEVEL_STEPS, STYLES, BRAKE, routeWaypoints, profileOf, fly, chainZones} from "./course.js";
-import {SKY, pickChain, skyCourse, flyPath} from "./sky.js";
+import {STEP, STATION, LEVEL_STEPS, STYLES, BRAKE, routeWaypoints, profileOf, fly, chainZones, varyStyle} from "./course.js";
+import {SKY, pickChain, skyCourse, flyPath, varySky} from "./sky.js";
 import {carve, drawStation, stationZones} from "./tunnels.js";
 import {drawHoops} from "./glow.js";
 import {CROSSABLE, collides, boreReach, sealBuildings, inExemptStrip} from "./fit.js";
 import {PLATEAU, BLEND, planCity} from "../structures/city.js";
-import {atLeast, ERA_COASTER_FIT, ERA_HELL, ERA_SPIRAL} from "../world/era.js";
+import {atLeast, ERA_COASTER_FIT, ERA_HELL, ERA_SPIRAL, ERA_VARIETY} from "../world/era.js";
 import {supportsFor} from "./supports.js";
 import {bodyUp} from "./body.js";
 import {hellCourseOf} from "./hell.js";
 import {spiralCourseOf} from "./spiral.js";
+import {rideCheck, HELL_CLEAR} from "./ridecheck.js"; // a cycle with this file (ridecheck.js uses segmentData): both only call each other's functions after loading
 import {hellScene, setSceneOf} from "./hell_draw.js";
 import {returnGatesOf, drawReturnGate, gateRect, RETURN_TOP} from "./returns.js";
 
@@ -65,6 +66,15 @@ const TOP_ROOM = 12;
 const SKY_SHARE = 0.5, SKY_SALT = 17;
 /** The Sky to Hell and Back coaster (hell.js): share of the cells whose coaster it is (it is rare), the hash salt of its own random stream, the half width of the level ground its tower wants (blocks) and how much that ground may vary (blocks), and the blocks between two samples checked against the structures. */
 const HELL_SHARE = 0.06, HELL_SALT = 31, TOWER_REACH = 10, HELL_FLAT = 6;
+/** In a world of ERA_VARIETY (era.js): the share of the cells whose coaster is a hell coaster (it was HELL_SHARE: one cell in 17 had one, so a player found the same few; now about one in five. Not approved by owner), and the hash salt of the stream a design is drawn from. */
+const HELL_SHARE_VARIETY = 0.2, DESIGN_SALT = 67, VARY_SALT = 71;
+
+/** Query. Whether the cart rides a hell course to its end station without a stall, derail or leaving the rails, and its rails keep HELL_CLEAR from each other (ridecheck.js): the check a generator asks before it builds a course. */
+const ridable = course => rideCheck(packCourse(course.track, course.zones), {style: course.style, selfClear: HELL_CLEAR}).ok;
+
+/** Query. Whether a natural course may be built in this world: in a world of ERA_VARIETY the cart must ride it (ridecheck.js, about 20 to 100 ms a course); older worlds keep every course they ever had. */
+const rides = (gen, course) => !atLeast(gen, ERA_VARIETY) || rideCheck(packCourse(course.track, course.zones), {style: course.style}).ok;
+
 /** A bore this many blocks under the ground (or deeper) is clear of every foundation, a tunnel's lining and a house's cellar included (the deepest cellar of the planner's kinds is under 12). */
 const SURFACE_BAND = 12;
 /** Where the deep samples of `surfaceOnly` go: far from every structure (blocks). */
@@ -96,8 +106,8 @@ const columnTop = (gen, x, z) => Math.max(gen.surfaceY(x, z), gen.islandAt(x, z)
 const groundUnder = (gen, x, z, y) => { const ground = gen.surfaceY(x, z), isl = gen.islandAt(x, z); return isl && isl.top < y && isl.top > ground ? isl.top : ground; };
 
 /** Query. Waypoints, rail heights and loops of a ground course (ridge or wild): a path on the ground and the smoothed ground under it. Null when no path was found. */
-function groundCourse(gen, {x, z, heading, style, steps, rnd, box, blocked, lead, city}) {
-  const s = STYLES[style], way = routeWaypoints(gen, {x, z, heading, steps, rnd, box, blocked, max: s.turn, lead});
+function groundCourse(gen, {x, z, heading, s, steps, rnd, box, blocked, lead, city}) {
+  const way = routeWaypoints(gen, {x, z, heading, steps, rnd, box, blocked, max: s.turn, lead});
   if (!way) return null;
   const onPlateau = ([wx, wz]) => city && Math.hypot(wx - city.centre[0], wz - city.centre[1]) <= PLATEAU, inCity = way.map(([wx, wz]) => city && wx >= city.corridor.x0 - STEP / 2 && wx <= city.corridor.x1 + STEP / 2);
   const ground = way.map(p => onPlateau(p) ? city.L + 1 : gen.surfaceY(Math.round(p[0]), Math.round(p[1])) + 1), {y, loops, crests} = profileOf(ground, s, rnd); // the district's ground is levelled to its level L
@@ -135,10 +145,11 @@ function flightClear(gen, track, exempt) {
  * @param {object} gen @param {{x: number, z: number, heading: number, style: string, steps: number, box: number[], blocked: Function, salt: number, chain?: object[], islands?: object[]}} o
  * @returns {{track: Track, style: string, length: number, zones: object[], way: number[][]}|null}
  */
-export function courseOf(gen, {x, z, heading, style, steps, box, blocked, salt, chain, islands, lead, city, spiral}) {
-  if (style === "hell") return (spiral ? spiralCourseOf : hellCourseOf)(gen, {x, z, heading}); // spiral: the Spiral Hell Coaster (spiral.js), new worlds only // the Sky to Hell and Back coaster flies its own legs (hell.js)
-  const s = STYLES[style], rnd = rng(hash3(gen.seed, x, z, salt));
-  const shape = style === "sky" ? skyCourse(gen, chain, islands, rnd, blocked) : groundCourse(gen, {x, z, heading, style, steps, rnd, box, blocked, lead, city});
+export function courseOf(gen, {x, z, heading, style, steps, box, blocked, salt, chain, islands, lead, city, spiral, variant, accept}) {
+  if (style === "hell") return spiral ? spiralCourseOf(gen, {x, z, heading, variant, accept}) : hellCourseOf(gen, {x, z, heading}); // spiral: the Spiral Hell Coaster (spiral.js), new worlds only // the Sky to Hell and Back coaster flies its own legs (hell.js)
+  const rnd = rng(hash3(gen.seed, x, z, salt)), s = atLeast(gen, ERA_VARIETY) && style !== "sky" ? varyStyle(STYLES[style], rng(hash3(gen.seed, x, z, salt + VARY_SALT))) : STYLES[style]; // a world of ERA_VARIETY draws the style's numbers from the seed (own stream: the walk and the profile keep theirs)
+  const sky = atLeast(gen, ERA_VARIETY) ? varySky(rng(hash3(gen.seed, x, z, salt + VARY_SALT))) : SKY; // a sky coaster of ERA_VARIETY draws its arches, lifts, crazy legs, loops and tunnels from the seed
+  const shape = style === "sky" ? skyCourse(gen, chain, islands, rnd, blocked, sky) : groundCourse(gen, {x, z, heading, s, steps, rnd, box, blocked, lead, city});
   if (!shape) return null;
   const turtle = style === "sky" ? flyPath(shape, s) : fly(shape.way, shape.y, shape.loops, s, shape.crests);
   if (!turtle) return null;
@@ -210,7 +221,7 @@ function rectOf(track, a, b) {
 }
 
 /** The hoops of a coaster that has them (glow.js drawHoops; `{hoops: true}` in a forced request): where along the course (a share of its length), how many rings, the blocks between them, their radius, and the blocks the colour runs through. */
-const HOOPS_RUN = {at: 0.35, count: 16, gap: 10, radius: 4, blocks: [ID.moonlamp, ID.lumen, ID.cap_glow]};
+export const HOOPS_RUN = {at: 0.35, count: 16, gap: 10, radius: 4, blocks: [ID.moonlamp, ID.lumen, ID.cap_glow]};
 
 /**
  * Query. The plan of a course: its segments as parts that draw their own stretch, the Places view at the start station, and the run time data.
@@ -320,7 +331,7 @@ function planCityCoaster(gen, ix, iz, near, blocked, box, fitKinds) {
   if (rnd() >= CITY_SHARE) return null;
   for (const city of near("city", [box[0] - STRAY, box[1] - STRAY, box[2] + STRAY, box[3] + STRAY]).filter(plan => plan.corridor)) for (const dir of rnd() < 0.5 ? [1, -1] : [-1, 1]) for (let t = 0; t < CITY_TRIES; t++) {
     const course = cityCourse(gen, city, dir, {near, fitKinds, blocked, box, salt: hash3(ix, iz, dir + 2 * t, GRID.salt + CITY_SALT), u: rnd()});
-    if (!course) continue;
+    if (!course || !rides(gen, course)) continue;
     const r = rectOf(course.track, 0, course.track.n - 1);
     if (r[0] < box[0] - STRAY || r[1] < box[1] - STRAY || r[2] > box[2] + STRAY || r[3] > box[3] + STRAY) continue;
     return planOfCourse(gen, course);
@@ -344,7 +355,7 @@ function planSkyCoaster(gen, ix, iz, near, blocked, box, fitKinds) {
     const start = usable[Math.floor(rnd() * usable.length)], hops = SKY.hops[0] + Math.floor(rnd() * (SKY.hops[1] - SKY.hops[0] + 1)), chain = pickChain(usable, start, rnd, hops);
     if (chain.length < SKY.hops[0]) continue;
     const course = courseOf(gen, {x: Math.round(start.x), z: Math.round(start.z), style: "sky", box, blocked, salt: hash3(ix, iz, t, GRID.salt), chain, islands});
-    if (!course || !keepsClear(gen, course.track, near, fitKinds)) continue;
+    if (!course || !keepsClear(gen, course.track, near, fitKinds) || !rides(gen, course)) continue;
     const r = rectOf(course.track, 0, course.track.n - 1);
     if (r[0] < box[0] - STRAY || r[1] < box[1] - STRAY || r[2] > box[2] + STRAY || r[3] > box[3] + STRAY) continue;
     return planOfCourse(gen, course);
@@ -359,12 +370,13 @@ function planSkyCoaster(gen, ix, iz, near, blocked, box, fitKinds) {
  * @param {object} gen @param {number} ix @param {number} iz @param {Function} near - (kind, rect) => plans @param {(x: number, z: number) => number} blocked @param {number[]} box @param {() => string[]} fitKinds
  */
 export function planHellCoaster(gen, ix, iz, near, blocked, box, fitKinds) {
-  const rnd = rng(hash3(gen.seed, ix, iz, GRID.salt + HELL_SALT));
-  if (rnd() >= HELL_SHARE) return null;
-  for (let t = 0; t < GRID.tries; t++) {
+  const rnd = rng(hash3(gen.seed, ix, iz, GRID.salt + HELL_SALT)), varied = atLeast(gen, ERA_VARIETY);
+  if (rnd() >= (varied ? HELL_SHARE_VARIETY : HELL_SHARE)) return null;
+  for (let t = 0; t < (varied ? triesFor(gen) : GRID.tries); t++) {
     const x = Math.round(box[0] + rnd() * (box[2] - box[0])), z = Math.round(box[1] + rnd() * (box[3] - box[1])), heading = rnd() * 2 * Math.PI;
     if (!startFits(gen, x, z, heading) || !towerFits(gen, x, z) || blocked(x, z) > 0) continue;
-    const course = courseOf(gen, {x, z, heading, style: "hell", box, blocked, salt: hash3(ix, iz, t, GRID.salt), spiral: atLeast(gen, ERA_SPIRAL)});
+    const variant = varied ? rng(hash3(ix, iz, t, GRID.salt + DESIGN_SALT)) : undefined, accept = varied ? ridable : undefined; // a world of ERA_VARIETY: a design drawn from the seed and the cell, and only one the cart rides
+    const course = courseOf(gen, {x, z, heading, style: "hell", box, blocked, salt: hash3(ix, iz, t, GRID.salt), spiral: atLeast(gen, ERA_SPIRAL), variant, accept});
     if (!course) continue;
     const r = rectOf(course.track, 0, course.track.n - 1);
     if (r[0] < box[0] - STRAY || r[1] < box[1] - STRAY || r[2] > box[2] + STRAY || r[3] > box[3] + STRAY) continue;
@@ -424,7 +436,7 @@ export function planNaturalCoaster(gen, ix, iz, near, blockers, fitKinds = () =>
     if (!startFits(gen, x, z, heading) || blocked(x, z) > 0) continue;
     for (const style of first in VARIANT_SHARE ? [first, base] : [first]) { // a new style whose course cannot be flown or does not fit leaves the coaster that cell always had
       const [lo, hi] = STEPS[style], course = courseOf(gen, {x, z, heading, style, steps: lo + Math.floor(u * (hi - lo + 1)), box, blocked, salt});
-      if (!course || !keepsClear(gen, course.track, near, fitKinds)) continue;
+      if (!course || !keepsClear(gen, course.track, near, fitKinds) || !rides(gen, course)) continue;
       const r = rectOf(course.track, 0, course.track.n - 1);
       if (r[0] < box[0] - STRAY || r[1] < box[1] - STRAY || r[2] > box[2] + STRAY || r[3] > box[3] + STRAY) continue;
       return planOfCourse(gen, course);

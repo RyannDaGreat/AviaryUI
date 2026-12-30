@@ -19,10 +19,11 @@ export const DEFAULT_SETTINGS = {
   friendlyFire: false, // "Other players can hurt me": bullets, blades and blasts of other players hurt you online (net/pvp.js); off, they pass through you
   netStats: false, // "Network stats and ping": a readout of bytes per second sent and received, by message type, and each player's ping (net/stats.js, ui/NetOverlay.svelte)
   damageNumbers: false, // numbers that rise from a creature you hit with a gun or a bow (military/guns.js, weapons/hitfeed.js; Settings, Damage numbers)
+  slowRides: false, // "Slow rides while the world loads": a ride (coaster, cart) brakes toward the land that is loaded when the land ahead is late (rails/stream.js); off (the default), a ride keeps its physical speed and the world loads along the route ahead of it
   smartEnemies: true, // "Smart enemies": armed enemies see and hear fairly, take cover, search, flank and heal (smart/); off, the old brains run
   hardcorePets: false, // "Hardcore pets": a tamed pet can really die; off, it goes down hurt and a vet or rest brings it back (pets/rules.js; Settings)
   regionAnnouncements: true, // the small zone card at the top left and its bell when you enter a new region (bestiary/runtime.js watchZone; Settings, Sound)
-  master: 0.8, sfx: 1, music: 0.6, musicFrequency: "sometimes", ambience: 0.7, wind: 1, /* a multiplier of every wind sound: ambience wind, gusts, the glider's wind, a ride's wind (audio.js volumes.wind; Settings, Wind) */ dynamicReverb: true,
+  master: 0.8, sfx: 1, music: 0.6, musicFrequency: "sometimes", ambience: 0.7, wind: 1, /* a multiplier of every wind sound: ambience wind, gusts, the glider's wind, a ride's wind (audio.js volumes.wind; Settings, Wind) */ whoosh: 0.5, /* the rush of blocks passing close at speed: coaster, flight, fall (sound/whoosh.js; Settings, Whoosh; 0 = off) */ dynamicReverb: true,
   robotChatter: "rare", // how much the test facility's steward says on its own: "rare", "normal" (the old cadence) or "off" (chatter.js; Settings, Sound)
   robotVoice: 1, robotVoiceOn: true, // the recorded voice of the test facility's steward (testlab/voice.js): its volume (audio bus "voice") and whether it speaks aloud (captions always show)
   detailStrength: 1, // Surface detail: a multiplier of the baked texel slopes (Settings slider); whether it is on is surfaceDetail, from the graphics level

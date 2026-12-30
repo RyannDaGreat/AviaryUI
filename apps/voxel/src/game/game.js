@@ -5,6 +5,7 @@
  * Coordinates: x east, y up, z south. Yaw 0 looks toward -z. Positions in blocks. Time of day runs 0..1 (see render.js).
  */
 import {setSmartEnemies} from "./smart/brain.js";
+import {rideExtraSeconds} from "./rails/pace.js";
 import {putBlob, solidTopOf} from "./shaders/blob.js";
 import {requireFinite} from "./finite.js";
 import "./summon/register.js"; // the spawn eggs: items made from the registries, registered after items.js and before anything reads the item list (summon/register.js)
@@ -409,7 +410,7 @@ export class Game {
     this.renderer.warp.setOptions(s.warp);
     this.input.sensitivity = 0.0024 * s.sensitivity; this.input.invertY = s.invertY;
     this.input.bindings = {...s.bindings};
-    this.audio.setVolumes({master: s.master, sfx: s.sfx, music: s.music, ambience: s.ambience, voice: s.robotVoice, wind: s.wind});
+    this.audio.setVolumes({master: s.master, sfx: s.sfx, music: s.music, ambience: s.ambience, voice: s.robotVoice, wind: s.wind, whoosh: s.whoosh});
     this.audio.setDynamicReverb(s.dynamicReverb);
     this.music.setFrequency(s.musicFrequency);
     this.particles.points.visible = s.particles;
@@ -775,6 +776,7 @@ export class Game {
   runFrame(now) {
     frameStart(now, () => this.hangContext());
     const real = Math.max(0, (now - this.last) / 1000), dt = Math.min(MAX_CATCH_UP, real); this.last = now; // max 0: the frame timestamp can be older than the performance.now() the loop started with, and a negative dt makes timers grow (hand.update then reads the eat animation of a pose that has none)
+    this.rideExtra = this.manualClock ? 0 : rideExtraSeconds(real, dt, !!this.settings.slowRides); // a ride keeps real time in a frame longer than MAX_CATCH_UP (rails/pace.js)
     this.frames++; this.fpsTimer += real;
     if (this.fpsTimer >= 1) { this.fps = this.frames / this.fpsTimer; this.frames = 0; this.fpsTimer = 0; }
     if (this.settings.autoQuality && this.world && !this.loading) this.tuneResolution(real);

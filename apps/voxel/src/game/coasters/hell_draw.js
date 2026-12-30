@@ -23,10 +23,10 @@ const BORE_R = 2.4, LINING = 1.2;
 /** Blocks from a bore lamp (in the roof, 4 over the rails) down to the rider's eye (1.6 over the rails): 3 to be safe (glow.js lampSpacing). */
 const LAMP_DROP = 3;
 /** The lamp of each deep layer (a colour to go with the place: cool white in the flooded deep, gold in the crystal depths, green in the glowcaps, orange in the basalt and the underworld); above the ground, cool white. */
-const LAMP_OF_LAYER = {flooded: ID.moonlamp, crystal: ID.lumen, glowcap: ID.cap_glow, basalt: ID.emberlamp, underworld: ID.emberlamp};
-const lampAt = y => y >= 0 ? ID.moonlamp : LAMP_OF_LAYER[LAYERS.find(l => y >= l.bottom && y < l.top)?.id ?? "underworld"];
+export const LAMP_OF_LAYER = {flooded: ID.moonlamp, crystal: ID.lumen, glowcap: ID.cap_glow, basalt: ID.emberlamp, underworld: ID.emberlamp};
+export const lampAt = y => y >= 0 ? ID.moonlamp : LAMP_OF_LAYER[LAYERS.find(l => y >= l.bottom && y < l.top)?.id ?? "underworld"];
 /** The hoops of the lava cavern (R276: rings of glowing blocks the cart rides through): 30 rings 10 blocks apart, radius 4 (the rail cars are under 2 wide), the colour running ember, gold, ember, white, from this many blocks after the second loop (the run out of the loop is straight). */
-const HOOPS_AFTER_LOOP = 60, HELL_HOOPS = {count: 30, gap: 10, radius: 4, blocks: [ID.emberlamp, ID.lumen, ID.emberlamp, ID.moonlamp]};
+export const HOOPS_AFTER_LOOP = 60, HELL_HOOPS = {count: 30, gap: 10, radius: 4, blocks: [ID.emberlamp, ID.lumen, ID.emberlamp, ID.moonlamp]};
 /** Underworld posts: blocks of track between two posts, and how far over the lava sea's surface the track must be for a post (under it the track is in the rock or in the roof). */
 const UNDER_GAP = 12, UNDER_BELOW = SEA_Y + 20;
 /** A post of the Underworld stands down to this height (the sea bed: deep/underworld.js keeps bedrock up to a few blocks over MIN_Y). */

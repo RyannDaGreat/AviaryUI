@@ -66,7 +66,7 @@
   const VARIETY = [{value: 0, label: "Off"}, {value: 1, label: "Variants"}, {value: 2, label: "Variants + rotation"}];
   const CAMERAS = CAMERA_MODES.map(m => ({value: m.id, label: m.label}));
   const SCALES = UI_SCALES.map(n => ({value: n, label: `${n}x`}));
-  const toggles = [["invertY", "Invert look"], ["particles", "Particles"], ["weather", "Weather"], ["puddles", "Puddles"], ["placeFog", "Place fog"], ["bobbing", "Head bob"], ["screenShake", "Screen shake"], ["friendlyFire", "Players can hurt me"], ["netStats", "Network stats and ping"], ["damageNumbers", "Damage numbers"], ["hardcorePets", "Hardcore pets"], ["smartEnemies", "Smart enemies"]];
+  const toggles = [["invertY", "Invert look"], ["particles", "Particles"], ["weather", "Weather"], ["puddles", "Puddles"], ["placeFog", "Place fog"], ["bobbing", "Head bob"], ["screenShake", "Screen shake"], ["friendlyFire", "Players can hurt me"], ["netStats", "Network stats and ping"], ["damageNumbers", "Damage numbers"], ["hardcorePets", "Hardcore pets"], ["smartEnemies", "Smart enemies"], ["slowRides", "Slow rides while the world loads"]];
 </script>
 
 <svelte:window onkeydowncapture={bind} onmousedowncapture={bind} />
@@ -105,6 +105,7 @@
   <div class="slider-row"><span title="How often a piece of music plays. Between pieces there is only the ambience.">Music frequency</span><div class="joined-controls bar-slot sq-4"><Dropdown items={MUSIC_FREQUENCY} value={s.musicFrequency} ariaLabel="Music frequency" onchange={v => set({musicFrequency: v})} /></div></div>
   <Slider label="Ambience" min={0} max={1} step={0.05} value={s.ambience} format={v => `${Math.round(v * 100)}%`} onchange={v => set({ambience: v})} />
   <Slider label="Wind" min={0} max={1} step={0.05} value={s.wind} format={v => `${Math.round(v * 100)}%`} onchange={v => set({wind: v})} />
+  <Slider label="Whoosh" min={0} max={1} step={0.05} value={s.whoosh} format={v => `${Math.round(v * 100)}%`} onchange={v => set({whoosh: v})} />
   <Slider label="Robot voice" min={0} max={1} step={0.05} value={s.robotVoice} format={v => `${Math.round(v * 100)}%`} onchange={v => set({robotVoice: v})} />
   <div class="slider-row"><span title="How much the steward of the test facility says on its own. Rare: a few remarks at important moments, never while you fight, fall or run. Normal: a remark at most rooms. Off: nothing, no caption and no voice.">Robot chatter</span><div class="joined-controls bar-slot sq-4"><Dropdown items={ROBOT_CHATTER} value={s.robotChatter} ariaLabel="Robot chatter" onchange={v => set({robotChatter: v})} /></div></div>
   <div class="slider-row"><span title="The recorded voice of the steward in the test facility. Off: its lines show as captions only.">Robot speech</span><div class="joined-controls bar-slot sq-4"><Dropdown items={ON_OFF} value={s.robotVoiceOn} ariaLabel="Robot speech" onchange={v => set({robotVoiceOn: v})} /></div></div>

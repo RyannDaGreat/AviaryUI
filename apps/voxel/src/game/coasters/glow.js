@@ -23,6 +23,48 @@ export const READABLE_LIGHT = 7;
  */
 export const lampSpacing = (emit, drop, floor = READABLE_LIGHT) => Math.max(1, 2 * (emit - floor - drop));
 
+/**
+ * One look for every glow block a coaster places (owner: "the hoops and the hell skycaster are fucked up because the lanterns are sometimes blocks and sometimes not").
+ * Cause: moonlamp and emberlamp are joined lamp models (shapes/joined.js, MASS_ARMS): a small lamp with 0 or 1 lamp neighbour, a full cube with 2 or more; lumen and cap_glow are
+ * always full cubes. A ring of cells has both kinds of cell, and a bore lamp row mixes lamp layers with cube layers. So the generators choose ONE look:
+ *   "cube": only blocks that are always full cubes (a ring reads as one glowing ring). "lamp": only joined lamp models, and a ring is thinned so that no two lamps touch (a touching pair is a cube).
+ * Not approved by owner either way: the owner has not said which look he wants. Change the two constants below to switch; nothing else changes.
+ */
+export const HOOP_LOOK = "cube", BORE_LAMP_LOOK = "cube";
+/** Block id of the same colour in each look: ember and moon lamps have a cube of the same colour; lumen (gold) and cap_glow (green) have the lamp that is nearest in colour. */
+const LOOK_OF_BLOCK = {
+  cube: {[ID.emberlamp]: ID.cn_ember_cap, [ID.moonlamp]: ID.moonstone},
+  lamp: {[ID.lumen]: ID.emberlamp, [ID.cap_glow]: ID.moonlamp},
+};
+
+/**
+ * Pure function. The block id of `id` in a look: the block itself when it already has that look.
+ * @param {number} id @param {"cube" | "lamp"} look
+ * @returns {number}
+ * @example inLook(ID.emberlamp, "cube") === ID.cn_ember_cap // the lamp becomes an opaque orange cube of the same light
+ * @example inLook(ID.lumen, "cube") === ID.lumen // lumen is always a cube
+ * @example inLook(ID.lumen, "lamp") === ID.emberlamp
+ */
+export const inLook = (id, look) => {
+  if (!LOOK_OF_BLOCK[look]) throw new Error(`unknown glow look ${look}`);
+  return LOOK_OF_BLOCK[look][id] ?? id;
+};
+
+/**
+ * Pure function. The cells of a list that touch no earlier kept cell on a face (two lamps that touch on a face draw as cubes; shapes/joined.js), first come first kept.
+ * @param {number[][]} cells - [[x, y, z]]
+ * @returns {number[][]}
+ * @example apart([[0, 0, 0], [1, 0, 0], [2, 0, 0], [2, 1, 0]]) // [[0, 0, 0], [2, 0, 0]]
+ */
+export function apart(cells) {
+  const kept = new Set(), out = [];
+  for (const [x, y, z] of cells) {
+    if ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([dx, dy, dz]) => kept.has(`${x + dx},${y + dy},${z + dz}`))) continue;
+    kept.add(`${x},${y},${z}`); out.push([x, y, z]);
+  }
+  return out;
+}
+
 /** Query. The block light level of a block id. @example blockLight(ID.emberlamp) // 13 */
 export const blockLight = id => blocks[id].light;
 
@@ -64,8 +106,8 @@ export function drawHoops(b, track, run) {
   for (const [k, i] of hoopSamples(track, run).entries()) {
     const p = track.P[i];
     if (p[0] + reach < b.x0 || p[0] - reach > b.x1 + 1 || p[2] + reach < b.z0 || p[2] - reach > b.z1 + 1) continue;
-    const id = run.blocks[k % run.blocks.length];
-    for (const [x, y, z] of ringCells(p, track.T[i], track.U[i], run.radius)) if (b.inside(x, z) && b.get(x, y, z) === 0) b.set(x, y, z, id);
+    const id = inLook(run.blocks[k % run.blocks.length], HOOP_LOOK), ring = ringCells(p, track.T[i], track.U[i], run.radius);
+    for (const [x, y, z] of HOOP_LOOK === "lamp" ? apart(ring) : ring) if (b.inside(x, z) && b.get(x, y, z) === 0) b.set(x, y, z, id);
   }
 }
 
@@ -83,7 +125,7 @@ export function drawHoops(b, track, run) {
 export function lightBore(b, track, block, drop, openBelow = -Infinity, whole = track) {
   let next = 0;
   for (let i = 0; i < track.n; i++) {
-    const p = track.P[i], s = i * track.h, id = typeof block === "function" ? block(p[1]) : block, gap = lampSpacing(blockLight(id), drop);
+    const p = track.P[i], s = i * track.h, id = inLook(typeof block === "function" ? block(p[1]) : block, BORE_LAMP_LOOK), gap = lampSpacing(blockLight(id), drop);
     if (s < next) continue;
     const U = track.U[i], x = Math.floor(p[0]), z = Math.floor(p[2]), rail = Math.floor(p[1]);
     if (!b.inside(x, z)) continue;

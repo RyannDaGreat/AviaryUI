@@ -113,7 +113,8 @@ check("the first column of the tower is tall enough for it (structureTop, forced
 
 /* ---- light along the ride (R276): lamps at a spacing from the light falloff, hoops ---- */
 {
-  const {lampSpacing, lightBore, drawHoops, hoopSamples, ringCells, blockLight, READABLE_LIGHT} = await import("../src/game/coasters/glow.js");
+  const {lampSpacing, lightBore, drawHoops, hoopSamples, ringCells, blockLight, READABLE_LIGHT, inLook, apart, BORE_LAMP_LOOK, HOOP_LOOK} = await import("../src/game/coasters/glow.js");
+  const BORE_E = inLook(ID.emberlamp, BORE_LAMP_LOOK), HOOP_E = inLook(ID.emberlamp, HOOP_LOOK), HOOP_L = inLook(ID.lumen, HOOP_LOOK); // the blocks the generators really place (glow.js looks)
   const {Track} = await import("../src/game/rails/track.js");
   const fake = () => { const cells = new Map(); return {cells, x0: -64, x1: 64, z0: -8, z1: 120, inside: (x, z) => x >= -64 && x <= 64 && z >= -8 && z <= 120, get: (x, y, z) => cells.get(`${x},${y},${z}`) ?? 0, set: (x, y, z, id) => cells.set(`${x},${y},${z}`, id)}; };
   const line = Track && new Track({pts: Array.from({length: 101}, (_, i) => [0.5, 10, i + 0.5]), ups: Array.from({length: 101}, () => [0, 1, 0]), zones: [], id: "line", flags: {}});
@@ -122,8 +123,8 @@ check("the first column of the tower is tall enough for it (structureTop, forced
   const rocky = fake(); for (let z = -8; z <= 120; z++) rocky.set(0, 13, z, ID.stone); lightBore(rocky, line, ID.emberlamp, 2);
   check("lightBore: rock or clouds over the rails are not a bore's roof", rocky.cells.size === 120 + 8 + 1 - 0 || [...rocky.cells.values()].every(id => id === ID.stone));
   lightBore(roofed, line, ID.emberlamp, 2);
-  const lamps = [...roofed.cells].filter(([, id]) => id === ID.emberlamp).map(([k]) => +k.split(",")[2]).sort((a, b) => a - b);
-  check("lightBore: a lamp under the roof every lampSpacing blocks, none without a roof", lamps.length >= 12 && lamps.every((z, i) => i === 0 || Math.abs(z - lamps[i - 1] - 8) <= line.h + 1e-9) && [...roofed.cells].every(([k, id]) => id !== ID.emberlamp || k.split(",")[1] === "14" || k.split(",")[1] === "13"), lamps.join(","));
+  const lamps = [...roofed.cells].filter(([, id]) => id === BORE_E).map(([k]) => +k.split(",")[2]).sort((a, b) => a - b);
+  check("lightBore: a lamp under the roof every lampSpacing blocks, none without a roof", lamps.length >= 12 && lamps.every((z, i) => i === 0 || Math.abs(z - lamps[i - 1] - lampSpacing(blockLight(BORE_E), 2)) <= line.h + 1e-9) && [...roofed.cells].every(([k, id]) => id !== BORE_E || k.split(",")[1] === "14" || k.split(",")[1] === "13"), lamps.join(","));
   const open = fake(); lightBore(open, line, ID.emberlamp, 2);
   check("lightBore: nothing in the open air over the ground (no roof, rails above openBelow)", open.cells.size === 0);
   lightBore(open, line, ID.emberlamp, 2, 100);
@@ -131,7 +132,7 @@ check("the first column of the tower is tall enough for it (structureTop, forced
   const hoops = fake(); hoops.set(3, 10, 13, ID.stone); // a cell of the ring at z 13 is rock
   drawHoops(hoops, line, {from: 5, count: 3, gap: 8, radius: 3, blocks: [ID.emberlamp, ID.lumen]});
   const ring = z => [...hoops.cells].filter(([k]) => +k.split(",")[2] === z);
-  check("drawHoops: a ring at each of three places, the colours running, rock not replaced", ring(5).length === ringCells([0.5, 10, 5.5], [0, 0, 1], [0, 1, 0], 3).length && ring(5).every(([, id]) => id === ID.emberlamp) && ring(13).some(([, id]) => id === ID.lumen) && hoops.get(3, 10, 13) === ID.stone && ring(21).every(([, id]) => id === ID.emberlamp), `${ring(5).length} ${ring(13).length} ${ring(21).length}`);
+  check("drawHoops: a ring at each of three places, the colours running, rock not replaced", ring(5).length === (HOOP_LOOK === "lamp" ? apart : c => c)(ringCells([0.5, 10, 5.5], [0, 0, 1], [0, 1, 0], 3)).length && ring(5).every(([, id]) => id === HOOP_E) && ring(13).some(([, id]) => id === HOOP_L) && hoops.get(3, 10, 13) === ID.stone && ring(21).every(([, id]) => id === HOOP_E), `${ring(5).length} ${ring(13).length} ${ring(21).length}`);
   check("hoopSamples: one every gap blocks", hoopSamples({n: 100, h: 2}, {from: 10, count: 3, gap: 8}).join() === "5,9,13");
 }
 

@@ -1847,7 +1847,7 @@ export function createAudio({context = null, seed = null, dynamics = true, fadeS
   const virtual = context !== null;
   let ctx = null, kit = null, bus = null, clock = 0;
   let space = null, occluder = null, dynamicReverb = true; // dynamic room acoustics (sound/); `occluder(x, y, z, listener) -> {gain, cutoff}`
-  const volumes = {master: 0.8, sfx: 1, music: 0.6, ambience: 0.7, voice: 1, wind: 1}; // wind: a multiplier of every wind sound (the ambience wind, gusts, the glider's wind, a ride's wind) on top of the buses above
+  const volumes = {master: 0.8, sfx: 1, music: 0.6, ambience: 0.7, voice: 1, wind: 1, whoosh: 0.5}; // wind: a multiplier of every wind sound (the ambience wind, gusts, the glider's wind, a ride's wind) on top of the buses above; whoosh: the rush of blocks passing close at speed (sound/whoosh.js), on the sfx bus
   const listener = {x: 0, y: 0, z: 0, yaw: 0};
   const voices = [];
   const chokes = new Map(); // choke group -> its last voice
@@ -2290,7 +2290,7 @@ export function createAudio({context = null, seed = null, dynamics = true, fadeS
 }
 
 /** Helpers shared with the soundscape (sound/ambience.js): distance, filtering, panning and the ambience building blocks. */
-export {distanceGain, distanceCutoff, panFor, loopNoise, noiseBand, addLfo, tick, blip, poisson, nextEventIn, mulberry32};
+export {distanceGain, distanceCutoff, panFor, loopNoise, noiseBuffer, noiseBand, addLfo, tick, blip, poisson, nextEventIn, mulberry32};
 
 /** The effect table itself, `{name: {run, wet, trim}}`: the offline measurement of the effect library (agents/.scratchpad/voxel2/sfx) renders effects straight from it. */
 export {SFX};
