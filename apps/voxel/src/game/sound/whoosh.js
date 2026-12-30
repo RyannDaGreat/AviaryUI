@@ -11,7 +11,7 @@
  * to silence HOLD seconds ahead: when frames stop coming (a hidden tab, a stalled page) the whoosh dies away instead of hanging on.
  */
 import {noiseBuffer, addLfo} from "../audio.js";
-import {newTracker, advance, whooshParams, speedLevel, WHOOSH_GAIN, SPEED_AUDIBLE} from "./whoosh_map.js";
+import {newTracker, advance, whooshParams, speedLevel, follow, passLevel, WHOOSH_GAIN, SPEED_AUDIBLE, SPEED_REF, PASS_SLOW_TAU} from "./whoosh_map.js";
 
 /** Seconds a parameter takes to follow its target: a few frames, slow enough that no step is heard as a click, fast enough for a 0.1 s pass. */
 const TAU = 0.03;
@@ -74,13 +74,33 @@ const EAR_NOISE = [[12, [0.29, 0.113]], [13, [0.21, 0.157]]];
 const ROAR_SHARE = 0.6;
 /** Share by which each drift sine moves the read speed (2 %): moves the noise's spectrum by up to 4 %, which noise, having no pitch, does not let anyone hear. */
 const DRIFT_DEPTH = 0.02;
+/**
+ * The rush: the whoosh you hear as its own sound. The comb above only colours the bed (the wind, a coaster's roar) and was measured 8 to 38 dB
+ * under a coaster: masked, nobody heard it. The rush is each ear's own noise through a broad bandpass, its level following the pass
+ * (whoosh_map.js passLevel: the change of the echo, so a tunnel stays a soft air and its supports and mouths swell), panned with the ear.
+ * RUSH_LEVEL: the rush's gain per unit of passLevel (earParams gain units, about 0.034 for a wall 1 block away at 52 b/s): set so that at
+ * the default Whoosh setting a close pass beside a coaster is at least 6 dB over the ride in the rush's band and lifts the whole level 4 dB.
+ * RUSH_HZ: centre of the band at rest and at SPEED_REF (brighter with speed: faster air, higher hiss); RUSH_NEAR: the centre rises by up to
+ * this share as the surface comes nearer (brighter at the closest point, falls away after). RUSH_Q: broad (about 1.5 octaves), so it is a
+ * rush of air and not a whistle. PASS_EVENT: pass level (earParams gain units) above which a pass is counted in `counts.passes` (a debug
+ * counter for the live check; changes no sound). All invented values, not approved by the owner.
+ */
+const RUSH_LEVEL = 160, RUSH_HZ = [1500, 4000], RUSH_NEAR = 0.5, RUSH_Q = 0.7, PASS_EVENT = 0.004;
+/**
+ * RUSH_REF: a full pass (passLevel of a wall 1 block away at 52 b/s, about 0.034). RUSH_CURVE: the rush follows (pass / RUSH_REF) ^ 0.5 x
+ * RUSH_REF instead of the pass itself: a full pass is as loud as before, a pass 20 dB weaker is only 10 dB weaker. Measured: on the recorded
+ * coasters most passes are far (2 to 5 blocks) and were masked, while a tunnel mouth or a cliff was 17 to 21 dB over the bed. RUSH_FEET:
+ * share of the rush on foot (flying, falling): the bed there is the quiet ambience wind, not a coaster roar about 25 dB louder, so the same
+ * pass would stand 20 dB over it. Invented values, not approved by the owner.
+ */
+const RUSH_REF = 0.034, RUSH_CURVE = 0.5, RUSH_FEET = 0.25;
 
 /**
  * Command. Builds the whoosh graph on the sfx bus (silent until `update`).
  *
  * @param {{ctx: BaseAudioContext, kit: object, bus: object, now: Function}} I - audio.js `internals`
  * @param {AudioNode|null} [input] - the rider's other sound (a ride voice sends into it, rails/ridesound.js), echoed like the wind noise; null: wind only
- * @returns {{update: Function, dispose: Function, graph: object, track: object}}
+ * @returns {{update: Function, dispose: Function, graph: object, counts: {passes: number, rushPeak: number}}}
  * @example const w = createWhoosh(audio.internals); w.update(params, 0.5, audio.internals.now())
  */
 export function createWhoosh(I, input = null) {
@@ -99,16 +119,20 @@ export function createWhoosh(I, input = null) {
     colour.type = "lowpass"; colour.Q.value = SOFT_Q; dull.type = "lowpass"; dull.frequency.value = ECHO_DULL; dull.Q.value = SOFT_Q;
     highpass.type = "highpass"; highpass.Q.value = SOFT_Q; gain.gain.value = 0; panner.pan.value = pan;
     src.connect(colour); colour.connect(sum); roar.connect(sum); dull.connect(sum);
+    const rushBand = ctx.createBiquadFilter(), rush = ctx.createGain(); // the rush: own noise -> broad bandpass -> pass gain -> this ear's pan
+    rushBand.type = "bandpass"; rushBand.Q.value = RUSH_Q; rushBand.frequency.value = RUSH_HZ[0]; rush.gain.value = 0;
+    src.connect(rushBand); rushBand.connect(rush); rush.connect(panner);
     const delays = ECHO_TAPS.map(([, share]) => { // colour and roar -> delay -> share -> dull -> sum, one per echo path
       const delay = ctx.createDelay(MAX_DELAY), tap = ctx.createGain();
       tap.gain.value = share; colour.connect(delay); roar.connect(delay); delay.connect(tap); tap.connect(dull);
       return delay;
     });
     sum.connect(highpass); highpass.connect(gain); gain.connect(panner); panner.connect(out);
-    return {src, colour, delays, highpass, gain, quietSince: t0};
+    return {src, colour, delays, highpass, gain, rushBand, rush, slow: 0, passing: false, quietSince: t0};
   };
   const graph = {out, L: ear(-EAR_PAN, EAR_NOISE[0]), R: ear(EAR_PAN, EAR_NOISE[1])};
   let last = -Infinity, resumed = t0; // audio time of the last update, and of the first update after a gap longer than HOLD
+  const counts = {passes: 0, rushPeak: 0}; // debug counters for the live check: passes counted (PASS_EVENT), largest rush gain after the setting
   /** Command. Glides a parameter to a value from `now`, then (unless the next frame comes) to `rest` after HOLD. */
   const glide = (param, value, now, tau, rest = null) => {
     param.cancelScheduledValues(now);
@@ -117,18 +141,29 @@ export function createWhoosh(I, input = null) {
   };
   return {
     graph,
+    counts,
     /**
      * Command. Sets the graph from this frame's parameters (whoosh_map.js whooshParams) and the Whoosh setting.
      * @param {{L, R, colour}} p @param {number} setting - 0..1 @param {number} now - audio clock
+     * @param {boolean} [riding=false] - the ear rides a coaster (its roar is the bed): the rush at full level, else at RUSH_FEET
      */
-    update(p, setting, now) {
-      if (now - last > HOLD) resumed = now; // the dead-man fade ran (or this is the first frame)
+    update(p, setting, now, riding = false) {
+      const dt = now - last;
+      if (dt > HOLD) resumed = now; // the dead-man fade ran (or this is the first frame)
       last = now;
-      const gainTau = now - resumed < RESUME ? HOLD_FADE : TAU;
+      const gainTau = now - resumed < RESUME ? HOLD_FADE : TAU, level = WHOOSH_GAIN * speedLevel(p.speed);
+      const bright = RUSH_HZ[0] * (RUSH_HZ[1] / RUSH_HZ[0]) ** Math.min(1, p.speed / SPEED_REF);
       glide(out.gain, setting, now, TAU);
-      glide(roar.gain, p.speed >= SPEED_AUDIBLE ? ROAR_SHARE / (WHOOSH_GAIN * speedLevel(p.speed)) : 0, now, TAU);
+      glide(roar.gain, p.speed >= SPEED_AUDIBLE ? ROAR_SHARE / level : 0, now, TAU);
       for (const side of ["L", "R"]) {
         const e = graph[side], q = p[side];
+        const pass = passLevel(q.gain, e.slow), near = level > 0 ? q.gain / level : 0; // near: the echo's s / (s + 1), 0..1
+        e.slow = follow(e.slow, q.gain, dt, PASS_SLOW_TAU);
+        const rush = RUSH_LEVEL * (riding ? 1 : RUSH_FEET) * RUSH_REF * (pass / RUSH_REF) ** RUSH_CURVE;
+        glide(e.rush.gain, rush, now, gainTau, 0);
+        glide(e.rushBand.frequency, bright * (1 + RUSH_NEAR * near), now, TAU);
+        if (pass >= PASS_EVENT && !e.passing) { e.passing = true; counts.passes++; } else if (pass < PASS_EVENT / 2) e.passing = false; // half: no double count on a ripple
+        counts.rushPeak = Math.max(counts.rushPeak, rush * setting);
         const silent = e.quietSince !== null && now - e.quietSince >= QUIET_SNAP; // judged before this frame's gain: the ear has been silent up to now
         if (q.gain >= QUIET_GAIN) e.quietSince = null; else e.quietSince ??= now;
         glide(e.gain.gain, q.gain, now, gainTau, 0);
@@ -158,7 +193,7 @@ export function createWhoosh(I, input = null) {
  */
 export function createPlayerWhoosh() {
   let voice = null, track = newTracker(), source = null, send = null; // send: the GainNode a ride voice sends into, one per audio context, kept across graphs
-  const stats = {lookups: 0, casts: 0, params: null};
+  const stats = {lookups: 0, casts: 0, params: null, counts: null, graph: null};
   return {
     stats,
     /**
@@ -178,11 +213,12 @@ export function createPlayerWhoosh() {
      */
     step(I, getBlock, solid, ear, yaw, dt, setting, from) {
       voice ??= createWhoosh(I, this.input(I));
+      stats.counts = voice.counts; stats.graph = voice.graph; // the live check reads passes, the rush peak and the gains here
       if (from !== source) { track = newTracker(); source = from; }
       if (setting <= 0) { track = newTracker(); stats.lookups = 0; stats.casts = 0; }
       else { const r = advance(track, getBlock, solid, ear, yaw, dt); track = r.track; stats.lookups = r.lookups; stats.casts = r.casts; }
       stats.params = whooshParams(track);
-      voice.update(stats.params, setting, I.now());
+      voice.update(stats.params, setting, I.now(), from === "ride");
     },
     /** Command. Forgets the tracker and the graph (new world, or the audio context restarted). */
     reset() { voice?.dispose(); voice = null; track = newTracker(); },

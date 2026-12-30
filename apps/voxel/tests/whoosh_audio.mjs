@@ -1,13 +1,13 @@
 // Whoosh, measured as sound: renders the game's own whoosh graph (sound/whoosh.js on createAudio, default volumes) offline in headless Chrome,
 // driven by the frame parameters of sound/whoosh_map.js for block layouts and events (and, with --recorded, parameters recorded in the real game),
 // and checks it objectively: BUZZ (no tone standing out of the noise), ROUGHNESS (no rattle in the 20-150 Hz modulation band), CLICKS (no jump
-// in the gain, at slider moves, teleports, pause and resume, a block placed), LEVEL (under the game's ride wind and a gale) and SHAPE (one pass
+// in the gain, at slider moves, teleports, pause and resume, a block placed), LEVEL (peak under -1 dBFS), RIDE (each pass stands 6 dB over the coaster in its band and lifts the level 4 dB) and SHAPE (one pass
 // lasts and sweeps as the physics says). No human has listened: these are meters, not ears.
 // Run: NODE_PATH=<node_modules with puppeteer> node tests/whoosh_audio.mjs [--out dir (WAVs + numbers.json)] [--recorded file.json]   Exit 1 on a failed check.
 import {writeFileSync, readFileSync, mkdirSync} from "node:fs";
 import {join} from "node:path";
 import {withAudioPage} from "./helpers/audio_page.mjs";
-import {LAYOUTS, fly, worldOf, wallAt, veeWall} from "./helpers/whoosh_layouts.mjs";
+import {LAYOUTS, fly, worldOf, wallAt, veeWall, range} from "./helpers/whoosh_layouts.mjs";
 import {SOUND_SPEED, SPEED_REF} from "../src/game/sound/whoosh_map.js";
 
 const SR = 48000;
@@ -21,13 +21,11 @@ const SR = 48000;
  *   Steps under SILENCE (a 16-bit file's last bit) are not counted: Chrome ends a glide toward 0 by setting 0 once it is about 1e-6 away.
  * HF_BURST_DB: a 2 ms window whose share of energy above 12 kHz is this far over the median share is a click in the noise render (the whoosh
  *   has little there; a click is a burst of highs, a swell is not).
- * OVER_RIDE_DB: the whoosh may be this much over the coaster's own wind at the same speed (rails/ridesound.js, as the rider hears it). An echo
- *   at most doubles the wind's energy on its side (+3 dB) and a tunnel has two sides (+4.8 dB): 5 dB is a full echo, never more.
- * UNDER_GALE_DB: at the default setting, the whoosh's loudest moment stays this far under a full gale (sound/windlevel.js WIND_GALE_LEVEL), the
- *   loudest any wind may get (tests/wind295.mjs).
+ * PEAK_DBFS: the whoosh alone, at each scene's setting and without the game's limiter, peaks under this (-1 dBFS: no clipping, a hard limit of
+ *   the output). The old caps (the ride wind + 5 dB, under a full gale) kept the whoosh masked and are gone: the owner could not hear it.
  * SHAPE_FACTOR: one pass's half-level length within this factor of the physics' (size + 2 d) / speed.
  */
-const BUZZ_DB = 9, ROUGH_DEPTH = 0.1, CLICK_STEP = 0.005, HF_BURST_DB = 12, OVER_RIDE_DB = 5, UNDER_GALE_DB = 0, SHAPE_FACTOR = 2;
+const BUZZ_DB = 9, ROUGH_DEPTH = 0.1, CLICK_STEP = 0.005, HF_BURST_DB = 12, PEAK_DBFS = -1, SHAPE_FACTOR = 2;
 /** Gain below which a render counts as silence (a 16-bit file's last bit is 3e-5). */
 const SILENCE = 3e-5;
 /** Peak of the `_loud` copies written for listening (-6 dBFS): the game's level is far lower, and 16 bits would lose a quiet sound's detail. */
@@ -75,14 +73,19 @@ const COMB_LONG_SEG = 16384, COMB_LONG_MEDIAN = 151, COMB_LONG_BAND = [100, 1500
 const LOOP_SCENE_S = 60, LOOP_LAGS = [0.5, 30], LOOP_SIGMA = 6, LOOP_DECIMATE = 4, LOOP_EAR_R = 0.1, PAN_NEAR = Math.cos(Math.PI / 10), PAN_FAR = Math.sin(Math.PI / 10);
 
 /**
- * RIDE: a coaster's own sound (the ride voice) is sent into the whoosh, so near surfaces echo the roar too. RIDE_UNDER_DB: on a close pass the
- * whoosh's part (on minus off) is this many dB under the whole ride sound, its loudest RIDE_WIN window against the ride's in the same window:
- * heard as the roar swelling, never over it. RIDE_OPEN_DB: in the open it is at least this far under (absent). RIDE_SAME: with the Whoosh at 0
+ * RIDE: a coaster's own sound (the ride voice) is sent into the whoosh, and the whoosh's rush (sound/whoosh.js) swells on each pass. The bar
+ * (the owner could not hear the old whoosh, which this test once required to be 8-15 dB UNDER the ride): on a pass, at the default setting,
+ * the whoosh's part (on minus off) is at least RIDE_BAND_DB over the ride in RIDE_BAND (Hann windows of RIDE_FFT samples), and the whole
+ * level of a RIDE_WIN window rises at least RIDE_RISE_DB over the same render with the Whoosh at 0. Only windows where the ride sounds count
+ * (within RIDE_BED_RANGE_DB of its loudest window). "steady" rides (a tunnel or wall all the way, no pass) are a soft air, not a hiss: the rush is present in its
+ * band (at least 0 dB over the ride there) but lifts the whole level at most RIDE_STEADY_RISE_DB (no more than the least a pass must give; measured: a steady tunnel 3.3 dB, its mouth 13.5) from STEADY_FROM_S on (0.5 s fade-in plus 4 time constants of the pass follower; a pass lifts it RIDE_RISE_DB or more). The "top" render: the Whoosh at the top of
+ * the slider (2 x the default), through the game's compressor and limiter, peaks under PEAK_DBFS. RIDE_OPEN_DB: in the open the whoosh's
+ * part is at least this far under the ride (absent). All invented values, not approved by the owner. RIDE_SAME: with the Whoosh at 0
  * the ride sounds as before the send, sample by sample, to this (float sums in another order). RIDE_ROUGH_ADD: the whoosh adds at most a
  * fifth of ROUGH_DEPTH (an audible rattle) to the ride's own 20-150 Hz modulation; RIDE_BUZZ_ADD: and at most this many dB to its most
  * prominent tone. RIDE_FLAT: the voice's state off the curves, as wind_sources.mjs rideAt uses it.
  */
-const RIDE_UNDER_DB = [8, 15], RIDE_OPEN_DB = 40, RIDE_WIN = 0.1, RIDE_SAME = 1e-6, RIDE_ROUGH_ADD = 0.02, RIDE_BUZZ_ADD = 1;
+const RIDE_BAND_DB = 6, RIDE_RISE_DB = 4, RIDE_STEADY_RISE_DB = RIDE_RISE_DB, STEADY_FROM_S = 1.5, RIDE_BAND = [1500, 6000], RIDE_FFT = 4096, RIDE_BED_RANGE_DB = 20, RIDE_OPEN_DB = 40, RIDE_WIN = 0.1, RIDE_SAME = 1e-6, RIDE_ROUGH_ADD = 0.02, RIDE_BUZZ_ADD = 1;
 const RIDE_FLAT = {vertical: 1, lateral: 0, slopeDown: 0, curvature: 0, upY: 1, onChain: false, liftSpeed: 3.2, brake: 0};
 
 const args = process.argv.slice(2), arg = name => { const i = args.indexOf(name); return i < 0 ? null : args[i + 1]; };
@@ -122,10 +125,15 @@ if (RECORDED) for (const [name, rec] of Object.entries(JSON.parse(readFileSync(R
 const secondsOf = s => s.frames[s.frames.length - 1].t + TAIL_S;
 /** Pure function. Frames of `fly` with the ride voice's state at the frame's speed. @example withRide(fly(LAYOUTS.open, 40))[0].ride.speed // 40 */
 const withRide = frames => frames.map(f => ({...f, ride: {...RIDE_FLAT, speed: f.p.speed}}));
+/** A tunnel from z -100 to -40 (walls x -1 and 1, floor and roof round the ear at y 10.5), and wooden supports: posts y 5..13 every 6 blocks on the left. */
+const TUNNEL_MOUTH = range(-100, -40).flatMap(z => [...range(9, 12).flatMap(y => [[-1, y, z], [1, y, z]]), [0, 8, z], [-1, 13, z], [0, 13, z], [1, 13, z]]);
+const SUPPORTS = range(-30, 30).flatMap(i => range(5, 13).map(y => [-1, y, 6 * i]));
 const RIDES = {
-  rideSparse40: {frames: withRide(fly(LAYOUTS.postsSparse, 40, {seconds: 5})), surface: "steel", label: "a coaster at 40 b/s past posts 10 blocks apart on the left", passes: null}, // null: only "not too loud" (one post's swell lasts about 50 ms)
-  rideTunnel52: {frames: withRide(fly(LAYOUTS.tunnel, 52, {seconds: 5})), surface: "steel", label: "a coaster at 52 b/s through a tunnel", passes: true, comb: true},
-  rideWoodWall30: {frames: withRide(fly(LAYOUTS.wallLeft, 30, {seconds: 5})), surface: "wood", label: "a wooden coaster at 30 b/s beside a wall (more clacks)", passes: true, comb: true},
+  rideSparse40: {frames: withRide(fly(LAYOUTS.postsSparse, 40, {seconds: 5})), surface: "steel", label: "a coaster at 40 b/s past posts 10 blocks apart on the left", passes: null}, // null: numbers only (one post's swell lasts about 50 ms)
+  rideTunnelMouth52: {frames: withRide(fly(worldOf(TUNNEL_MOUTH), 52, {seconds: 4, z0: -10})), surface: "steel", label: "a coaster at 52 b/s into and out of a tunnel", passes: true},
+  rideSupports30: {frames: withRide(fly(worldOf(SUPPORTS), 30, {seconds: 4})), surface: "wood", label: "a wooden coaster at 30 b/s past supports 6 blocks apart on the left", passes: true},
+  rideTunnel52: {frames: withRide(fly(LAYOUTS.tunnel, 52, {seconds: 5})), surface: "steel", label: "a coaster at 52 b/s inside a long tunnel", passes: "steady", comb: true},
+  rideWoodWall30: {frames: withRide(fly(LAYOUTS.wallLeft, 30, {seconds: 5})), surface: "wood", label: "a wooden coaster at 30 b/s beside a long wall (more clacks)", passes: "steady", comb: true},
   rideOpen40: {frames: withRide(fly(LAYOUTS.open, 40, {seconds: 4})), surface: "steel", label: "a coaster at 40 b/s in the open", passes: false},
 };
 if (RIDE) { const r = JSON.parse(readFileSync(RIDE, "utf8")); RIDES.rideGame = {frames: r.frames.filter(f => f.ride), surface: r.surface, label: `recorded in the game: ${r.coaster}, ${r.ended}`, passes: null, perSecond: true, comb: true}; }
@@ -136,24 +144,24 @@ const R = await withAudioPage(async page => {
   const out = {scenes: {}, ride: {}};
   for (const [name, s] of Object.entries(SCENES)) {
     const job = {frames: s.frames.map(f => ({t: f.t, p: f.p, setting: f.setting})), seconds: secondsOf(s)};
-    const [noise, env] = await page.evaluate(async j => {
+    const [noise, env, comb] = await page.evaluate(async j => {
       const W = await import("/tests/helpers/whoosh_render.mjs");
-      return [await W.renderWhoosh(j), await W.renderWhoosh({...j, mode: "envelope"})];
+      return [await W.renderWhoosh(j), await W.renderWhoosh({...j, mode: "envelope"}), await W.renderWhoosh({...j, mode: "comb"})];
     }, job);
-    out.scenes[name] = {noise: {L: fromBase64(noise.L), R: fromBase64(noise.R), loud: noise.loud, renderMs: noise.renderMs}, env: {L: fromBase64(env.L), R: fromBase64(env.R)}};
+    out.scenes[name] = {noise: {L: fromBase64(noise.L), R: fromBase64(noise.R), loud: noise.loud, renderMs: noise.renderMs}, env: {L: fromBase64(env.L), R: fromBase64(env.R)}, comb: {L: fromBase64(comb.L), R: fromBase64(comb.R)}}; // comb: the rush muted, for the comb and echo checks (the rush has no comb and would bury it)
   }
   out.rides = {};
   for (const [name, s] of Object.entries(RIDES)) {
     const job = {frames: s.frames.map(f => ({t: f.t, p: f.p, setting: f.setting, ride: f.ride})), seconds: secondsOf(s), surface: s.surface};
     const rs = await page.evaluate(async j => {
       const W = await import("/tests/helpers/whoosh_render.mjs");
-      return [await W.renderRide({...j, mode: "on"}), await W.renderRide({...j, mode: "off"}), await W.renderRide({...j, mode: "bare"})];
+      return [await W.renderRide({...j, mode: "on"}), await W.renderRide({...j, mode: "off"}), await W.renderRide({...j, mode: "bare"}), await W.renderRide({...j, mode: "top"})];
     }, job);
-    const [on, off, bare] = rs.map(r => ({L: fromBase64(r.L), R: fromBase64(r.R)}));
-    out.rides[name] = {on, off, bare};
+    const [on, off, bare, top] = rs.map(r => ({L: fromBase64(r.L), R: fromBase64(r.R)}));
+    out.rides[name] = {on, off, bare, top};
   }
   out.cost = await page.evaluate(async COST_RUNS => { // render time of 20 s with and without the whoosh graph (the game's buses and reverbs run in both)
-    const W = await import("/tests/helpers/whoosh_render.mjs"), p = {L: {gain: 0.01, delay: 0.005, highpass: 200}, R: {gain: 0.01, delay: 0.004, highpass: 200}, colour: 2000};
+    const W = await import("/tests/helpers/whoosh_render.mjs"), p = {L: {gain: 0.01, delay: 0.005, highpass: 200}, R: {gain: 0.01, delay: 0.004, highpass: 200}, colour: 2000, speed: 30}; // speed: whoosh.js sets the rush band from it
     const frames = Array.from({length: 1200}, (_, i) => ({t: i / 60, p, setting: 0.5})), runs = {none: [], noise: []};
     await W.renderWhoosh({frames, seconds: 20, mode: "noise"}); // warm-up: the first render pays for compiling
     for (let i = 0; i < COST_RUNS; i++) for (const mode of Object.keys(runs)) runs[mode].push((await W.renderWhoosh({frames, seconds: 20, mode})).renderMs);
@@ -375,11 +383,8 @@ for (const [name, s] of Object.entries(SCENES)) {
   check(`${name}: ROUGHNESS 20-150 Hz modulation depth <= ${ROUGH_DEPTH}`, n.rough <= ROUGH_DEPTH, `${n.rough.toFixed(3)}`);
   check(`${name}: CLICKS gain step per sample <= ${CLICK_STEP} of the top`, n.click.share <= CLICK_STEP, `${n.click.share.toExponential(2)} at ${n.click.at.toFixed(3)} s`);
   check(`${name}: CLICKS no 2 ms burst of highs (above 12 kHz, as a share of the sound) over ${HF_BURST_DB} dB`, n.hf.db <= HF_BURST_DB, `${n.hf.db.toFixed(1)} dB at ${n.hf.at.toFixed(3)} s`);
-  if (s.speed) {
-    const ride = rideAt(s.speed);
-    check(`${name}: LEVEL ${n.loud.toFixed(1)} dB <= ride wind at ${s.speed} b/s ${ride.toFixed(1)} + ${OVER_RIDE_DB}`, n.loud <= ride + OVER_RIDE_DB);
-  }
-  check(`${name}: LEVEL ${n.loud.toFixed(1)} dB <= gale ${R.ref.gale.toFixed(1)} - ${UNDER_GALE_DB}`, n.loud <= R.ref.gale - UNDER_GALE_DB);
+  if (s.speed) console.log(`   ${name}: level ${n.loud.toFixed(1)} dB (game meter) vs the ride wind at ${s.speed} b/s ${rideAt(s.speed).toFixed(1)}, a full gale ${R.ref.gale.toFixed(1)}`);
+  check(`${name}: LEVEL peak ${db(peak).toFixed(1)} dBFS < ${PEAK_DBFS} (no clipping, without the game's limiter)`, db(peak) < PEAK_DBFS);
   numbers.scenes[name] = n;
 }
 
@@ -390,9 +395,9 @@ for (const [name, s] of Object.entries(SCENES)) {
   check(`SHAPE: one pass lasts ${(width * 1000).toFixed(0)} ms at half level; physics (size + 2d) / v = ${(predicted * 1000).toFixed(0)} ms (within x${SHAPE_FACTOR})`, width > predicted / SHAPE_FACTOR && width < predicted * SHAPE_FACTOR);
   const peakAt = env.indexOf(top) / 1000, f = s.frames.reduce((b, x) => (Math.abs(x.t - peakAt) < Math.abs(b.t - peakAt) ? x : b));
   // Reported, not checked: a 0.15 s burst gives too few spectra for a clear cepstral peak (measured z about 2, where the wall gives 4.5), so the echo lag is checked on the wall below.
-  const want = f.p.L.delay, lag = echoLag(r.noise.L, Math.floor((peakAt - 0.04) * SR), Math.floor(0.08 * SR), 0.001, 0.02, 1024);
+  const want = f.p.L.delay, lag = echoLag(r.comb.L, Math.floor((peakAt - 0.04) * SR), Math.floor(0.08 * SR), 0.001, 0.02, 1024);
   console.log(`info SHAPE: echo lag at the peak of the single pass ${(lag.lag * 1000).toFixed(2)} ms, cepstral peak ${lag.z.toFixed(1)} sd (graph delay ${(want * 1000).toFixed(2)} ms = 2 x ${(want * SOUND_SPEED / 2).toFixed(2)} blocks / c); too short to measure`);
-  const wf = SCENES.wall30.frames.at(-1), wl = echoLag(R.scenes.wall30.noise.L, 2 * SR, 2 * SR, 0.001, 0.02);
+  const wf = SCENES.wall30.frames.at(-1), wl = echoLag(R.scenes.wall30.comb.L, 2 * SR, 2 * SR, 0.001, 0.02);
   check(`SHAPE: beside a wall the echo is ${(wl.lag * 1000).toFixed(2)} ms late (graph delay ${(wf.p.L.delay * 1000).toFixed(2)} ms)`, Math.abs(wl.lag - wf.p.L.delay) < 0.0003, `cepstral peak ${wl.z.toFixed(1)} sd`);
   const sweep = s.frames.filter(x => x.p.L.gain > f.p.L.gain / 4).map(x => SOUND_SPEED / (4 * (x.p.L.delay * SOUND_SPEED / 2)));
   console.log(`   first comb notch over the pass (Hz, every frame above a quarter of the peak): ${sweep.map(v => v.toFixed(0)).join(" ")}`);
@@ -407,7 +412,7 @@ for (const [name, s] of Object.entries(SCENES)) {
     const fr = s.frames.filter(f => f.t >= t0 && f.t < t0 + VEE_WIN), ds = fr.map(f => f.p.L.delay);
     const want = ds.reduce((a, b) => a + b, 0) / ds.length, spread = Math.max(...ds) - Math.min(...ds);
     const face = Math.min(VEE_STEPS, Math.floor(Math.abs(fr[fr.length >> 1].z) / VEE_RUN)) + 0.5;
-    const depthAt = tau => combDepth(r.noise.L, Math.floor(t0 * SR), Math.floor(VEE_WIN * SR), tau);
+    const depthAt = tau => combDepth(r.comb.L, Math.floor(t0 * SR), Math.floor(VEE_WIN * SR), tau);
     rows.push({t: t0, face, want, spread, match: depthAt(want), off: Math.max(...VEE_MISMATCH.map(m => depthAt(want * m)))});
   }
   console.log(`   stepped wall, 20 b/s: time s | wall face away (blocks) | graph delay ms (2 x face / 343) | comb dB at that delay | best comb dB at x ${VEE_MISMATCH.join(" or x ")}`);
@@ -417,7 +422,7 @@ for (const [name, s] of Object.entries(SCENES)) {
   check(`SHAPE: the echo's delay follows the wall in and out: it spans ${(span * 1000).toFixed(1)} ms (>= ${VEE_SPAN * 1000})`, span >= VEE_SPAN);
   numbers.vee = rows;
   // ... and the comb in the sound is where the distance puts it: a wall 0.5 and a wall 1.5 blocks away, each 4 s, each comb deeper at its own delay
-  const whole = name => { const s = SCENES[name], tau = s.frames.at(-1).p.L.delay; return {tau, depthAt: t => combDepth(R.scenes[name].noise.L, SR, Math.floor((secondsOf(s) - TAIL_S - 1) * SR), t)}; };
+  const whole = name => { const s = SCENES[name], tau = s.frames.at(-1).p.L.delay; return {tau, depthAt: t => combDepth(R.scenes[name].comb.L, SR, Math.floor((secondsOf(s) - TAIL_S - 1) * SR), t)}; };
   const a = whole("wall30"), b = whole("wallFar30"), aOwn = a.depthAt(a.tau), aOther = a.depthAt(b.tau), bOwn = b.depthAt(b.tau), bOther = b.depthAt(a.tau);
   check(`SHAPE: the comb sits at the wall's own delay: near wall (${(a.tau * 1000).toFixed(2)} ms) ${aOwn.toFixed(2)} dB there vs ${aOther.toFixed(2)} at the far wall's delay; far wall (${(b.tau * 1000).toFixed(2)} ms) ${bOwn.toFixed(2)} vs ${bOther.toFixed(2)} (each at least ${VEE_MATCH_DB} dB deeper at its own)`,
     aOwn - aOther >= VEE_MATCH_DB && bOwn - bOther >= VEE_MATCH_DB);
@@ -448,7 +453,7 @@ for (const name of ["wall30", "tunnel30", "tunnel52", "sprintFly", "vee20"]) {
   for (let t0 = 1; t0 + COMB_WIN <= secondsOf(s) - TAIL_S; t0 += COMB_WIN) {
     const fr = s.frames.filter(f => f.t >= t0 && f.t < t0 + COMB_WIN), tau = fr.reduce((a, f) => a + f.p.L.delay, 0) / fr.length;
     if (fr.every(f => f.p.L.gain < SILENCE)) continue;
-    depths.push(combDepth(r.noise.L, Math.floor(t0 * SR), Math.floor(COMB_WIN * SR), tau));
+    depths.push(combDepth(r.comb.L, Math.floor(t0 * SR), Math.floor(COMB_WIN * SR), tau));
   }
   depths.sort((a, b) => a - b);
   const median = depths[depths.length >> 1];
@@ -479,19 +484,51 @@ for (const name of ["wall30", "tunnel30", "tunnel52", "sprintFly", "steady60", .
   check(`LOOP: the two ears' noises at lag 0 correlate under ${LOOP_EAR_R}`, Math.abs(ear0) < LOOP_EAR_R, ear0.toFixed(3));
   numbers.loop = {control, auto, cross, ear0};
 }
-// RIDE: the coaster's own sound echoed by near surfaces
+/**
+ * Pure function. The bar's two numbers for a ride render: `band`, the largest margin (dB) of the whoosh's part over the ride in RIDE_BAND
+ * (Hann window of RIDE_FFT samples), and `rise`, the largest rise (dB) of the whole level of a RIDE_WIN window with the whoosh over without;
+ * both only where the ride sounds (within RIDE_BED_RANGE_DB of its loudest window), from 0.5 s in.
+ *
+ * @param {number} [from] - first sample looked at (a steady ride skips the start, where the rush rises with the speed and the follower settles)
+ * @param {Float32Array} on - mono, whoosh on @param {Float32Array} off - mono, Whoosh 0 @param {Float32Array} part - on minus off
+ * @returns {{band: number, rise: number}}
+ * @example passMargins(on, off, part) // {band: 24.4, rise: 14} (a coaster into a tunnel at 52 b/s)
+ */
+function passMargins(on, off, part, from = SR / 2) {
+  const w = Math.round(RIDE_WIN * SR), dbs = windowDbs(off, w), top = Math.max(...dbs), hann = Float64Array.from({length: RIDE_FFT}, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / RIDE_FFT));
+  const bandPower = (x, at) => {
+    const re = Float64Array.from(hann, (h, i) => h * (x[at + i] ?? 0)), im = new Float64Array(RIDE_FFT);
+    fft(re, im);
+    let p = 0;
+    for (let k = Math.ceil(RIDE_BAND[0] * RIDE_FFT / SR); k <= RIDE_BAND[1] * RIDE_FFT / SR; k++) p += re[k] * re[k] + im[k] * im[k];
+    return p;
+  };
+  const pow = (x, a) => { let s = 0; for (let i = a; i < a + w; i++) s += x[i] * x[i]; return s / w + 1e-24; };
+  let band = -Infinity, rise = -Infinity;
+  for (let a = from; a + Math.max(w, RIDE_FFT) <= off.length; a += w / 2) {
+    if (10 * Math.log10(pow(off, a)) < top - RIDE_BED_RANGE_DB) continue;
+    rise = Math.max(rise, 10 * Math.log10(pow(on, a) / pow(off, a)));
+    band = Math.max(band, 10 * Math.log10((bandPower(part, a) + 1e-24) / (bandPower(off, a) + 1e-24)));
+  }
+  return {band, rise};
+}
+// RIDE: the coaster's own sound echoed by near surfaces, and the rush of each pass
 for (const [name, s] of Object.entries(RIDES)) {
-  const {on, off, bare} = R.rides[name], mono = b => b.L.map((x, i) => (x + b.R[i]) / 2), mOn = mono(on), mOff = mono(off), part = mOn.map((x, i) => x - mOff[i]);
+  const {on, off, bare, top} = R.rides[name], mono = b => b.L.map((x, i) => (x + b.R[i]) / 2), mOn = mono(on), mOff = mono(off), part = mOn.map((x, i) => x - mOff[i]);
   let same = 0;
   for (const ch of ["L", "R"]) for (let i = 0; i < off[ch].length; i++) same = Math.max(same, Math.abs(off[ch][i] - bare[ch][i]));
   check(`RIDE ${name}: Whoosh at 0 sounds as the ride did before the send (largest sample difference <= ${RIDE_SAME})`, same <= RIDE_SAME, same.toExponential(1));
   const w = Math.round(RIDE_WIN * SR), dbPart = windowDbs(part, w), dbRide = windowDbs(mOff, w);
   const over = Math.max(...dbPart.map((d, i) => (dbRide[i] > 20 * Math.log10(SILENCE) ? d - dbRide[i] : -Infinity))); // windows where the ride sounds
-  if (s.passes === null) check(`RIDE ${name}: the whoosh's part is never louder than ${RIDE_UNDER_DB[0]} dB under the ride's sound (loudest ${RIDE_WIN * 1000} ms; how far under depends on how near this course comes, so no lower bound)`, over <= -RIDE_UNDER_DB[0], `${over.toFixed(1)} dB`);
-  else if (s.passes) check(`RIDE ${name}: on the closest pass the whoosh's part is ${RIDE_UNDER_DB[0]}-${RIDE_UNDER_DB[1]} dB under the ride's sound (loudest ${RIDE_WIN * 1000} ms)`, over <= -RIDE_UNDER_DB[0] && over >= -RIDE_UNDER_DB[1], `${over.toFixed(1)} dB`);
-  else check(`RIDE ${name}: in the open the whoosh's part is at least ${RIDE_OPEN_DB} dB under the ride's sound`, over <= -RIDE_OPEN_DB, `${over.toFixed(1)} dB`);
+  const {band, rise} = passMargins(mOn, mOff, part, s.passes === "steady" ? STEADY_FROM_S * SR : SR / 2), topPeak = db(Math.max(peakOf(top.L), peakOf(top.R)));
+  console.log(`   ${name}: whoosh's part over the ride in ${RIDE_BAND.join("-")} Hz ${band.toFixed(1)} dB, whole level rise ${rise.toFixed(1)} dB, loudest part vs ride ${over.toFixed(1)} dB, top-setting peak ${topPeak.toFixed(1)} dBFS`);
+  if (s.passes === true) check(`RIDE ${name}: the whoosh stands at least ${RIDE_BAND_DB} dB over the ride in ${RIDE_BAND.join("-")} Hz`, band >= RIDE_BAND_DB, `${band.toFixed(1)} dB`);
+  if (s.passes === "steady") check(`RIDE ${name}: a long wall or tunnel is a soft air: present in ${RIDE_BAND.join("-")} Hz (>= 0 dB over the ride) and the whole level rises at most ${RIDE_STEADY_RISE_DB} dB`, band >= 0 && rise <= RIDE_STEADY_RISE_DB, `band ${band.toFixed(1)} dB, rise ${rise.toFixed(1)} dB`);
+  if (s.passes === true) check(`RIDE ${name}: a pass lifts the whole level at least ${RIDE_RISE_DB} dB over Whoosh 0`, rise >= RIDE_RISE_DB, `${rise.toFixed(1)} dB`);
+  if (s.passes !== false) check(`RIDE ${name}: Whoosh at the top of the slider, full mix with the game's limiter, peaks under ${PEAK_DBFS} dBFS`, topPeak < PEAK_DBFS, `${topPeak.toFixed(1)} dBFS`);
+  if (s.passes === false) check(`RIDE ${name}: in the open the whoosh's part is at least ${RIDE_OPEN_DB} dB under the ride's sound`, over <= -RIDE_OPEN_DB, `${over.toFixed(1)} dB`);
   const bOn = buzzProminence(mOn), bOff = buzzProminence(mOff), rOn = roughDepth(rmsKHz(mOn)), rOff = roughDepth(rmsKHz(mOff));
-  check(`RIDE ${name}: BUZZ the whoosh adds no tone (most prominent bin with it <= without + ${RIDE_BUZZ_ADD} dB)`, bOn.db <= bOff.db + RIDE_BUZZ_ADD, `${bOn.db.toFixed(1)} at ${bOn.hz.toFixed(0)} Hz vs ${bOff.db.toFixed(1)} at ${bOff.hz.toFixed(0)} Hz`);
+  check(`RIDE ${name}: BUZZ the whoosh adds no tone (most prominent bin with it <= without + ${RIDE_BUZZ_ADD} dB, or under the ${BUZZ_DB} dB tone threshold: the rush is broadband noise and lifts the highs evenly)`, bOn.db <= Math.max(bOff.db + RIDE_BUZZ_ADD, BUZZ_DB), `${bOn.db.toFixed(1)} at ${bOn.hz.toFixed(0)} Hz vs ${bOff.db.toFixed(1)} at ${bOff.hz.toFixed(0)} Hz`);
   check(`RIDE ${name}: ROUGHNESS the whoosh adds no rattle to the clacks (20-150 Hz depth with it <= without + ${RIDE_ROUGH_ADD})`, rOn <= rOff + RIDE_ROUGH_ADD, `${rOn.toFixed(3)} vs ${rOff.toFixed(3)}`);
   if (s.comb) {
     const fr = s.frames.filter(f => f.t >= 0.5 && f.p.L.gain >= SILENCE).map(f => f.p.L.delay).sort((a, b) => a - b), tau = fr[fr.length >> 1], to = Math.floor(s.frames.at(-1).t * SR);

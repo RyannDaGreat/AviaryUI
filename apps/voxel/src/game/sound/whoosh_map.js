@@ -34,11 +34,11 @@ export const SPEED_REF = 52;
  */
 export const SPEED_EXPONENT = 1.5;
 /**
- * Most the speed loudness may grow (x 2 = +6 dB over the reference speed). Reason: the owner asked for nothing that blasts at high speed; below
+ * Most the speed loudness may grow (x 4 = +12 dB over the reference speed; it was x 2, raised 6 dB when the owner asked for a higher cap). Below
  * the reference speed the loudness keeps SPEED_EXPONENT, above it the curve bends over to this ceiling (a spectator flying at 200 blocks per
- * second would otherwise be 18 dB louder than a coaster).
+ * second would otherwise be 18 dB louder than a coaster). Not a hard limit: the game's limiter and soft clipper keep the mix from clipping.
  */
-export const SPEED_LEVEL_CEILING = 2;
+export const SPEED_LEVEL_CEILING = 4;
 /** Rays in the ring around the direction of motion. 12 rays are 30 degrees apart: a 1-block face is always met within about 2 blocks. */
 export const RING_RAYS = 12;
 /**
@@ -85,6 +85,41 @@ export const WHOOSH_GAIN = 0.07;
 export const TELEPORT_STEP = 64;
 /** Time constant (s) of the speed estimate: smooths the jitter of frame times. */
 export const SPEED_TAU = 0.1;
+/**
+ * The pass swell (the rush, whoosh.js) follows the CHANGE of an ear's echo more than the echo itself: a tunnel or a long wall is near all the
+ * time and must not become one long loud noise, while a post, a support, a tunnel mouth or an opening going by is a swell. PASS_SLOW_TAU (s):
+ * time constant of the slow follower of the echo gain; a pass (tens to a few hundred ms) is over before the follower catches up, a tunnel is
+ * not. PASS_STEADY: share of the steady echo the rush keeps (0.01 = 40 dB under a full pass, about 20 dB after whoosh.js RUSH_CURVE), so a
+ * tunnel or a long wall is a soft air and not a loud hiss (0.35 was judged one long bright hiss beside walls). Invented values,
+ * not approved by the owner.
+ */
+export const PASS_SLOW_TAU = 0.25, PASS_STEADY = 0.01;
+
+/**
+ * Pure function. One step of an exponential follower toward x over dt seconds with time constant tau.
+ *
+ * @param {number} slow - the follower's value
+ * @param {number} x - the target
+ * @param {number} dt - seconds (>= 0; a long gap lands on x)
+ * @param {number} tau - seconds
+ * @returns {number}
+ * @example follow(0, 1, 0.5, 0.5) // about 0.632 (one time constant)
+ * @example follow(0.2, 0.2, 0.016, 0.5) // 0.2 (steady: stays)
+ */
+export const follow = (slow, x, dt, tau) => slow + (x - slow) * (1 - Math.exp(-dt / tau));
+
+/**
+ * Pure function. The pass level of an ear: how far its echo gain is from its slow follower (a change: a surface arriving or leaving), plus
+ * PASS_STEADY of the gain itself.
+ *
+ * @param {number} gain - this frame's echo gain (earParams gain)
+ * @param {number} slow - its slow follower (follow, PASS_SLOW_TAU)
+ * @returns {number} same units as gain
+ * @example passLevel(0.03, 0.003) // about 0.027 (a post arriving: nearly the whole gain, plus the steady share)
+ * @example passLevel(0.03, 0.03) // about 0.0003 (a steady tunnel wall: 40 dB under the pass)
+ * @example passLevel(0, 0) // 0 (open sky)
+ */
+export const passLevel = (gain, slow) => Math.abs(gain - slow) + PASS_STEADY * gain;
 
 /** Pure function. Smooth 0..1 step. @example smooth01(0, 10, 5) // 0.5 */
 const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -108,8 +143,8 @@ export const newTracker = () => ({ear: null, speed: 0, phase: 0, turn: 0, L: EMP
  * @returns {number} amplitude share, about 1 near SPEED_REF
  * @example speedLevel(6.6) // 0 (sprinting)
  * @example speedLevel(26) // about 0.35 (half the coaster's top speed: 9 dB down)
- * @example speedLevel(52) // about 0.89
- * @example speedLevel(500) // about 2 (never a blast)
+ * @example speedLevel(52) // about 0.97
+ * @example speedLevel(500) // about 4 (bends over to SPEED_LEVEL_CEILING)
  */
 export function speedLevel(speed) {
   const x = (speed / SPEED_REF) ** SPEED_EXPONENT;
@@ -248,7 +283,7 @@ export function advance(track, getBlock, solid, ear, yaw, dt) {
  * @param {number} speed - blocks per second
  * @returns {{gain: number, delay: number, highpass: number}} gain before the Whoosh setting; delay in seconds (2 d / c); highpass in Hz
  * @example earParams({e: 0, ed: 0, k: 0}, 30).gain // 0 (open sky: no echo, no whoosh)
- * @example earParams({e: 1, ed: 1, k: 1}, 52) // {gain: about 0.031, delay: about 0.0058, highpass: 90} (a wall 1 block away at top speed)
+ * @example earParams({e: 1, ed: 1, k: 1}, 52) // {gain: about 0.034, delay: about 0.0058, highpass: 90} (a wall 1 block away at top speed)
  */
 export function earParams(side, speed) {
   const s = Math.sqrt(side.e / E_HALF), k = Math.min(1, side.k); // s: the echo's amplitude (E_HALF); k can pass 1 by rounding of the shares; coverage is a share

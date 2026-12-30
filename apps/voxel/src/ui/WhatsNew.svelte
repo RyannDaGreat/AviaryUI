@@ -8,6 +8,9 @@
   onMount(() => modal.open());
   /** Each release: its number and [title, text] per new thing, newest first. */
   const RELEASES = [
+    {version: "2.3.38", news: [
+      ["Louder whoosh","The whoosh when you pass close to things on a coaster, in flight or in a fall is now clearly audible. It was far too quiet before. The Whoosh slider in Settings still turns it down or off."],
+    ]},
     {version: "2.3.37", news: [
       ["Calm Hell stations","Creatures no longer spawn at the Hell stations of the demo coasters, and a ride ends cleanly if the rider dies."],
     ]},

@@ -28,7 +28,7 @@ test("speed loudness: silent walking and sprinting, 9 dB per doubling, never a b
   assert.equal(speedLevel(4.4), 0); assert.equal(speedLevel(6.6), 0); // player.js walk and sprint
   const db = (a, b) => 20 * Math.log10(speedLevel(b) / speedLevel(a));
   assert.ok(Math.abs(db(13, 26) - 9) < 0.3, `13 -> 26: ${db(13, 26)} dB`);
-  assert.ok(speedLevel(1000) <= 2 && speedLevel(1000) > speedLevel(52));
+  assert.ok(speedLevel(1000) <= 4 && speedLevel(1000) > speedLevel(52));
   console.log(`   speed level: 10 ${speedLevel(10).toFixed(3)}, 20 ${speedLevel(20).toFixed(3)}, 40 ${speedLevel(40).toFixed(3)}, 52 ${speedLevel(52).toFixed(3)}, 55 ${speedLevel(55).toFixed(3)}, 200 ${speedLevel(200).toFixed(3)}`);
 });
 
@@ -155,7 +155,7 @@ test("probeRing reads only what it says", () => {
 
 test("the doc examples of whoosh_map.js hold", () => {
   const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
-  assert.equal(speedLevel(6.6), 0); near(speedLevel(26), 0.35, 0.01); near(speedLevel(52), 0.89, 0.01); near(speedLevel(500), 2, 0.1);
+  assert.equal(speedLevel(6.6), 0); near(speedLevel(26), 0.35, 0.01); near(speedLevel(52), 0.97, 0.01); near(speedLevel(500), 4, 0.1);
   const ring = ringDirections(0, 0, -1, 4, 0);
   [1, 0, 0, 0, -1, 0, -1, 0, 0, 0, 1, 0].forEach((v, i) => near(ring[i], v, 1e-9));
   assert.equal(rightShare(1, 0, 0), 1); assert.equal(rightShare(-1, 0, 0), 0); assert.equal(rightShare(0, -1, 0), 0.5);
@@ -164,7 +164,7 @@ test("the doc examples of whoosh_map.js hold", () => {
   assert.equal(sideDistance({e: 2, ed: 3}), 1.5); assert.equal(sideDistance({e: 0, ed: 0}), REACH);
   near(smoothSide({e: 0, ed: 0, k: 0}, {e: 1, ed: 1, k: 0.5}, 0.5, 20).e, 0.22, 0.01);
   const e = earParams({e: 1, ed: 1, k: 1}, 52);
-  near(e.gain, 0.031, 0.001); near(e.delay, 0.0058, 0.0001); near(e.highpass, 90, 1e-9);
+  near(e.gain, 0.034, 0.001); near(e.delay, 0.0058, 0.0001); near(e.highpass, 90, 1e-9);
   assert.equal(earParams({e: 0, ed: 0, k: 0}, 30).gain, 0);
   console.log(`   probeRing beside a wall: L.e ${p.L.e.toFixed(3)}, R.e ${p.R.e.toFixed(3)}`);
 });
