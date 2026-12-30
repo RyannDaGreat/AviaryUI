@@ -5,6 +5,7 @@
 import {createAudio} from "../../src/game/audio.js";
 import {windowLoudnessDb} from "../../src/game/sfx/samples.js";
 import {createWhoosh} from "../../src/game/sound/whoosh.js";
+import {createRideVoice} from "../../src/game/rails/ridesound.js";
 import {SAMPLE_RATE} from "./offline_audio.mjs";
 
 /** Pure function. Float32 samples as base64 (the way out of the page). @example toBase64(new Float32Array(1)) // "AAAAAA==" */
@@ -38,4 +39,30 @@ export async function renderWhoosh({frames, seconds, mode = "noise"}) {
   const t0 = performance.now(), buf = await ctx.startRendering(), renderMs = performance.now() - t0;
   const L = buf.getChannelData(0), R = buf.getChannelData(1);
   return {L: toBase64(L), R: toBase64(R), loud: windowLoudnessDb(Float32Array.from(L, (x, i) => (x + R[i]) / 2), SAMPLE_RATE), renderMs};
+}
+
+/**
+ * Command, async. Renders a ride: the coaster's voice (rails/ridesound.js, the rider inside the car) driven by each frame's `ride` state, and
+ * the whoosh, the way the game wires them (the voice sends into the whoosh's input, sound/whoosh.js).
+ *
+ * @param {object} o
+ * @param {{t: number, p: object, setting: number, ride: object}[]} o.frames - `ride`: the voice's state (ridesound_map.js rideLayers)
+ * @param {number} o.seconds @param {"steel"|"wood"} o.surface
+ * @param {"on"|"off"|"bare"} o.mode - "on": the send, Whoosh at each frame's setting; "off": the send, Whoosh 0; "bare": no send, Whoosh 0 (the game before the send)
+ * @returns {Promise<{L: string, R: string}>} channels as base64 Float32
+ */
+export async function renderRide({frames, seconds, surface, mode}) {
+  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * SAMPLE_RATE), SAMPLE_RATE);
+  const audio = createAudio({context: ctx, seed: 1, dynamics: false});
+  audio.startContext();
+  const I = audio.internals, send = mode === "bare" ? null : ctx.createGain(), w = createWhoosh(I, send), voice = createRideVoice(I, surface, send);
+  let last = 0;
+  for (const f of frames) {
+    const dt = f.t - last; last = f.t;
+    audio.update(dt); // the virtual clock to the frame's time: the voice schedules at I.now()
+    voice.update(dt, f.ride, {inside: true});
+    w.update(f.p, mode === "on" ? f.setting : 0, f.t);
+  }
+  const buf = await ctx.startRendering();
+  return {L: toBase64(buf.getChannelData(0)), R: toBase64(buf.getChannelData(1))};
 }

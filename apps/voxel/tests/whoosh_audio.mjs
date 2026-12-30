@@ -74,8 +74,19 @@ const COMB_LONG_SEG = 16384, COMB_LONG_MEDIAN = 151, COMB_LONG_BAND = [100, 1500
  */
 const LOOP_SCENE_S = 60, LOOP_LAGS = [0.5, 30], LOOP_SIGMA = 6, LOOP_DECIMATE = 4, LOOP_EAR_R = 0.1, PAN_NEAR = Math.cos(Math.PI / 10), PAN_FAR = Math.sin(Math.PI / 10);
 
+/**
+ * RIDE: a coaster's own sound (the ride voice) is sent into the whoosh, so near surfaces echo the roar too. RIDE_UNDER_DB: on a close pass the
+ * whoosh's part (on minus off) is this many dB under the whole ride sound, its loudest RIDE_WIN window against the ride's in the same window:
+ * heard as the roar swelling, never over it. RIDE_OPEN_DB: in the open it is at least this far under (absent). RIDE_SAME: with the Whoosh at 0
+ * the ride sounds as before the send, sample by sample, to this (float sums in another order). RIDE_ROUGH_ADD: the whoosh adds at most a
+ * fifth of ROUGH_DEPTH (an audible rattle) to the ride's own 20-150 Hz modulation; RIDE_BUZZ_ADD: and at most this many dB to its most
+ * prominent tone. RIDE_FLAT: the voice's state off the curves, as wind_sources.mjs rideAt uses it.
+ */
+const RIDE_UNDER_DB = [8, 15], RIDE_OPEN_DB = 40, RIDE_WIN = 0.1, RIDE_SAME = 1e-6, RIDE_ROUGH_ADD = 0.02, RIDE_BUZZ_ADD = 1;
+const RIDE_FLAT = {vertical: 1, lateral: 0, slopeDown: 0, curvature: 0, upY: 1, onChain: false, liftSpeed: 3.2, brake: 0};
+
 const args = process.argv.slice(2), arg = name => { const i = args.indexOf(name); return i < 0 ? null : args[i + 1]; };
-const OUT = arg("--out"), RECORDED = arg("--recorded");
+const OUT = arg("--out"), RECORDED = arg("--recorded"), RIDE = arg("--ride"); // --ride: a whole ride recorded in the game (ride voice state per frame), checked as the synthetic rides are
 if (OUT) mkdirSync(OUT, {recursive: true});
 let failed = 0;
 const check = (name, ok, info = "") => { console.log(ok ? "ok  " : "FAIL", name, info); if (!ok) failed++; };
@@ -109,6 +120,15 @@ const SCENES = {
 };
 if (RECORDED) for (const [name, rec] of Object.entries(JSON.parse(readFileSync(RECORDED, "utf8")))) SCENES[`game_${name}`] = {frames: rec.frames, label: `recorded in the game: ${rec.label}`, recorded: true};
 const secondsOf = s => s.frames[s.frames.length - 1].t + TAIL_S;
+/** Pure function. Frames of `fly` with the ride voice's state at the frame's speed. @example withRide(fly(LAYOUTS.open, 40))[0].ride.speed // 40 */
+const withRide = frames => frames.map(f => ({...f, ride: {...RIDE_FLAT, speed: f.p.speed}}));
+const RIDES = {
+  rideSparse40: {frames: withRide(fly(LAYOUTS.postsSparse, 40, {seconds: 5})), surface: "steel", label: "a coaster at 40 b/s past posts 10 blocks apart on the left", passes: null}, // null: only "not too loud" (one post's swell lasts about 50 ms)
+  rideTunnel52: {frames: withRide(fly(LAYOUTS.tunnel, 52, {seconds: 5})), surface: "steel", label: "a coaster at 52 b/s through a tunnel", passes: true, comb: true},
+  rideWoodWall30: {frames: withRide(fly(LAYOUTS.wallLeft, 30, {seconds: 5})), surface: "wood", label: "a wooden coaster at 30 b/s beside a wall (more clacks)", passes: true, comb: true},
+  rideOpen40: {frames: withRide(fly(LAYOUTS.open, 40, {seconds: 4})), surface: "steel", label: "a coaster at 40 b/s in the open", passes: false},
+};
+if (RIDE) { const r = JSON.parse(readFileSync(RIDE, "utf8")); RIDES.rideGame = {frames: r.frames.filter(f => f.ride), surface: r.surface, label: `recorded in the game: ${r.coaster}, ${r.ended}`, passes: null, perSecond: true, comb: true}; }
 
 // ----- render in the browser -----
 const fromBase64 = s => { const b = Buffer.from(s, "base64"); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); };
@@ -121,6 +141,16 @@ const R = await withAudioPage(async page => {
       return [await W.renderWhoosh(j), await W.renderWhoosh({...j, mode: "envelope"})];
     }, job);
     out.scenes[name] = {noise: {L: fromBase64(noise.L), R: fromBase64(noise.R), loud: noise.loud, renderMs: noise.renderMs}, env: {L: fromBase64(env.L), R: fromBase64(env.R)}};
+  }
+  out.rides = {};
+  for (const [name, s] of Object.entries(RIDES)) {
+    const job = {frames: s.frames.map(f => ({t: f.t, p: f.p, setting: f.setting, ride: f.ride})), seconds: secondsOf(s), surface: s.surface};
+    const rs = await page.evaluate(async j => {
+      const W = await import("/tests/helpers/whoosh_render.mjs");
+      return [await W.renderRide({...j, mode: "on"}), await W.renderRide({...j, mode: "off"}), await W.renderRide({...j, mode: "bare"})];
+    }, job);
+    const [on, off, bare] = rs.map(r => ({L: fromBase64(r.L), R: fromBase64(r.R)}));
+    out.rides[name] = {on, off, bare};
   }
   out.cost = await page.evaluate(async COST_RUNS => { // render time of 20 s with and without the whoosh graph (the game's buses and reverbs run in both)
     const W = await import("/tests/helpers/whoosh_render.mjs"), p = {L: {gain: 0.01, delay: 0.005, highpass: 200}, R: {gain: 0.01, delay: 0.004, highpass: 200}, colour: 2000};
@@ -313,6 +343,13 @@ function longCombDepth(x, from, to, taus) {
     return ks.reduce((s, k) => s + at(k * f0) - at((k + 0.5) * f0), 0) / ks.length;
   });
 }
+/**
+ * Pure function. RMS level (dB) of each whole window of `n` samples.
+ * @example windowDbs(new Float32Array(96000).fill(0.5), 48000) // [-6.02, -6.02]
+ */
+const windowDbs = (x, n) => Array.from({length: Math.floor(x.length / n)}, (_, k) => { let s = 0; for (let i = k * n; i < (k + 1) * n; i++) s += x[i] * x[i]; return 10 * Math.log10(s / n + 1e-24); });
+/** Pure function. RMS of each 1 ms block (a 1 kHz amplitude envelope, for roughDepth). @example rmsKHz(new Float32Array(96).fill(0.5)) // [0.5, 0.5] */
+const rmsKHz = x => { const m = SR / 1000; return Float64Array.from({length: Math.floor(x.length / m)}, (_, k) => { let s = 0; for (let i = k * m; i < (k + 1) * m; i++) s += x[i] * x[i]; return Math.sqrt(s / m); }); };
 /** Pure function. Pearson correlation of two equal-length arrays at lag 0. @example pearson([1, 2, 3], [2, 4, 6]) // 1 */
 function pearson(a, b) {
   let ma = 0, mb = 0, ab = 0, aa = 0, bb = 0;
@@ -441,6 +478,33 @@ for (const name of ["wall30", "tunnel30", "tunnel52", "sprintFly", "steady60", .
   check(`LOOP: the left ear's noise against the right's at +-${LOOP_LAGS[0]}-${LOOP_LAGS[1]} s: no peak over ${LOOP_SIGMA} x noise`, cross.peak <= LOOP_SIGMA * cross.noise, show(cross));
   check(`LOOP: the two ears' noises at lag 0 correlate under ${LOOP_EAR_R}`, Math.abs(ear0) < LOOP_EAR_R, ear0.toFixed(3));
   numbers.loop = {control, auto, cross, ear0};
+}
+// RIDE: the coaster's own sound echoed by near surfaces
+for (const [name, s] of Object.entries(RIDES)) {
+  const {on, off, bare} = R.rides[name], mono = b => b.L.map((x, i) => (x + b.R[i]) / 2), mOn = mono(on), mOff = mono(off), part = mOn.map((x, i) => x - mOff[i]);
+  let same = 0;
+  for (const ch of ["L", "R"]) for (let i = 0; i < off[ch].length; i++) same = Math.max(same, Math.abs(off[ch][i] - bare[ch][i]));
+  check(`RIDE ${name}: Whoosh at 0 sounds as the ride did before the send (largest sample difference <= ${RIDE_SAME})`, same <= RIDE_SAME, same.toExponential(1));
+  const w = Math.round(RIDE_WIN * SR), dbPart = windowDbs(part, w), dbRide = windowDbs(mOff, w);
+  const over = Math.max(...dbPart.map((d, i) => (dbRide[i] > 20 * Math.log10(SILENCE) ? d - dbRide[i] : -Infinity))); // windows where the ride sounds
+  if (s.passes === null) check(`RIDE ${name}: the whoosh's part is never louder than ${RIDE_UNDER_DB[0]} dB under the ride's sound (loudest ${RIDE_WIN * 1000} ms; how far under depends on how near this course comes, so no lower bound)`, over <= -RIDE_UNDER_DB[0], `${over.toFixed(1)} dB`);
+  else if (s.passes) check(`RIDE ${name}: on the closest pass the whoosh's part is ${RIDE_UNDER_DB[0]}-${RIDE_UNDER_DB[1]} dB under the ride's sound (loudest ${RIDE_WIN * 1000} ms)`, over <= -RIDE_UNDER_DB[0] && over >= -RIDE_UNDER_DB[1], `${over.toFixed(1)} dB`);
+  else check(`RIDE ${name}: in the open the whoosh's part is at least ${RIDE_OPEN_DB} dB under the ride's sound`, over <= -RIDE_OPEN_DB, `${over.toFixed(1)} dB`);
+  const bOn = buzzProminence(mOn), bOff = buzzProminence(mOff), rOn = roughDepth(rmsKHz(mOn)), rOff = roughDepth(rmsKHz(mOff));
+  check(`RIDE ${name}: BUZZ the whoosh adds no tone (most prominent bin with it <= without + ${RIDE_BUZZ_ADD} dB)`, bOn.db <= bOff.db + RIDE_BUZZ_ADD, `${bOn.db.toFixed(1)} at ${bOn.hz.toFixed(0)} Hz vs ${bOff.db.toFixed(1)} at ${bOff.hz.toFixed(0)} Hz`);
+  check(`RIDE ${name}: ROUGHNESS the whoosh adds no rattle to the clacks (20-150 Hz depth with it <= without + ${RIDE_ROUGH_ADD})`, rOn <= rOff + RIDE_ROUGH_ADD, `${rOn.toFixed(3)} vs ${rOff.toFixed(3)}`);
+  if (s.comb) {
+    const fr = s.frames.filter(f => f.t >= 0.5 && f.p.L.gain >= SILENCE).map(f => f.p.L.delay).sort((a, b) => a - b), tau = fr[fr.length >> 1], to = Math.floor(s.frames.at(-1).t * SR);
+    const [c1, c2] = longCombDepth(mOn, SR / 2, to, [tau, tau * Math.SQRT2]), [o1, o2] = longCombDepth(mOff, SR / 2, to, [tau, tau * Math.SQRT2]);
+    check(`RIDE ${name}: COMB (judge 2's long-average meter) of the ride with the whoosh at ${(tau * 1000).toFixed(2)} and ${(tau * 1000 * Math.SQRT2).toFixed(2)} ms <= ${COMB_DB} dB`, Math.max(c1, c2) <= COMB_DB, `${c1.toFixed(1)} / ${c2.toFixed(1)} dB (the ride alone ${o1.toFixed(1)} / ${o2.toFixed(1)})`);
+  }
+  if (s.perSecond) {
+    console.log(`   ${name} per second (RMS dB): second | ride with whoosh | ride alone | whoosh's part | part under the ride`);
+    const sOff = windowDbs(mOff, SR), sPart = windowDbs(part, SR), rows = windowDbs(mOn, SR).map((d, i) => [i, d, sOff[i], sPart[i]]);
+    for (const [i, a, b, c] of rows) console.log(`   ${i} | ${a.toFixed(1)} | ${b.toFixed(1)} | ${c.toFixed(1)} | ${(c - b).toFixed(1)}`);
+  }
+  numbers.rides = {...numbers.rides, [name]: {label: s.label, same, over, buzz: [bOn, bOff], rough: [rOn, rOff]}};
+  if (OUT) { const top = Math.max(peakOf(on.L), peakOf(on.R), peakOf(off.L), peakOf(off.R)); writeWav(join(OUT, `${name}_on.wav`), on.L, on.R, LISTEN_PEAK / top); writeWav(join(OUT, `${name}_off.wav`), off.L, off.R, LISTEN_PEAK / top); }
 }
 // ROUGHNESS table past rows
 console.log(`ROUGHNESS (20-150 Hz depth): posts every 2: ${[5, 10, 20, 40].map(v => `${v} b/s ${numbers.scenes[`posts${v}`].rough.toFixed(3)}`).join(", ")}; rail: ${[5, 10, 20, 40].map(v => `${v} b/s ${numbers.scenes[`rail${v}`].rough.toFixed(3)}`).join(", ")}`);

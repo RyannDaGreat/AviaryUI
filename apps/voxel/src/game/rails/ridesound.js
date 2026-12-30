@@ -32,13 +32,15 @@ const RING = [0.05, 0.07];
  *
  * @param {{ctx: AudioContext, kit: object, bus: object, now: Function, rand: Function}} I - audio.js `internals`
  * @param {"steel"|"wood"} surface
+ * @param {AudioNode|null} [echo] - where the voice also sends its sound, to be sent back by near surfaces (the player's whoosh, sound/whoosh.js); null: no echo
  * @returns {{update: Function, dispose: Function, graph: object}}
  */
-export function createRideVoice(I, surface) {
+export function createRideVoice(I, surface, echo = null) {
   const {ctx, kit, bus} = I, t0 = I.now(), stops = [], rand = I.rand;
   const out = ctx.createGain(), body = ctx.createBiquadFilter(), vol = ctx.createGain(), pan = ctx.createStereoPanner();
   body.type = "lowpass"; body.Q.value = 0.5; vol.gain.value = 0;
   out.connect(body); body.connect(vol); vol.connect(pan); pan.connect(bus.sfx);
+  if (echo) pan.connect(echo);
   const swell = (node, depth = SWELL_DEPTH) => { // two slow LFOs on a stage that multiplies the layer, so a layer at 0 stays at 0
     const mod = ctx.createGain(); mod.gain.value = 1;
     for (let i = 0; i < 2; i++) addLfo(kit, stops, mod.gain, SWELL_RATE[0] + rand() * (SWELL_RATE[1] - SWELL_RATE[0]), depth / 2, t0);
@@ -120,7 +122,7 @@ export function createRideVoice(I, surface) {
     dispose() {
       const now = I.now(); vol.gain.cancelScheduledValues(now); set(vol.gain, 0, now);
       for (const s of stops) s.stop(now + FADE);
-      setTimeout(() => out.disconnect(), FADE * 1000 * 2);
+      setTimeout(() => { out.disconnect(); pan.disconnect(); }, FADE * 1000 * 2);
     },
   };
 }
@@ -152,7 +154,7 @@ export class RideAudio {
   rider(dt, cart, events, play) {
     const I = this.g.audio.internals;
     if (!I || !cart.track.flags.coaster) return; // audio not started yet (the browser unlocks it on a click), or not a coaster: the cell rails have their own one-shots
-    this.voice ??= createRideVoice(I, surfaceOf(cart.track));
+    this.voice ??= createRideVoice(I, surfaceOf(cart.track), this.g.soundscape ? this.g.soundscape.whoosh.input(I) : null); // the whoosh echoes the ride's sound off near surfaces; a game without a soundscape (the ride tests' stand-in) has no whoosh
     const s = cartState(cart, this.phys);
     this.voice.update(dt, s, {inside: true});
     for (const e of events) {

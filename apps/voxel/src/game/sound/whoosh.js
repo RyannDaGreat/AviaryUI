@@ -4,13 +4,14 @@
  *   own noise -> lowpass (wind colour, brighter with speed) -+-> direct ----------------------------------------------+-> highpass (block or wall) -> gain -> pan -> out -> sfx bus
  *                                                             +-> delay 2d/c ------> share -+-> lowpass (dull face) ----+
  *                                                             +-> delay 2d/c x 1.4 -> share -+
+ *   ride voice (input) -> roar send ---------------------------^ (into the direct and both delays, beside the wind noise)
  *
  * The delayed copies plus the direct one are the comb filter of a reflection; moving the delay smoothly moves the notches (and shifts the echo's
  * pitch: the Doppler shift of a real echo). Every parameter glides (setTargetAtTime), so nothing clicks, and every frame also schedules a fade
  * to silence HOLD seconds ahead: when frames stop coming (a hidden tab, a stalled page) the whoosh dies away instead of hanging on.
  */
 import {noiseBuffer, addLfo} from "../audio.js";
-import {newTracker, advance, whooshParams} from "./whoosh_map.js";
+import {newTracker, advance, whooshParams, speedLevel, WHOOSH_GAIN, SPEED_AUDIBLE} from "./whoosh_map.js";
 
 /** Seconds a parameter takes to follow its target: a few frames, slow enough that no step is heard as a click, fast enough for a 0.1 s pass. */
 const TAU = 0.03;
@@ -60,6 +61,17 @@ const SOFT_Q = 0.5;
  * two at 0.02-0.06 Hz (9 and 6 times the noise of the scan, tests/whoosh_audio.mjs LOOP); at these rates it is at the noise (about 4 times).
  */
 const EAR_NOISE = [[12, [0.29, 0.113]], [13, [0.21, 0.157]]];
+/**
+ * Level of the rider's other sound (a coaster's roar, sent in through `input`) in the echo, as a share of the echo's amplitude (whoosh_map.js
+ * s / (s + 1)). A near surface returns everything the rider makes, not only the wind around his head; on a coaster that is mostly the car's
+ * roar, about 25 dB over the ride's wind layer, which masked the wind-only whoosh completely (a whole Launch ride measured: on and off the same
+ * to 0.1 dB in every second). 0.6 is a level choice (not approved by owner), set by measurement: a tunnel at a coaster's top speed (the loudest
+ * case, both sides close) stays 8 dB under the ride's sound, a wall beside a wooden coaster about 15 dB under (1 measured 4 and 10 dB). The ears' gains are
+ * WHOOSH_GAIN x speedLevel x echo, so the send is ROAR_SHARE / (WHOOSH_GAIN x speedLevel), which leaves ROAR_SHARE x echo: the roar keeps its
+ * own loudness. It is sent from SPEED_AUDIBLE up only: below it the speed level ramps steeply from 0, and dividing by it would make the send
+ * swing by large factors from frame to frame.
+ */
+const ROAR_SHARE = 0.6;
 /** Share by which each drift sine moves the read speed (2 %): moves the noise's spectrum by up to 4 %, which noise, having no pitch, does not let anyone hear. */
 const DRIFT_DEPTH = 0.02;
 
@@ -67,13 +79,15 @@ const DRIFT_DEPTH = 0.02;
  * Command. Builds the whoosh graph on the sfx bus (silent until `update`).
  *
  * @param {{ctx: BaseAudioContext, kit: object, bus: object, now: Function}} I - audio.js `internals`
+ * @param {AudioNode|null} [input] - the rider's other sound (a ride voice sends into it, rails/ridesound.js), echoed like the wind noise; null: wind only
  * @returns {{update: Function, dispose: Function, graph: object, track: object}}
  * @example const w = createWhoosh(audio.internals); w.update(params, 0.5, audio.internals.now())
  */
-export function createWhoosh(I) {
+export function createWhoosh(I, input = null) {
   const {ctx, kit, bus} = I, t0 = I.now(), stops = [];
-  const out = ctx.createGain();
-  out.gain.value = 0; out.connect(bus.sfx);
+  const out = ctx.createGain(), roar = ctx.createGain();
+  out.gain.value = 0; out.connect(bus.sfx); roar.gain.value = 0;
+  if (input) input.connect(roar);
   /** Command. One ear's chain into `out`, on its own noise ([seconds, drift rates Hz] of EAR_NOISE). */
   const ear = (pan, [seconds, drifts]) => {
     const src = ctx.createBufferSource();
@@ -84,10 +98,10 @@ export function createWhoosh(I) {
     const sum = ctx.createGain(), highpass = ctx.createBiquadFilter(), gain = ctx.createGain(), panner = ctx.createStereoPanner();
     colour.type = "lowpass"; colour.Q.value = SOFT_Q; dull.type = "lowpass"; dull.frequency.value = ECHO_DULL; dull.Q.value = SOFT_Q;
     highpass.type = "highpass"; highpass.Q.value = SOFT_Q; gain.gain.value = 0; panner.pan.value = pan;
-    src.connect(colour); colour.connect(sum); dull.connect(sum);
-    const delays = ECHO_TAPS.map(([, share]) => { // colour -> delay -> share -> dull -> sum, one per echo path
+    src.connect(colour); colour.connect(sum); roar.connect(sum); dull.connect(sum);
+    const delays = ECHO_TAPS.map(([, share]) => { // colour and roar -> delay -> share -> dull -> sum, one per echo path
       const delay = ctx.createDelay(MAX_DELAY), tap = ctx.createGain();
-      tap.gain.value = share; colour.connect(delay); delay.connect(tap); tap.connect(dull);
+      tap.gain.value = share; colour.connect(delay); roar.connect(delay); delay.connect(tap); tap.connect(dull);
       return delay;
     });
     sum.connect(highpass); highpass.connect(gain); gain.connect(panner); panner.connect(out);
@@ -112,6 +126,7 @@ export function createWhoosh(I) {
       last = now;
       const gainTau = now - resumed < RESUME ? HOLD_FADE : TAU;
       glide(out.gain, setting, now, TAU);
+      glide(roar.gain, p.speed >= SPEED_AUDIBLE ? ROAR_SHARE / (WHOOSH_GAIN * speedLevel(p.speed)) : 0, now, TAU);
       for (const side of ["L", "R"]) {
         const e = graph[side], q = p[side];
         const silent = e.quietSince !== null && now - e.quietSince >= QUIET_SNAP; // judged before this frame's gain: the ear has been silent up to now
@@ -130,6 +145,7 @@ export function createWhoosh(I) {
     dispose() {
       for (const s of stops) s.stop();
       out.disconnect();
+      if (input) input.disconnect(roar);
     },
   };
 }
@@ -141,10 +157,18 @@ export function createWhoosh(I) {
  * @example const w = createPlayerWhoosh(); w.step(audio.internals, getBlock, tables.solid, [x, y, z], yaw, dt, 0.5)
  */
 export function createPlayerWhoosh() {
-  let voice = null, track = newTracker(), source = null;
+  let voice = null, track = newTracker(), source = null, send = null; // send: the GainNode a ride voice sends into, one per audio context, kept across graphs
   const stats = {lookups: 0, casts: 0, params: null};
   return {
     stats,
+    /**
+     * Command (makes the node once per audio context). The node a ride voice sends its sound into, to be echoed by near surfaces.
+     * @param {object} I - audio.js internals @returns {GainNode}
+     */
+    input(I) {
+      if (send?.context !== I.ctx) send = I.ctx.createGain();
+      return send;
+    },
     /**
      * Command. One frame: moves the tracker (reads blocks) and sets the graph.
      * @param {object} I - audio.js internals
@@ -153,7 +177,7 @@ export function createPlayerWhoosh() {
      * @param {string} from - where the ear is taken from ("feet", "ride"): a change (boarding a car) is a jump of the ear, not motion, so the tracker starts afresh
      */
     step(I, getBlock, solid, ear, yaw, dt, setting, from) {
-      voice ??= createWhoosh(I);
+      voice ??= createWhoosh(I, this.input(I));
       if (from !== source) { track = newTracker(); source = from; }
       if (setting <= 0) { track = newTracker(); stats.lookups = 0; stats.casts = 0; }
       else { const r = advance(track, getBlock, solid, ear, yaw, dt); track = r.track; stats.lookups = r.lookups; stats.casts = r.casts; }
