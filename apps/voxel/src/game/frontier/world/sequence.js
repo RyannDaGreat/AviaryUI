@@ -20,7 +20,7 @@ import {roleOf, holdersOf, ROLE} from "./sanity.js";
 
 /** The phases in building order. */
 export const PHASES = ["footing", "frame", "walls", "roof", "openings", "fittings", "loose"];
-const ROOF = /thatch|shingle|slate_tile|red_brick|roof/, OPENING = /glass|door|shutter|window|cage_bars/, FRAME = /_log$|_beam$|^timber|post/;
+const ROOF = /thatch|shingle|slate_tile|basalt_brick|red_brick|planks_stair|^pine_planks|roof/, OPENING = /glass|door|shutter|window|cage_bars/, FRAME = /_log$|_beam$|^timber|post/;
 const STRUCTURE = /planks|log|brick|stone|cobble|plaster|wall|fence|slab|stair|clay|sandstone|dirt|path|timber|beam|thatch|shingle|tile|gravel|sand|grass|scaffold|ladder/;
 /** Unit steps of the six faces: [dx, dy, dz]. */
 const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];

@@ -4,13 +4,23 @@
 import {SIM_CHOICES} from "../src/game/frontier/world/age.js";
 import {PLANS} from "../src/game/frontier/world/plan.js";
 import {makeGround, idOf} from "../src/game/frontier/world/paint.js";
-import {felledOf, strokesOf, stageOf, treeBlocks, footprint, workRing, paintTree, groveItems, standAt, UNITS_PER_TREE, STROKES_PER_TREE, STAGES, TREE_APART} from "../src/game/frontier/world/woods.js";
+import {haulTarget, felledOf, strokesOf, stageOf, treeBlocks, footprint, workRing, paintTree, groveItems, standAt, UNITS_PER_TREE, STROKES_PER_TREE, STAGES, TREE_APART} from "../src/game/frontier/world/woods.js";
 import {workShare, shownAmount, settleDone, CATCHUP_STROKES} from "../src/game/frontier/world/worksync.js";
-import {fallAngle, fallingBoxes} from "../src/game/frontier/world/workfx.js";
+import {fallAngle, fallingBlocks, fallenAt, FALL_SECONDS} from "../src/game/frontier/world/workfx.js";
+import {fellPose, leanPose, WORK_CYCLE} from "../src/game/frontier/world/workacts.js";
+import {treeFallPlay, TREE_CRASH_AT} from "../src/game/sfx/town.js";
+import {TILE_SIZE} from "../src/game/textures.js";
+/** Tile layers of the stand-in renderer texture data (more than any block face uses; the test draws no pixels). */
+const TILE_LAYERS_STAND_IN = 4096;
 import {WorkView} from "../src/game/frontier/world/workview.js";
 import {roundOf} from "../src/game/frontier/world/workrounds.js";
 import {woodcutterRound} from "../src/game/frontier/world/woodround.js";
 import {roundTimeline, roundAt} from "../src/game/frontier/world/rounds.js";
+import {eventsBetween, runOf} from "../src/game/frontier/world/rigplan.js";
+import {landingOf, stripCells} from "../src/game/frontier/world/landing.js";
+import {rickCount, RICK_CAP} from "../src/game/frontier/world/rigpile.js";
+/** Seconds of one frame of the played plans, and the most frames a played plan may run before the test calls it stuck (technical: a plan that never ends would hang the test). */
+const PLAY_STEP = 0.05, PLAY_LIMIT = 40000;
 import {poseOf2, CYCLE, CONTACTS} from "../src/game/frontier/world/activities.js";
 import {checkPainted, describe} from "../src/game/frontier/world/sanity.js";
 
@@ -20,11 +30,26 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // doc examples
 check(same(felledOf(15), {q: 2, frac: 0.5, strokes: 4}) && strokesOf(15) === 20, "felledOf and strokesOf examples");
-check(["full", "logs", "stump", "shoot", "young", "full", "logs"].join() === [0, 1, 2, 4, 6, 8, 9].map(q => stageOf(0, 8, q)).join(), "stageOf examples (a plot is felled, stumps, shoots, grows young, is full again)");
+check(["full", "logs", "stump", "shoot", "young", "full", "logs"].join() === [0, 1, 2, 3, 5, 7, 9].map(q => stageOf(0, 8, q)).join(), "stageOf examples (a plot is felled, stumps, shoots, grows young, is full again)");
 console.log("info: workShare", workShare(0.01), workShare(0.9), workShare(0.2), workShare(0.3));
 check(workShare(0.01) === 0 && Math.abs(workShare(0.9) - 1) < 1e-9 && Math.abs(workShare(0.2) - workShare(0.3)) < 1e-9, "workShare: 0 before work, 1 after, flat over the market");
 check(shownAmount(10, 16, 0.5) === 13 && settleDone(3, 10, true) === 3 && settleDone(3, 10, false) === 10 && settleDone(3, 300, true) === 300 && settleDone(12, 10, true) === 10, "shownAmount and settleDone examples");
-check(fallAngle(0) === 0 && Math.abs(fallAngle(1) - Math.PI / 2) < 1e-12 && fallAngle(0.5) < Math.PI / 4 && fallingBoxes(5, "#000").length === 4, "a felled tree tips slowly at first, to a quarter turn");
+check(fallAngle(0) === 0 && Math.abs(fallAngle(1) - Math.PI / 2) < 1e-12 && fallAngle(0.5) < Math.PI / 4 && fallingBlocks({x: 0, z: 0, h: 40, trunk: 5, dir: [1, 0], log: "oak_log", leaves: "oak_leaves"}).filter(b => b.block === "oak_log").length === 4, "a felled tree tips slowly at first, to a quarter turn");
+
+// the felled tree's crash: whichever take plays, the trunk's hit is heard exactly when the tree lands (call + wait + (crash in the take - skipped) = landing)
+for (const [r, label] of [[0, "first take"], [0.9, "second take"]]) {
+  const play = treeFallPlay(FALL_SECONDS, () => r), heard = play.at + TREE_CRASH_AT[play.take] - play.from;
+  check(Math.abs(heard - FALL_SECONDS) < 1e-9 && play.at >= 0 && play.from >= 0, `town_tree_fall (${label}): the crash is heard ${heard.toFixed(3)} s after the call, the tree lands at ${FALL_SECONDS}`);
+}
+
+// the swing's end and the waiting pose are the same pose: no pop where one act changes to the other
+{
+  const blank = () => ({body: [0, 0, 0], head: [0, 0, 0], armL: [0, 0, 0], armR: [0, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], tilt: {}, show: [], drop: 0});
+  const swingEnd = fellPose(WORK_CYCLE.fell - 1e-9, blank()), swingStart = fellPose(0, blank()), wait = leanPose(0, blank(), "axe");
+  const gapTo = s => Math.max(...["armL", "armR", "legL", "legR"].flatMap(k => s[k].map((v, i) => Math.abs(v - wait[k][i]))), Math.abs(s.body[0] - wait.body[0]), Math.abs(s.head[0] - wait.head[0]));
+  const gap = Math.max(gapTo(swingEnd), gapTo(swingStart));
+  check(gap < 1e-9, `the end of the swing and the waiting pose are one pose (largest joint gap ${gap.toExponential(1)} rad)`);
+}
 
 // stages: the tree being worked is always standing; each felled tree changes exactly one plot to "logs"
 {
@@ -62,6 +87,22 @@ for (const id of SIM_CHOICES) {
   for (const g of G) for (const tr of g.trees) { const lying = new Set(treeBlocks(tr, "logs", ground.heightAt).map(([x, y, z]) => x + "," + y + "," + z)); for (const o of g.trees) if (o !== tr && workRing(o).some(k => lying.has(k))) onRing.push([tr.p, o.p]); }
   check(onRing.length === 0, `sim ${id}: no felled tree lies where a woodcutter stands at another (${onRing.length} bad)`);
 
+  // every grove has a landing for the axes and the rick: flat, dry, off the roads, outside the towns
+  const badLanding = G.filter(g => { const l = landingOf(g, plan.towns.find(t => t.id === g.town), ground), ys = new Set(stripCells(l).map(([x, z]) => ground.heightAt(x, z))); return ys.size !== 1 || stripCells(l).some(([x, z]) => ground.waterAt(x, z) || ground.road(x, z) || ground.nearTown(x, z).out <= 0); });
+  check(badLanding.length === 0, `sim ${id}: every grove has a flat, dry landing off the roads and outside the towns (${badLanding.length} bad)`);
+
+  // the falling tree ends exactly where the lying one is drawn: every lying log and leaf block has a falling block at its middle when the fall is complete (no pop at the landing)
+  const apart = [];
+  for (const g of G) for (const tr of g.trees) {
+    const falling = fallingBlocks(tr).map(b => ({block: b.block, c: fallenAt(tr, b.at, 1)}));
+    for (const [x, y, z, block] of treeBlocks(tr, "logs", ground.heightAt)) {
+      if (x === tr.x && z === tr.z) continue; // the stump stays
+      const isLog = block !== tr.leaves, near = falling.some(f => (f.block === tr.leaves) === !isLog && Math.hypot(f.c[0] - x - 0.5, f.c[1] - y - 0.5, f.c[2] - z - 0.5) < 1e-6);
+      if (!near) apart.push([tr.p, block, x, y, z]);
+    }
+  }
+  check(apart.length === 0, `sim ${id}: a landed tree is drawn where the falling one ends (${apart.length} blocks off${apart[0] ? " " + JSON.stringify(apart[0]) : ""})`);
+
   // the picture is a function of the amount: any order of jumps gives the same blocks as drawing the end state directly
   const base = g => { const m = new Map(); for (const tr of g.trees) paintTree((x, y, z, b) => m.set(`${x},${y},${z}`, b), tr, "full", ground.heightAt, idOf, false); return m; };
   const apply = (m, items, last) => { for (const it of items) if (last.get(it.id) !== it.sig) { it.paint((x, y, z, b) => (b ? m.set(`${x},${y},${z}`, b) : m.delete(`${x},${y},${z}`))); last.set(it.id, it.sig); } };
@@ -91,18 +132,19 @@ for (const id of SIM_CHOICES) {
 {
   const plan = PLANS.v7, ground = makeGround(plan), town = plan.towns[4], grove = ground.groves.find(g => g.town === town.id), n = grove.trees.length;
   const sounds = [], bursts = []; let items = [], clock = 0, tod = 0.15;
-  const rt = {g: {renderer: {scene: {add() {}, remove() {}}, crackTextures: []}, player: {body: {x: 0, z: 0}}, particles: {burst: (...a) => bursts.push(a)}, sound: (...a) => sounds.push(a)},
-    ground, live: {setWorks: i => { items = i; }}, avatars: {acts: {get now() { return clock; }, lightAt: () => 1}}, state: {people: {[town.id]: Array.from({length: 7}, () => ({job: "woodcutter"}))}}, timeOfDay: () => tod};
+  const rt = {g: {renderer: {scene: {add() {}, remove() {}}, crackTextures: [], tileData: new Uint8Array(TILE_LAYERS_STAND_IN * TILE_SIZE * TILE_SIZE * 4)}, player: {body: {x: 0, z: 0}}, particles: {burst: (...a) => bursts.push(a)}, sound: (...a) => sounds.push(a)},
+    ground, live: {setWorks: i => { items = i; }}, plan, avatars: {acts: {get now() { return clock; }, lightAt: () => 1}, openOf: () => () => true}, state: {people: {[town.id]: Array.from({length: 7}, () => ({job: "woodcutter"}))}}, timeOfDay: () => tod};
   const view = new WorkView(rt), stage = () => new Map(items.filter(i => i.id.startsWith(`tree:${town.id}:`)).map(i => [i.id, i.sig]));
-  const snap = (day, wood) => ({day, towns: plan.towns.map(t => ({id: t.id, produced: {wood: t.id === town.id ? wood : 0}}))});
-  const direct = q => new Map(groveItems(grove, q, null, ground.heightAt, idOf).map(i => [i.id, i.sig]));
+  const snap = (day, wood) => ({day, towns: plan.towns.map(t => ({id: t.id, produced: {wood: t.id === town.id ? wood : 0, stone: 0, ore: 0}}))});
+  const direct = (q, hauled = 0) => new Map(groveItems(grove, q, null, ground.heightAt, idOf, hauled).map(i => [i.id, i.sig]));
+  const hauledOf = done => { const q = Math.floor(done / STROKES_PER_TREE), tr = q > 0 ? grove.trees[(q - 1) % n] : null; return tr && stageOf(tr.p, n, q) === "logs" ? haulTarget(done % STROKES_PER_TREE, tr.trunk - 1) : 0; }; // out of sight, the logs gone are the sim's strokes into the next tree
   view.take(snap(1200, 10078)); view.update(0.1);
-  check(view.town(town.id).done === strokesOf(10078) && same([...stage()], [...direct(felledOf(10078).q)]), `WorkView: the first snapshot shows exactly the trees ${felledOf(10078).q} felled (cut ${view.town(town.id).done})`);
+  check(view.town(town.id).done === strokesOf(10078) && same([...stage()], [...direct(felledOf(10078).q, hauledOf(strokesOf(10078)))]), `WorkView: the first snapshot shows exactly the trees ${felledOf(10078).q} felled (cut ${view.town(town.id).done})`);
   let prev = view.town(town.id).done, mono = true, exact = true;
   for (const [day, wood] of [[1260, 10500], [1500, 14000], [2400, 30000], [2401, 30010], [2500, 31000]]) {
     view.take(snap(day, wood)); tod = 0.9; clock += 10; view.update(0.1);
     const d = view.town(town.id).done; if (d < prev) mono = false; prev = d;
-    if (d !== strokesOf(wood) || !same([...stage()], [...direct(felledOf(wood).q)])) exact = false;
+    if (d !== strokesOf(wood) || !same([...stage()], [...direct(felledOf(wood).q, hauledOf(strokesOf(wood)))])) exact = false;
   }
   check(mono && exact, "WorkView: after jumps of days, months and years (nobody watching) the cut and the trees felled are exactly the sim's amount, never going back");
 
@@ -118,21 +160,32 @@ for (const id of SIM_CHOICES) {
   view.take(snap(2502, s.cum)); // same day again: no change
   check(s.target - s.done === strokesOf(s.cum) - startDone, `WorkView: with a worker in sight the cut waits for blows (${s.target - s.done} strokes behind)`);
   const behind = s.target - s.done;
-  view.woodcutterAt(7, town.id, SL()); clock += 0.01; // the worker starts a swing
-  const w0 = view.woodcutterAt(7, town.id, SL());
-  check(w0.act === "fell" && !w0.moving, "WorkView: a woodcutter whose town is behind the sim swings");
-  let strokes = 0, fells = 0, over = false;
-  for (let i = 0; i < behind + 5; i++) {
-    const before = s.done; clock += 3.3; view.woodcutterAt(7, town.id, SL()); view.seen(e, "fell"); view.update(0.05); // each swing: lands one blow
-    const fallsBefore = s.falling.size; view.impact(e, "fell", {body: {}});
+  // plays a worker's plan for `seconds`, with the events of the plan (a blow lands, a hand opens) given to the view as activities.js playRig gives them
+  const seen = new Map(), played = [];
+  const play = (id, slot, seconds, who) => {
+    let r;
+    for (let i = 0; i < Math.round(seconds / PLAY_STEP); i++) {
+      clock += PLAY_STEP; view.seen(who, "fell"); r = view.woodcutterAt(id, town.id, slot(), clock, Infinity);
+      const prev = seen.get(id), t0 = prev?.run === runOf(r.rig.plan) ? prev.t : 0;
+      for (const ev of eventsBetween(r.rig.plan, t0, r.rig.t)) { played.push(ev); view.rigEvent(who, ev, {body: {y: 0}}); }
+      seen.set(id, {run: runOf(r.rig.plan), t: r.rig.t}); view.update(PLAY_STEP);
+    }
+    return r;
+  };
+  const w0 = play(7, SL, 1, e);
+  check(!w0.act && w0.rig.mode !== undefined, "WorkView: a woodcutter is on a rig plan");
+  let strokes = 0, fells = 0, over = false, guard = 0;
+  while (s.done < s.target && guard++ < PLAY_LIMIT) {
+    const before = s.done, fallsBefore = s.falling.size; play(7, SL, PLAY_STEP, e);
     if (s.done === before + 1) strokes++; if (s.falling.size > fallsBefore) fells++; if (s.done > s.target) over = true;
-    for (let k = 0; k < 40; k++) { clock += 0.1; view.seen(e, "fell"); view.update(0.05); } // the fall completes (the worker stays in sight)
   }
+  play(7, SL, 8, e); // the last blow's tree comes down and the worker lowers the axe
   check(strokes === behind && !over && s.done === s.target, `WorkView: each landed blow adds exactly one stroke (${strokes} of ${behind}), never past the sim's amount`);
   check(sounds.filter(x => x[0] === "town_tree_fall").length === fells && fells === Math.floor(s.done / STROKES_PER_TREE) - Math.floor(startDone / STROKES_PER_TREE), `WorkView: the town_tree_fall sound plays once for each tree that fell (${fells})`);
+  for (let k = 0; k < 40; k++) { clock += 0.1; view.seen(e, "fell"); view.update(0.05); } // the fall completes (the worker stays in sight)
   check(s.falling.size === 0 && same([...stage()], [...direct(Math.floor(s.done / STROKES_PER_TREE))]), "WorkView: when the falling trees have landed the grove shows exactly the sim's felled trees");
-  const lean = view.woodcutterAt(7, town.id, SL()); clock += 4; const lean2 = view.woodcutterAt(7, town.id, SL());
-  check(lean2.act === "fell_wait" && !lean2.moving && lean.t >= 0, "WorkView: with nothing left to cut the woodcutter leans on the axe");
+  const lean = play(7, SL, 6, e);
+  check(lean.rig.mode === "work" && !lean.moving, "WorkView: with nothing left to cut the woodcutter stands ready, the axe in the hand");
   tod = 0.5; view.take(snap(2900, s.cum + 100000)); clock += 1; view.seen(e, "fell"); view.update(0.1);
   check(s.done === strokesOf(s.cum) && s.target - startDone > CATCHUP_STROKES, "WorkView: a jump far past what blows could replay snaps to the sim even in sight");
   const tree = grove.trees[Math.floor(s.done / STROKES_PER_TREE) % n];
@@ -146,10 +199,37 @@ for (const id of SIM_CHOICES) {
     const at1 = [0, 1, 2, 3, 4, 5, 6].map(sl => view.stationOf(town.id, sl));
     check(at1.slice(3, 6).every((x, i) => x.active && x.tree.p === at0[3 + i].tree.p && same(x.stand, at0[3 + i].stand)) && at1.slice(0, 3).every(x => !x.active && x.tree.p === (q0 + 2) % n), "when the tree comes down the waiting group is already in place and takes over; the others go to the tree after");
     s.done = strokesOf(s.cum); }
+
+  // logs carried to the woodpile: out of sight the sim's strokes decide how many are gone; in sight a woodcutter cuts them from the trunk and carries them one by one, the block going as the log is cut loose
+  {
+    rt.plan = plan; rt.g.player.body.x = grove.x; rt.g.player.body.z = grove.z; rt.avatars.openOf = () => () => true; tod = 0.5;
+    const v = new WorkView(rt), t = v.town(town.id), W0 = 3000, lyingTree = grove.trees[499 % n], logs = lyingTree.trunk - 1, plotSig = () => items.find(i => i.id === `tree:${town.id}:${lyingTree.p}`).sig;
+    v.take(snap(5000, W0)); clock += 10; v.update(0.1);
+    check(t.done === strokesOf(W0) && t.hauled === 0 && plotSig() === "logs", `logs: a tree just down lies whole (${logs} logs)`);
+    v.take(snap(5001, W0 + 3)); clock += 10; v.update(0.1);
+    check(t.hauled === haulTarget(t.done % STROKES_PER_TREE, logs) && t.hauled > 0 && plotSig() === `logs:${t.hauled}`, `logs: with the next tree 4 strokes in and nobody watching, ${t.hauled} of ${logs} logs are gone, as the sim's strokes say`);
+    check(t.delivered === t.hauled, "logs: out of sight the gone logs are on the pile");
+    const want = t.hauled; t.hauled = t.claimed = t.delivered = 0; v.dirty = true; // as if nobody had carried them yet; now a woodcutter is in sight
+    const e2 = {person: {id: 8, job: "woodcutter"}, town: {id: town.id}}; let last = 0, ordered = true, mode = "";
+    check(v.crew.rackFor(town.id, 0) !== null && v.crew.rickFor(town.id) !== null, "logs: the grove has a landing with a rack for the axe and a place for the rick");
+    let seenAt = null;
+    for (let i = 0; i < PLAY_LIMIT && (t.delivered < want || t.hauler !== null); i++) {
+      clock += PLAY_STEP; v.seen(e2, "fell"); const r = v.woodcutterAt(8, town.id, 0, clock, Infinity); mode = r.rig.mode;
+      const prev = seenAt, t0 = prev?.run === runOf(r.rig.plan) ? prev.t : 0;
+      for (const ev of eventsBetween(r.rig.plan, t0, r.rig.t)) v.rigEvent(e2, ev, {body: {y: 0}});
+      seenAt = {run: runOf(r.rig.plan), t: r.rig.t}; v.update(PLAY_STEP);
+      if (t.hauled < last || t.delivered > t.hauled) ordered = false; last = t.hauled;
+    }
+    check(t.hauled === want && t.claimed === want && t.delivered === want && t.hauler === null, `logs: the woodcutter cut and carried off exactly the ${want} logs the sim's strokes call for, one at a time`);
+    check(ordered, "logs: a log is cut loose before it is laid on the pile, and the count never goes back");
+    check(plotSig() === `logs:${want}` && v.crew.pileOf(t) === RICK_CAP, "logs: the lying tree shows the logs left and the landing's rick, long in use, is full");
+    const early = {grove, hauledQ: 2, delivered: 1, falling: new Map()}; // two trees down: the first one's logs are on the rick, and one log of the second
+    check(v.crew.pileOf(early) === rickCount(grove.trees[0].trunk - 1 + 1) && v.crew.pileOf({...early, hauledQ: 1, delivered: 0}) === 0, "logs: the rick holds the logs of the trees felled before the lying one and the lying tree's logs laid so far");
+  }
   // the round: a live step follows the view; the act has contacts and poses
   const round = roundOf({job: "woodcutter", id: 7}, 0, {fish: null, wood: {grove, view}}), tl = roundTimeline(round.morning, [0, 0], (a, b) => [b]);
   const at = roundAt(tl, 1e4); // far into the stretch: on the live step
-  check(round.carryOut === null && ["fell", "fell_wait", null].includes(roundAt(tl, tl.segs.filter(x => x.kind === "walk").reduce((a, x) => a + x.seconds, 0) + 1).act), "a woodcutter's round is one live step (no carried goods)");
+  check(round.carryOut === null && ["fell", "fell_wait", "haul_take", "put_log", null].includes(roundAt(tl, tl.segs.filter(x => x.kind === "walk").reduce((a, x) => a + x.seconds, 0) + 1).act), "a woodcutter's round is one live step (no carried goods)");
   check(roundOf({job: "woodcutter", id: 7}, 0, {fish: null, wood: null}) === null && roundOf({job: "smith", id: 1}, 0, {fish: null, wood: {grove, view}}) === null, "a town without a grove or another job has no wood round");
   check(CYCLE.fell === 3.2 && CONTACTS.fell[0][0] === 0.64 && poseOf2("fell_wait", 1).show.join() === "axe" && Math.abs(poseOf2("fell", 0.64 * 3.2).armR[0] - 2) < 1e-3 && poseOf2("fell", 0.5 * 3.2).armR[0] > poseOf2("fell", 0.64 * 3.2).armR[0], "fell: a 3.2 s swing, the axe wound up over the shoulder, the blow at 0.64 of it with the arms at 2 rad, the lean pose holds the axe");
 }

@@ -5,6 +5,7 @@ import {ageOf} from "./world.js";
 import {log, nameOf} from "./sim.js";
 import {comfortCoin} from "./mind.js";
 import {possessed, order} from "./possess.js";
+import {curved, curveYes, curveNumbers, yearOf} from "./curves.js";
 
 /**
  * Query. Close kin of n who live in town t, are grown, are at home, and hold less than the town's cushion (ID.cushion x comfortCoin):
@@ -51,10 +52,11 @@ export function giftOf(w, n) {
 export function* giftDecision(w, t, n) {
   const c = giftOf(w, n);
   if (!c) return;
-  const policy = n.tr.kind > ID.giveKind, give = {kind: "give", to: c.kin.p.id};
+  const oldRule = n.tr.kind > ID.giveKind, draw = curved("give_kin") ? curveYes(w.seed, "give_kin", n, c.kin.p.id, yearOf(w)) : null, policy = draw ? draw.yes : oldRule, give = {kind: "give", to: c.kin.p.id}; // curves: the five-point curve of kindness, one draw per kin per year
   if (possessed(w, n)) {
-    const why = {text: (policy ? "they are kind enough (" : "they are not kind enough (") + n.tr.kind.toFixed(2) + " against " + ID.giveKind + ") to give " + c.gift + " coin to " + nameOf(c.kin.p) + ", their " + c.kin.bond + " who has " + c.kin.p.coin,
-      numbers: {kindness: +n.tr.kind.toFixed(2), giveKind: ID.giveKind, surplus: c.surplus, gift: c.gift, kinCoin: c.kin.p.coin}};
+    const lead = draw ? "kindness " + n.tr.kind.toFixed(2) + " makes giving " + Math.round(draw.p * 100) + "% likely (draw " + draw.roll.toFixed(2) + "; the old rule, kindness above " + ID.giveKind + ", says " + (oldRule ? "give" : "stay") + "), so " + (policy ? "they are" : "they are not") + " ready to give " : (policy ? "they are kind enough (" : "they are not kind enough (") + n.tr.kind.toFixed(2) + " against " + ID.giveKind + ") to give ";
+    const why = {text: lead + c.gift + " coin to " + nameOf(c.kin.p) + ", their " + c.kin.bond + " who has " + c.kin.p.coin,
+      numbers: {kindness: +n.tr.kind.toFixed(2), giveKind: ID.giveKind, surplus: c.surplus, gift: c.gift, kinCoin: c.kin.p.coin, oldRule: oldRule ? "give" : "stay", ...(draw && curveNumbers("give_kin", draw))}};
     const act = yield* order(w, t, n, "gift", policy ? give : {kind: "stay"}, [{kind: "stay"}, give], {kind: "stay"}, why);
     if (act.kind !== "give") return;
   } else if (!policy) return;

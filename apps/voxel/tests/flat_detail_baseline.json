@@ -2428,27 +2428,27 @@
   "reason": "legacy source: the box is still authored, the model builder (skins/flatdetail.js flatten) paints it"
  },
  "person:bandit": {
-  "count": 32,
+  "count": 33,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:boss": {
-  "count": 31,
+  "count": 30,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:caravan_driver": {
-  "count": 39,
+  "count": 38,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:carrier": {
-  "count": 28,
+  "count": 27,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:child": {
-  "count": 16,
+  "count": 15,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
@@ -2458,67 +2458,67 @@
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:courier": {
-  "count": 24,
+  "count": 23,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:crew_member": {
-  "count": 22,
+  "count": 23,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:dog_walker": {
-  "count": 25,
+  "count": 26,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:farmer": {
-  "count": 19,
+  "count": 16,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:festival_crowd": {
-  "count": 18,
+  "count": 17,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:gnome_cave_folk": {
-  "count": 34,
+  "count": 31,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:gnome_guard": {
-  "count": 25,
+  "count": 24,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:gnome_miner": {
-  "count": 29,
-  "parts": [],
-  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
- },
- "person:gnome_shopkeeper": {
   "count": 28,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
- "person:gnome_soldier": {
+ "person:gnome_shopkeeper": {
   "count": 25,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
+ "person:gnome_soldier": {
+  "count": 24,
+  "parts": [],
+  "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
+ },
  "person:gnome_villager": {
-  "count": 34,
+  "count": 31,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:gnome_wanderer": {
-  "count": 27,
+  "count": 28,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:lamplighter": {
-  "count": 27,
+  "count": 26,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
@@ -2528,12 +2528,12 @@
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:story_person": {
-  "count": 27,
+  "count": 28,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },
  "person:worshipper": {
-  "count": 20,
+  "count": 21,
   "parts": [],
   "reason": "designer clothes are layered boxes a few hundredths proud of the body; the tint skin cannot paint a new colour per outfit without atlas texels per look (skins/tint.js)"
  },

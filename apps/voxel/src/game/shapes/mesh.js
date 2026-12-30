@@ -69,6 +69,22 @@ export function coversQuad(neighbourBoxes, axis, positive, lo, hi) {
 }
 
 /**
+ * Pure function. Whether a face of one box of a model is buried: another box of the same model has its opposite face in the same plane and covers the whole face, so nothing can see it
+ * (a stool leg's top under the seat, a mattress's underside on the bed frame).
+ *
+ * @param {number[][]} boxes - the model's boxes in 16ths `[x0, y0, z0, x1, y1, z1, ...]`
+ * @param {number} bi - index of the box @param {number} axis - normal axis of the face (0 x, 1 y, 2 z) @param {boolean} positive - the face looks to +axis
+ * @returns {boolean}
+ *
+ * @example buriedFace([[4, 0, 4, 6, 9, 6], [3, 9, 3, 13, 11, 13]], 0, 1, true) // true (the leg's top is under the seat)
+ * @example buriedFace([[4, 0, 4, 6, 9, 6], [3, 9, 3, 13, 11, 13]], 1, 1, false) // false (the seat's underside is wider than the leg: part of it shows)
+ */
+export function buriedFace(boxes, bi, axis, positive) {
+  const box = boxes[bi], u = (axis + 1) % 3, v = (axis + 2) % 3, plane = positive ? box[axis + 3] : box[axis];
+  return boxes.some((o, oi) => oi !== bi && (positive ? o[axis] === plane : o[axis + 3] === plane) && o[u] <= box[u] && o[u + 3] >= box[u + 3] && o[v] <= box[v] && o[v + 3] >= box[v + 3]);
+}
+
+/**
  * Command. Emits the faces of a shaped block into a builder.
  *
  * @param {object} env - {emitQuad, modelWord, SHADE}: the mesher's quad writer, light word of a cell, and face shades
@@ -93,7 +109,7 @@ export function emitShape(env, builder, region, sky, blk, i, id, lx, y, lz, boxe
       const flat = {lo: lo.slice(), hi: hi.slice()};
       flat.lo[axis] = flat.hi[axis] = plane;
       if (border && culledAtBorder(region, i, d, face, flat)) continue;
-      if (boxes.some(o => o !== box && (positive ? o[axis] === plane : o[axis + 3] === plane) && o[u] <= lo[u] && o[u + 3] >= hi[u] && o[v] <= lo[v] && o[v + 3] >= hi[v])) continue;
+      if (buriedFace(boxes, bi, axis, positive)) continue;
       const word = env.modelWord(sky, blk, i, border ? i + FACE_STEPS[face] : undefined);
       const sign = positive ? 1 : -1;
       const words = [0, 1, 2, 3].map(k => word | cornerAO(probe, axis, u, v, plane, sign, k & 1 ? hi[u] : lo[u], k & 2 ? hi[v] : lo[v], k & 1 ? 1 : -1, k & 2 ? 1 : -1));

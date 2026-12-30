@@ -2,6 +2,7 @@
 # Command. One-time (and repeatable) setup of a fresh clone: apt packages, nvm + the pinned Node, Python deps, `npm ci` in every project, Chrome for the browser checks.
 # Usage: ./setup.sh [id ...]      ids: hub, <app>, noskill:<app> (default: all 57 projects plus the browser tools). Example: ./setup.sh hub arcade
 # Idempotent: a project whose package-lock.json is unchanged since its last install is skipped. Env: SETUP_JOBS (parallel installs, default 4), SKIP_APT=1, SKIP_BROWSER=1.
+# After a container restart (the apt packages are lost, node_modules and ~/.nvm are not; scripts/build.sh needs `time`): SKIP_BROWSER=1 ./setup.sh voxel
 # Writes outside the repo: apt packages, ~/.nvm (nvm + Node). Everything else stays in the repo (node_modules/, git-ignored).
 set -euo pipefail
 . "$(dirname "$0")/scripts/lib.sh"
@@ -21,6 +22,7 @@ install_apt() {
   [ "$(id -u)" = 0 ] || { command -v sudo >/dev/null || die "need root or sudo to install: ${missing[*]}"; sudo=sudo; }
   $sudo apt-get update
   $sudo apt-get install -y "${missing[@]}"
+  echo "apt: installed ${missing[*]}"
 }
 
 install_node() {

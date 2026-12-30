@@ -9,8 +9,10 @@
  * Every height and size here is invented and not approved by owner.
  */
 import {GROUND_Y, idOf, lotFrame} from "./paint.js";
-import {homeFrame, placeKind, roof, roofTopAt} from "./homepaint.js";
+import {homeFrame, placeKind, roof, roofTopAt, ridgeAlongFront} from "./homepaint.js";
 import {furnId} from "../../furniture/place.js";
+import {ID} from "../../blocks.js";
+import {venueLayout} from "./venues.js";
 
 /** Wall heights (blocks over the floor block) of a building and of the tall hall; windows sit WINDOW_Y blocks over the floor. */
 export const BUILDING_H = 3, HALL_H = 8, WINDOW_Y = 2; // HALL_H: taller than the wealthiest two-storey house (6), so the hall reads as the tallest from afar (invented, not approved by owner)
@@ -18,9 +20,15 @@ export const BUILDING_H = 3, HALL_H = 8, WINDOW_Y = 2; // HALL_H: taller than th
 const FORGE_OPEN = 1;
 /** Blocks a chimney stands above the roof surface before its cap. */
 const CHIMNEY_RISE = 2;
+/** Blocks of the tavern's sign pole (fence posts) before its board: the board hangs above the door height so it is seen along the street (invented, not approved by owner). */
+const SIGN_POLE = 2;
+/** A flat roof of slabs over an open room spans at most this many cells between its walls (sanity.js MAX_SPAN): a wider hall or tavern in a desert town gets a pitched roof instead. */
+const FLAT_MAX_SPAN = 8;
 
-/** Wall height of the library: a block taller than a house, so its two-block tall windows fit under the plate (invented, not approved by owner). */
-export const LIBRARY_H = 4;
+/** Wall height of the library: two blocks taller than a house, so its two-block tall windows fit under the plate and it is the tall stone building of the street (invented, not approved by owner). */
+export const LIBRARY_H = 5;
+/** Wall height of the tavern (a block over a house, so it is the tallest timber building after the hall) and its chimney rise (invented, not approved by owner). */
+export const TAVERN_H = 4, TAVERN_CHIMNEY_RISE = 3;
 
 /**
  * What a trade stands in the front margin of its lot, by job (u along the door wall, negative from the right end, one block out): what the trade does shows from the street. `h` is the
@@ -65,11 +73,11 @@ export function paintBuilding(put, lot, style, feat = {}) {
   const fr = homeFrame(lot, W, D), cell = (u, v) => fr.at(u, v), doorU = (W - 1) >> 1;
   const solid = (u, v, y0, y1, key) => { const [x, z] = cell(u, v); for (let y = y0; y <= y1; y++) put(x, y, z, idOf(key)); };
   const plate = !style.wall.startsWith("logwall"), footing = style.footing ?? style.wall;
-  const open = u => feat.openFront && Math.abs(u - doorU) <= FORGE_OPEN;
+  const half = feat.openHalf ?? FORGE_OPEN, open = u => feat.openFront && Math.abs(u - doorU) <= half;
   for (let v = 0; v < D; v++) for (let u = 0; u < W; u++) solid(u, v, G, G, "oak_planks");
   for (let v = 0; v < D; v++) for (let u = 0; u < W; u++) {
     if (u > 0 && u < W - 1 && v > 0 && v < D - 1) continue;
-    const corner = (u === 0 || u === W - 1) && (v === 0 || v === D - 1), jamb = v === 0 && Math.abs(u - doorU) === 1 + (feat.openFront ? FORGE_OPEN : 0);
+    const corner = (u === 0 || u === W - 1) && (v === 0 || v === D - 1), jamb = v === 0 && Math.abs(u - doorU) === 1 + (feat.openFront ? half : 0);
     if (corner || jamb) { solid(u, v, G + 1, G + h, style.post); continue; }
     if (v === 0 && open(u)) { solid(u, v, G + h, G + h, style.post); continue; } // the forge opening: a beam over it, nothing under
     solid(u, v, G + 1, G + 1, footing);
@@ -82,18 +90,134 @@ export function paintBuilding(put, lot, style, feat = {}) {
   const [dx, dz] = cell(doorU, 0);
   for (let y = G + 1; y <= G + 2; y++) put(dx, y, dz, 0);
   if (!feat.openFront) placeKind(put, "door_oak", G + 1, dx, dz, dx, dz, fr.face(0));
-  const top = G + h + 1, ridgeAlongU = !lot.core, st = {roof: style.roof, wall: style.wall, flat: style.flat};
+  const flat = style.flat && W - 2 <= FLAT_MAX_SPAN && D - 2 <= FLAT_MAX_SPAN, top = G + h + 1, ridgeAlongU = ridgeAlongFront(W, D, lot.core), st = {roof: style.flat && !flat ? "stone_brick" : style.roof, wall: style.wall, flat}; // a desert roof of sandstone has no stairs: the wide hall that cannot be flat gets stone brick ones
   roof(put, fr, W, D, top, st, ridgeAlongU);
-  const roofAt = (u, v) => roofTopAt(u, v, W, D, top, ridgeAlongU, style.flat);
+  const roofAt = (u, v) => roofTopAt(u, v, W, D, top, ridgeAlongU, flat);
   if (feat.chimney) { // a stone stack on the back wall, rising through the roof, wide for a smithy
     const cells = feat.wideChimney ? [W - 4, W - 3] : [W - 3];
-    for (const u of cells) { const [x, z] = cell(u, D - 1), ry = roofAt(u, D - 1); for (let y = top; y <= ry + CHIMNEY_RISE; y++) put(x, y, z, idOf("stone_brick")); put(x, ry + CHIMNEY_RISE + 1, z, idOf(feat.chimney)); }
+    for (const u of cells) { const [x, z] = cell(u, D - 1), ry = roofAt(u, D - 1); const rise = feat.chimneyRise ?? CHIMNEY_RISE; for (let y = top; y <= ry + rise; y++) put(x, y, z, idOf("stone_brick")); put(x, ry + rise + 1, z, idOf(feat.chimney)); }
   }
-  if (feat.bulge) for (const u of [doorU - 1, doorU, doorU + 1]) { const [x, z] = cell(u, D); put(x, G + 1, z, idOf("stone_brick")); if (u === doorU) put(x, G + 2, z, idOf("stone_brick_slab")); } // the oven against the back wall
+  if (feat.bulge) ovenDome(put, cell, G, doorU, D); // the oven against the back wall
   if (feat.sign) { const [x, z] = cell(doorU + 2, -1); put(x, G + 1, z, idOf("sign_post_" + lot.face)); }
+  if (feat.hangingSign) { const [x, z] = cell(doorU + 3, -1); for (let k = 1; k <= SIGN_POLE; k++) put(x, G + k, z, idOf("fence")); put(x, G + SIGN_POLE + 1, z, idOf("sign_post_" + lot.face)); } // a tall post with its board over the street: the tavern is known from the lane end
   if (feat.benches) for (const u of [1, W - 2]) { const [x, z] = cell(u, -1); put(x, G + 1, z, idOf("bench_oak")); }
   if (feat.sign || feat.benches) { const [x, z] = cell(doorU - 2, -1); put(x, G + 1, z, idOf("barrel")); } // a barrel at the door
   if (feat.bell) { const mid = roofAt(doorU, D >> 1), [x, z] = cell(doorU, D >> 1); put(x, mid + 1, z, idOf("bell")); }
+  if (feat.belfry && !flat) belfry(put, cell, W, D, ridgeAlongU, roofAt);
+  if (feat.veranda && ID[`${style.roof}_slab`] !== undefined) veranda(put, cell, W, doorU, style, G + VERANDA_H);
+  if (feat.portico) portico(put, cell, doorU, G, h);
+  if (feat.venue) paintVenue(put, fr, G, h, venueLayout(feat.venue, W, D));
   if (feat.banners) for (const u of [doorU - 2, doorU + 2]) { const [x, z] = cell(u, -1); put(x, G + 1, z, idOf("banner_post_" + lot.face)); }
   return {top, roofY: roofAt(doorU, D >> 1)};
+}
+
+/** Blocks over the floor the roof of a tavern's veranda lies at (the posts under it are VERANDA_H - 1 high: head room), and the blocks the belfry's posts stand over the ridge before the cap (invented, not approved by owner). */
+const VERANDA_H = 3, BELFRY_POST_H = 3;
+/** The cells (u) the tavern's front margin keeps free of veranda posts: the doorway, and where the barrel, the sign and the hanging sign stand (paintBuilding). */
+const VERANDA_KEEP = (doorU, W) => new Set([doorU - 1, doorU, doorU + 1, doorU - 2, doorU + 2, doorU + 3, 1, W - 2]);
+
+/**
+ * Command. A covered veranda along the whole front of a tavern: a strip of roof slabs one block deep over the front margin, held on posts at the two ends and every fourth cell between, clear of the door and the sign.
+ * @param {Function} put @param {(u: number, v: number) => number[]} cell - door-terms cell to world [x, z] @param {number} W @param {number} doorU @param {{roof: string, post: string}} style @param {number} slabY - y of the slab strip
+ */
+function veranda(put, cell, W, doorU, style, slabY) {
+  const keep = VERANDA_KEEP(doorU, W), G = GROUND_Y;
+  for (let u = 0; u < W; u++) { const [x, z] = cell(u, -1); put(x, slabY, z, idOf(`${style.roof}_slab`)); }
+  for (let u = 0; u < W; u++) if ((u === 0 || u === W - 1 || u % VERANDA_POST_EVERY === 0) && !keep.has(u)) { const [x, z] = cell(u, -1); for (let y = G + 1; y < slabY; y++) put(x, y, z, idOf(style.post)); }
+}
+/** Cells between the posts of a tavern veranda. */
+const VERANDA_POST_EVERY = 4;
+
+/**
+ * Command. An open stone belfry on the ridge of a hall: four stone posts standing on the roof round the ridge middle, a cap of stone slabs over them, the bell hanging between (the bell is put by the caller).
+ * Needs an odd roof across (a ridge row of whole blocks); otherwise nothing is built.
+ * @param {Function} put @param {(u: number, v: number) => number[]} cell @param {number} W @param {number} D @param {boolean} ridgeAlongU @param {(u: number, v: number) => number} roofAt - y of the roof block over a cell
+ */
+function belfry(put, cell, W, D, ridgeAlongU, roofAt) {
+  const n = ridgeAlongU ? D : W, m = ridgeAlongU ? W : D;
+  if (n % 2 === 0) return;
+  const cr = (n - 1) / 2, a0 = m >> 1, uv = (a, c) => (ridgeAlongU ? [a, c] : [c, a]), ridgeY = roofAt(...uv(a0, cr)), brick = idOf("stone_brick");
+  for (const da of [-1, 1]) for (const dc of [-1, 1]) { const [u, v] = uv(a0 + da, cr + dc), [x, z] = cell(u, v); for (let y = roofAt(u, v) + 1; y <= ridgeY + BELFRY_POST_H; y++) put(x, y, z, brick); }
+  for (let da = -1; da <= 1; da++) for (let dc = -1; dc <= 1; dc++) { const [u, v] = uv(a0 + da, cr + dc), [x, z] = cell(u, v); put(x, ridgeY + BELFRY_POST_H + 1, z, idOf("stone_brick_slab")); }
+}
+
+/**
+ * Command. A columned porch on a public building (the library): two stone pillars in front of the door and a stone beam over them, so the way in is framed.
+ * @param {Function} put @param {(u: number, v: number) => number[]} cell @param {number} doorU @param {number} G - ground y @param {number} h - wall height (the beam lies on top of the wall plate row)
+ */
+function portico(put, cell, doorU, G, h) {
+  const brick = idOf("stone_brick");
+  for (const u of [doorU - 1, doorU + 1]) { const [x, z] = cell(u, -1); for (let y = G + 1; y <= G + h - 1; y++) put(x, y, z, brick); }
+  for (let u = doorU - 1; u <= doorU + 1; u++) { const [x, z] = cell(u, -1); put(x, G + h, z, brick); }
+}
+
+/** The furniture and blocks of a venue's inside: tables and seats (as a house's, meals/hall.js HALL_KEYS tier 1), the counters of the kitchen, and the store's barrels and crates (a crate on every other cell). */
+const VENUE_KEYS = {table: "table_dining_oak", seat: "stool_oak", pantry: "counter_drawers_oak", sink: "sink_kitchen_oak", hearth: "fireplace"};
+
+/**
+ * Command. Furnishes a tavern or a hall as venues.js lays it out: tables and a stool on every seat cell, the hearth in the back wall (a column of stone above it carries the chimney), the pantry counter and
+ * the sink counter beside the cook's place, and barrels and crates along the back wall.
+ *
+ * @param {Function} put @param {{at: Function, face: Function}} fr - homeFrame @param {number} G - ground y @param {number} h - wall height @param {object} lay - venueLayout result
+ */
+function paintVenue(put, fr, G, h, lay) {
+  const at = ([u, v]) => fr.at(u, v), facing = fr.face(0);
+  for (const t of lay.tables) { const [x, z] = at(t); put(x, G + 1, z, furnId(VENUE_KEYS.table, facing)); }
+  for (const s of lay.seats) { const [x, z] = at([s.u, s.v]); put(x, G + 1, z, furnId(VENUE_KEYS.seat, fr.face(s.lf))); }
+  const [fx, fz] = at([lay.fire.u, lay.fire.v]);
+  put(fx, G + 1, fz, furnId(VENUE_KEYS.hearth, fr.face(lay.fire.lf)));
+  for (let y = G + 2; y <= G + h; y++) put(fx, y, fz, idOf("stone_brick")); // the chimney column starts in the wall, over the hearth
+  for (const [key, cell] of [[VENUE_KEYS.pantry, lay.pantry], [VENUE_KEYS.sink, lay.sink]]) { const [x, z] = at(cell); put(x, G + 1, z, furnId(key, facing)); }
+  lay.store.forEach((c, i) => { const [x, z] = at(c); put(x, G + 1, z, idOf(i % 2 === 0 ? "barrel" : "crate")); });
+}
+
+/** Cells either side of the door that stay open in a smithy's front wall: the forge shows across five cells of an 11-wide front. And how high each trade's chimney rises over the roof: the smith's is the tallest in the street, the baker's next (invented, not approved by owner). */
+export const SMITH_OPEN_HALF = 2;
+export const CHIMNEY_RISES = {smith: 6, baker: 4};
+
+/** An open shed: post height (blocks over the floor) and the most cells between two posts along a side (a beam over a longer gap would hang, sanity.js MAX_SPAN) (invented, not approved by owner). */
+const SHED_POST_H = 3, SHED_POST_GAP = 4;
+
+/**
+ * Pure function. The positions 0 .. len - 1 of the posts along a side `len` cells long: both ends and enough between that no gap is wider than SHED_POST_GAP cells.
+ * @example shedPosts(11) // [0, 5, 10] (gaps of 4 cells)
+ * @example shedPosts(7) // [0, 3, 6]
+ */
+export function shedPosts(len) {
+  const parts = Math.ceil((len - 1) / (SHED_POST_GAP + 1));
+  return Array.from({length: parts + 1}, (_, i) => Math.round(i * (len - 1) / parts));
+}
+
+/**
+ * Command. An open-sided shed filling its lot (a sawyer's, a woodcutter's, a fisher's): log posts along the two long sides and the ends, log beams on top, a gable roof of planks over them and the gable
+ * ends filled; the long sides stay open so the work and the timber stack inside show from the street.
+ *
+ * @param {Function} put @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot @param {{roof: string, wall: string}} style - the roof stair material and the gable fill
+ */
+export function paintShed(put, lot, style) {
+  const G = GROUND_Y, {w: W, d: D} = lotFrame(lot), fr = homeFrame(lot, W, D), log = idOf("oak_log"), top = G + SHED_POST_H + 1;
+  const put3 = (u, v, y) => { const [x, z] = fr.at(u, v); put(x, y, z, log); };
+  for (const v of [0, D - 1]) for (const u of shedPosts(W)) for (let y = G + 1; y <= G + SHED_POST_H; y++) put3(u, v, y);
+  for (const u of [0, W - 1]) for (const v of shedPosts(D)) for (let y = G + 1; y <= G + SHED_POST_H; y++) put3(u, v, y);
+  for (let u = 0; u < W; u++) for (const v of [0, D - 1]) put3(u, v, G + SHED_POST_H); // the beams along the long sides
+  for (let v = 0; v < D; v++) for (const u of [0, W - 1]) put3(u, v, G + SHED_POST_H); // and along the ends
+  roof(put, fr, W, D, top, {roof: style.roof, wall: style.wall, flat: false}, ridgeAlongFront(W, D, false));
+}
+
+/** The baker's oven dome: how many cells wide it is (centred on the door), how many deep it stands out from the back wall, and how many blocks high its walls go before the cap (invented, not approved by owner). */
+const OVEN_WIDTH = 5, OVEN_DEEP = 1, OVEN_HIGH = 3; // one deep: the lot's own margin is the only free ground behind a building (a neighbour row may start 2 blocks past it)
+
+/**
+ * Command. A big stone oven against the outside of the back wall of a bakery: a block of stone brick OVEN_WIDTH wide and OVEN_DEEP out, OVEN_HIGH high, rounded off by a row of slabs round a stone cap,
+ * so it reads from the street as the bulge of a bread oven.
+ *
+ * @param {Function} put @param {(u: number, v: number) => number[]} cell - door-terms cell to world [x, z] @param {number} G - ground level @param {number} doorU @param {number} D - depth of the building (the back wall is row D - 1)
+ */
+function ovenDome(put, cell, G, doorU, D) {
+  const half = OVEN_WIDTH >> 1, brick = idOf("stone_brick"), slab = idOf("stone_brick_slab");
+  for (let v = D; v < D + OVEN_DEEP; v++) for (let u = doorU - half; u <= doorU + half; u++) {
+    const [x, z] = cell(u, v), rim = Math.abs(u - doorU) === half || v === D + OVEN_DEEP - 1;
+    for (let y = G + 1; y <= G + OVEN_HIGH; y++) put(x, y, z, brick);
+    put(x, G + OVEN_HIGH + 1, z, rim ? slab : brick); // the cap: slabs round the rim, a full block in the middle
+  }
 }

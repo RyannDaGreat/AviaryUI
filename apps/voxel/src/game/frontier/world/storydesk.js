@@ -15,6 +15,7 @@ import {liveLine} from "./storyview.js";
 import {legAt, whereIn, ownTime} from "./schedule.js";
 import {Follow} from "./follow.js";
 import {Labels} from "./labels.js";
+import {zombieComesBy} from "./scenes/stage.js";
 
 /** Sim days after which a worker answer about the history is asked for again (one year: it changes slowly, and each question reads the whole history). */
 const STALE_DAYS = 12;
@@ -34,6 +35,7 @@ export class StoryDesk {
     this.rt = rt; this.answers = new Map(); this.pending = new Set();
     this.plateTown = -1; this.plateLeft = 0; this.cardCache = null;
     this.selected = null; this.building = null; this.log = []; this.logSeen = null; // building: the card of the lot last clicked (pickBuilding)
+    this.notes = true; // the town name tags and the live log are drawn (toggleNotes)
     this.follow = new Follow(rt); this.labels = new Labels(rt);
   }
 
@@ -113,7 +115,7 @@ export class StoryDesk {
     if (!key || !STRUCTURE_PREFIXES.some(p => key.startsWith(p))) return false;
     for (const town of this.rt.plan.towns) {
       const lot = town.lots.find(l => x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1);
-      if (lot) { this.selected = null; this.building = houseCard(town, lot); return true; }
+      if (lot) { const card = houseCard(town, lot); card.lines.push(...this.rt.works.cardLines(lot)); this.selected = null; this.building = card; return true; } // plus what the builders are doing on it, and why not when nothing is (works.js)
     }
     return false;
   }
@@ -122,7 +124,10 @@ export class StoryDesk {
   deselect() { this.selected = null; this.building = null; }
 
   /** Query. The lines of the live log to show now, newest first: the real events of the town the player is in, and those that matter everywhere. @returns {object[]} */
-  liveLog() { return this.log; }
+  liveLog() { const here = this.rt.townHere().town.id; return this.log.filter(l => l.town === here || EVERYWHERE.includes(l.kind)); }
+
+  /** Command. Shows or hides the notes the Frontier lays over the world: the town name tags and the live log (the key on the shortcut bar). */
+  toggleNotes() { this.notes = !this.notes; }
 
   /** Command. Adds the events that came since the last look to the live log. */
   collectLog() {
@@ -131,7 +136,9 @@ export class StoryDesk {
     const here = this.rt.townHere().town.id;
     for (const e of events.slice(this.logSeen)) {
       const line = liveLine(e);
-      if (line && (line.town === here || EVERYWHERE.includes(line.kind))) this.log.unshift(line);
+      if (line && e.kind === "hazard" && e.data?.hazard === "zombies" && e.data.victim !== undefined) line.text += ` Tonight at dusk the dead come in by ${zombieComesBy(this.rt.plan.towns.find(t => t.id === e.town), e.index)}.`; // where and when the scene plays (scenes/stage.js)
+      const again = line && this.log.some(l => l.day === line.day && l.town === line.town && l.text === line.text); // the same words on the same day print once
+      if (line && !again && (line.town === here || EVERYWHERE.includes(line.kind))) this.log.unshift(line);
     }
     this.logSeen = events.length;
     if (this.log.length > LOG_KEEP) this.log.length = LOG_KEEP;

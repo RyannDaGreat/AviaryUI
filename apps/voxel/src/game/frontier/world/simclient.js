@@ -18,8 +18,8 @@ export class SimClient {
   }
 
   /** Command. Starts the pre-sim. @returns {Promise<object>} the first state (with presimMs) */
-  start(iteration, seed, years) {
-    return new Promise(resolve => { this.startResolve = resolve; this.worker.postMessage({kind: "start", iteration, seed, years}); });
+  start(iteration, seed, years, options = {}) {
+    return new Promise(resolve => { this.startResolve = resolve; this.worker.postMessage({kind: "start", iteration, seed, years, options}); });
   }
 
   /** Command. Handles one worker message. */

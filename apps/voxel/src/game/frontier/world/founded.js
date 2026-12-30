@@ -41,13 +41,13 @@ export function padTiles([x0, z0, x1, z1]) {
  * @param {Map<number, number[]>} padded - town id -> the rectangle already made flat (updated)
  * @returns {Array<{id: string, sig: string, isBase: boolean, rect: number[], paint: (put: Function) => void}>}
  */
-export function foundedItems(live, goods, ground, touched, padded) {
+export function foundedItems(live, goods, ground, touched, padded, works = null) {
   const rect = padRect(live), old = padded.get(live.id);
   if (!old || rect[0] < old[0] || rect[1] < old[1] || rect[2] > old[2] || rect[3] > old[3]) { ground.addPad(rect); padded.set(live.id, old ? [Math.min(rect[0], old[0]), Math.min(rect[1], old[1]), Math.max(rect[2], old[2]), Math.max(rect[3], old[3])] : rect); }
   const pad = padTiles(padded.get(live.id)).map(t => ({id: `pad:${live.id}:${t[0]},${t[1]}`, sig: "pad", isBase: false, rect: t, paint: put => { for (let z = t[1]; z <= t[3]; z++) for (let x = t[0]; x <= t[2]; x++) paintPadColumn(put, ground, x, z, live.biome); }}));
   const [sx0, sz0, sx1, sz1] = live.square, bare = {...live, lots: [], wall: 0, wallUnderway: false};
   const square = {id: `square:${live.id}`, sig: "square", isBase: false, rect: [sx0 - 1, sz0 - 1, live.cx + 6, sz1 + 1], paint: put => paintTown(put, () => {}, bare, ground, () => true)};
-  return [...pad, square, ...diffTown({...live, lots: [], stock: {}, wall: 0, wallUnderway: false}, live, goods, ground, touched)];
+  return [...pad, square, ...diffTown({...live, lots: [], stock: {}, wall: 0, wallUnderway: false}, live, goods, ground, touched, works)];
 }
 
 /**

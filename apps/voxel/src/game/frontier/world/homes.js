@@ -15,6 +15,8 @@
  *  - The sim says who sleeps in which of the house's bed slots (HOUSE_BEDS in v7); the design answers each slot with the place to lie down (`lie`).
  */
 
+import {hallLayout} from "./meals/hall.js";
+
 /** Age (years) from which someone is an adult (v7 ADULT_AGE) and below which a child is a baby who sleeps in a crib. */
 export const ADULT_AGE = 18, BABY_AGE = 3;
 /** Interior width of the narrowest house (a hall needs room for a hearth, a table and the lane from the door), and the narrowest and deepest outer sizes. */
@@ -22,7 +24,7 @@ const MIN_HALL_WIDTH = 5, MIN_W = 7, MIN_D = 7;
 /** Rows of the hall (door side) for a small and a large house, rows of a bedroom (a bed is two long; a third row is room to stand). */
 const HALL_ROWS = 2, HALL_ROWS_BIG = 3, BEDROOM_ROWS = 2, BEDROOM_ROWS_BIG = 3;
 /** A household of this many people or more, or a rich one, gets the big house depth. */
-const BIG_HOUSEHOLD = 4, RICH_TIER = 2;
+const BIG_HOUSEHOLD = 3, RICH_TIER = 2; // 3: the hall of a family of three has three rows, because a table with three seats round it needs room to walk past (meals/hall.js)
 /** Cells (columns) each kind of bed takes across a bedroom. */
 const BED_COLUMNS = {double: 2, single: 1, bunk: 1, crib: 1};
 /** Most sleepers one bed takes (a double bed two, a bunk bed two). */
@@ -152,41 +154,15 @@ export function designHome(people, {maxW = 9, maxD = 9, tier = 1, seed = 0} = {}
   if (roomBoxes.length) roomBoxes[roomBoxes.length - 1].u1 = iw; // the last room takes the rest of the back zone
   for (let x = 1; x <= iw; x++) if (!doorways.some(d => d[0] === x)) walls.push([x, partV]); // the partition row, with a doorway to each room
 
-  // the hall: hearth on the left wall, counters along the partition, a table to the right of the lane from the door, stools, storage by the door
+  // the hall: hearth, pantry counter (the larder), a table with a seat for each person, homely things; meals/hall.js decides where each stands so that the meals (meals/homesite.js) can walk between them
   const doorU = W >> 1, hallV1 = hallRows;
-  const free = new Set(), key = (a, b) => `${a},${b}`, take = (a, b) => free.delete(key(a, b));
-  for (let a = 1; a <= iw; a++) for (let b = 1; b <= hallV1; b++) free.add(key(a, b));
-  for (const [a, b] of [[doorU, 1], [doorU, 2]]) take(a, b); // the lane from the door stays clear
-  const furn = (k, a, b, lf) => { items.push({t: "furn", key: k, u: a, v: b, lf}); take(a, b); };
-  const hearthV = Math.min(2, hallV1);
-  furn("fireplace", 1, hearthV, 1);
-  if (tier >= 1 && hallV1 >= 3) furn("chair_rocking", 2, hearthV, 3);
-  // kitchen counters along the partition (the hall's last row), skipping the doorway columns and the lane
-  const counters = [];
-  for (let a = iw; a >= 3 && counters.length < (hallRows === HALL_ROWS_BIG ? 4 : 3); a--) if (!doorways.some(d => d[0] === a) && a !== doorU) counters.push(a);
-  counters.forEach((a, i) => furn(i === 1 ? "sink_kitchen_oak" : tier >= 2 && i === 2 ? "counter_drawers_oak" : "counter_oak", a, hallV1, 0));
-  // the table: one cell wide, along the hall's rows, with a seat at each side and an end seat
-  const tableU = Math.min(iw - 1, doorU + 2);
-  const seatsWanted = Math.max(2, who.length);
-  const tableRows = [1, 2].filter(b => b < hallV1 || hallV1 === 2);
-  const tableKey = tier >= 2 ? "table_dining_walnut" : "table_dining_oak";
-  const tableCells = hallRows === HALL_ROWS_BIG ? [[tableU, 1], [tableU, 2]] : [[tableU, 1]];
-  for (const [a, b] of tableCells) { items.push({t: "furn", key: tableKey, u: a, v: b, lf: 0}); take(a, b); }
-  const seatCells = [];
-  for (const [a, b] of tableCells) { seatCells.push([a - 1, b, 1], [a + 1, b, 3]); }
-  if (hallRows === HALL_ROWS) seatCells.push([tableU, 2, 0]);
-  else seatCells.push([tableU, 3, 0]);
-  let seats = 0;
-  for (const [a, b, lf] of seatCells) { if (seats >= seatsWanted || a < 1 || a > iw || b > hallV1 || !free.has(key(a, b)) || (a === doorU && b <= 2)) continue; furn(tier >= 2 ? "chair_cushion_red" : "stool_oak", a, b, lf); seats++; }
-  // storage and homely things on the free cells along the walls
-  if (free.has(key(2, 1))) furn("trunk", 2, 1, 0);
-  if (free.has(key(doorU - 1, 1)) && doorU - 1 !== 2) furn("coat_rack", doorU - 1, 1, 0);
-  if (hallRows === HALL_ROWS_BIG && free.has(key(1, 3))) furn("bookcase_oak", 1, 3, 1);
-  if (tier >= 1 && free.has(key(iw, 1))) furn("plant_fern", iw, 1, 0);
+  const hall = hallLayout({iw, rows: hallRows, doorU, doorways: doorways.map(d => d[0]), people: who.length, tier});
+  items.push(...hall.items);
+  const seats = hall.seats.length;
   // beds that did not fit stand in the hall as day beds
   daybeds.forEach((bed, i) => bed.sleepers.forEach(p => { const a = 2 + i; slots[p.slot] = {lie: [a + 0.5, hallV1 + 0.5], lift: 0}; items.push({t: "mb", key: "bed_day", u0: a, v0: hallV1, u1: a + 1, v1: hallV1, lf: 0}); }));
   // every sim bed slot without a sleeper of ours (a free bed of the house) lies at the first bed
   const first = slots.find(s => s);
   for (let i = 0; i < slots.length; i++) slots[i] ??= first;
-  return {W, D, hallRows, doorU, rooms: roomBoxes, walls, doorways, items, slots, seats, tier};
+  return {W, D, hallRows, doorU, rooms: roomBoxes, walls, doorways, items, slots, seats, tier, hall};
 }

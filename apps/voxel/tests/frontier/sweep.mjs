@@ -1,5 +1,5 @@
 // Frontier seed sweep CLI: runs an iteration over many seeds in parallel workers, prints the verdict table, writes <out>/<label>.json and <label>.md.
-// Run: node tests/frontier/sweep.mjs [--iteration v1] [--seeds 40] [--years 100] [--towns 5] [--workers N] [--out dir] [--label name]
+// Run: node tests/frontier/sweep.mjs [--iteration v1] [--seeds 40] [--prefix s] [--years 100] [--towns 5] [--workers N] [--out dir] [--label name]
 //        [--iteration-module path --iteration-export name]   (test iterations, e.g. tests/frontier/toy_iteration.mjs --iteration-export stable)
 // Exit code 1 if any kill criterion fails. Default out: <dump root>/agents/.scratchpad/frontier295/sweeps.
 import {mkdirSync, writeFileSync} from "node:fs";
@@ -39,11 +39,12 @@ const percentileTable = pct => {
 };
 
 const flags = parseFlags(process.argv.slice(2));
-const {iteration = "v1", seeds = 40, years = 100, towns, workers, out = DEFAULT_OUT, iterationModule, iterationExport} = flags;
+const {iteration = "v1", seeds = 40, years = 100, towns, workers, out = DEFAULT_OUT, iterationModule, iterationExport, prefix = "s"} = flags; // --prefix f: the seed set f0..f<seeds-1> (default s)
+const seedList = Array.from({length: seeds}, (_, i) => prefix + i);
 const label = flags.label ?? iteration + "_" + seeds + "x" + years;
 const options = towns === undefined ? {} : {towns};
 
-const sweep = await runSweep(iteration, {seeds, years, options, workers, iterationModule, iterationExport});
+const sweep = await runSweep(iteration, {seeds: seedList, years, options, workers, iterationModule, iterationExport});
 const verdict = evaluate(sweep), pct = scalarPercentiles(sweep.seeds);
 const table = formatTable(verdict.rows);
 const header = "# Frontier sweep " + label + "\n\niteration " + iteration + ", " + seeds + " seeds x " + years + " years, options " + JSON.stringify(options) +

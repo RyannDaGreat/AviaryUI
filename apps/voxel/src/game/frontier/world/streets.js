@@ -28,10 +28,12 @@ export const LANE_HALF = 3;
  * keeps streets from being ruler-straight. When the terrain query (layoutParcels `blocked`, a slope) is wired, a street must bend because of the ground and these go.
  */
 export const BEND_AMPLITUDE = 4, BEND_WAVELENGTH = 38;
-/** Distance bands from the centre (blocks): parcel [frontage, depth, setback of the building from the street] by band, narrow and deep near the market. */
+/** The building a band's frontage and depth were made for (blocks square): a parcel for a building of another size gets the band's spare room (frontage - BASE_LOT, depth - BASE_LOT) added to that size. */
+export const BASE_LOT = 9;
+/** Distance bands from the centre (blocks): parcel [frontage, depth, setback of the building from the street] for a BASE_LOT building, narrow and deep near the market. */
 export const BANDS = [
-  {until: 30, frontage: 11, depth: 14, setback: 0},
-  {until: 52, frontage: 12, depth: 12, setback: 1},
+  {until: 30, frontage: 11, depth: 14, setback: 1},
+  {until: 52, frontage: 12, depth: 12, setback: 2},
   {until: Infinity, frontage: 13, depth: 11, setback: 2},
 ];
 /** Smallest gap between two buildings of different parcels is 2 (each clears a one-block margin); parcels are non-overlapping with this extra space between their rectangles. */
@@ -84,15 +86,16 @@ export const LANE_FROM = 3;
  * @returns {{rect: number[], band: object, lat: number, along: number}}
  * @example parcelAt({axis: 0, sign: 1, slope: 0, phase: 0, origin: [0, 0], start: 13}, 1, 13).rect // [13, 2, 23, 15]
  */
-export function parcelAt(st, side, u) {
+export function parcelAt(st, side, u, size = {w: BASE_LOT, d: BASE_LOT}) {
   const [ox, oz] = st.origin, along = (st.axis === 0 ? ox : oz) + st.sign * u, lat0 = st.axis === 0 ? oz : ox;
   const mid = st.axis === 0 ? [along, lat0] : [lat0, along], band = bandOf(Math.hypot(...mid));
+  const frontage = size.w + band.frontage - BASE_LOT, depth = size.d + band.depth - BASE_LOT; // the building's size plus the band's spare room
   let hi = -Infinity, lo = Infinity; // the lane drifts under the parcel: the parcel keeps clear of the lane at its worst point
-  for (let k = 0; k < band.frontage; k++) { const l = laneLat(st, u + k); hi = Math.max(hi, l); lo = Math.min(lo, l); }
+  for (let k = 0; k < frontage; k++) { const l = laneLat(st, u + k); hi = Math.max(hi, l); lo = Math.min(lo, l); }
   const lat = lat0 + laneLat(st, u);
-  const a0 = st.sign > 0 ? along : along - band.frontage + 1, a1 = a0 + band.frontage - 1;
-  const l0 = side > 0 ? lat0 + hi + LANE_HALF : lat0 + lo - LANE_HALF - band.depth + 1, l1 = l0 + band.depth - 1;
-  return {rect: st.axis === 0 ? [a0, l0, a1, l1] : [l0, a0, l1, a1], band, lat, along};
+  const a0 = st.sign > 0 ? along : along - frontage + 1, a1 = a0 + frontage - 1;
+  const l0 = side > 0 ? lat0 + hi + LANE_HALF : lat0 + lo - LANE_HALF - depth + 1, l1 = l0 + depth - 1;
+  return {rect: st.axis === 0 ? [a0, l0, a1, l1] : [l0, a0, l1, a1], band, lat, along, frontage, depth};
 }
 
 /** Pure function. Lane centre (blocks off the street's origin line, rounded) at distance u along the street; straight until the parcels begin. @example laneLat({slope: 0, phase: 0, start: 13}, 5) // 0 */
@@ -121,38 +124,40 @@ export function laneCells(st, from, to) {
  * open ends of all streets, so the town grows outward in rings of roughly equal age. When a street has run BRANCH_EVERY blocks past its last cross lane it
  * leaves a lane-wide gap and a cross lane starts there (one per side), which then gets parcels of its own: the main streets fill in with side streets.
  *
- * @param {number} count - parcels wanted, oldest first
+ * @param {number} count - parcels wanted, oldest first (a parcel is for a building: see `sizes`)
  * @param {Array} streets - streetsOf result @param {number[]} square - [x0, z0, x1, z1] of the market square relative to the centre (cleared 2 blocks around it)
  * @param {(x: number, z: number) => boolean} [blocked] - relative cells a parcel may not cover (water, a cliff); default none
+ * @param {Array<{w: number, d: number}>} [sizes] - the building of each parcel in build order (w along the frontage, d inward): the parcel is that size plus its band's spare room; missing entries are BASE_LOT square
  * @returns {{parcels: Array<{rect: number[], face: string, street: number, side: number, band: object}>, lanes: object[]}} parcels (lanes: the streets, for laneCells); a parcel has rect [x0, z0, x1, z1] relative to the centre; face = the side of the parcel the street lies on, where the door looks
  * @example layoutParcels(2, streetsOf([{x: 1, z: 0}]), [-9, -9, 6, 6]).parcels.length // 2
  */
-export function layoutParcels(count, streets, square, blocked = () => false) {
+export function layoutParcels(count, streets, square, blocked = () => false, sizes = []) {
   const padded = [square[0] - 2, square[1] - 2, square[2] + 2, square[3] + 2], placed = [], out = [];
   const all = streets.map(s => ({...s, origin: [0, 0], start: STREET_START, branchAt: STREET_START + BRANCH_EVERY}));
   const ends = []; // open ends: {street index, side, u, slot}
   const free = (slot, k, side) => !overlaps(slot.rect, padded, 0) && !placed.some(r => overlaps(slot.rect, r.rect, r.k === k && r.side === side ? PARCEL_GAP : ROW_GAP)) && !cellsBlocked(slot.rect, blocked);
-  const search = e => {
+  const sizeAt = i => sizes[i] ?? {w: BASE_LOT, d: BASE_LOT}; // the building the i-th parcel is for
+  const search = (e, size) => { // the free slot for a building of this size at or past the end's position (the end itself moves only when a parcel is placed on it)
     const st = all[e.k];
-    for (let u = e.u; u < e.u + 400; u++) { const slot = parcelAt(st, e.side, u); if (free(slot, e.k, e.side)) { e.u = u; e.slot = slot; return; } }
+    for (let u = e.u; u < e.u + 400; u++) { const slot = parcelAt(st, e.side, u, size); if (free(slot, e.k, e.side)) { e.at = u; e.slot = slot; return; } }
     throw new Error("layoutParcels: no room found along a street");
   };
-  const open = k => { for (const side of [-1, 1]) { const e = {k, side, u: all[k].start}; search(e); ends.push(e); } };
+  const open = k => { for (const side of [-1, 1]) { const e = {k, side, u: all[k].start}; search(e, sizeAt(out.length)); ends.push(e); } };
   all.forEach((_, k) => open(k));
   for (let i = 0; i < count; i++) {
     const dist = e => Math.hypot((e.slot.rect[0] + e.slot.rect[2]) / 2, (e.slot.rect[1] + e.slot.rect[3]) / 2);
+    for (const x of ends) search(x, sizeAt(i)); // every open end offers its slot for this parcel's size
     const e = ends.reduce((a, b) => (dist(b) < dist(a) ? b : a)), st = all[e.k], {slot} = e;
     placed.push({rect: slot.rect, k: e.k, side: e.side});
-    out.push({rect: slot.rect, face: st.axis === 0 ? (e.side > 0 ? "n" : "s") : (e.side > 0 ? "w" : "e"), street: e.k, side: e.side, band: slot.band});
-    e.u += slot.band.frontage + PARCEL_GAP; st.to = Math.max(st.to ?? 0, e.u);
+    out.push({rect: slot.rect, face: st.axis === 0 ? (e.side > 0 ? "n" : "s") : (e.side > 0 ? "w" : "e"), street: e.k, side: e.side, band: slot.band, frontage: slot.frontage, depth: slot.depth});
+    e.u = e.at + slot.frontage + PARCEL_GAP; st.to = Math.max(st.to ?? 0, e.u);
     if (e.u >= st.branchAt && st.start >= 0) { // a cross lane leaves this side of the street here
-      const gap = 2 * LANE_HALF - 1, center = slot.along + st.sign * (slot.band.frontage + (gap >> 1)), branch = {axis: 1 - st.axis, sign: e.side, slope: 0, phase: st.phase + e.u,
-        origin: st.axis === 0 ? [center, slot.lat] : [slot.lat, center], start: LANE_HALF + slot.band.depth, dir: [0, 0]};
+      const gap = 2 * LANE_HALF - 1, center = slot.along + st.sign * (slot.frontage + (gap >> 1)), branch = {axis: 1 - st.axis, sign: e.side, slope: 0, phase: st.phase + e.u,
+        origin: st.axis === 0 ? [center, slot.lat] : [slot.lat, center], start: LANE_HALF + slot.depth, dir: [0, 0]};
       branch.branchAt = branch.start + BRANCH_EVERY;
       st.branchAt = e.u + BRANCH_EVERY; e.u += gap;
       all.push(branch); open(all.length - 1);
     }
-    for (const x of ends) if (overlaps(x.slot.rect, slot.rect, ROW_GAP) || x === e) search(x);
   }
   const lanes = all.filter(st => st.to !== undefined).map(st => ({axis: st.axis, sign: st.sign, slope: st.slope, phase: st.phase, origin: st.origin, start: st.start, wide: st.start === STREET_START, from: st.start === STREET_START ? st.start - LANE_FROM : 0, to: st.to}));
   return {parcels: out, lanes};
@@ -160,14 +165,15 @@ export function layoutParcels(count, streets, square, blocked = () => false) {
 const cellsBlocked = (rect, blocked) => { for (let z = rect[1]; z <= rect[3]; z++) for (let x = rect[0]; x <= rect[2]; x++) if (blocked(x, z)) return true; return false; };
 
 /**
- * Pure function. Rectangle of a building of `size` blocks square inside its parcel: centred along the frontage, `setback` from the street edge.
+ * Pure function. Rectangle of a building `w` blocks along the frontage and `d` deep (square by default) inside its parcel: centred along the frontage, `setback` from the street edge.
  *
- * @param {{rect: number[], face: string, band: {setback: number}}} parcel @param {number} size
+ * @param {{rect: number[], face: string, band: {setback: number}}} parcel @param {number} w @param {number} [d]
  * @returns {number[]} [x0, z0, x1, z1]
  * @example buildingIn({rect: [0, 0, 10, 13], face: "n", band: {setback: 0}}, 9) // [1, 0, 9, 8]
+ * @example buildingIn({rect: [0, 0, 12, 13], face: "n", band: {setback: 0}}, 11, 7) // [1, 0, 11, 6] (wide and shallow)
  */
-export function buildingIn({rect: [x0, z0, x1, z1], face, band}, size) {
-  const alongX = face === "n" || face === "s", span = alongX ? x1 - x0 + 1 : z1 - z0 + 1, off = (span - size) >> 1, set = band.setback;
-  if (alongX) { const z = face === "n" ? z0 + set : z1 - set - size + 1; return [x0 + off, z, x0 + off + size - 1, z + size - 1]; }
-  const x = face === "w" ? x0 + set : x1 - set - size + 1; return [x, z0 + off, x + size - 1, z0 + off + size - 1];
+export function buildingIn({rect: [x0, z0, x1, z1], face, band}, w, d = w) {
+  const alongX = face === "n" || face === "s", span = alongX ? x1 - x0 + 1 : z1 - z0 + 1, off = (span - w) >> 1, set = band.setback; // w along the frontage, d inward from the street
+  if (alongX) { const z = face === "n" ? z0 + set : z1 - set - d + 1; return [x0 + off, z, x0 + off + w - 1, z + d - 1]; }
+  const x = face === "w" ? x0 + set : x1 - set - d + 1; return [x, z0 + off, x + d - 1, z0 + off + w - 1];
 }

@@ -10,26 +10,16 @@
 import {GROUND_Y, paintLot} from "./paint.js";
 import {buildSequence} from "./sequence.js";
 import {homeSig} from "./layout.js";
+import {finishedKind} from "./lotledger.js";
+export {finishedKind}; // the lot kind a project finishes as (lotledger.js)
 import {paintScaffold, materialStack, LIFT_DECK, TRESTLE_DECK} from "./scaffold.js";
 
 /** Blocks a builder standing on the ground reaches up (over the floor level): above this the work needs a platform. */
 const BUILDER_REACH = 2;
 /** Phases whose blocks are laid from inside or after the exterior is finished: the scaffolding is down by then. */
 const SCAFFOLD_DOWN_PHASES = new Set(["fittings", "loose"]);
-/** Project names that finish as a lot kind other than "workplace:<name>". Food works have no lot kind of their own (the sim keeps no building for them on a lot), so they are drawn as a house. */
-const FINISHES_AS = {house: "house", tavern: "venue:tavern", hall: "venue:hall", library: "library", mill: "house", granary: "house", irrigation: "house", "plough teams": "house"};
-
 /** Memo of models by building (a model is a pure function of the lot and its finished kind; the sequence is expensive to compute). */
 const MODELS = new Map();
-
-/**
- * Pure function. The lot kind a project finishes as.
- * @param {string} name - the project's name in the snapshot (buildings.underway)
- * @returns {string}
- * @example finishedKind("smith") // "workplace:smith"
- * @example finishedKind("tavern") // "venue:tavern"
- */
-export const finishedKind = name => FINISHES_AS[name] ?? "workplace:" + name;
 
 /**
  * Pure function. Which scaffolding stands (scaffold.js: 1 low trestle, 2 first lift, 3 both lifts) when the highest block laid is `top` blocks over the floor level and the next ones are
@@ -109,13 +99,30 @@ export const placedAt = (total, pct) => Math.floor(total * pct / 100);
  * Command (draws through `put`; the lot was cleared by paintLot). A building under way at pct percent: a staked site at 0, else the first k blocks of the finished model and the scaffolding the work needs.
  *
  * @param {Function} put - (x, y, z, id) @param {{biome: string}} town @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot @param {string} name - the project's name @param {number} pct - 0 to 99
+ * @param {number} [laid] - blocks of the model the builders have laid; default: what the percent says (placedAt), which is what the world generator draws
  */
-export function paintUnderway(put, town, lot, name, pct) {
-  const model = modelOf(town, lot, name), k = placedAt(model.blocks.length, pct);
+export function paintUnderway(put, town, lot, name, pct, laid) {
+  const model = modelOf(town, lot, name), k = laid ?? placedAt(model.blocks.length, pct);
   if (k === 0) { paintScaffold(put, lot, null, 0); return; }
   const stage = scaffoldStage(model.tops[k], model.phases[k]);
   if (stage === 0) { if (!SCAFFOLD_DOWN_PHASES.has(model.phases[k] ?? "fittings")) materialStack(put, lot); } else paintScaffold(put, lot, null, stage);
   for (let i = 0; i < k; i++) put(...model.blocks[i].slice(0, 3), model.blocks[i][3]);
+}
+
+/**
+ * Pure function. What the non-model part of a building under way looks like with k blocks laid: "site" (stakes and rope, nothing built), "s1".."s3" (a scaffold stage), "stack" (the builders'
+ * plank stack) or "down" (scaffold taken down, fittings). The lot has to be repainted when this changes and not when only blocks are added (the builders set those themselves).
+ * @param {{phases: string[], tops: number[]}} model - modelOf result @param {number} k - blocks laid
+ * @returns {string}
+ * @example scaffoldKey({phases: ["footing", "walls"], tops: [0, 0, 3]}, 0) // "site"
+ * @example scaffoldKey({phases: ["footing", "walls"], tops: [0, 0, 3]}, 1) // "stack"
+ * @example scaffoldKey({phases: ["footing", "fittings"], tops: [0, 0, 3]}, 1) // "down"
+ */
+export function scaffoldKey(model, k) {
+  if (k === 0) return "site";
+  const stage = scaffoldStage(model.tops[k], model.phases[k]);
+  if (stage > 0) return "s" + stage;
+  return SCAFFOLD_DOWN_PHASES.has(model.phases[k] ?? "fittings") ? "down" : "stack";
 }
 
 /**

@@ -9,7 +9,8 @@ import {roundTimeline, roundAt} from "../src/game/frontier/world/rounds.js";
 import {fisherRound, roundOf} from "../src/game/frontier/world/workrounds.js";
 import {castPhase, fishAt} from "../src/game/frontier/world/catchfx.js";
 import {bedDue} from "../src/game/frontier/world/cookfx.js";
-import {dishFor, portionAt} from "../src/game/frontier/world/dishfx.js";
+import {dishFor} from "../src/game/frontier/world/dishfx.js";
+import {portionAt} from "../src/game/frontier/world/meals/mealpose.js";
 import {pileSlots, yardPiles} from "../src/game/frontier/world/goodsshow.js";
 import {everyGoodHasModel} from "../src/game/frontier/world/goodsmodels.js";
 import {registerRound} from "../src/game/frontier/world/roundregistry.js";
@@ -70,7 +71,7 @@ check(bedDue("bake", 10, undefined) === "town_hearth" && bedDue("bake", 11, 10) 
   check(yardPiles({lots: [], stock: {}}).length === 0, "no workplaces, no yard piles");
 }
 check(dishFor({id: 1}, {bread: 5}) === "plate_bread" && dishFor({id: 1}, {bread: 0, fish: 0, grain: 0}) === null && dishFor({id: 2}, {fish: 3}) === "roast_fish" && dishFor({id: 3}, {grain: 9}) === "porridge", "a meal is served from what the town has in stock, none when it has nothing");
-check(portionAt(0, 0, 3.5) === 1 && portionAt(7, 0, 3.5) === 0.5 && portionAt(0, 3.4, 3.5) < portionAt(0, 1, 3.5) && portionAt(10.5, 3.4, 3.5) >= 0.15 && portionAt(14, 0, 3.5) === 1, "the dish is eaten down over the meal and served again");
+check(portionAt(0, 4) === 1 && portionAt(2.4 * 4, 4) === 0 && portionAt(2.4 * 2 + 0.5, 4) === 0.5, "the dish is eaten down bite by bite to an empty plate");
 registerRound("test_job", (person, slot, sites) => sites.test ? {carryOut: null, morning: {pre: [], loop: []}, afternoon: {pre: [], loop: []}} : null);
 check(roundOf({job: "test_job"}, 0, {test: true}) !== null && roundOf({job: "test_job"}, 0, {}) === null && roundOf({job: "nobody"}, 0, {test: true}) === null, "a job registers its round from its own module and roundOf finds it");
 let twice = false; try { registerRound("test_job", () => null); } catch { twice = true; }

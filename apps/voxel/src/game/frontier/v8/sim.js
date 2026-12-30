@@ -15,7 +15,7 @@ import {ID, BASE_PLOTS, NEWCOMER_PER_YEAR, NEWCOMER_AGE, NEWCOMER_SPAN, BANDIT, 
   STAGES, STAGE_AT, STAGE_DOWN, VENUE_SLOTS, SEG_LABOR, SEG_STONE, TRAIL_SPEED, ROAD_SPEED, CARRY_FOOT, CARRY_CART, TRADE_MIN_DAYS,
   ORDER_GOODS, ORDER_REVIEW_DAYS, ORDER_KEEP, ORDER_RETRY_YEARS, ORDER_FEE, ORDER_MIN_LOAD, ORDER_GRACE_REVIEWS,
   TRADER_CUT, TRADE_MARGIN, CAMP_P, TRAFFIC_REF, CAMP_STRENGTH, RAID_P, CLEAR_RATE, THREAT_PER_GUARD, THREAT_DECAY, HAZARDS, FIRE_P,
-  ZOMBIE_RATE, PRACTICE_GAIN, HIRE_SKILL, MILESTONES, TICKET, ATTEND_P, PERFORMANCE_EVERY, BOOK_DAYS, BOOK_PER_RESIDENTS,
+  ZOMBIE_RATE, ZOMBIE_HURT, ZOMBIE_PACK, PRACTICE_GAIN, HIRE_SKILL, MILESTONES, TICKET, ATTEND_P, PERFORMANCE_EVERY, BOOK_DAYS, BOOK_PER_RESIDENTS,
   FESTIVAL_GAP, FESTIVAL_NOTICE, SHOW_FIREWORKS, TRIP_COST, TRIP_P, TRIP_MAX_DAYS, FOUND_POP, FOUND_GROUP, FOUND_GAP_YEARS, CH,
   BLIGHT, FORCED_STORM_U, HUNGER_EMA, HUNGER_DRAG, FEAR_RAID, FEAR_ZOMBIE, FEAR_STORM, FEAR_DECAY, NEED_HUNGER, NEED_POOR, NEED_KID, NEED_SKILL,
   PUSH, PUSH_ATTRACT, JOBLESS_WEIGHT, GLUT_COVER, FOOD_SPARE, HUNGER_SAFE, HEALTH_LOSS, HOUSEHOLD_GOODS, HOUSEHOLD_UPKEEP, COMFORT_SPEND, ORDER_SELF_KEEP, FOOD_WORKS, WORKS_COIN_MARGIN, MIND, ROLES, aJob} from "./data.js";
@@ -29,8 +29,12 @@ import {giveStart} from "./projects.js";
 import {chores, term, leftHome, noteLeftHome} from "./schedule.js";
 import {believe, knows, knowTrades, practisedIn} from "./beliefs.js";
 import {wantedCost, mealCap, eaten} from "./taste.js";
+import {keeps, keepOf, keep, buildPools, heldMeals, heldOf, eatHeld, restock, shareOf, cheapestFirst, bequeath, householdView} from "./goods.js";
+import {rotated, fairShare, withdraw, lose, listFor, payTown, payBasket, buyCommon, gather, askMove} from "./market.js";
 import {activities} from "./activity.js";
+import {travelMeals} from "./travelfood.js";
 import {trainBase} from "./skills.js";
+import {curved, curveYes, curvedBold, curveNumbers, yearOf} from "./curves.js";
 
 /** Pull of each grown relative living in the town (parents, grown children) against moving away. */
 const KIN_TIE = 0.15;
@@ -224,11 +228,42 @@ function scare(people, amount, ev) {
   for (const p of people) { if (amount >= p.fear) p.fearEvent = ev; p.fear = Math.min(1, p.fear + amount); }
 }
 
-/** Command. Treasury pays a person up to `amount` coin (never more than it has); returns the coin paid. */
+/** The day's wages owed (person -> coin) while work() runs with ID.fix.wageShare on; null otherwise (then pay() pays at once, in call order). */
+let owedBook = null;
+
+/**
+ * Command. Treasury pays a person up to `amount` coin (never more than it has); returns the coin paid. While work() collects the day's
+ * wages (owedBook set) nothing moves: the whole amount is written down as owed and returned, and settleWages pays it.
+ */
 function pay(t, n, amount) {
+  if (owedBook) { const c = Math.max(0, Math.floor(amount)); owedBook.set(n, (owedBook.get(n) || 0) + c); return c; }
   const c = Math.max(0, Math.min(t.treasury, Math.floor(amount)));
   t.treasury -= c; n.coin += c;
   return c;
+}
+
+/**
+ * Pure function. The share of what is owed that a treasury can pay: 1 when it covers everything, else the treasury over the total.
+ * @param {number} owed - total coin owed (>= 0)
+ * @param {number} treasury - coin the treasury has
+ * @returns {number} in [0, 1]
+ * @example wageShareOf(100, 40) // 0.4 (everyone gets 40% of what they are owed)
+ * @example wageShareOf(100, 250) // 1
+ */
+export function wageShareOf(owed, treasury) { return owed <= 0 ? 1 : Math.max(0, Math.min(1, treasury / owed)); }
+
+/**
+ * Command. Pays a day's wages from the town treasury: each person owed gets floor(owed x share) coin, the same share for all (wageShareOf).
+ * Moves coin from t.treasury to the people only (money is conserved); rounding down keeps the total within the treasury.
+ * @param {Map<object, number>} owed - person -> coin owed
+ * @returns {number} the share paid
+ * @example settleWages(t, new Map([[a, 60], [b, 40]])) // treasury 50: a gets 30, b gets 20, returns 0.5
+ */
+export function settleWages(t, owed) {
+  let total = 0; for (const c of owed.values()) total += c;
+  const share = wageShareOf(total, t.treasury);
+  for (const [n, c] of owed) { const got = Math.floor(c * share); t.treasury -= got; n.coin += got; }
+  return share;
 }
 
 /** Command. Takes up to q centi-units of good g from a town's store for use (ledger "used"); returns what it got. */
@@ -236,6 +271,73 @@ export function take(w, t, g, q) {
   const got = Math.max(0, Math.min(t.stock[g], Math.ceil(q)));
   t.stock[g] -= got; w.ledger.used[g] += got; t.usedToday[g] += got;
   return got;
+}
+
+/** Pay a producer is believed to earn but nobody paid (market on: what their output would have fetched; the sale pays later): the sum of today's work(), and the part of one person's day. Never read with the market off. */
+let imputedSum = 0, imputedNow = 0;
+
+/**
+ * Command. A maker's inputs for q centi-units of output (job j, person n): with the market off they come out of the town's store free and q is cut to what the store holds (the pay is the output's
+ * worth less the inputs'); with it on from their household's store, then bought from the stall with their coin (market.js gather). Returns the centi-units they can make; the inputs are taken.
+ * @param {number[]|null} short the stall's share of each good a maker may take today (stallShare), market on only
+ */
+function takeInputs(w, t, n, j, q, pools, short) {
+  if (ID.market.on) return INPUTS[j].length ? gather(w, t, n, pools.of.get(n.id).members, INPUTS[j], q, short, take) : q;
+  for (const [ig, r] of INPUTS[j]) q = Math.min(q, Math.floor(t.stock[ig] / r));
+  if (q <= 0) return 0;
+  for (const [ig, r] of INPUTS[j]) take(w, t, ig, q * r);
+  return q;
+}
+
+/** Pure function. Worth in coin of the inputs of q centi-units of job j's output at the town's prices. @example inputCost({price: [2]}, J.baker, 100) // 4 (a loaf takes 2 grain, grain is 2 coin) */
+function inputCost(t, j, q) { let c = 0; for (const [ig, r] of INPUTS[j]) c += q * r / Q * t.price[ig]; return c; }
+
+/** Pure function. For each good, the share of what makers ask of the stall that it can give (1: all of it), asked as `makers` = [{n, q}] (person, planned output) with their household's own store counted first. */
+function stallShare(t, makers, pools) {
+  const short = new Array(GOODS.length).fill(1), demand = zeros(GOODS.length);
+  for (const {n, q} of makers) { const members = pools.of.get(n.id).members; for (const [ig, r] of INPUTS[n.job]) demand[ig] += Math.max(0, q * r - heldOf(members, ig)); }
+  for (let g = 0; g < GOODS.length; g++) if (demand[g] > 0) short[g] = fairShare(t.stock[g], demand[g]);
+  return short;
+}
+
+/**
+ * Command (market off: pays from the treasury). What a producer's output is worth to them today: the treasury pays it (pay) with the market off; with it on nobody pays it (it is sold from the stall later) and the number is the
+ * belief about the job's pay, a whole number of coin at least 0, added to the person's imputed pay.
+ */
+function outputPay(t, n, amount) {
+  return ID.market.on ? Math.max(0, Math.floor(amount)) : pay(t, n, amount);
+}
+
+/** Command. The town takes q centi-units of good g for its common use (project materials, tools worn, paper, fireworks, works upkeep): the treasury pays the stall's owners for them with the market on (market.js buyCommon: only what it can pay for); with it off they come out of the store free, as before. Returns what it got. */
+function takeCommon(w, t, g, q) { return ID.market.on ? buyCommon(w, t, g, q, take) : take(w, t, g, q); }
+
+/**
+ * Query. The household pools of a town's people today (goods.js buildPools), made once for `list` (the day's residents: work and consume share it).
+ * Only called when ID.goods.on.
+ */
+const POOLS = new WeakMap();
+function poolsOf(w, list) {
+  if (!POOLS.has(list)) POOLS.set(list, buildPools(householdsOf(w, list), n => mealsOf(ageOf(w, n)), n => ageOf(w, n) >= ADULT_AGE));
+  return POOLS.get(list);
+}
+
+/**
+ * Command. Fresh output q (centi-units of good g, made by person n in trade j) goes to the town's stock, except the share their household keeps (goods.js keepOf);
+ * the ledger, the town's production and today's making count all of it. Returns the centi-units kept.
+ */
+function deposit(w, t, n, j, g, q, pools) {
+  const kept = pools && keeps(j) ? keepOf(pools.of.get(n.id), g, q) : 0;
+  t.stock[g] += q - kept; if (kept) keep(n, g, kept);
+  if (ID.market.on) listFor(t, n, g, q - kept); // market.js: what the household does not keep is on the stall, theirs until it sells
+  w.ledger.produced[g] += q; t.produced[g] += q; t.madeToday[g] += q;
+  return kept;
+}
+
+/** Query. The household of person n (the people of their town who share a store with them) as goods.js householdView shows it, or null if they are not in a town. Needs the switch on. */
+export function larderOf(w, n) {
+  if (n.town < 0) return null;
+  const members = householdsOf(w, peopleOf(w, n.town).filter(m => m.away < 0)).find(f => f.includes(n)) || [n];
+  return householdView(members, members.reduce((s, m) => s + mealsOf(ageOf(w, m)), 0));
 }
 
 // ---------------------------------------------------------------- the day
@@ -255,8 +357,9 @@ export function* dayOf(w) {
   const res = residents(w);
   hazards(w, res);
   res.forEach((list, i) => { res[i] = list.filter(n => n.alive); }); // storms and fires kill people today: the dead make no decisions (a possessed dead person would be asked for an order)
-  for (const t of w.towns) if (t.alive) { t.usedToday = zeros(GOODS.length); t.askedToday = zeros(GOODS.length); t.madeToday = zeros(GOODS.length); t.importToday = zeros(GOODS.length); t.exportToday = zeros(GOODS.length); }
+  for (const t of w.towns) if (t.alive) { t.usedToday = zeros(GOODS.length); t.askedToday = zeros(GOODS.length); t.madeToday = zeros(GOODS.length); t.importToday = zeros(GOODS.length); t.exportToday = zeros(GOODS.length); if (ID.market.on) t.soldToday.fill(0); }
   for (const t of w.towns) if (t.alive) { const a = allocate(w, t, res[t.id], false); yield* decide(w, t, a.workers, a.target, a.count); sideRoles(w, t, a.workers); }
+  if (ID.fix.travelFood) travelMeals(w, (t, n) => eat(w, t, n, 1, mealCosts(t))); // a trader on a leg eats at the nearest town (travelfood.js)
   yield* trade(w, res); // v5: before work, so buyers pay for cargo out of yesterday's takings (after work the producers' pay has emptied the treasury and v4 trade died)
   if (ID.act.on) for (const t of w.towns) if (t.alive) activities(w, t, res[t.id]); // v8 step A: how each adult spends the month's blocks (sets timeShare, which work reads)
   for (const t of w.towns) if (t.alive) work(w, t, res[t.id]);
@@ -309,11 +412,12 @@ function hazards(w, res) {
       break;
     }
     const list = res[t.id];
-    if (list.length && rand(s, CH.zombie, t.id, 0, d) < ZOMBIE_RATE[t.biome] / DAYS_PER_YEAR / (1 << t.rings)) {
-      const ev = log(w, "hazard", t.id, [], -1, "Zombies came over the edge of " + t.name + " in the night", {hazard: "zombies"});
-      t.lastZombie = ev;
+    if (list.length && rand(s, CH.zombie, t.id, 0, d) < ZOMBIE_RATE[t.biome] / DAYS_PER_YEAR / 2 ** ringProtection(t)) {
       const victim = list[Math.floor(rand(s, CH.zombie, t.id, 1, d) * list.length)];
-      victim.health -= 0.4;
+      const pack = 1 + Math.floor(rand(s, CH.zombie, t.id, 2, d) * ZOMBIE_PACK); // how many came: its own draw, so no other draw moves. The event records who was struck, for how much and how many came (the 3D demo acts it out from these)
+      const ev = log(w, "hazard", t.id, [], -1, "Zombies came over the edge of " + t.name + " in the night", {hazard: "zombies", victim: victim.id, hurt: ZOMBIE_HURT, zombies: pack});
+      t.lastZombie = ev;
+      victim.health -= ZOMBIE_HURT;
       scare(householdOf(w, victim), FEAR_ZOMBIE, ev);
       t.threat += THREAT_PER_GUARD / 2;
       if (victim.health <= 0) kill(w, victim, "zombies", ev);
@@ -323,16 +427,28 @@ function hazards(w, res) {
 
 /** Pure function. A building spec with cost and labor scaled (repairs). */
 /**
+ * Query. How many wall rings guard the town counting damage: each standing ring counts 1 minus the share of it lost (play-god and block-loss damage, damage_building on a ring). The zombie
+ * night chance falls with 2 to this power, so an unbroken wall keeps its old 1 << rings and a hole lets the dark in again (no other effect).
+ * @param {{rings: number, built: Array<{kind: string, ruined: boolean, damage?: number}>}} t
+ * @returns {number} 0..t.rings
+ * @example ringProtection({rings: 2, built: [{kind: "ring", ruined: false, damage: 0.25}, {kind: "ring", ruined: false}]}) // 1.75
+ * @example ringProtection({rings: 1, built: []}) // 1
+ */
+export function ringProtection(t) {
+  return t.rings - t.built.filter(b => b.kind === "ring" && !b.ruined).reduce((s, b) => s + (b.damage || 0), 0);
+}
+
+/**
  * Query. v7: what a house (k = 1) or its repair (k = REPAIR_SHARE) costs in town t: plank and stone when the store has them, else a log
  * cabin of wood. @example houseSpec(t, 1) // {plots: 1, cost: {wood: 16}, labor: 8, cabin: true} when the store has 3 plank
  */
-function houseSpec(t, k) {
+export function houseSpec(t, k) {
   const h = BUILD.house, short = Object.keys(h.cost).some(g => t.stock[G[g]] < h.cost[g] * k * Q);
   const spec = short ? BUILD.cabin : h;
   return {...(k === 1 ? spec : scaled(spec, k)), cabin: short};
 }
 
-function scaled(spec, k) {
+export function scaled(spec, k) {
   const cost = {}; for (const g in spec.cost) cost[g] = Math.ceil(spec.cost[g] * k);
   return {plots: 0, cost, labor: Math.ceil(spec.labor * k)};
 }
@@ -362,7 +478,7 @@ function storm(w, t, list, kind, u) {
 /** Command. A blight: most food in store rots (ledger "spoiled") and farm and fishing yields fall to BLIGHT.yield for BLIGHT.days. */
 function blight(w, t) {
   let lost = 0;
-  for (const g of FOODS) { const q = Math.floor(t.stock[g] * BLIGHT.store); t.stock[g] -= q; w.ledger.spoiled[g] += q; lost += q; }
+  for (const g of FOODS) { const q = Math.floor(t.stock[g] * BLIGHT.store); t.stock[g] -= q; if (ID.market.on) lose(t, g, q); w.ledger.spoiled[g] += q; lost += q; }
   t.blightUntil = w.day + BLIGHT.days; t.blight = BLIGHT.yield;
   t.lastBlight = log(w, "hazard", t.id, [], -1, "Blight struck the fields and stores of " + t.name, {hazard: "blight", lost: lost / Q});
 }
@@ -564,7 +680,7 @@ export function setJob(w, t, n, j, quiet) {
 /** Command. A day of work: producers make goods and are paid on output by the town; builders, guards, scribes, musicians work. */
 function work(w, t, list) {
   const d = w.day, season = seasonOf(d);
-  const L = zeros(JOBS.length);
+  const L = zeros(JOBS.length), pools = ID.goods.on ? poolsOf(w, list) : null; // goods.js: households keep a share of what they make
   for (const n of list) if (n.job !== J.idle && ageOf(w, n) >= WORK_AGE[0]) { L[n.job] += mainLabor(n); if (n.side) L[n.side.job] += n.side.share * ROLES.splitEff * n.timeShare; } // v6: effective labor
   let wageSum = 0, wageN = 0, toolUse = 0, effortSum = 0, effortN = 0;
   const service = Math.floor(t.wageEma * SERVICE_WAGE * t.level);
@@ -572,9 +688,12 @@ function work(w, t, list) {
   const guardEdges = edgesOf(w, t.id).filter(e => e.camp >= 0);
   for (let k = 0; k < t.works; k++) for (const g in FOOD_WORKS[k].upkeep) { // v5: works upkeep, asked for in full, used as far as the store has it
     const q = FOOD_WORKS[k].upkeep[g] * Q;
-    t.askedToday[G[g]] += q; take(w, t, G[g], q);
+    t.askedToday[G[g]] += q; takeCommon(w, t, G[g], q);
   }
   const daySum = zeros(JOBS.length), dayN = zeros(JOBS.length);
+  const planned = n => Math.floor(output(t, n.job, L[n.job]) / L[n.job] * skillF(n.skill[n.job]) * effort(n) * toolK(n, n.job) * mainLabor(n) * (n.finer ? ROLES.finerGain : 1) * (n.job === J.farmer ? FARM_SEASON[season] : 1) * Q); // v6: own tools, time budget, finer role. Output a main-job producer makes today before inputs limit it
+  const short = ID.market.on ? stallShare(t, list.filter(n => n.job !== J.idle && JOB[JOBS[n.job]].out && INPUTS[n.job].length && n.fireDay !== d && n.timeShare !== 0 && ageOf(w, n) >= WORK_AGE[0]).map(n => ({n, q: planned(n)})), pools) : null; // market.js: the makers' requests of the stall are cut to what it holds, all by the same share
+  imputedSum = 0;
   const one = n => { // returns the main job's pay
       const age = ageOf(w, n);
       if (n.musical && age >= ADULT_AGE) practise(w, t, n, n.job === J.musician ? 2 : 1);
@@ -583,15 +702,13 @@ function work(w, t, list) {
       const j = n.job, spec = JOB[JOBS[j]];
       effortSum += effort(n); effortN++;
       if (spec.out) {
-        const share = output(t, j, L[j]) / L[j];
-        let q = Math.floor(share * skillF(n.skill[j]) * effort(n) * toolK(n, j) * mainLabor(n) * (n.finer ? ROLES.finerGain : 1) * (j === J.farmer ? FARM_SEASON[season] : 1) * Q); // v6: own tools, time budget, finer role
-        for (const [ig, r] of INPUTS[j]) q = Math.min(q, Math.floor(t.stock[ig] / r));
+        let q = planned(n);
+        q = takeInputs(w, t, n, j, q, pools, short);
         if (q <= 0) return 0;
-        let cost = 0;
-        for (const [ig, r] of INPUTS[j]) { take(w, t, ig, q * r); cost += q * r / Q * t.price[ig]; }
-        const g = G[spec.out];
-        t.stock[g] += q; w.ledger.produced[g] += q; t.produced[g] += q; t.madeToday[g] += q;
-        const paid = pay(t, n, q / Q * t.price[g] - cost); // v7: no export premium (the margin is the merchant's)
+        const cost = inputCost(t, j, q);
+        const g = G[spec.out], kept = deposit(w, t, n, j, g, q, pools), inKind = kept / Q * t.price[g]; // goods.js: the household keeps a share; its worth counts as pay in the wage and in what they believe the job pays
+        const paid = outputPay(t, n, (q - kept) / Q * t.price[g] - cost) + inKind; // v7: no export premium (the margin is the merchant's)
+        if (ID.market.on) { imputedSum += paid; imputedNow += paid; }
         wageSum += paid; wageN++;
         if (spec.tools) toolUse += TOOL_WEAR * ts;
         learn(w, t, n, j, apprenticeK(w, n, j) * mainShare(n) * ts); // v6: faster beside a master; skill grows with the time share
@@ -615,7 +732,7 @@ function work(w, t, list) {
       } else if (j === J.musician) {
         return pay(t, n, service * ts);
       } else if (j === J.scribe) {
-        if (take(w, t, G.paper, JOB.scribe.inputs.paper * Q * ts) < JOB.scribe.inputs.paper * Q * ts) return 0;
+        if (takeCommon(w, t, G.paper, JOB.scribe.inputs.paper * Q * ts) < JOB.scribe.inputs.paper * Q * ts) return 0;
         n.bookProgress += skillF(n.skill[j]) * ts / BOOK_DAYS;
         const c = pay(t, n, service * ts);
         learn(w, t, n, j, ts);
@@ -624,18 +741,34 @@ function work(w, t, list) {
       }
       return 0;
 };
-  for (const n of list) {
+  const learnPay = ({n, c0, main, side, imMain, imSide}, share) => { // the person's pay beliefs move by what they were really paid (imputed pay, market on, is not cut by the treasury's share)
+    const full = ((main - imMain) * share + imMain) / (mainShare(n) * n.timeShare); // the main job's pay per full day (of a full month of work)
+    if (n.job !== J.idle) { daySum[n.job] += full; dayN[n.job]++; }
+    afterWork(w, t, n, n.coin - c0, full, ((side - imSide) * share + imSide) / n.timeShare);
+  };
+  owedBook = ID.fix.wageShare ? new Map() : null; // wageShare: wages are only written down while everyone works, then paid pro rata
+  const rows = [], ordered = ID.market.on ? rotated(list, d) : list; // market on: the day's work starts one person further each day (nobody takes the stall's goods first for ever)
+  for (const n of ordered) {
     const c0 = n.coin;
+    imputedNow = 0;
     let main = one(n);
-    const side = n.side && n.job !== J.idle && n.fireDay !== d && n.timeShare > 0 ? sideWork(w, t, n, L, season) : 0;
+    const imMain = imputedNow;
+    imputedNow = 0;
+    const side = n.side && n.job !== J.idle && n.fireDay !== d && n.timeShare > 0 ? sideWork(w, t, n, L, season, pools, short) : 0;
+    const imSide = imputedNow;
     if (n.job !== J.idle && t.bonus[n.job] > 0 && ageOf(w, n) >= WORK_AGE[0]) main += pay(t, n, t.bonus[n.job] * n.timeShare); // v6: a job short of hands pays everyone in it the posted bonus
     if (n.timeShare === 0) continue; // v8: they chose no work this month: nothing earned, no belief about pay moves
-    const full = main / (mainShare(n) * n.timeShare); // the main job's pay per full day (of a full month of work)
-    if (n.job !== J.idle) { daySum[n.job] += full; dayN[n.job]++; }
-    afterWork(w, t, n, n.coin - c0, full, side / n.timeShare);
+    const row = {n, c0, main, side, imMain, imSide};
+    if (owedBook) rows.push(row); else learnPay(row, 1); // switch off: paid at once, beliefs move person by person as before
+  }
+  if (owedBook) {
+    const share = settleWages(t, owedBook); // one share for everyone owed today
+    owedBook = null;
+    wageSum = (wageSum - imputedSum) * share + imputedSum;
+    for (const row of rows) learnPay(row, share);
   }
   for (let j = 0; j < JOBS.length; j++) if (dayN[j]) t.jobPay[j] += EMA * (daySum[j] / dayN[j] - t.jobPay[j]);
-  if (toolUse > 0) take(w, t, G.tools, Math.round(toolUse * Q));
+  if (toolUse > 0) takeCommon(w, t, G.tools, Math.round(toolUse * Q));
   if (wageN) t.wageEma += EMA * (wageSum / wageN - t.wageEma);
   t.effort = effortN ? effortSum / effortN : 1;
 }
@@ -644,15 +777,15 @@ function work(w, t, list) {
  * Command. A person's side role for the day: output of the side job at their skill x share x ROLES.splitEff, inputs taken, paid at the
  * town price like any producer; skill grows by the share.
  */
-function sideWork(w, t, n, L, season) {
+function sideWork(w, t, n, L, season, pools, short) {
   const j = n.side.job, spec = JOB[JOBS[j]], g = G[spec.out], crew = Math.max(n.side.share * ROLES.splitEff * n.timeShare, L[j]); // L counts this share already
   let q = Math.floor(output(t, j, crew) / crew * skillF(n.skill[j]) * effort(n) * n.side.share * ROLES.splitEff * n.timeShare * (j === J.farmer ? FARM_SEASON[season] : 1) * Q);
-  for (const [ig, r] of INPUTS[j]) q = Math.min(q, Math.floor(t.stock[ig] / r));
+  q = takeInputs(w, t, n, j, q, pools, short);
   if (q <= 0) return 0;
-  let cost = 0;
-  for (const [ig, r] of INPUTS[j]) { take(w, t, ig, q * r); cost += q * r / Q * t.price[ig]; }
-  t.stock[g] += q; w.ledger.produced[g] += q; t.produced[g] += q; t.madeToday[g] += q;
-  const c = pay(t, n, q / Q * t.price[g] - cost);
+  const cost = inputCost(t, j, q);
+  const kept = deposit(w, t, n, j, g, q, pools);
+  const c = outputPay(t, n, (q - kept) / Q * t.price[g] - cost) + kept / Q * t.price[g]; // goods.js: what the household keeps counts as pay in beliefs, not as coin
+  if (ID.market.on) imputedNow += c;
   learn(w, t, n, j, n.side.share * n.timeShare);
   return c;
 }
@@ -749,19 +882,26 @@ export function learnRecipe(w, t, n, r, source, how, cause = -1) {
   log(w, "recipe_learned", t.id, source >= 0 ? [n.id, source] : [n.id], cause, nameOf(n) + " learned how to build a " + r + (source >= 0 ? " from " + nameOf(w.npcs[source]) : "") + " (" + how + ")", {recipe: r, source, how});
 }
 
-/** Query. Whether builder n can work on project p (v7 N2): they know its recipe, or its leader (who knows it) is alive and in town to show them. */
-function canBuild(w, t, p, n) {
-  const r = recipeOf(t, p);
-  if (!r || n.know.includes(r)) return true;
+/**
+ * Query. Who shows the builders how to work on project p (recipe r): its leader when alive and in town, else any resident of the town who knows r (a town starts a building because
+ * someone here knows how, who need not be a builder), else null.
+ */
+function leaderOf(w, t, p, r) {
   const lead = p.leader >= 0 ? w.npcs[p.leader] : null;
-  return !!(lead && lead.alive && lead.town === t.id);
+  return lead && lead.alive && lead.town === t.id ? lead : knowerOf(w, t, r);
+}
+
+/** Query. Whether builder n can work on project p (v7 N2): they know its recipe, or someone in town who knows it (its leader, else any resident who does) shows them. */
+export function canBuild(w, t, p, n) {
+  const r = recipeOf(t, p);
+  return !r || n.know.includes(r) || !!leaderOf(w, t, p, r);
 }
 
 /** Command. Builder n works on project p (canBuild holds): the first who knows its recipe leads it; others learn it after MIND.learnDays beside the leader. */
 function buildStep(w, t, p, n) {
   const r = recipeOf(t, p);
   if (!r || n.know.includes(r)) { if (r && !(p.leader >= 0)) p.leader = n.id; return; }
-  const lead = w.npcs[p.leader];
+  const lead = leaderOf(w, t, p, r);
   n.learnDays = n.learnDays || {};
   n.learnDays[r] = (n.learnDays[r] || 0) + 1;
   if (n.learnDays[r] >= MIND.learnDays) learnRecipe(w, t, n, r, lead.id, "taught", p.cause ?? -1);
@@ -825,6 +965,10 @@ function finish(w, t, p) {
   const k = p.kind === "repair" ? p.what : p.kind;
   const crew = liveIds(w, Object.keys(p.crew).map(Number)); // v7 N1: everyone who worked on it (and is still alive), named in the event
   if (p.kind === "repair") {
+    if (p.mend) { // a partly damaged building that stood the whole time (damage.js): its damage is gone
+      const b = t.built.find(x => x.id === p.mend); b.damage = 0; b.repaired = log(w, "building_repaired", t.id, crew, p.cause ?? -1, t.name + " mended " + (k === "ring" ? "its town wall" : "a " + k), {kind: k, leader: p.leader ?? -1, mend: p.mend});
+      return;
+    }
     const ev = log(w, "building_repaired", t.id, crew, p.cause ?? -1, t.name + " rebuilt a " + (k === "workplace" ? JOBS[p.job] + "s' workshop" : k === "venue" ? t.venue : p.cabin ? "house as a log cabin" : k), {kind: k, leader: p.leader ?? -1, ...(p.cabin ? {cabin: true} : {})});
     if (k === "house") { t.ruinedHouses--; t.houses++; repairBuilding(t, "house", -1, ev); }
     else if (k === "workplace") { t.ruinedWork[p.job]--; t.workplaces[p.job] = (t.workplaces[p.job] || 0) + 1; repairBuilding(t, "workplace", p.job, ev); }
@@ -1055,9 +1199,9 @@ function scoutTarget(w, t, n) {
   let best = null, bd = -1;
   for (const e of edgesOf(w, t.id)) {
     const o = w.towns[otherEnd(e, t.id)], k = n.bt[o.id];
-    if (!o.alive || roadDanger(n.br[e.id], w.day) * (1.2 - n.tr.bold) > MIND.rumorAt) continue; // v8 L7: the bold scout over roads that frighten the timid (the same fear factor as routeOf)
+    if (!o.alive || roadDanger(n.br[e.id], w.day) * (1.2 - curvedBold(n, "scout")) > MIND.rumorAt) continue; // v8 L7: the bold scout over roads that frighten the timid (the same fear factor as routeOf)
     const age = k && k.price ? w.day - k.day : Infinity;
-    if (age >= MIND.scoutDays && age > bd) { best = e; bd = age; }
+    if (age >= MIND.scoutDays && age > bd && (!curved("scout") || curveYes(w.seed, "scout", n, e.id, yearOf(w)).yes)) { best = e; bd = age; } // curves: one draw per road per year on the courage curve
   }
   return best ? {e: best, age: bd} : null;
 }
@@ -1075,8 +1219,10 @@ function scoutGo(w, t, n, best, bd) {
  */
 function depart(w, t, n, e, load, escort, fee) {
   const o = w.towns[otherEnd(e, t.id)];
-  const q = load ? load.q : 0, g = load ? load.good : 0, cost = load ? load.cost : 0;
-  if (q > 0) { t.stock[g] -= q; t.exportToday[g] += q; e.traffic += q / Q; n.coin -= cost; t.treasury += cost; }
+  const g = load ? load.good : 0;
+  let q = load ? load.q : 0, cost = load ? load.cost : 0;
+  if (ID.market.on && cost > n.coin) { q = Math.floor(q * n.coin / cost); cost = Math.ceil(q / Q * t.price[g]); } // market on: the escort's fee has come out of the coin the load was priced with, so they buy only what is left to pay for (the stall's owners are paid in full; with it off the old rule stands)
+  if (q > 0) { t.stock[g] -= q; t.exportToday[g] += q; e.traffic += q / Q; n.coin -= cost; payTown(w, t, g, q, cost); } // the trader pays the stall's owners (the treasury with the market off)
   const c = {id: (w.nextCaravan = (w.nextCaravan || 0) + 1), trader: n.id, home: n.town, from: t.id, to: o.id, edge: e.id, good: g, q,
     pFrom: t.price[g], cost, fee, left: w.day, arrive: w.day + tripDays(e), escort, robbed: -1};
   w.caravans.push(c);
@@ -1090,7 +1236,7 @@ function depart(w, t, n, e, load, escort, fee) {
     const home = w.towns[n.town];
     const value = stolen / Q * t.price[g];
     home.threat += value; t.threat += value / 2;
-    home.lastRaid = log(w, "raid", home.id, [n.id], camp.event, (e.water ? "Pirates" : "Bandits") + " robbed " + nameOf(n) + " of " + home.name + " on the road to " + w.towns[otherEnd(e, home.id)].name, {camp: camp.id, edge: e.id, value});
+    home.lastRaid = log(w, "raid", home.id, [n.id], camp.event, (e.water ? "Pirates" : "Bandits") + " robbed " + nameOf(n) + " of " + home.name + " on the road to " + w.towns[otherEnd(e, home.id)].name, {camp: camp.id, edge: e.id, value, caravan: c.id, good: GOODS[g], carried: q / Q, taken: stolen / Q, bandits: camp.members.slice(), escorted: escort >= 0}); // the amounts and the bandits are what the 3D demo acts out on the road
     scare(householdOf(w, n), FEAR_RAID, home.lastRaid);
     c.robbed = home.lastRaid; robbed(w, n, e, home.lastRaid); // v6: the trader remembers and fears that road
   }
@@ -1109,7 +1255,7 @@ function sell(w, c, n, from, to) {
     to.stock[g] += c.q; to.importToday[g] += c.q;
     const due = Math.floor(c.q / Q * to.price[g]);
     paid = Math.min(to.treasury, due); to.treasury -= paid; n.coin += paid;
-    const ev = log(w, "caravan_arrived", to.id, [n.id], -1, nameOf(n) + " brought " + (c.q / Q).toFixed(0) + " " + GOODS[g] + " from " + from.name + " to " + to.name + " and sold it for " + paid + " coin (paid " + c.cost + ")", {good: GOODS[g], qty: c.q / Q, paid, cost: c.cost, fee: c.fee, spoiled: rot / Q, profit: paid - c.cost - c.fee});
+    const ev = log(w, "caravan_arrived", to.id, [n.id], -1, nameOf(n) + " brought " + (c.q / Q).toFixed(0) + " " + GOODS[g] + " from " + from.name + " to " + to.name + " and sold it for " + paid + " coin (paid " + c.cost + ")", {good: GOODS[g], qty: c.q / Q, paid, cost: c.cost, fee: c.fee, spoiled: rot / Q, profit: paid - c.cost - c.fee, ...(c.meals !== undefined && {meals: c.meals})}); // meals: coin the trader paid for food on the leg (travelFood), not part of profit
     const profit = paid - c.cost - c.fee;
     if (profit < 0) {
       const why = c.robbed >= 0 ? "robbed" : paid < due ? "unpaid" : rot / Q * to.price[g] > -profit / 2 ? "spoiled" : "price";
@@ -1159,6 +1305,7 @@ export function campStrength(members) { return members * CAMP_STRENGTH / BANDIT.
 /** Command. Person n joins camp c (its leader if first): they leave town life (town -1, origin kept); event bandit_joined caused by their despair. */
 function joinCamp(w, c, n, d) {
   const from = w.towns[n.town];
+  if (ID.market.on) withdraw(from, n); // market.js: a bandit has no stall
   n.origin = n.town; n.jobBefore = n.job; n.town = -1; n.camp = c.id; n.away = -3; n.side = null; n.job = J.idle;
   if (n.plan) n.plan = null;
   from.performers = from.performers.filter(id => id !== n.id);
@@ -1280,50 +1427,81 @@ function* camps(w) {
 
 // ---------------------------------------------------------------- eating and spending
 
+/** Query. Price per meal of each food kind (index = position in FOODS) in town t; a bread meal counts as BREAD_TASTE plain meals. */
+function mealCosts(t) { return FOODS.map(g => t.price[g] / GOOD[GOODS[g]].food / (g === G.bread ? BREAD_TASTE : 1)); }
+const EAT = {shares: [0, 0, 0], craving: [0, 0, 0], order: [0, 1, 2], bought: new Array(GOODS.length).fill(0)}; // reused for every person (no new arrays per person-month); bought: centi-units taken from the stall by good, this person (market on)
+
+/**
+ * Command. Person n eats up to `want` meals through fetch(g, centi-units) -> centi-units got, in the order EAT.order (taste); `total` = all the meals of the month
+ * (the curious take a mix first; what is left, any kind, is never refused). Adds the meals eaten per kind to EAT.shares. Returns the meals still wanted.
+ */
+function feed(n, want, total, fetch) {
+  const {shares, order} = EAT;
+  let need = want;
+  for (const cap of ID.taste.on ? [mealCap(n) * total, total] : [total]) {
+    for (const k of order) {
+      if (need <= 0) break;
+      const g = FOODS[k], food = GOOD[GOODS[g]].food, room = cap - shares[k];
+      if (room <= 0) continue;
+      const got = fetch(g, Math.min(need, room) / food * Q);
+      shares[k] += got / Q * food; need -= got / Q * food;
+    }
+  }
+  return need;
+}
+
+/**
+ * Command. Person n eats a month's meals (x ration) from town t's store: cheapest meal first, or by taste when taste is on, a kind they
+ * ate little lately first for the curious. The payer (the adult, or a child's parent in town) pays min(coin, price) to the treasury: someone
+ * who cannot pay still eats. Short meals cost hunger and health. Returns the coin the payer paid (0 with no payer).
+ * v7: meals are bought by price per meal over taste (v6 ate bread first at any price, so bread was always sold out, its price sat at the ceiling and
+ * bakers earned 5-10x the median job). Step A part 2 (taste.js): each person ranks the kinds by that price over what they want to eat.
+ * @param {number} ration share of the month's meals the town can give everyone (consume: 1 or less; a traveller: 1)
+ * @param {number[]} cost mealCosts(t)
+ * @param {object|null} pool their household's pool (goods.js buildPools) when goods are on: they eat from its store first and only the rest is asked of the town
+ */
+function eat(w, t, n, ration, cost, pool = null) {
+  const {shares, craving, order} = EAT, age = ageOf(w, n), full = mealsOf(age);
+  wantedCost(n, cost, craving); shares.fill(0); order[0] = 0; order[1] = 1; order[2] = 2; order.sort((a, b) => craving[a] - craving[b] || FOODS[a] - FOODS[b]);
+  let paid = 0, coin = 0;
+  const atHome = pool ? full - feed(n, full, full, (g, q) => eatHeld(w, t, pool.members, g, q)) : 0, asked = full - atHome; // goods.js: meals from their household's store first, then the meals asked of the town
+  const meals = asked * ration, total = atHome + meals;
+  if (ID.market.on) EAT.bought.fill(0);
+  const need = feed(n, meals, total, (g, q) => { const got = take(w, t, g, q); paid += got / Q * t.price[g]; if (ID.market.on) EAT.bought[g] += got; return got; });
+  const ate = total - need || 1;
+  if (ID.taste.on && total > 0) { for (let k = 0; k < FOODS.length; k++) shares[k] /= ate; eaten(w, t, n, shares); }
+  const payer = age >= ADULT_AGE ? n : [n.mother, n.father].map(id => (id >= 0 ? w.npcs[id] : null)).find(p => p && p.alive && p.town === t.id);
+  if (payer) { coin = Math.min(payer.coin, Math.floor(paid)); payer.coin -= coin; if (!ID.market.on) t.treasury += coin; }
+  if (ID.market.on) payBasket(w, t, EAT.bought, t.price, coin); // market.js: the sellers of what they took are paid what the payer could pay (nothing with no payer: they still eat)
+  const missed = Math.max(0, need) + asked * (1 - ration); // meals short today: the ration cut plus what the store could not give
+  const short = missed / full;
+  if (short > 1 / 4) n.hungry++; else n.hungry = 0;
+  n.health = short > HUNGER_SAFE ? n.health - HEALTH_LOSS * hungerHarm(short) : Math.min(1, n.health + 0.05);
+  n.hunger += HUNGER_EMA * (short - n.hunger);
+  return coin;
+}
+
 /**
  * Command. Everyone eats from the town store (bread first, then the cheapest meal); adults pay for their family as they can. v3: households
  * gather their own firewood (common right), so heat is no longer a good (v2 heat wood made every town a lumber town).
  */
 function consume(w, t, list) {
-  // v7: meals are bought by price per meal over taste (bread is worth BREAD_TASTE plain meals); v6 ate bread first at any price, so bread
-  // was always sold out, its price sat at the ceiling and bakers earned 5-10x the median job
-  // step A part 2 (taste.js): each person ranks the kinds by that price over what they want to eat (their tastes, and for the curious a kind they ate little lately)
-  const perMeal = g => t.price[g] / GOOD[GOODS[g]].food / (g === G.bread ? BREAD_TASTE : 1);
-  const cost = FOODS.map(perMeal), shares = [0, 0, 0], craving = [0, 0, 0], order = [0, 1, 2]; // reused for every person (no new arrays per person-month)
+  const cost = mealCosts(t);
   // v4 rationing: a short store is shared out evenly, so everyone eats less (and works less) before anyone goes without
-  let wanted = 0; for (const n of list) wanted += mealsOf(ageOf(w, n));
+  const pools = ID.goods.on ? poolsOf(w, list) : null; // goods.js: a household eats from its own store first, and only what that cannot give is asked of the town
+  let wanted = 0; if (pools) for (const p of pools.all) wanted += Math.max(0, p.meals - heldMeals(p.members)); else for (const n of list) wanted += mealsOf(ageOf(w, n));
   const projectNeed = zeros(GOODS.length); for (const p of t.projects) for (const g in p.need) projectNeed[G[g]] += Math.max(0, p.need[g]);
   const ration = Math.min(1, foodMeals(t) / Math.max(1e-6, wanted));
-  for (const n of list) {
+  for (const n of ID.market.on ? rotated(list, w.day) : list) { // market on: the day starts one person further each day, so nobody always gets the comforts first
     const age = ageOf(w, n);
-    const meals = mealsOf(age) * ration;
-    wantedCost(n, cost, craving); shares.fill(0); order[0] = 0; order[1] = 1; order[2] = 2; order.sort((a, b) => craving[a] - craving[b] || FOODS[a] - FOODS[b]);
-    let need = meals, paid = 0;
-    for (const cap of ID.taste.on ? [mealCap(n) * meals, meals] : [meals]) { // the curious take a mix first; what is left (any kind) is never refused
-      for (const k of order) {
-        if (need <= 0) break;
-        const g = FOODS[k], food = GOOD[GOODS[g]].food, room = cap - shares[k];
-        if (room <= 0) continue;
-        const got = take(w, t, g, Math.min(need, room) / food * Q);
-        shares[k] += got / Q * food; need -= got / Q * food; paid += got / Q * t.price[g];
-      }
-    }
-    const ate = meals - need || 1;
-    if (ID.taste.on && meals > 0) { for (let k = 0; k < FOODS.length; k++) shares[k] /= ate; eaten(w, t, n, shares); }
-    const payer = age >= ADULT_AGE ? n : [n.mother, n.father].map(id => (id >= 0 ? w.npcs[id] : null)).find(p => p && p.alive && p.town === t.id);
-    if (payer) { const c = Math.min(payer.coin, Math.floor(paid)); payer.coin -= c; t.treasury += c; }
-    const missed = Math.max(0, need) + mealsOf(age) * (1 - ration); // meals short today: the ration cut plus what the store could not give
-    const short = missed / mealsOf(age);
-    if (short > 1 / 4) n.hungry++; else n.hungry = 0;
-    n.health = short > HUNGER_SAFE ? n.health - HEALTH_LOSS * hungerHarm(short) : Math.min(1, n.health + 0.05);
-    n.hunger += HUNGER_EMA * (short - n.hunger);
+    eat(w, t, n, ration, cost, pools && pools.of.get(n.id));
     n.fear *= FEAR_DECAY;
     if (age >= ADULT_AGE) for (const name in HOUSEHOLD_UPKEEP) { // v4: upkeep, needed whatever the coin
       const g = G[name], spare = t.stock[g] - projectNeed[g];
       t.askedToday[g] += HOUSEHOLD_UPKEEP[name] * Q;
       if (spare <= 0) continue;
       const got = take(w, t, g, Math.min(spare, HOUSEHOLD_UPKEEP[name] * Q));
-      const c = Math.min(n.coin, Math.floor(got / Q * t.price[g])); n.coin -= c; t.treasury += c;
+      const c = Math.min(n.coin, Math.floor(got / Q * t.price[g])); n.coin -= c; payTown(w, t, g, got, c);
     }
     const saving = savingGoal(n) > 0 || (age >= ADULT_AGE && age < MIND.retireAge && n.coin < ID.cushion * comfortCoin(t)); // v6: a person saving skips comforts and the market; v8: so does any working adult below the cushion (the v7 comfort-saving exemption, gini fix)
     if (age >= ADULT_AGE && n.coin > COMFORT_BUFFER / 2 && !saving) { // v4: comforts out of spare coin give goods real buyers
@@ -1333,10 +1511,14 @@ function consume(w, t, list) {
         t.askedToday[g] += budget * HOUSEHOLD_GOODS[name] / Math.max(1e-6, t.price[g]) * Q;
         if (spare <= 0) continue;
         const got = take(w, t, g, Math.min(spare, budget * HOUSEHOLD_GOODS[name] / Math.max(1e-6, t.price[g]) * Q));
-        const c = Math.min(n.coin, Math.floor(got / Q * t.price[g])); n.coin -= c; t.treasury += c;
+        const c = Math.min(n.coin, Math.floor(got / Q * t.price[g])); n.coin -= c; payTown(w, t, g, got, c);
       }
     }
     if (n.coin > COMFORT_BUFFER && !saving) { const c = Math.floor((n.coin - COMFORT_BUFFER) * SPEND); n.coin -= c; t.treasury += c; }
+  }
+  if (pools) { // goods.js: below cover, a household buys ahead at the market; with the market on they all get the same share of their gap when the store is short, and start one household further each day
+    const cheapest = cheapestFirst(cost), share = ID.market.on ? shareOf(pools.all, foodMeals(t), t.stock[G.wood] - projectNeed[G.wood]) : undefined;
+    for (const p of ID.market.on ? rotated(pools.all, w.day) : pools.all) restock(w, t, p, cheapest, projectNeed, share);
   }
 }
 
@@ -1360,7 +1542,7 @@ function* culture(w, t, list, res) {
   if (t.venue && !t.venueRuined && d % 3 === t.id % 3 && t.performers.length < VENUE_SLOTS[t.venue]) hire(w, t, res);
   // festivals: announce when the fireworks are in store, families from towns a short trip away come to see them
   if (t.festival && t.festival.day === d) {
-    const used = take(w, t, G.fireworks, SHOW_FIREWORKS * Q);
+    const used = takeCommon(w, t, G.fireworks, SHOW_FIREWORKS * Q);
     const visitors = w.living.filter(n => n.alive && n.trip === t.festival.event).length;
     log(w, "festival", t.id, [], t.festival.event, "Fireworks over " + t.name + " for " + (list.length + visitors) + " people" + (visitors ? ", " + visitors + " of them visitors" : ""), {phase: "show", visitors, used: used / Q});
     t.lastFestival = d; t.festival = null;
@@ -1423,7 +1605,7 @@ function moveHousehold(w, n, to, why, cause = -1, reason = "") {
   if (n.spouse >= 0 && w.npcs[n.spouse].alive && w.npcs[n.spouse].town === from) fam.push(w.npcs[n.spouse]);
   for (const p of fam.slice()) for (const id of p.kids) { const k = w.npcs[id]; if (k.alive && k.town === from && ageOf(w, k) < ADULT_AGE && !fam.includes(k)) fam.push(k); }
   const left = marketOf(w, w.towns[from]);
-  for (const p of fam) { if (!p.naive) seeTown(w, p, w.towns[from], attractOf(w.towns[from]), left); p.town = to.id; p.movedDay = w.day; if (reason === "fear") p.fear *= FEAR_AFTER_MOVE; } // v6: they know the town they left
+  for (const p of fam) { if (ID.market.on) withdraw(w.towns[from], p); if (!p.naive) seeTown(w, p, w.towns[from], attractOf(w.towns[from]), left); p.town = to.id; p.movedDay = w.day; if (reason === "fear") p.fear *= FEAR_AFTER_MOVE; } // v6: they know the town they left
   peopleChanged(w);
   w.towns[from].performers = w.towns[from].performers.filter(id => !fam.some(p => p.id === id));
   log(w, "moved", to.id, fam.map(p => p.id), cause, "The " + n.fam + " household (" + fam.length + ") moved from " + w.towns[from].name + " to " + to.name + " " + why, {from, ...(reason ? {why: reason} : {})});
@@ -1620,8 +1802,20 @@ export function deathCause(u, age) {
   return "old age";
 }
 
-/** Command. A death: coin goes to the spouse, else a grown child in town, else the treasury. */
-function kill(w, n, cause, ev) {
+/**
+ * Query. Who inherits a dead person's coin: a grown person leaves it to the spouse and all children living in the same town, minors included (a minor holds
+ * it until they come of age); a child who dies leaves it to the living parents in that town. Empty when there is no such heir (the treasury takes it).
+ * Switch estate off: the old rule, the first of the spouse and the children who is alive, in town and grown (one heir at most). Reads ID.fix.estate.
+ * @example estateHeirs(w, widower).map(p => p.id) // [12, 15, 19] (the spouse is dead, so two children and a third child; ids are examples)
+ */
+export function estateHeirs(w, n) {
+  if (!ID.fix.estate) return [n.spouse, ...n.kids].map(id => (id >= 0 ? w.npcs[id] : null)).filter(p => p && p.alive && p.town === n.town && ageOf(w, p) >= ADULT_AGE).slice(0, 1);
+  const kin = ageOf(w, n) >= ADULT_AGE ? [n.spouse, ...n.kids] : [n.mother, n.father];
+  return kin.map(id => (id >= 0 ? w.npcs[id] : null)).filter(p => p && p.alive && p.id !== n.id && p.town === n.town);
+}
+
+/** Command. A death: the coin is split among the heirs (estateHeirs), else goes to the treasury. */
+export function kill(w, n, cause, ev) {
   if (!n.alive) return;
   if (n.camp >= 0) leaveCamp(w, w.camps[n.camp], n, "died"); // v7: a bandit's death; their town for the heir is their origin
   n.alive = false; n.died = w.day; n.cause = cause;
@@ -1629,13 +1823,18 @@ function kill(w, n, cause, ev) {
   w.stats.deaths++;
   if (cause === "starvation") w.stats.starved++;
   const t = w.towns[n.town];
-  const heir = [n.spouse, ...n.kids].map(id => (id >= 0 ? w.npcs[id] : null)).find(p => p && p.alive && p.town === n.town && ageOf(w, p) >= ADULT_AGE);
-  if (heir) heir.coin += n.coin; else t.treasury += n.coin;
+  const heirs = estateHeirs(w, n);
+  if (heirs.length) { // the estate is split equally among the heirs; the rounding remainder goes to the first
+    const share = Math.floor(n.coin / heirs.length);
+    heirs.forEach((p, i) => { p.coin += share + (i === 0 ? n.coin - share * heirs.length : 0); });
+  } else t.treasury += n.coin;
   n.coin = 0;
+  if (ID.market.on) withdraw(t, n); // market.js: what they had on the stall comes back to their store first
+  if (n.hold) bequeath(n, heirs, t); // goods.js: their store goes the way their coin does
   t.performers = t.performers.filter(id => id !== n.id);
   const c = n.away > 0 ? w.caravans.find(k => k.id === n.away) : null;
   if (c) { t.stock[c.good] += c.q; w.caravans.splice(w.caravans.indexOf(c), 1); } // the cargo comes home with the news
-  const dev = log(w, "died", n.town, [n.id], ev, nameOf(n) + " of " + t.name + " died (" + cause + ")", {cause});
+  const dev = log(w, "died", n.town, [n.id], ev, nameOf(n) + " of " + t.name + " died (" + cause + ")", {cause, job: JOBS[n.job], age: Math.floor(ageOf(w, n))}); // job and age: the 3D demo draws a death scene from the record when the person is no longer in the town's list
   for (const id of [n.spouse, n.mother, n.father, ...n.kids]) { const p = id >= 0 ? w.npcs[id] : null; if (p && p.alive) remember(w, p, "loss", dev); } // v6: grief
 }
 
@@ -1658,7 +1857,7 @@ function* plan(w, t, list) {
     t.importEma[g] += EMA * (t.importToday[g] / Q - t.importEma[g]);
     t.exportEma[g] += EMA * (t.exportToday[g] / Q - t.exportEma[g]);
     const spoil = Math.floor(t.stock[g] * GOOD[GOODS[g]].spoil * (GOOD[GOODS[g]].food ? t.spoilMult : 1)); // v5: a granary keeps food
-    t.stock[g] -= spoil; w.ledger.spoiled[g] += spoil;
+    t.stock[g] -= spoil; if (ID.market.on) lose(t, g, spoil); w.ledger.spoiled[g] += spoil;
   }
   t.popNow = pop;
   if (t.blightUntil >= 0 && d >= t.blightUntil) { t.blight = 1; t.blightUntil = -1; }
@@ -1666,6 +1865,7 @@ function* plan(w, t, list) {
   for (let g = 0; g < GOODS.length; g++) {
     const use = Math.max(useOf(t, g), USE_FLOOR[GOODS[g]] * pop, 0.01);
     t.price[g] = GOOD[GOODS[g]].base * priceFactor(t.stock[g] / Q / (use * GOOD[GOODS[g]].cover)) * t.level;
+    if (ID.market.on) { askMove(t, g, want(t, g)); t.price[g] *= t.askK[g]; } // market.js: what the sellers ask over the town price, moved by today's sales
   }
   let meals = 0; for (const n of people) meals += mealsOf(ageOf(w, n));
   t.foodRatio = foodMeals(t) / Math.max(1, meals * FOOD_COVER);
@@ -1787,7 +1987,7 @@ function reserve(w, t) {
     if (p.ready) continue;
     let all = true;
     for (const g in p.need) {
-      if (p.need[g] > 0) p.need[g] -= take(w, t, G[g], Math.min(p.need[g], t.stock[G[g]]));
+      if (p.need[g] > 0) p.need[g] -= takeCommon(w, t, G[g], Math.min(p.need[g], t.stock[G[g]]));
       if (p.need[g] > 0) all = false;
     }
     p.ready = all;
@@ -1902,11 +2102,11 @@ function found(w, t, people) {
   if (group.length < FOUND_GROUP) return;
   const o = newTown(w, site, townName(w.seed, w.towns.length, site.biome, new Set(w.towns.map(x => x.name))));
   o.houses = Math.ceil(group.length * 1.2 / HOUSE_BEDS);
-  for (const n of group) n.town = o.id;
+  for (const n of group) { if (ID.market.on) withdraw(t, n); n.town = o.id; }
   peopleChanged(w);
   let meals = 0; for (const n of group) meals += mealsOf(ageOf(w, n));
-  for (const g of FOODS) { const q = Math.min(t.stock[g], Math.ceil(meals * FOOD_COVER * 1.5 / GOOD[GOODS[g]].food / FOODS.length * Q)); t.stock[g] -= q; o.stock[g] += q; }
-  for (const [g, u] of [["wood", 15], ["plank", 15], ["stone", 10], ["tools", 2]]) { const q = Math.min(t.stock[G[g]], u * Q); t.stock[G[g]] -= q; o.stock[G[g]] += q; }
+  for (const g of FOODS) { const q = Math.min(t.stock[g], Math.ceil(meals * FOOD_COVER * 1.5 / GOOD[GOODS[g]].food / FOODS.length * Q)); t.stock[g] -= q; if (ID.market.on) lose(t, g, q); o.stock[g] += q; }
+  for (const [g, u] of [["wood", 15], ["plank", 15], ["stone", 10], ["tools", 2]]) { const q = Math.min(t.stock[G[g]], u * Q); t.stock[G[g]] -= q; if (ID.market.on) lose(t, G[g], q); o.stock[G[g]] += q; }
   const gift = Math.floor(Math.min(t.treasury / 3, TREASURY_PER_HEAD * group.length));
   t.treasury -= gift; o.treasury += gift;
   w.lastFound = w.day;
@@ -1939,7 +2139,7 @@ function* migrate(w, t, people) {
       jobless: adults.some(p => p.job === J.idle && ageOf(w, p) < WORK_AGE[1]) && !adults.some(p => p.job !== J.idle) ? 1 : 0};
     let push = 0; for (const k in PUSH) push += PUSH[k] * pushes[k];
     if ((ID.fix.move ? fam.some(p => w.day - (p.movedDay ?? -1e9) < MOVE_STAY_YEARS * DAYS_PER_YEAR) : w.day - (n.movedDay ?? -1e9) < MOVE_STAY_YEARS * DAYS_PER_YEAR) || rand(w.seed, CH.move, n.id, 0, w.day) >= MOVE_P / DAYS_PER_YEAR * 6 * (1 + push)) continue;
-    let best = null, bv = attract(t) + MOVE_EDGE * (1.5 - n.tr.bold) + KIN_TIE * kinHere(n) - PUSH_ATTRACT * push; // grown kin in town hold a household here
+    let best = null, bv = attract(t) + MOVE_EDGE * (1.5 - curvedBold(n, "move_town")) + KIN_TIE * kinHere(n) - PUSH_ATTRACT * push; // grown kin in town hold a household here
     const options = [{kind: "stay"}], hold = bv, seen = possessed(w, n) ? [] : null; // hold: what staying is worth to the household; seen: the towns they know, for the reason
     for (const e of edgesOf(w, t.id)) {
       const o = w.towns[otherEnd(e, t.id)];
@@ -1951,9 +2151,11 @@ function* migrate(w, t, people) {
       if (seen) seen.push({town: o.id, name: o.name, value: +v.toFixed(2)});
       if (v > bv) { bv = v; best = o; }
     }
+    const better = best, draw = best && curved("move_town") ? curveYes(w.seed, "move_town", n, best.id, yearOf(w)) : null; // curves: a better town is moved to only if a draw on the courage curve says so (one draw per town per year)
+    if (draw && !draw.yes) best = null;
     if (seen) { // v7: the order, with the automated household's choice beside it (item 6: and its reason)
-      const why = {text: best ? best.name + " looks better to the household (" + bv.toFixed(2) + " against " + hold.toFixed(2) + " for staying)" : "no town they know beats staying (" + hold.toFixed(2) + ")",
-        numbers: {stay: +hold.toFixed(2), best: best ? +bv.toFixed(2) : null, push: +push.toFixed(2), fear: +pushes.fear.toFixed(2), hunger: +pushes.hunger.toFixed(2), jobless: pushes.jobless, kinHere: kinHere(n), towns: seen}};
+      const why = {text: best ? best.name + " looks better to the household (" + bv.toFixed(2) + " against " + hold.toFixed(2) + " for staying)" : draw && better ? better.name + " looks better (" + bv.toFixed(2) + " against " + hold.toFixed(2) + " for staying) but courage " + n.tr.bold.toFixed(2) + " gives only " + Math.round(draw.p * 100) + "% of daring to move (draw " + draw.roll.toFixed(2) + ")" : "no town they know beats staying (" + hold.toFixed(2) + ")",
+        numbers: {stay: +hold.toFixed(2), best: best ? +bv.toFixed(2) : null, push: +push.toFixed(2), fear: +pushes.fear.toFixed(2), hunger: +pushes.hunger.toFixed(2), jobless: pushes.jobless, kinHere: kinHere(n), towns: seen, ...(draw && curveNumbers("move_town", draw))}};
       const act = yield* order(w, t, n, "move", best ? {kind: "move", town: best.id} : {kind: "stay"}, options, {kind: "stay"}, why);
       best = act.kind === "move" ? w.towns[act.town] : null;
     }

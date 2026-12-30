@@ -54,7 +54,7 @@ export const START = {spawn: [550.5, 41, 450.5], yaw: Math.PI / 2};
  */
 export const FRONTIER_AGE = {
   id: "frontier", name: "The Frontier", frontier: true, placeMusic: true /* the music follows the place (town, meadow, forest, rain...), not the one Age theme: music/rules.js */, cover: "#6a7a4a", trim: "#e0c890", music: "age", fauna: [],
-  look: {time: 0.3, rate: 1, zenith: [0.36, 0.56, 0.86], horizon: [0.78, 0.84, 0.9], mix: 0.85, fog: 1, mist: 0.2, sunTilt: 0.4, light: [1, 0.97, 0.92]},
+  look: {time: 0.3, rate: 1, zenith: [0.36, 0.56, 0.86], horizon: [0.78, 0.84, 0.9], mix: 0.85, fog: 1, mist: 0.2, sunTilt: 0.4, light: [1, 0.97, 0.92], dayCycle: true},
   blurb: "A hundred years of a living frontier: towns that grew from camps, roads still being laid, and the people who work them.",
   pages: [
     "Every town here was simulated from its first camp: who was born, who moved, what was built and what burned.",

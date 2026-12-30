@@ -77,7 +77,7 @@ const CONTACT_FX = {
   coin: {sound: "coin_clink", volume: 0.6},
   thud: {sound: "crate_thump", volume: 0.45, ahead: 0.7, height: 0.8, burst: [[0.8, 0.75, 0.65], 3, 0.5, 0.05, 0.4, 3]},
   tap: {sound: "cup_set_down", volume: 0.35},
-  bite: {sound: "eat_soft", volume: 0.5},
+  bite: {sound: "eat_soft", volume: 0.4},
   swish: {sound: "step_water", volume: 0.18},
   clank: {sound: "hammer_tap", volume: 0.6},
   chip: {sound: "hammer_tap", volume: 0.5, ahead: 0.7, height: 0.9, burst: [[0.55, 0.5, 0.45], 5, 0.9, 0.06, 0.45, 6]},

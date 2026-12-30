@@ -19,7 +19,7 @@ export const STAND_BACK = {plough: 0.25, sow: 0.25, reap: 0.25, bind: 0, stack: 
 /** Props made here (boxes as activities.js PROPS: {size, at, hex} in blocks, hanging from the right hand along its -y). */
 export const FARM_PROPS = {
   hoe: [{size: [0.04, 1.0, 0.04], at: [0, -0.45, 0], hex: "#8a6a3a"}, {size: [0.3, 0.22, 0.06], at: [0, -1.0, -0.1], hex: "#c8ccd4"}],
-  sheaf: [{size: [0.12, 0.34, 0.12], at: [0, 0, 0], hex: "#c8962a"}, {size: [0.18, 0.05, 0.18], at: [0, -0.04, 0], hex: "#5a3a1a"}, {size: [0.2, 0.14, 0.16], at: [0, 0.2, 0], hex: "#ffd84a"}],
+  sheaf: [{size: [0.2, 0.5, 0.18], at: [0, 0, 0], hex: "#d4a017"}, {size: [0.27, 0.06, 0.23], at: [0, -0.02, 0], hex: "#6b3e1a"}, {size: [0.3, 0.12, 0.22], at: [0, 0.3, 0], hex: "#ffe066"}, {size: [0.3, 0.1, 0.24], at: [0, -0.27, 0], hex: "#d4a017"}],
   /** A scythe whose blade points to the mower's left (the way a real one does), so the blade leads when the swing goes from right to left. */
   reaper: [{size: [0.04, 1.1, 0.04], at: [0, -0.5, 0], hex: "#8a6a3a"}, {size: [0.07, 0.07, 0.07], at: [-0.07, -0.35, 0], hex: "#6a4a2a"}, {size: [0.8, 0.05, 0.16], at: [-0.42, -1.05, 0], hex: "#e4e8f0"}, {size: [0.12, 0.05, 0.16], at: [-0.88, -1.0, 0], hex: "#e4e8f0"}],
   /** A pinch of seed in the hand, gone when it is thrown. */
@@ -74,7 +74,8 @@ export function farmPose(act, t) {
     case "reap": { // the scythe is wound back to the right, swung level through the stalks from right to left (the blade leads), and brought back
       const cut = smooth(0.2, 0.55, k) * (1 - smooth(0.7, 1, k));
       p.body[0] = 0.15; p.body[1] = -0.5 + cut; p.head[0] = 0.3;
-      p.armR = [1.3, 0, 0.1]; p.armL = [0.9, 0, 0.9]; p.show = ["reaper"]; // the left hand rests across the belt: the arm is too short to reach the grip p.legL[0] = 0.25; p.legR[0] = -0.2;
+      p.armR = [1.3, 0, 0.1]; p.armL = [0.9, 0, 0.9]; p.show = ["reaper"]; // the left hand rests across the belt: the arm is too short to reach the grip
+      p.legL[0] = 0.25; p.legR[0] = -0.2;
       break;
     }
     case "bind": { // stoops over the cut stalks, gathers them with both hands, ties the sheaf and straightens with it against the chest

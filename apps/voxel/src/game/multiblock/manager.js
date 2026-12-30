@@ -148,10 +148,13 @@ export class MultiBlocks {
       if (other && other.kind === kind.key && other.facing === info.facing && other.pi === p.pi) todo.push(cell);
     });
     for (const cell of todo) this.removing.add(cellKey(...cell));
+    const painted = this.g.world.painting > 0; // a painter cleared this part (a house repainted over its old furniture): nobody broke it, so no chips and no spilled contents
     for (const cell of todo) {
       const def = blocks[this.trueId(...cell)];
-      this.g.particles.chips(cell[0], cell[1], cell[2], hexRgb(def.color), 8, 2.5);
-      if (def.container) this.g.spillCrate(cell[0], cell[1], cell[2]); // a tall wardrobe or fridge broken at one half throws out the contents of the other
+      if (!painted) {
+        this.g.particles.chips(cell[0], cell[1], cell[2], hexRgb(def.color), 8, 2.5);
+        if (def.container) this.g.spillCrate(cell[0], cell[1], cell[2]); // a tall wardrobe or fridge broken at one half throws out the contents of the other
+      }
       this.g.sim.set(cell[0], cell[1], cell[2], 0);
     }
     for (const cell of todo) this.removing.delete(cellKey(...cell));

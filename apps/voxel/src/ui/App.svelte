@@ -391,6 +391,7 @@
     {id: "open", label: "Open world file", group: "World", icon: "mdi:folder-open", keys: ["Mod", "O"], run: openFile, when: ctx => !ctx.locked},
     {id: "save", label: "Save world to file", group: "World", icon: "mdi:content-save", keys: ["Mod", "S"], enabled: ctx => ctx.playing, run: saveFile, when: ctx => !ctx.locked},
     {id: "frontier-stories", label: "Frontier: towns and stories", hint: "Stories", group: "World", icon: "mdi:book-open-page-variant", keys: ["Shift", "J"], run: () => openDialog("frontierstories", {tab: "towns"}), enabled: ctx => ctx.playing && frontierOn, palette: true},  // ui/FrontierStories.svelte
+    {id: "frontier-notes", label: "Frontier: show or hide the town name tags and the live log", hint: "Notes", group: "World", icon: "mdi:tag-off-outline", keys: ["Shift", "L"], run: () => game.ages.run.story.toggleNotes(), enabled: ctx => ctx.playing && frontierOn, palette: true},  // game/frontier/world/storydesk.js
     {id: "locate", label: "Find: guide me to a place", hint: "Find", group: "World", icon: "mdi:map-search", keys: ["O"], run: () => { if (playing) openDialog("locate"); }, enabled: ctx => ctx.playing, palette: true},
     {id: "places", label: "Warp: teleport to any place or player", hint: "Warp", group: "World", icon: "mdi:map-marker-star", keys: ["J"], run: openPlaces, palette: true},
     {id: "online", label: "Play online", group: "World", icon: "mdi:account-multiple", run: () => openDialog("online"), when: ctx => !ctx.locked},

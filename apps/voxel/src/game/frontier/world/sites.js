@@ -26,6 +26,15 @@ export const MAX_BANK = 1;
 const RAY_STEP = 0.25;
 
 /**
+ * Pure function. The height an angler's shore lies at: the lake's own `level` (a lake of the varied land, land/fishing.js: one above its water's top block) or the town's ground height.
+ *
+ * @param {{level?: number}} lake @returns {number}
+ * @example fishLevelOf({}) // 40
+ * @example fishLevelOf({level: 33}) // 33
+ */
+export const fishLevelOf = lake => lake?.level ?? GROUND_Y;
+
+/**
  * Pure function. The last dry point before the water along a ray from a lake's far side in to its middle, or null when the ray finds no water.
  *
  * @param {{x: number, z: number, r: number}} lake @param {number} angle - radians, from the lake's middle outward @param {(x: number, z: number) => boolean} wet
@@ -66,13 +75,14 @@ export function fishAngles(facing, r) {
 export function fishSite(town, ground) {
   const lake = ground.lakes.find(l => l.town === town.id);
   if (!lake) return null;
+  const level = fishLevelOf(lake), flatness = lake.level === undefined ? 0 : MAX_BANK; // a lake of the varied land lies at its own height, and its shore is natural ground, not a flat plate
   const facing = Math.atan2(town.cz - lake.z, town.cx - lake.x), wet = (x, z) => ground.waterAt(x, z);
   const spots = [], seen = new Set();
   for (const a of fishAngles(facing, lake.r)) {
     const hit = rayShore(lake, a, wet);
     if (!hit) continue;
     const cell = [Math.floor(hit.land[0]), Math.floor(hit.land[1])], key = cell.join(",");
-    if (seen.has(key) || wet(cell[0], cell[1]) || ground.heightAt(cell[0], cell[1]) > GROUND_Y + MAX_BANK) continue;
+    if (seen.has(key) || wet(cell[0], cell[1]) || ground.heightAt(cell[0], cell[1]) > level + MAX_BANK) continue;
     seen.add(key);
     const stand = [cell[0] + 0.5, cell[1] + 0.5], toward = Math.atan2(lake.z - stand[1], lake.x - stand[0]); // the water lies toward the lake's middle
     const target = [stand[0] + Math.cos(toward) * CAST_REACH, stand[1] + Math.sin(toward) * CAST_REACH];
@@ -80,15 +90,18 @@ export function fishSite(town, ground) {
     spots.push({stand, target});
   }
   if (!spots.length) return null;
-  const first = rayShore(lake, facing, wet), inward = [Math.cos(facing), Math.sin(facing)]; // `inward` points from the lake toward the town
+  const first = rayShore(lake, facing, wet);
+  if (!first && lake.level !== undefined) return null; // the ray toward the town missed the water of a natural shore: the caller tries another shore
+  const inward = [Math.cos(facing), Math.sin(facing)]; // `inward` points from the lake toward the town
   const patchAt = back => { // the patch's corner cell, `back` blocks inland of the shore, and its cells
     const corner = [first.land[0] + inward[0] * back, first.land[1] + inward[1] * back].map(Math.floor), cells = [];
     for (let dz = 0; dz < BAIT_SIZE; dz++) for (let dx = 0; dx < BAIT_SIZE; dx++) cells.push([corner[0] + dx, corner[1] + dz]);
     return {centre: corner, cells};
   };
-  const flatDry = ({cells}) => cells.every(([x, z]) => !wet(x, z) && ground.heightAt(x, z) === GROUND_Y);
+  const flatDry = ({cells}) => cells.every(([x, z]) => !wet(x, z) && Math.abs(ground.heightAt(x, z) - level) <= flatness);
   let patch = patchAt(BAIT_INLAND);
   for (let back = BAIT_INLAND + 1; !flatDry(patch) && back <= BAIT_INLAND + BAIT_SEARCH; back++) patch = patchAt(back); // a curved or hilly shore: move the patch inland until it is flat and dry
+  if (!flatDry(patch) && lake.level !== undefined) return null; // natural ground may have no level plot at this shore: the caller tries another shore
   if (!flatDry(patch)) throw new Error(`fishSite: no flat dry bait patch within ${BAIT_SEARCH} blocks inland of town ${town.id}'s shore`);
   const {centre, cells} = patch;
   // diggers stand on the patch's ring and face its middle cell

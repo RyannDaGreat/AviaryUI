@@ -23,13 +23,19 @@ import {Player} from "./player.js";
 import {graveItems} from "./graves.js";
 import {Bandits, campStory, banditLine} from "./camps.js";
 import {Wayfarers} from "./wayfarers.js";
+import {Scenes} from "./scenes/stage.js";
+import {Racks} from "./scenes/racks.js";
+import {Raids} from "./scenes/raids.js";
 import {RoadCrews} from "./roadcrews.js";
 import {Chat} from "./chat.js";
 import {FrontierPanel} from "./panel.js";
 import {GOD_TOOLS, aimText} from "./godtools.js";
 import {StoryDesk} from "./storydesk.js";
 import {Mender} from "./mend.js";
-import {squareSpots, spotY, pileHeight, GROUND_Y} from "./paint.js";
+import {SiteCrews} from "./crew.js";
+import {squareSpots, spotY, pileHeight, levelOf, levelLots} from "./paint.js";
+import {Works} from "./works.js";
+import {stickWalls} from "./wallstick.js";
 import {DAY_SECONDS} from "../../weather/model.js";
 import {fishSite} from "./sites.js";
 import {FishLife} from "./fishlife.js";
@@ -37,11 +43,13 @@ import {fieldItems} from "./fieldpaint.js";
 import {GoodsShow} from "./goodsshow.js";
 import {FarmFx} from "./farmfx.js";
 import {WorkView} from "./workview.js";
+import {RigStage} from "./rigstage.js";
+import {runSteps} from "./systems.js";
 
 /** Longest animation step (seconds): the quickest stroke (mining, 0.9 s a swing) must still show four frames, or a big step skips it and the tool jumps instead of moving. */
 const ANIM_STEP_MAX = 0.25;
-/** Seconds between looks at the standing buildings for real block loss (mend.js); the look skips lots the world has not drawn and runs only when no repaint is queued. Invented, not approved by owner. */
-const MEND_SCAN_SECONDS = 1;
+/** Seconds between looks for who has seen a hole in a building or the wall (mend.js notice). Invented, not approved by owner. */
+const MEND_NOTICE_SECONDS = 1;
 /** Days in a year when the sim has not spoken yet (v3..v7 all have 12). */
 const FALLBACK_DAYS_PER_YEAR = 12;
 /** No weather: what a look at it gives while the game's weather is off. */
@@ -60,22 +68,30 @@ export class FrontierRuntime extends AgeRuntime {
     super(game);
     this.player = new Player(this, saved?.player);
     this.base = game.world.terrain.frontierPlan; // the plan the world was drawn from (its own sim's year-100 state); the sim to run is that plan's
+    this.site = game.world.terrain.frontierSite; // layout.js worldPlan's ground hook (undefined on the plain Frontier)
     this.simId = this.base.sim;
     this.signs = new Map(); // "x,y,z" of every sign and board of every town -> {town id, tab the panel opens on} (useBlock)
-    for (const t of this.base.towns) { const s = squareSpots(t, Object.keys(t.stock)); for (const [at, tab] of [[s.sign, "town"], [s.board, "board"], ...s.piles.map(p => [p.sign, "store"])]) this.signs.set(spotY(at, GROUND_Y + 1).join(","), {town: t.id, tab}); }
+    for (const t of this.base.towns) { const s = squareSpots(t, Object.keys(t.stock)); for (const [at, tab] of [[s.sign, "town"], [s.board, "board"], ...s.piles.map(p => [p.sign, "store"])]) this.signs.set(spotY(at, levelOf(t) + 1).join(","), {town: t.id, tab}); }
     this.hud = new FrontierHud(game);
     this.ground = game.world.terrain.frontierGround;
-    this.goods = Object.keys(this.base.towns[0].stock); this.plan = this.base; this.planSig = null;
+    this.goods = Object.keys(this.base.towns[0].stock); this.plan = this.base; this.planSig = null; this.ledgers = new Map(); // town id -> its lot ledger (lotledger.js): which parcel each building stands on, so no building ever moves
+    this.failedSystems = new Set(); // causes of failed systems already reported (systems.js runSteps)
     this.siteCache = new Map(); // town id -> outdoor sites (sites.js), found once: the ground does not change
     this.live = new LiveWorld(game, this.ground, this.goods, this.base, foundedOf(location.search));
     this.farm = new FarmFx(this); // the day's field work acted out cell by cell (farmfx.js)
+    this.rig = new RigStage(this); // the things of the rig acts (rigstage.js)
     this.work = new WorkView(this); // the woods and workings follow the sim's amounts (workview.js)
+    this.scenes = new Scenes(this); // the sim's events acted out near the player (scenes/stage.js); before the avatars, which ask it where the victims and guards are
+    this.raids = new Raids(this); // the raids on caravans (scenes/raids.js)
+    this.racks = new Racks(this); // where the guards keep their spears and torches (scenes/racks.js)
     this.avatars = new Avatars(this);
+    this.works = new Works(this); this.live.works = this.works; this.wallDesigns = new Map(); // the builders' works: lots and wall under way, changes of houses (works.js); the wall designs held (wallstick.js)
     this.mender = new Mender(this); // real block loss in a building becomes sim damage; mended blocks come back (mend.js)
     this.fishLife = new FishLife(this); this.goodsShow = new GoodsShow(this);
     this.bandits = new Bandits(this);
     this.wayfarers = new Wayfarers(this);
     this.roadcrews = new RoadCrews(this);
+    this.sitecrews = new SiteCrews(this); // builders who fetch, carry and set the blocks of a mend (crew.js)
     this.live.onRoadDamaged = (ri, si) => this.roadDamaged(ri, si);
     this.chat = new Chat(this);
     this.panel = new FrontierPanel(this);
@@ -88,7 +104,7 @@ export class FrontierRuntime extends AgeRuntime {
       onState: s => this.take(s),
       onError: text => { this.failed = text; this.hud.fail(text); console.error("frontier sim:", text); },
     });
-    this.sim.start(this.simId, DEMO.seed, DEMO.years).then(s => {
+    this.sim.start(this.simId, DEMO.seed, DEMO.years, this.base.simOptions).then(s => { // simOptions: the varied land plan carries the sites its sim stands on
       this.presimMs = s.presimMs;
       this.check(s.snap);
       this.ready = true; this.hud.ready(); this.g.emit("frontier-ui", true);
@@ -110,9 +126,13 @@ export class FrontierRuntime extends AgeRuntime {
     this.state = s;
     for (const e of s.events) this.events.push(e); // not push(...s.events): a long jump brings more events than the call stack can take as arguments
     if (s.lives) this.lives = s.lives; else addLives(this.lives, s.events); // the first state brings every person's story so far
-    this.plan = worldPlan(s.snap);
+    const planned = worldPlan(s.snap, this.base.paths, this.site, this.ledgers), stuck = stickWalls(this.wallDesigns, planned.towns, id => s.snap.towns[id]?.buildings.rings ?? 0, this.base.towns); // the varied land's routed road paths (undefined on the plain Frontier); a wall keeps the size and gates it was drawn with
+    this.wallDesigns = stuck.held; this.plan = {...planned, towns: stuck.towns};
+    if (this.ground.land) levelLots(this.plan, this.ground); // the new plan stands on the land at its own levels, as the base plan does
+    this.works.sync(this.plan, s.snap); // before the repaints: a lot or the wall under way is drawn as the builders have laid it
     if (this.ready) for (const e of s.events) if (e.kind === "hazard") { try { this.showHazard(e); } catch (err) { console.error("frontier: no funnel for " + e.text + ": " + err.message); } } // reported, and the town's update goes on: the game's storm rule may say no room // only the hazards that happen while the player watches (not the 100 pre-simmed years)
-    const sig = JSON.stringify([this.plan.towns.map(t => [t.id, t.lots.map(l => l.kind + (l.home ? homeSig(l.home) : "")), t.wall, t.wallUnderway, t.wallPct, Object.values(t.stock).map(pileHeight)]), this.plan.roads.map(r => r.segs.map(g => g.built).join(""))]);
+    // the plan signature holds where each lot stands, so avatars re-read their walkable cells when a lot is laid elsewhere (lots no longer move: lotledger.js; this keeps the cache honest if one ever does)
+    const sig = JSON.stringify([this.plan.towns.map(t => [t.id, t.lots.map(l => `${l.kind}@${l.x0},${l.z0}${l.home ? homeSig(l.home) : ""}`), t.wall, t.wallUnderway, t.wallPct, Object.values(t.stock).map(pileHeight)]), this.plan.roads.map(r => r.segs.map(g => g.built).join(""))]);
     if (sig !== this.planSig) { this.planSig = sig; this.avatars.planChanged(); this.live.setPlan(this.plan); }
     if (s.events.some(e => e.kind === "died") || !this.gravesDrawn) { this.gravesDrawn = true; this.live.setGraves(graveItems(this.plan, this.events, this.ground)); } // a headstone for every death the sim logged
     this.work.take(s.snap);
@@ -120,6 +140,7 @@ export class FrontierRuntime extends AgeRuntime {
     this.bandits.setSnapshot(s.snap, this.live);
     this.wayfarers.take(s);
     this.roadcrews.take(s);
+    this.mender.refresh(this.plan, s.snap);
     this.live.setSigns(this.plan, t => this.signTexts(t, s.snap));
   }
 
@@ -132,7 +153,7 @@ export class FrontierRuntime extends AgeRuntime {
 
   /** Query. The outdoor work sites of a town (sites.js), found in the ground once and kept. @param {{id: number, cx: number, cz: number}} town @returns {{fish: object|null}} */
   sitesOf(town) {
-    if (!this.siteCache.has(town.id)) this.siteCache.set(town.id, {fish: fishSite(town, this.ground), wood: this.work.woodSite(town.id)});
+    if (!this.siteCache.has(town.id)) this.siteCache.set(town.id, {fish: fishSite(town, this.ground), wood: this.work.woodSite(town.id), pit: {view: this.work.pits, town: town.id}});
     return this.siteCache.get(town.id);
   }
 
@@ -166,7 +187,7 @@ export class FrontierRuntime extends AgeRuntime {
       this.g.say(story ?? "A bandit of a camp whose beginning the sim did not record.");
       return true;
     }
-    const card = this.wayfarers.cardOf(mob) ?? this.roadcrews.cardOf(mob); // a traveller on the road: who, from where to where, carrying what, why
+    const card = this.wayfarers.cardOf(mob) ?? this.roadcrews.cardOf(mob) ?? this.sitecrews.cardOf(mob); // a traveller on the road: who, from where to where, carrying what, why
     if (card) { this.g.say(`${card.lines[0]}. ${card.lines.slice(1).join(" ")}`); return true; }
     if (this.armedTool()?.aim === "person" && mob.frontier) { this.useGod(this.armedTool(), mob); return true; }
     if (mob.frontier && this.state) { this.g.emit("frontier-person", {id: mob.frontier.id, mob}); return true; } // the resident's menu: story, what they do, follow, eyes, family, talk (ui/FrontierPerson.svelte)
@@ -314,18 +335,29 @@ export class FrontierRuntime extends AgeRuntime {
     if (this.spellEnds !== undefined && this.clock >= this.spellEnds) { this.spellEnds = undefined; this.g.weather.set("auto"); }
     const due = Math.floor(this.clock) - this.asked; // whole days the worker has not been asked for yet
     if (due > 0) { this.asked += due; this.sim.step(due); }
-    this.avatars.update(dt);
-    this.fishLife.update(dt); this.goodsShow.update(dt); this.work.update(dt);
-    this.bandits.update();
-    this.wayfarers.update(dt);
-    this.roadcrews.update(dt);
-    this.chat.update(dt);
-    this.live.update();
+    runSteps([ // one system throwing must not stop the ones after it: each failure is reported once (systems.js), the frame goes on
+      ["scenes", () => this.scenes.update(dt)],
+      ["racks", () => this.racks.update()],
+      ["avatars", () => this.avatars.update(dt)],
+      ["fishLife", () => this.fishLife.update(dt)], ["goodsShow", () => this.goodsShow.update(dt)], ["work", () => { this.work.update(dt); this.work.crew.draw(); this.rig.sweep(); }],
+      ["bandits", () => this.bandits.update()],
+      ["raids", () => this.raids.update(dt)], // before the wayfarers (a journey of theirs that cannot be drawn throws; a failure no longer stops the frame, but order is kept)
+      ["wayfarers", () => this.wayfarers.update(dt)],
+      ["roadcrews", () => this.roadcrews.update(dt)],
+      ["chat", () => this.chat.update(dt)],
+      ["live", () => this.live.update()],
+      ["mender", () => this.noticeMends(dt)],
+      ["sitecrews", () => { if (this.state) this.sitecrews.update(dt); }],
+      ["hud", () => this.hud.update(dt, this.lines())],
+      ["panel", () => this.panel.update(dt)],
+      ["story", () => this.story.update(dt)],
+    ], this.failedSystems);
+  }
+
+  /** Command. Counts the time since the last look at the world's damage and starts the next look when it is due (mender.js). @param {number} dt real seconds */
+  noticeMends(dt) {
     this.mendT = (this.mendT ?? 0) + dt;
-    if (this.mendT >= MEND_SCAN_SECONDS && this.state) { this.mendT = 0; this.mender.scan(this.plan, this.state.snap).catch(e => { throw e; }); } // rethrown: a failed scan is an unhandled rejection, never silent
-    this.hud.update(dt, this.lines());
-    this.panel.update(dt);
-    this.story.update(dt);
+    if (this.mendT >= MEND_NOTICE_SECONDS && this.state && !this.noticing) { this.mendT = 0; this.noticing = true; this.mender.notice().catch(e => { throw e; }).finally(() => { this.noticing = false; }); } // rethrown: a failed look is an unhandled rejection, never silent
   }
 
   /**
@@ -341,9 +373,15 @@ export class FrontierRuntime extends AgeRuntime {
   /** Query. Time of day the sky follows (the Age manager reads it each step). */
   timeOfDay() { return timeOfDay(this.clock); }
 
+  /**
+   * Query. The dynamic lights of the Frontier: the scenes and racks (torches the guards carry, torches burning on their racks) and the flashes of festival fireworks bursts: [[x, y, z, level]], the format of game.dynamicLights.
+   * @param {number[]} eye - [x, y, z] of the camera @returns {number[][]}
+   */
+  lights(eye) { return [...this.scenes.lights(), ...this.racks.lights(eye), ...this.avatars.sky.lights()]; }
+
   /** Command. Stops the worker and removes the panel. */
   dispose() {
-    this.avatars.clear(); this.work.dispose(); this.fishLife.clear(); this.goodsShow.clear(); this.bandits.clear(); this.wayfarers.clear(); this.roadcrews.clear(); this.chat.dispose(); this.sim.dispose(); this.hud.dispose(); this.panel.dispose(); this.story.dispose();
+    this.scenes.clear(); this.racks.clear(); this.raids.clear(); this.avatars.clear(); this.work.dispose(); this.rig.dispose(); this.fishLife.clear(); this.goodsShow.clear(); this.bandits.clear(); this.wayfarers.clear(); this.roadcrews.clear(); this.sitecrews.clear(); this.chat.dispose(); this.sim.dispose(); this.hud.dispose(); this.panel.dispose(); this.story.dispose();
     this.g.emit("frontier-ui", false);
     this.g.listeners.sleep = this.g.listeners.sleep.filter(f => f !== this.onSleep);
   }

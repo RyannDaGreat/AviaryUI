@@ -8,6 +8,7 @@ import {ageOf} from "./world.js";
 import {log, nameOf, peopleOf, addProject} from "./sim.js";
 import {remember, tie, comfortCoin} from "./mind.js";
 import {mutual, kinOf, nextValue} from "./identity.js";
+import {curved, curveYes} from "./curves.js";
 
 
 export const PROJECT_KINDS = ["court", "raise", "master", "workshop", "teach", "avenge", "befriend", "rest"];
@@ -84,26 +85,41 @@ export function nextProject(w, t, n) {
   const age = ageOf(w, n), has = k => n.projects.some(p => p.kind === k), fresh = (kind, subject) => !n.finished.includes(subjectKey({kind, subject}));
   const mk = (kind, subject, extra = {}) => ({kind, subject, since: w.day, step: 0, ...extra});
   const job = n.job !== J.idle ? n.job : -1, skilled = job >= 0 ? n.skill[job] : 0, single = !alive(w, n.spouse);
-  if (!has("court") && single && age >= ADULT_AGE && age < MARRY_MAX_AGE && (n.values.includes("family") || n.tr.kind > ID.courtKind)) {
+  // curves (curves.js): a trait or value test becomes one draw on a five-point curve, made once for each subject (a person, or a trade for master) and kept (when 0), the value route for a person who holds the value
+  const pick = (curve, valueCurve, held, subject) => curveYes(w.seed, held ? valueCurve : curve, n, subject, 0).yes;
+  if (!has("court") && single && age >= ADULT_AGE && age < MARRY_MAX_AGE && (curved("court") || n.values.includes("family") || n.tr.kind > ID.courtKind)) {
     const m = courtee(w, t, n);
-    if (m && fresh("court", {id: m.id})) return mk("court", {type: "person", id: m.id});
+    if (m && fresh("court", {id: m.id}) && (!curved("court") || pick("court", "court_family", n.values.includes("family"), m.id))) return mk("court", {type: "person", id: m.id});
   }
   const kids = dependants(w, n);
   if (!has("raise") && kids.length && fresh("raise", {id: kids[0]})) return mk("raise", {type: "person", id: kids[0]}, {coin: Math.ceil(ID.startShare * comfortCoin(t))});
-  if (!has("master") && job >= 0 && skilled >= ID.masterFrom && !n.mastered.includes(job) && (n.calling === job || n.values.includes("craft") || n.tr.patient > ID.patientMaster) && age < ID.masterUntil) return mk("master", {type: "thing", id: job});
+  if (!has("master") && job >= 0 && skilled >= ID.masterFrom && !n.mastered.includes(job) && (curved("master") || n.calling === job || n.values.includes("craft") || n.tr.patient > ID.patientMaster) && age < ID.masterUntil
+    && (!curved("master") || pick("master", "master_craft", n.calling === job || n.values.includes("craft"), job))) return mk("master", {type: "thing", id: job}); // curves: a calling counts as the craft value (the measurement had no calling card: assumption)
   if (!has("workshop") && job >= 0 && skilled >= MIND.masterSkill && (n.values.includes("wealth") || n.values.includes("community")) && n.coin >= MIND.workshopGoal / 2 && fresh("workshop", {id: job})) return mk("workshop", {type: "thing", id: job}, {coin: MIND.workshopGoal});
-  if (!has("teach") && job >= 0 && skilled >= MIND.masterSkill && (n.values.includes("community") || n.tr.kind > ID.teachKind)) {
+  if (!has("teach") && job >= 0 && skilled >= MIND.masterSkill && (curved("teach") || n.values.includes("community") || n.tr.kind > ID.teachKind)) {
     const m = pupil(w, t, n, job);
-    if (m && fresh("teach", {id: m.id})) return mk("teach", {type: "person", id: m.id}, {job});
+    if (m && fresh("teach", {id: m.id}) && (!curved("teach") || pick("teach", "teach_community", n.values.includes("community"), m.id))) return mk("teach", {type: "person", id: m.id}, {job});
   }
   const hurt = !has("avenge") && n.mem.slice().reverse().find(r => r.kind === "robbed" && r.ev >= 0 && w.camps[w.events[r.ev].data.camp] && w.camps[w.events[r.ev].data.camp].cleared < 0);
   if (hurt) return mk("avenge", {type: "thing", id: w.events[hurt.ev].data.camp, name: "camp " + w.events[hurt.ev].data.camp}, {event: hurt.ev});
-  if (!has("befriend") && (n.values.includes("community") || n.tr.social > ID.befriendSocial) && age >= ADULT_AGE) {
-    const m = acquaintance(w, t, n);
-    if (m && fresh("befriend", {id: m.id}) && !Object.values(n.ties).some(v => v >= MIND.friendTie)) return mk("befriend", {type: "person", id: m.id});
+  if (!has("befriend") && (curved("befriend") || n.values.includes("community") || n.tr.social > ID.befriendSocial) && age >= ADULT_AGE) {
+    const m = curved("befriend") && Object.values(n.ties).some(v => v >= MIND.friendTie) ? null : acquaintance(w, t, n); // curves: nobody close at all is checked first (cheap), the scan only for the lonely
+    if (m && fresh("befriend", {id: m.id}) && !Object.values(n.ties).some(v => v >= MIND.friendTie) && (!curved("befriend") || pick("befriend", "befriend_community", n.values.includes("community"), m.id))) return mk("befriend", {type: "person", id: m.id});
   }
   if (!has("rest") && age >= MIND.retireAge && n.coin >= COMFORT_BUFFER && job >= 0 && n.need === "rest") return mk("rest", {type: "thing", name: "rest"});
   return null;
+}
+
+/** Years between the checkpoints at which a courtship is weighed against giving up (the models were asked at 4 and at 8 years; curves.js). Invented, not approved by owner. */
+export const COURT_CHECK_YEARS = 4;
+/**
+ * Query. Whether n, courting s for `years`, gives up now (switch curves): at every COURT_CHECK_YEARS a draw on the patience curve (drop_court4 at the first checkpoint,
+ * drop_court8 at the later ones) fixed for that checkpoint, so it is the same answer every month of it. Before the first checkpoint: never.
+ * @example dropsCourt(w, {id: 1, tr: {patient: 0.1}}, {id: 2}, 3.9) // false
+ */
+export function dropsCourt(w, n, s, years) {
+  const k = Math.floor(years / COURT_CHECK_YEARS);
+  return k >= 1 && curveYes(w.seed, k === 1 ? "drop_court4" : "drop_court8", n, s.id, k).yes;
 }
 
 /**
@@ -120,7 +136,7 @@ export function verdicts(w, t, n) {
       if (alive(w, n.spouse)) v(n.spouse === s.id ? "done" : "ended", n.spouse === s.id ? "married " + nameOf(s) : nameOf(s) + " married " + nameOf(w.npcs[n.spouse]));
       else if (alive(w, s.spouse)) v("ended", nameOf(s) + " married " + nameOf(w.npcs[s.spouse]));
       else if (s.town !== n.town) v("ended", nameOf(s) + " moved away");
-      else if (years(p) >= ID.courtYears * (0.5 + n.tr.patient)) v("drop", "nothing came of it in " + Math.floor(years(p)) + " years", true);
+      else if (curved("drop_court4") ? dropsCourt(w, n, s, years(p)) : years(p) >= ID.courtYears * (0.5 + n.tr.patient)) v("drop", "nothing came of it in " + Math.floor(years(p)) + " years", true);
     } else if (p.kind === "raise") {
       if (!dependants(w, n).length) v("done", "the children are grown");
     } else if (p.kind === "master") {

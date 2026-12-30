@@ -198,6 +198,8 @@ export const FAMINE_STORM_U = 1, FORCED_STORM_U = 0.5;
 export const FIRE_P = 0.01;
 /** Zombie nights per year by biome (each may hurt one person; every wall ring halves it). */
 export const ZOMBIE_RATE = {plains: 0.2, forest: 0.4, hills: 0.5, coast: 0.2, desert: 0.6, snow: 0.6};
+/** A zombie night: the health the struck resident loses (a person has 1), and the most zombies that come (1 to ZOMBIE_PACK, drawn per night). ZOMBIE_PACK invented, not approved by owner. */
+export const ZOMBIE_HURT = 0.4, ZOMBIE_PACK = 3;
 
 // ---- culture
 export const MUSIC_TRAIT_P = 0.12, PRACTICE_GAIN = 0.25, HIRE_SKILL = 30, MILESTONES = [30, 50, 70];
@@ -345,7 +347,7 @@ export const BANDIT = {band: 3, recruitP: 1, returnP: 0.15, reformP: 0.08, catch
 
 /** Random channels (one per kind of draw). */
 export const CH = {world: 1, town: 2, npc: 3, trait: 4, death: 5, birth: 6, marry: 7, move: 8, hazard: 9, fire: 10, zombie: 11, camp: 12,
-  raid: 13, trip: 14, attend: 15, alloc: 16, found: 17, mind: 18, gossip: 19, activity: 20, weather: 21, taste: 22};
+  raid: 13, trip: 14, attend: 15, alloc: 16, found: 17, mind: 18, gossip: 19, activity: 20, weather: 21, taste: 22, curve: 23};
 
 /**
  * v8 identity (report section 25.2 item 1; every number invented, not approved by owner). traitSd: sd of a trait in the population;
@@ -466,39 +468,61 @@ ID.taste = {culture: 0.5, palate: 0.5, wobble: 0.4, startConf: 0.5, triedConf: 0
   tasteK: 1, varietyK: 0.6, joyK: 0.1, noticed: 0.05, learn: 0.03, talkP: 0.2, opinion: 0.3, listen: 0.3};
 
 /**
+ * Household goods (goods.js; all invented, not approved by owner). coverDays: how many sim days (12 to the year) of its meals a household keeps in its own store (what a food
+ * or wood maker keeps from their output until the household has that much, and what a household buys at the market when it holds less); woodUse: firewood
+ * a person is meant to have per month, in units (the temperature stressor will burn it; nothing burns it yet); kept: the trades whose output the household
+ * keeps its share of (the others sell all of theirs). The switch is ID.goods.on (below).
+ */
+ID.goods = {coverDays: 0.5, woodUse: 0.05, kept: ["farmer", "fisher", "woodcutter"]};
+
+/**
+ * Market (market.js; stage (a) of the owner-approved market programme, 2026-12-29). A producer owns what they make and sells it on the town's stall; buyers pay the sellers.
+ * askStep: how far the asking price of a good moves in a day (up when buyers asked for more than was sold, down when the store holds more than the town wants); askRevert: the
+ * share of its distance from 1 that the asking price gives back each day. Both invented, NOT approved by owner. The switch is ID.market.on (below); on implies goods on.
+ */
+ID.market = {on: 0, askStep: 0.02, askRevert: 0.05};
+
+/**
  * SWITCHES (owner rule: every new mechanic has a named on/off switch). 1 = on, 0 = off; all off reproduces the world before step A (digest equal, see
- * tests/frontier_v8.mjs). act: the activity chooser (activity.js); taste: food taste and variety (taste.js); site: no site, no job (ID.siteMin, SITE_MIN or 0);
- * likes: a liked trade is known (beliefs.js likedJobs); kin: befriend never aims at kin (projects.js); move: a household with a recently moved member stays put (sim.js); trade: a finished trade trip trains the trader (sim.js sell); blind: the trip home, the founding group and the wish for a bigger house do not look at who is "the wife" (sim.js leads, coupleAge, canBear).
+ * tests/frontier_v8.mjs). act: the activity chooser (activity.js); taste: food taste and variety (taste.js); goods: households own goods (goods.js); site: no site, no job (ID.siteMin, SITE_MIN or 0);
+ * likes: a liked trade is known (beliefs.js likedJobs); kin: befriend never aims at kin (projects.js); move: a household with a recently moved member stays put (sim.js); trade: a finished trade trip trains the trader (sim.js sell); blind: the trip home, the founding group and the wish for a bigger house do not look at who is "the wife" (sim.js leads, coupleAge, canBear); wageShare: when the treasury cannot cover a day's wages everyone owed gets the same share of what they are owed, not the first ids in order (sim.js settleWages; off = id order); estate: a death splits the coin equally among the spouse and all living children in town, a dead child leaves it to the parents (sim.js estateHeirs), off = one grown heir; travelFood: a trader on a caravan leg eats each month from the nearest town's store and pays from their coin (travelfood.js), off = a leg costs no meals; market: producers own what they make and buyers pay the sellers, not the treasury (market.js; on turns goods on), off = the treasury buys all output.
  * Set at run time with the FRONTIER_V8_SWITCHES environment variable ("act=0,taste=0") or by calling applySwitches.
  */
 // HOLD: ID.act.on is off by default; it would turn on when the chooser's CPU cost is <= +20% over off (measured +37% to +43%, report 25.3).
 ID.act.every = 1; // a person chooses their blocks every this many months (effects scaled up by it): 2 halves the chooser's cost
+// HOLD: ID.market.on is off by default (stage (a) of the market programme: producers own what they make and buyers pay them, the treasury buys only common goods, everything else as before); with it on (goods on too), 3 sets x 96 seeds x 100 years, same seeds: end gini in band 0.97 -> 0.00 (gini 0.66 -> 0.96), starved deaths per seed 29.9 -> 33.9 (+4.0 +- 0.9), starvation share 6.4% -> 7.2%, extinction 7.3% -> 10.4% (+3.1 +- 2.2 points), CPU +12.6%; farmers get 0.05 to 0.20 coin per sim-day from sales (1.5 to 7.6 before): once the treasury stops buying output no household has a source of coin; see agents/.scratchpad/frontier_v8/market_stage_a_notes.txt and agents/.scratchpad/market_a/.
 // HOLD: ID.taste.on is off by default; gini in band fell 10-13 points at the landed strengths; see landed_check.
-ID.act.on = 0; ID.taste.on = 0; ID.siteMin = SITE_MIN; ID.fix = {likes: 1, kin: 1, move: 1, trade: 1, blind: 1};
+// HOLD: ID.goods.on is off by default; with it on (estate on), the in-band gini share (end gini in 0.25..0.75, target 0.9) fell from 0.99/0.94/0.93 to 0.88/0.83/0.84 on seed sets s/f/g (96 seeds each), CPU was +10% (about +9% to +11% per set), and lives were no more varied (nothing yet uses what a household owns); see agents/.scratchpad/goods2/.
+ID.act.on = 0; ID.taste.on = 0; ID.goods.on = 0; ID.siteMin = SITE_MIN; ID.fix = {likes: 1, kin: 1, move: 1, trade: 1, blind: 1, estate: 1, travelFood: 1, wageShare: 1}; ID.travelSplit = 0.5; // wageShare: pro rata wages when the treasury is dry, a world rule chosen by the lead, NOT approved by owner; invented switch. travelFood (travelfood.js): a trader on a leg eats from the store of the town they are nearest, at its price, from their own coin; before it a leg cost no meals. A world rule chosen by the lead, NOT approved by owner. travelSplit: share of a leg that is fed from the town left (then from the town reached), invented, NOT approved by owner. // estate: equal inheritance, a world rule chosen by the lead, NOT approved by owner; invented switch, tested: gini in band .882 -> .924 pooled over s/f/g sets, see agents/.scratchpad/frontier_v8/mech/
+// HOLD: ID.curves is off by default (switch "curves"): 1 = the CPU's trait decisions (give to kin, court, teach, befriend, drop a courtship, save for tools, switch job, scout, move town, risky road, ask about trades, master rank) follow the five-point probability curves in curves.js, copied from the LLM-villager measurement agents/.scratchpad/qwen7/cpu_curves.txt; every number invented, NOT approved by owner. 0 = the old trait thresholds and ramps.
+ID.curves = 0; ID.curveLog = null; ID.curveOff = typeof process !== "undefined" && process.env && process.env.FRONTIER_V8_CURVE_OFF ? new Set(process.env.FRONTIER_V8_CURVE_OFF.split(",")) : null; // curveOff: experiment list of decisions that keep the old rule while curves are on (curves.js curved)
 
 /**
- * Command. Sets switches from a "name=0,name=1" list (names: act, taste, site, likes, kin, move, trade, blind; "all=0" sets every one); throws on an unknown name.
+ * Command. Sets switches from a "name=0,name=1" list (names: act, taste, goods, site, likes, kin, move, trade, blind, estate, travelFood, wageShare; "all=0" sets every one); throws on an unknown name.
  * @example applySwitches("act=0,taste=0") // the chooser and the food taste are off
  */
 export function applySwitches(spec) {
-  const set = {act: v => { ID.act.on = v; }, taste: v => { ID.taste.on = v; }, site: v => { ID.siteMin = v ? SITE_MIN : 0; }, likes: v => { ID.fix.likes = v; }, kin: v => { ID.fix.kin = v; }, move: v => { ID.fix.move = v; }, trade: v => { ID.fix.trade = v; }, blind: v => { ID.fix.blind = v; }};
+  const set = {act: v => { ID.act.on = v; }, taste: v => { ID.taste.on = v; }, goods: v => { ID.goods.on = v; }, site: v => { ID.siteMin = v ? SITE_MIN : 0; }, likes: v => { ID.fix.likes = v; }, kin: v => { ID.fix.kin = v; }, move: v => { ID.fix.move = v; }, trade: v => { ID.fix.trade = v; }, blind: v => { ID.fix.blind = v; }, estate: v => { ID.fix.estate = v; }, travelFood: v => { ID.fix.travelFood = v; }, wageShare: v => { ID.fix.wageShare = v; }};
+  set.market = v => { ID.market.on = v; }; // market (market.js): the end of this function makes goods follow it
+  set.curves = v => { ID.curves = v; }; // curves (curves.js): trait-driven decisions follow five-point probability curves measured on LLM villagers (see ID.curves)
   for (const part of spec.split(",").filter(Boolean)) {
     const [name, value] = part.split("="), v = +value;
     if (name === "all") Object.values(set).forEach(f => f(v));
     else if (set[name] && (v === 0 || v === 1)) set[name](v);
     else throw new Error("frontier v8: bad switch " + JSON.stringify(part) + " (names " + Object.keys(set).join(", ") + ", all; values 0 or 1)");
   }
+  if (ID.market.on) ID.goods.on = 1; // the market needs households that own goods
 }
 if (typeof process !== "undefined" && process.env && process.env.FRONTIER_V8_SWITCHES) applySwitches(process.env.FRONTIER_V8_SWITCHES);
 
 /**
- * Command. Sets constants from a "group.name=value" list, for experiments (group: act, taste); throws on an unknown group or name.
+ * Command. Sets constants from a "group.name=value" list, for experiments (group: act, taste, goods); throws on an unknown group or name.
  * @example applyOverrides("taste.mixMax=0.25,taste.pull=0") // the curious take at most 0.75 of their meals from one kind, and taste no longer steers price
  */
 export function applyOverrides(spec) {
   for (const part of spec.split(",").filter(Boolean)) {
     const [path, value] = part.split("="), [group, name] = path.split(".");
-    if (!["act", "taste"].includes(group) || !(name in ID[group]) || !Number.isFinite(+value)) throw new Error("frontier v8: bad override " + JSON.stringify(part));
+    if (!["act", "taste", "goods", "market"].includes(group) || !(name in ID[group]) || !Number.isFinite(+value)) throw new Error("frontier v8: bad override " + JSON.stringify(part));
     ID[group][name] = +value;
   }
 }

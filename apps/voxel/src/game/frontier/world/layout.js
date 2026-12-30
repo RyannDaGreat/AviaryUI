@@ -5,13 +5,43 @@
 import {gatesOf} from "./walls.js";
 import {ADULT_AGE, BABY_AGE} from "./homes.js";
 import {streetsOf, layoutParcels, buildingIn, BANDS} from "./streets.js";
+import {assignLots, lotIds, finishedKind} from "./lotledger.js";
 
 /** Block units per sim unit: sim towns are 400-1400 apart, which is too far to see one town from the next; 0.4 brings them to 160-560. */
 export const MAP_SCALE = 0.4;
-/** A lot cell is LOT_SIZE blocks square: a house lot of HOUSE_LOT blocks (a house up to that size, centred on the door wall) or a workplace lot of WORK_LOT blocks, and a 2-block lane on two sides. */
-export const LOT_SIZE = 11;
-/** Blocks a house lot is on a side (room for a 9-wide family house), and a workplace, venue or other lot (centred in its cell). */
-export const HOUSE_LOT = 9, WORK_LOT = 7;
+/**
+ * Building sizes in blocks, {w: along the street, d: inward from it}: what the household or the trade needs decides the lot (every size is invented, not approved by owner). A poor household
+ * builds small (7 by 7: one hall, one bedroom), an average one 9 by 9, a rich one a long house 11 wide and a large rich household 13 wide (never deeper than 9: a roof more than 9 cells across cannot be held up while it is half built, sanity.js); a smithy and a sawyer are wide and shallow (the forge
+ * and the saw bench are open to the street), a bakery is square (oven at the back), a tavern is the biggest timber building, the hall the biggest of all, the library tall and 11 wide. Fields,
+ * pits, ruins, buildings under way and free plots keep the 7 by 7 they always had.
+ */
+export const HOUSE_SIZES = {poor: {w: 7, d: 7}, poorFamily: {w: 9, d: 9}, average: {w: 9, d: 9}, rich: {w: 11, d: 9}, richLarge: {w: 13, d: 9}};
+export const VENUE_SIZES = {tavern: {w: 13, d: 11}, hall: {w: 15, d: 13}};
+export const LIBRARY_SIZE = {w: 11, d: 9};
+export const WORKSHOP_SIZES = {smith: {w: 11, d: 7}, sawyer: {w: 11, d: 7}, baker: {w: 9, d: 9}};
+export const OTHER_SHOP_SIZE = {w: 9, d: 7}, SMALL_LOT = {w: 7, d: 7};
+/** A rich household of this many people or more gets the 13-wide lot. */
+export const WING_HOUSEHOLD = 5;
+/** A poor household of this many people or more gets a house as big as an average one: a hall with three rows and room across holds a table with a seat for each of them (a 7 by 9 cottage left 11 houses short of seats and shoved Ashglade's fields inside its houses) (meals/hall.js; invented, not approved by owner). */
+export const POOR_FAMILY = 3;
+
+/**
+ * Pure function. The building size (blocks) a lot of this kind has (see HOUSE_SIZES).
+ *
+ * @param {string} kind - lot kind ("house", "venue:tavern", "library", "workplace:smith", "ruin:house", "plot", "underway:baker:40") @param {{people: object[], tier: number}} [home] - the household of a house
+ * @returns {{w: number, d: number}}
+ * @example lotSizeOf("workplace:smith") // {w: 11, d: 7}
+ * @example lotSizeOf("house", {people: [{}, {}], tier: 0}) // {w: 7, d: 7}
+ * @example lotSizeOf("house", {people: [{}, {}, {}, {}, {}], tier: 2}) // {w: 13, d: 9}
+ */
+export function lotSizeOf(kind, home) {
+  const [what, job] = kind.split(":");
+  if (what === "house") return !home || home.tier === 1 ? HOUSE_SIZES.average : home.tier === 0 ? (home.people.length >= POOR_FAMILY ? HOUSE_SIZES.poorFamily : HOUSE_SIZES.poor) : home.people.length >= WING_HOUSEHOLD ? HOUSE_SIZES.richLarge : HOUSE_SIZES.rich;
+  if (what === "venue") return VENUE_SIZES[job];
+  if (what === "library") return LIBRARY_SIZE;
+  if (what === "workplace") return WORKSHOP_SIZES[job] ?? (SPACE_JOBS.has(job) ? SMALL_LOT : OTHER_SHOP_SIZE);
+  return SMALL_LOT;
+}
 /** The market square: its offsets from the town centre (west, north, east, south), fixed because the stalls, piles and benches of paint.js squareSpots stand at fixed offsets from the centre. */
 const SQUARE_OFFSETS = [-9, -9, 6, 6];
 /** Lots (grid cells) the market square takes in the middle of every town. */
@@ -66,13 +96,32 @@ export function stagesOf(b) {
  * @example percentsOf({underway: ["house"]}) // [0]
  */
 export function percentsOf(b) {
+  return projectsOf(b).map(p => (p && p.daysDone > 0 ? Math.min(99, Math.max(1, Math.floor(100 * p.daysDone / p.daysTotal))) : 0));
+}
+
+/**
+ * Pure function. The sim's project record (buildings.progress entry: daysDone, daysTotal, stalled ...) of each building under way, in the order of `b.underway`; null where the sim has no
+ * record of it. Matched to the entries by name, each record used once, like stagesOf and percentsOf.
+ *
+ * @param {{underway: string[], progress?: Array<{kind: string, name: string}>}} b - TOWN.buildings
+ * @returns {Array<object|null>}
+ * @example projectsOf({underway: ["house", "baker"], progress: [{kind: "workplace", name: "baker", daysDone: 1, daysTotal: 8}]}) // [null, {kind: "workplace", name: "baker", daysDone: 1, daysTotal: 8}]
+ */
+export function projectsOf(b) {
   const left = (b.progress ?? []).filter(p => p.kind !== "repair" && p.kind !== "road");
-  return b.underway.map(k => {
-    const i = left.findIndex(p => p.name === k);
-    if (i < 0) return 0;
-    const p = left.splice(i, 1)[0];
-    return p.daysDone > 0 ? Math.min(99, Math.max(1, Math.floor(100 * p.daysDone / p.daysTotal))) : 0;
-  });
+  return b.underway.map(k => { const i = left.findIndex(p => p.name === k); return i < 0 ? null : left.splice(i, 1)[0]; });
+}
+
+/**
+ * Pure function. The sim's project records of the lots under way of a town, in the order of the plan's underway lots (the ring, the hall and a clearing take no lot), and the ring's record.
+ * @param {{underway: string[], progress?: Array<{kind: string, name: string}>}} b - TOWN.buildings
+ * @returns {{lots: Array<object|null>, ring: object|null}}
+ * @example underwayProjects({underway: ["ring", "house"], progress: [{kind: "ring", name: "ring", daysDone: 2, daysTotal: 9}]}).lots // [null]
+ * @example underwayProjects({underway: ["ring", "house"], progress: [{kind: "ring", name: "ring", daysDone: 2, daysTotal: 9}]}).ring.daysDone // 2
+ */
+export function underwayProjects(b) {
+  const all = projectsOf(b);
+  return {lots: all.filter((_, i) => !PLOTLESS.has(b.underway[i])), ring: all[b.underway.indexOf("ring")] ?? null};
 }
 
 /** Trades that need land, water or room and make dirt or noise: they stand outside the houses, at the edge of the town (a field, a pond, a timber yard, a pit, a guard tower). */
@@ -184,28 +233,33 @@ export function withGravestones(towns, baseline) {
 }
 
 /**
- * Pure function. Block-space plan of one town: centre, square rectangle, lots with kind and rectangle, `reach` (blocks from the centre
+ * Near-pure function (it updates `ledger`, which defaults to a new empty one: then it is pure). Block-space plan of one town: centre, square rectangle, lots with kind and rectangle, `reach` (blocks from the centre
  * past the outermost lot), wall half-size (0 = no wall; the wall is a square ring) and whether a wall ring is under way; plus the
- * town's stock, prices, bounties and treasury for its signs.
+ * town's stock, prices, bounties and treasury for its signs. The ledger (lotledger.js) remembers which parcel each building stands on: a plan made with the ledger of the plan before it puts every
+ * lot where it stood, whatever the sim built, burned or rebuilt since; lots nobody claims are staked plots at the end of `lots`.
  *
- * @param {object} t - snapshot TOWN with buildings
+ * @param {object} t - snapshot TOWN with buildings @param {object[]} [towards] - the roads that leave the town @param {object} [site] - the ground's say (worldPlan)
+ * @param {{entries: object[], towards?: object[], slots?: number[]}} [ledger] - the town's ledger from the plan before (changed); `slots[i]` of the result is the parcel of lot i
  * @returns {{id: number, name: string, biome: string, stage: string, pop: number, cx: number, cz: number, square: number[], lots: object[], reach: number, wall: number, wallUnderway: boolean}}
  * @example townPlan(town).lots[0] // {kind: "venue:hall", x0: 551, z0: 1072, x1: 557, z1: 1078, face: "s"}
  */
-export function townPlan(t, towards = [], site = {}) {
+export function townPlan(t, towards = [], site = {}, ledger = {entries: []}) {
   const cx = Math.round(t.x * MAP_SCALE), cz = Math.round(t.z * MAP_SCALE);
   const kinds = lotKinds(t.buildings);
   const ringAt = t.buildings.underway.indexOf("ring"), wallBegun = ringAt >= 0 && (stagesOf(t.buildings)?.[ringAt] ?? 0) > 0; // a wall nobody has begun is not drawn
-  const streets = streetsOf(towards), {parcels, lanes} = layoutParcels(kinds.length, streets, SQUARE_OFFSETS, site.blocked && ((x, z) => site.blocked(cx + x, cz + z)));
-  const rank = placementRank(kinds), homes = homesOf(t);
-  let houseNo = 0, far = MIN_REACH;
-  const lots = kinds.map((kind, i) => {
-    const parcel = parcels[rank[i]], size = kind === "house" || kind.startsWith("venue") || kind === "library" ? HOUSE_LOT : WORK_LOT, [bx0, bz0, bx1, bz1] = buildingIn(parcel, size);
-    const lot = {kind, x0: cx + bx0, z0: cz + bz0, x1: cx + bx1, z1: cz + bz1, face: parcel.face, street: parcel.street, core: parcel.band === BANDS[0]};
+  const rank = placementRank(kinds), homes = homesOf(t), homeOf = new Map(kinds.flatMap((k, i) => (k === "house" ? [i] : [])).map((i, n) => [i, homes[n]])); // the household of each house lot, in lot order
+  const laid = ledger.entries.length > 0, ids = lotIds(kinds, t.buildings.list ?? []); // a site first staked after the town was laid is sized for the building it will be (the ones the first plan staked keep the small lot they always had)
+  const demands = kinds.map((kind, i) => ({kind, id: ids[i], rank: rank[i], size: lotSizeOf(laid && kind.startsWith("underway:") ? finishedKind(kind.split(":")[1]) : kind, homeOf.get(i))}));
+  const {slots, extra} = assignLots(ledger.entries, demands); // which parcel each lot stands on: a building keeps its parcel for good (lotledger.js)
+  ledger.towards ??= towards; ledger.slots = [...slots, ...extra]; // the streets are the roads the town had when it was laid
+  const {parcels, lanes} = layoutParcels(ledger.entries.length, streetsOf(ledger.towards), SQUARE_OFFSETS, site.blocked && ((x, z) => site.blocked(cx + x, cz + z)), ledger.entries.map(e => e.size));
+  let far = MIN_REACH;
+  const lotAt = (kind, slot) => {
+    const parcel = parcels[slot], size = ledger.entries[slot].size, [bx0, bz0, bx1, bz1] = buildingIn(parcel, size.w, size.d);
     for (const [x, z] of [[parcel.rect[0], parcel.rect[1]], [parcel.rect[2] + 1, parcel.rect[1]], [parcel.rect[0], parcel.rect[3] + 1], [parcel.rect[2] + 1, parcel.rect[3] + 1]]) far = Math.max(far, Math.hypot(x, z));
-    if (kind === "house") lot.home = homes[houseNo++];
-    return lot;
-  });
+    return {kind, x0: cx + bx0, z0: cz + bz0, x1: cx + bx1, z1: cz + bz1, face: parcel.face, street: parcel.street, core: parcel.band === BANDS[0]};
+  };
+  const lots = [...kinds.map((kind, i) => { const lot = lotAt(kind, slots[i]); if (kind === "house") lot.home = homeOf.get(i); return lot; }), ...extra.map(slot => lotAt("plot", slot))];
   return {id: t.id, name: t.name, biome: t.biome, stage: t.stage, pop: t.pop, treasury: t.treasury, stock: t.stock, price: t.price, bounties: t.bounties, cx, cz,
     square: [cx + SQUARE_OFFSETS[0], cz + SQUARE_OFFSETS[1], cx + SQUARE_OFFSETS[2], cz + SQUARE_OFFSETS[3]], lots, lanes: lanes.map(l => ({...l, origin: [cx + l.origin[0], cz + l.origin[1]]})), reach: Math.ceil(far),
     wall: t.buildings.rings > 0 || wallBegun ? Math.ceil(far + WALL_GAP) : 0, wallUnderway: t.buildings.rings === 0 && wallBegun, wallStage: wallBegun ? stagesOf(t.buildings)[ringAt] : 0, wallPct: wallBegun ? percentsOf(t.buildings)[ringAt] : undefined, guards: t.jobs?.guard ?? 0, gates: []};
@@ -216,30 +270,38 @@ export function townPlan(t, towards = [], site = {}) {
  * segments, each marked built (1) or not (0), plus whether the sim calls it a water route.
  *
  * @param {object} snap - snapshot with edge.segments
+ * @param {Object<string, number[][]>} [paths] - routed paths by "a-b" (the varied Frontier, land/gen.js routeRoads): segments + 1 points [x, z] in blocks; an edge without one stays a straight line
  * @returns {Array<{a: number, b: number, water: boolean, segs: Array<{x0: number, z0: number, x1: number, z1: number, built: number}>}>}
  * @example roadPlan(snap)[0].segs.length // 50 (one per sim segment)
  */
-export function roadPlan(snap) {
+export function roadPlan(snap, paths = null) {
   const byId = Object.fromEntries(snap.towns.map(t => [t.id, t]));
   return snap.edges.map(e => {
     const A = byId[e.a], B = byId[e.b], n = e.segments.length;
-    const ax = A.x * MAP_SCALE, az = A.z * MAP_SCALE, bx = B.x * MAP_SCALE, bz = B.z * MAP_SCALE;
+    const ax = A.x * MAP_SCALE, az = A.z * MAP_SCALE, bx = B.x * MAP_SCALE, bz = B.z * MAP_SCALE, path = paths?.[e.a + "-" + e.b];
+    if (path && path.length !== n + 1) throw new Error(`frontier layout: the path of road ${e.a}-${e.b} has ${path.length} points for ${n} segments`);
+    if (path) return {a: e.a, b: e.b, water: !!e.water, segs: e.segments.map((built, i) => ({x0: path[i][0], z0: path[i][1], x1: path[i + 1][0], z1: path[i + 1][1], built}))};
     const segs = e.segments.map((built, i) => ({x0: ax + (bx - ax) * i / n, z0: az + (bz - az) * i / n,
       x1: ax + (bx - ax) * (i + 1) / n, z1: az + (bz - az) * (i + 1) / n, built}));
     return {a: e.a, b: e.b, water: !!e.water, segs};
   });
 }
 
+/** Command. The ledger of a town in the map (a new empty one is put there when it has none). @example ledgerOf(new Map(), 3).entries // [] */
+const ledgerOf = (ledgers, id) => { if (!ledgers.has(id)) ledgers.set(id, {entries: []}); return ledgers.get(id); };
+
 /**
- * Pure function. The whole demo plan from a snapshot: living towns and their roads (roads to dead towns are left out).
+ * Near-pure function (updates the ledgers given). The whole demo plan from a snapshot: living towns and their roads (roads to dead towns are left out).
  *
- * @param {object} snap
+ * @param {object} snap @param {Object<string, number[][]>} [paths] - routed road paths (see roadPlan)
+ * @param {{blocked?: (x: number, z: number) => boolean}} [site] - what the ground forbids a building: blocked(x, z) in block space (water, a cliff); streets bend round it (see townPlan)
+ * @param {Map<number, object>} [ledgers] - the lot ledger of each town by id (lotledger.js), from the plan before: filled in and kept by the caller, so a building never moves between plans (changed); without it every plan is laid afresh
  * @returns {{year: number, towns: object[], roads: object[]}}
  * @example worldPlan(sim.snapshot()).towns.length // 8
  */
-export function worldPlan(snap) {
+export function worldPlan(snap, paths = null, site = {}, ledgers = new Map()) {
   const alive = new Set(snap.towns.filter(t => t.alive !== false && t.pop > 0).map(t => t.id));
-  const roads = roadPlan(snap).filter(r => alive.has(r.a) && alive.has(r.b)), towns = snap.towns.filter(t => alive.has(t.id)).map(t => townPlan(t, towardsOf(t, roads, snap)));
+  const roads = roadPlan(snap, paths).filter(r => alive.has(r.a) && alive.has(r.b)), towns = snap.towns.filter(t => alive.has(t.id)).map(t => townPlan(t, towardsOf(t, roads, snap, !!paths), site, ledgerOf(ledgers, t.id)));
   const byId = Object.fromEntries(towns.map(t => [t.id, t]));
   for (const t of towns) t.gates = gatesOf(t, roads.filter(r => r.a === t.id || r.b === t.id).map(r => { const o = byId[r.a === t.id ? r.b : r.a]; return {x: o.cx, z: o.cz}; }));
   return {year: Math.floor(snap.day / snap.daysPerYear), towns, roads};
@@ -247,11 +309,15 @@ export function worldPlan(snap) {
 
 /**
  * Pure function. Directions (block space, relative to the town's centre) of the roads that leave a town.
- * @param {object} t - snapshot town @param {Array<{a: number, b: number}>} roads - roadPlan edges @param {object} snap
+ * A routed road (paths given) leaves along its own first stretch, not along the straight line to the other town.
+ * @param {object} t - snapshot town @param {Array<{a: number, b: number}>} roads - roadPlan edges @param {object} snap @param {boolean} routed
  * @returns {Array<{x: number, z: number}>}
  * @example towardsOf({id: 1, x: 0, z: 0}, [{a: 1, b: 2}], {towns: [{id: 1, x: 0, z: 0}, {id: 2, x: 500, z: 0}]}) // [{x: 200, z: 0}]
  */
-function towardsOf(t, roads, snap) {
+function towardsOf(t, roads, snap, routed = false) {
   const byId = Object.fromEntries(snap.towns.map(o => [o.id, o]));
-  return roads.filter(r => r.a === t.id || r.b === t.id).map(r => { const o = byId[r.a === t.id ? r.b : r.a]; return {x: (o.x - t.x) * MAP_SCALE, z: (o.z - t.z) * MAP_SCALE}; });
+  const cx = t.x * MAP_SCALE, cz = t.z * MAP_SCALE;
+  return roads.filter(r => r.a === t.id || r.b === t.id).map(r => {
+    if (routed) { const s = r.a === t.id ? r.segs[0] : r.segs[r.segs.length - 1], [px, pz] = r.a === t.id ? [s.x1, s.z1] : [s.x0, s.z0]; return {x: px - cx, z: pz - cz}; }
+    const o = byId[r.a === t.id ? r.b : r.a]; return {x: (o.x - t.x) * MAP_SCALE, z: (o.z - t.z) * MAP_SCALE}; });
 }

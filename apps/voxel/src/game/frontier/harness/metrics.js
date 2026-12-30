@@ -351,6 +351,30 @@ export function wealthStats(series) {
   };
 }
 
+/** Age in whole years from which a resident counts as an adult in wealthSplit (the v8 ADULT_AGE; the harness has no iteration constants). */
+const ADULT_YEARS = 18;
+
+/**
+ * Pure function. The last year's coin split three more ways than the person Gini: adult-only Gini, household Gini (coin summed per household), the share of adults with
+ * 0 coin, and the share of married couples (both alive in the same town, the two partners' coin summed) with 0 coin. Needs towns[].residents and towns[].households (null when absent).
+ *
+ * @param {object} last - the last SNAPSHOT
+ * @returns {{giniAdultEnd: number|null, giniHouseholdEnd: number|null, zeroAdultShare: number|null, zeroCoupleShare: number|null}}
+ * @example wealthSplit(last) // {giniAdultEnd: 0.88, giniHouseholdEnd: 0.8, zeroAdultShare: 0.3, zeroCoupleShare: 0.1}
+ */
+export function wealthSplit(last) {
+  if (!last.towns.every(t => t.residents && t.households)) return {giniAdultEnd: null, giniHouseholdEnd: null, zeroAdultShare: null, zeroCoupleShare: null};
+  const adults = [], households = [], couples = [];
+  for (const t of last.towns) {
+    const coin = new Map(t.residents.map(r => [r.id, r.coin]));
+    adults.push(...t.residents.filter(r => r.age >= ADULT_YEARS));
+    households.push(...t.households.map(h => sum(h.members.map(id => coin.get(id)))));
+    couples.push(...t.residents.filter(r => r.partner !== null && r.id < r.partner && coin.has(r.partner)).map(r => r.coin + coin.get(r.partner)));
+  }
+  const zeroShare = xs => (xs.length ? xs.filter(x => x === 0).length / xs.length : null);
+  return {giniAdultEnd: gini(adults.map(r => r.coin)), giniHouseholdEnd: gini(households), zeroAdultShare: zeroShare(adults.map(r => r.coin)), zeroCoupleShare: zeroShare(couples)};
+}
+
 /**
  * Pure function. Money conservation and inflation proxy. maxAbsChange = largest |money[t] - money[t-1]| (0 if closed);
  * perCapita = money / people.alive per year; perCapitaDrift = last / first - 1. Null when snapshot.money is absent.

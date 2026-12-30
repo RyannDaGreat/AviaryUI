@@ -16,6 +16,8 @@ import {clausesOf, groundOf} from "./thoughts.js";
 
 /** Seconds a line stays up (about 60 characters at a readable pace), and lines per convo. */
 const LINE_SECONDS = 5, LINES = 3;
+/** The meal phases in which a diner sits at the table with the dish in front (meals/mealpose.js): they talk then. */
+const TABLE_PHASES = ["eat", "linger"];
 /** Blocks within which two standing residents may talk, and within which of the player a convo is started (a crowd of bubbles far away is wasted work). */
 const PAIR_RADIUS = 5, SHOW_RADIUS = 30;
 /** Talks at once: every bubble is a page element moved each frame, and more than a handful of speech bubbles on one screen cannot be read. */
@@ -30,7 +32,7 @@ const NEWS_DAYS = 36;
 const NEWS_KINDS = ["married", "born", "died", "festival", "building_done", "wall_done", "road_done", "camp_formed", "raid", "camp_cleared", "book_written"];
 /** Height above a resident's feet where the bubble sits (blocks), and the bubble's layer over the canvas. */
 const HEAD_HEIGHT = 2.6, LAYER = 4;
-const BUBBLE_CSS = "position:absolute;left:0;top:0;max-width:30ch;padding:2px 8px;background:var(--surface, rgba(16,18,24,0.88));color:var(--text, #e8e8e8);border:1px solid var(--line, #5a6070);font-size:var(--font-size-small, 13px);line-height:1.3;pointer-events:none;z-index:" + LAYER + ";display:none;";
+export const BUBBLE_CSS = "position:absolute;left:0;top:0;max-width:30ch;padding:2px 8px;background:var(--surface, rgba(16,18,24,0.88));color:var(--text, #e8e8e8);border:1px solid var(--line, #5a6070);font-size:var(--font-size-small, 13px);line-height:1.3;pointer-events:none;z-index:" + LAYER + ";display:none;";
 /** Words that close a talk, and that join one's answer to the other's line. */
 /** Sim days a raid or a new camp is fresh enough to warn about (one year). */
 const WARN_DAYS = 12;
@@ -135,6 +137,10 @@ export function reasonLines(a, b, ctx, seed) {
     const dear = priceRatios(a.town, snap.towns)[good] >= DEAR, offer = coins(Math.round(price * HAGGLE_OFFER * 100) / 100);
     return {reason: "haggle", lines: say(`${cap(good)}, ${coins(price)} a unit.`, dear ? `That is dear. ${offer}?` : `A fair price. I will take some.`, dear ? "Done, but only for you." : "Gladly.")};
   }
+  if (a.doing === "is eating at home" && b.doing === a.doing && near) { // the household at its table: each tells what is on their mind, from their own state (tellable), nothing invented
+    const told = tellable(a, ctx, snap), reply = tellable(b, ctx, snap);
+    if (told.length && reply.length) return {reason: "meal", lines: say(told[0].text, reply[0].text, told[1]?.text ?? groundOf(a.person, personCtx(a, ctx, snap)))};
+  }
   if (a.doing === "works" && b.doing === a.doing && near && a.person.job === b.person.job) {
     const told = tellable(a, ctx, snap), reply = tellable(b, ctx, snap);
     if (told.length && reply.length) return {reason: "work", lines: say(told[0].text, reply[0].text, told[1]?.text ?? groundOf(a.person, personCtx(a, ctx, snap)))};
@@ -164,12 +170,12 @@ export class Chat {
   look() {
     const av = this.rt.avatars, p = this.g.player.body, tod = this.rt.timeOfDay(), day = this.rt.state.snap.day;
     const stable = (LINES * LINE_SECONDS + LEG_MARGIN) / this.g.ages.daySeconds; // fraction of a day the talk and its margin take
-    const free = [];
+    const free = [], busy = new Set(this.convos.flatMap(c => c.pair)); // busy: at a table talk (the diners keep their seats: they have no e.chat)
     for (const e of av.entries.values()) {
-      if (!e.mob || e.chat || (this.rest.get(e.person.id) ?? 0) > this.now) continue;
+      if (!e.mob || e.chat || busy.has(e) || (this.rest.get(e.person.id) ?? 0) > this.now) continue;
       if (Math.hypot(e.mob.body.x - p.x, e.mob.body.z - p.z) > SHOW_RADIUS) continue;
       const w = av.placeAt(e, tod);
-      if (w.moving || w.hidden || w.doing === "is asleep" || legAt((tod + stable) % 1) !== legAt(tod)) continue; // only a resident who stands, and whose schedule keeps them here through the talk
+      if (w.meal ? !TABLE_PHASES.includes(w.meal.phase) : w.moving || w.hidden || w.doing === "is asleep" || legAt((tod + stable) % 1) !== legAt(tod)) continue; // only a resident who stands whose schedule keeps them here through the talk, or a diner at the table (they talk sitting: the meal keeps them)
       free.push({e, w});
     }
     const taken = new Set();
@@ -184,13 +190,13 @@ export class Chat {
       taken.add(a.e); taken.add(b.e); this.pending.splice(this.pending.indexOf(q), 1);
       this.start(a, b, {reason: `${q.e.data.motive.kind}: ${q.e.data.motive.ref}`, lines: speechLines(q.e)});
     }
-    if (this.sawSpeech) return;
+    const tableOnly = this.sawSpeech; // the sim talks for itself (v6 and later): only the household at its table, which the sim does not script, is given lines here
     const ctx = {snap: this.rt.state.snap, events: this.rt.events, jobGood: JOB_GOOD, lives: this.rt.lives, folkOf: id => this.rt.state.people[id]}, snapTown = e => ctx.snap.towns[e.town.id];
     const view = f => ({person: f.e.person, town: snapTown(f.e), doing: f.w.doing, x: f.w.x, z: f.w.z});
     for (const a of free) {
-      if (taken.has(a.e) || this.convos.length >= MAX_TALKS) continue;
+      if (taken.has(a.e) || this.convos.length >= MAX_TALKS || (tableOnly && !a.w.meal)) continue;
       for (const b of free) {
-        if (b.e === a.e || taken.has(b.e) || taken.has(a.e) || Math.hypot(b.w.x - a.w.x, b.w.z - a.w.z) > PAIR_RADIUS) continue;
+        if (b.e === a.e || taken.has(b.e) || taken.has(a.e) || Math.hypot(b.w.x - a.w.x, b.w.z - a.w.z) > PAIR_RADIUS || a.w.meal?.lot !== b.w.meal?.lot) continue; // diners talk with their own household only
         const seed = a.e.person.id * 31 + b.e.person.id + day, talk = reasonLines(view(a), view(b), ctx, seed);
         const swapped = talk ? null : reasonLines(view(b), view(a), ctx, seed), first = swapped ? b : a, second = swapped ? a : b, found = talk ?? swapped;
         if (!found || hash01(a.e.person.id * 7919 + b.e.person.id, Math.floor(this.now / LOOK_EVERY)) > TALK_CHANCE) continue;
@@ -203,7 +209,7 @@ export class Chat {
   /** Command. Begins a talk: both residents stand where they are and face each other. */
   start(a, b, talk) {
     const face = (from, to) => ({x: from.w.x, z: from.w.z, dx: to.w.x - from.w.x, dz: to.w.z - from.w.z});
-    a.e.chat = {...face(a, b), with: b.e}; b.e.chat = {...face(b, a), with: a.e};
+    if (talk.reason !== "meal") { a.e.chat = {...face(a, b), with: b.e}; b.e.chat = {...face(b, a), with: a.e}; } // diners stay in their seats (meals/), so they are not frozen standing
     const lines = talk.lines;
     const bubble = Object.assign(document.createElement("div"), {style: BUBBLE_CSS});
     this.host.appendChild(bubble);
@@ -215,7 +221,7 @@ export class Chat {
     const i = Math.floor((this.now - c.t0) / LINE_SECONDS), [a, b] = c.pair;
     if (i < 0 || i >= c.lines.length || !a.mob || !b.mob) { this.end(c); return; } // i < 0: the clock went back (a test, or a loaded state)
     const line = c.lines[i], speaker = c.pair[line.who], hearer = c.pair[1 - line.who];
-    speaker.chat.speaking = true; hearer.chat.speaking = false; // the figure's gestures follow who is talking (activities.js)
+    if (speaker.chat) { speaker.chat.speaking = true; hearer.chat.speaking = false; } // the figure's gestures follow who is talking (activities.js)
     if (i !== c.said) {
       c.said = i; c.bubble.textContent = line.text;
       if (i < c.lines.length - 1) hearer.heard = {from: speaker.person.name, text: line.text}; // the closing line is no news

@@ -69,6 +69,12 @@ const priceSeries = fn => Array.from({length: 60}, (_, y) => snap(y, [town(0, {p
   const s1 = snap(1, [town(0, {treasury: 100, wealth: 400}), town(1, {treasury: 100, wealth: 100})], {money: 1000, people: {alive: 2, coins: [0, 0, 0, 10]}});
   const w = M.wealthStats([s0, s1]);
   check(near(w.giniEnd, 0.75) && near(w.giniByYear[0], 0) && near(w.topTownWealthShare, 0.8) && near(w.treasuryShare, 0.2), "wealthStats: gini, top-town share, treasury share");
+  { // wealthSplit: 4 adults (coin 0, 0, 0, 10: the pair 0+0 is a couple with 0 coin) and a child with 10; households {a,b,c}=0, {d,child}=20
+    const R = (id, age, coin, partner = null) => ({id, age, coin, partner}), res = [R(0, 30, 0, 1), R(1, 30, 0, 0), R(2, 40, 0), R(3, 50, 10), R(4, 5, 10)];
+    const split = M.wealthSplit({towns: [{residents: res, households: [{members: [0, 1, 2]}, {members: [3, 4]}]}]});
+    check(near(split.giniAdultEnd, 0.75) && near(split.giniHouseholdEnd, 0.5) && near(split.zeroAdultShare, 0.75) && near(split.zeroCoupleShare, 1), "wealthSplit: adult Gini, household Gini (child's coin goes to its household), zero shares");
+    check(M.wealthSplit({towns: [{}]}).giniHouseholdEnd === null, "wealthSplit: absent residents give null");
+  }
   check(M.wealthStats([snap(0, [town(0)])]).giniEnd === null && M.wealthStats([snap(0, [town(0)])]).topTownWealthShare === null, "wealthStats: absent fields give null");
   const d = M.moneyDrift([s0, {...s1, money: 990}]);
   check(d.maxAbsChange === 10 && near(d.perCapita[0], 250) && near(d.perCapitaDrift, 990 / 2 / 250 - 1), "moneyDrift");

@@ -9,8 +9,10 @@ import {FRONTIER_AGE, simOfSeed} from "./age.js";
 import {makeGround, paintGround, paintTown, paintFishing, farPoint, SIM_BIOME, GROUND_Y, idOf} from "./paint.js";
 import {paintTree} from "./woods.js";
 import {makeFarTowns} from "./farland.js";
+import {makeCover} from "./cover.js";
 import {fishSite} from "./sites.js";
 import {PLANS} from "./plan.js";
+import {createVariedFrontierTerrain, landOfBase} from "./land/terrain.js";
 
 /** Region id of the world (the finds code uses `id & 255`; the Ages take 1000 and up, Low Tide 1100, the Cinderlands 1130, the Front 1160). */
 const REGION_ID = 1190;
@@ -21,19 +23,21 @@ const WATER_SURFACE = GROUND_Y - 1;
  * Query. Terrain of the Frontier seed.
  *
  * @param {string} seedString - "age:frontier:<sim id>": the world is that sim's own year-100 plan (plan.js PLANS), so towns, roads and sim always agree
- * @returns {object} terrain API: seed, age, frontierPlan, frontierGround, generateColumn(cx, cz), surfaceY, biomeAt, regionAt, regionName, profile, region, islandAt, regions
+ * @returns {object} (a seed base ending in ":land" gives the varied land's terrain, land/terrain.js) terrain API: seed, age, frontierPlan, frontierGround, generateColumn(cx, cz), surfaceY, biomeAt, regionAt, regionName, profile, region, islandAt, regions
  */
 export function createFrontierTerrain(seedString) {
+  if (landOfBase(seedString.split(":").slice(2).join(":")).land) return createVariedFrontierTerrain(seedString);
   const PLAN = PLANS[simOfSeed(seedString.split(":").slice(2).join(":"))], ground = makeGround(PLAN), fishing = PLAN.towns.map(t => fishSite(t, ground));
   const biomeId = (x, z) => SIM_BIOME[ground.biomeAt(x, z)];
   const surfaceY = (x, z) => Math.max(ground.heightAt(x, z), ground.waterAt(x, z) ? WATER_SURFACE : 0);
   const regionOf = (x, z) => { const t = ground.nearTown(x, z).town; return {id: REGION_ID + t.id, biome: SIM_BIOME[t.biome], size: t.reach * 2, tier: 0, town: t}; };
   const farTowns = makeFarTowns(PLAN, ground), farOut = {top: 0, ground: 0, rgb: [0, 0, 0], side: [0, 0, 0], water: false, frozen: false, cover: 0};
+  const cover = makeCover(PLAN, ground, farTowns); // grass tufts, flowers, dirt and gravel patches and worn dirt (cover.js)
   return {
     seed: seedString, age: FRONTIER_AGE, frontierPlan: PLAN, frontierGround: ground,
     generateColumn(cx, cz) {
       const c = makeColumn(cx, cz);
-      paintGround(c, ground);
+      paintGround(c, ground, cover);
       const sign = (x, y, z, lines) => { if (x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1) c.spawns.push({kind: "@prop", prop: "sign_text", x, y, z, lines}); };
       for (const t of PLAN.towns) if (c.hits(t.cx - t.reach - t.wall, t.cz - t.reach - t.wall, t.cx + t.reach + t.wall, t.cz + t.reach + t.wall)) paintTown(c.set, sign, t, ground, c.hits);
       PLAN.towns.forEach((t, i) => { const s = fishing[i]; if (s && c.hits(s.lake.x - s.lake.r * 1.5, s.lake.z - s.lake.r * 1.5, s.lake.x + s.lake.r * 1.5, s.lake.z + s.lake.r * 1.5)) paintFishing(c.set, s, ground); });

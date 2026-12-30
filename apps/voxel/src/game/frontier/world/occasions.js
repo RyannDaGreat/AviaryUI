@@ -3,18 +3,25 @@
  *   - a fireworks festival (event kind "festival", data.phase "show"): the town's residents come to the hall (the square when the town has no hall) in the evening;
  *   - a wedding (event kind "married", actors [bride, groom]): the couple, their kin and their friends (the sim's own records) come to the hall,
  *     or to the couple's house when the town has no hall.
- * Dancing is not decided here: it needs a performer's song audible near the dancer (performances.js heardAt, activities.js "dance").
- * Pure functions of the events and the one clock, so a jump over the day shows nothing and x1 and x100 agree.
+ * What the evening of an occasion is, step by step (walk, song, dance, fireworks, home), is gathering.js; who walks where and when is life.js (inOccasion). This file only says WHICH occasion a town has and
+ * where its stage is. Pure functions of the events and the one clock, so a jump over the day shows nothing and x1 and x100 agree.
  *
- * Glossary: occasion = {kind, id, site, guests, couples?} of a town today; site = where they gather ({kind: "hall" | "square" | "house", spot: [x, z]});
- * guests = Set of resident ids, or null for every resident; gathering = {spot, doing, kind} of one resident at an occasion.
+ * Glossary: occasion = {kind, id, site, guests, couples?, shells?} of a town today; site = where they gather ({kind: "hall" | "square" | "house" | "grave", spot: [x, z], stage?, facing?}); stage = the spot the singer
+ * (or the couple, the speaker) stands at, facing = the unit vector [x, z] its front looks along (null: all round); guests = Set of resident ids, or null for every resident; shells = how many shells the festival's show has.
  * Every share of the day and distance here is invented, not approved by owner.
  */
-import {callsOf, homeOf, doorSpot, lotsOf, hash01} from "./schedule.js";
+import {callsOf, homeOf, doorSpot, outsideDoor, lotsOf, hash01} from "./schedule.js";
 import {deathsOf, graveSpot} from "./graves.js";
+import {SHELLS_PER_UNIT} from "./gathering.js";
 
-/** The `doing` of a resident at each kind of occasion (schedule.js whereIn). */
+/** The `doing` of a resident at each kind of occasion (schedule.js whereIn), while they stand and wait for it to go on. Dancing and watching have their own words (life.js inOccasion). */
 export const OCCASION_DOING = {festival: "is at the festival", wedding: "is at a wedding", funeral: "stands at the funeral"};
+/** What a resident does once the song starts and the singer is heard, and when the shells go up (words, life.js inOccasion). */
+export const DANCING_DOING = "dances to the song", WATCHING_DOING = "watches the fireworks";
+/** The unit vector a lot's door looks along, by its `face` (schedule.js outsideDoor is on that side). @example FACING.s // [0, 1] */
+export const FACING = {n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0]};
+/** Blocks out from the cell outside a door that a stage stands: past the doorstep, on the open ground. */
+export const STAGE_OUT = 1;
 
 /**
  * Share of a town's residents who come to a funeral, and how far from the grave they stand (blocks: from FUNERAL_RING_NEAR, plus up to FUNERAL_RING_SPREAD more). The sim keeps no record of who
@@ -24,8 +31,8 @@ export const FUNERAL_GUESTS = 0.4, FUNERAL_RING_NEAR = 1.2, FUNERAL_RING_SPREAD 
 /** Salts of the hashes that pick a funeral's guests and place one round the grave. */
 const FUNERAL_SALT = 5, RING_ANGLE_SALT = 6, RING_RADIUS_SALT = 7;
 
-/** Where the fireworks of a festival rise: times of day (0 sunrise, 0.5 sunset) of the first and last shell (the evening leg ends at 0.62), the gap between shells, and how far from the site and how high they burst (blocks). */
-export const SHELL_FROM = 0.52, SHELL_TO = 0.62, SHELL_GAP = 0.006, SHELL_SPREAD = 7, SHELL_HEIGHT = [14, 10];
+/** Where the shells of a festival burst: how far from the crowd's middle sideways and how high (blocks: the lowest, and up to this much more). When they go up is gathering.js. */
+export const SHELL_SPREAD = 7, SHELL_HEIGHT = [14, 10];
 /** Salt of the hash that places a shell. */
 const SHELL_SALT = 41;
 
@@ -47,21 +54,24 @@ export function weddingGuests(people, couple) {
 }
 
 /**
- * Pure function. Where a town's occasion happens: its hall, else (a festival) the square, else (a wedding) the couple's house door, else the square.
+ * Pure function. Where a town's occasion happens: its hall, else (a festival) the square, else (a wedding) the couple's house door, else the square. The stage is on the open ground in front of the
+ * hall's (or the house's) door, or the square's middle; a funeral is at the grave.
  *
  * @param {{cx: number, cz: number, lots: object[]}} town - plan town @param {Array<{id: number}>} people @param {{kind: string, couples: number[][]}} occasion
- * @returns {{kind: "hall" | "square" | "house", spot: number[]}} spot [x, z]
- * @example occasionSite({cx: 10, cz: 20, lots: []}, [], {kind: "festival", couples: []}) // {kind: "square", spot: [10, 20]}
+ * @returns {{kind: "hall" | "square" | "house" | "grave", spot: number[], stage?: number[], facing?: number[]|null}} spot [x, z]
+ * @example occasionSite({cx: 10, cz: 20, lots: []}, [], {kind: "festival", couples: []}) // {kind: "square", spot: [10, 20], stage: [10.5, 20.5], facing: null}
+ * @example occasionSite({cx: 0, cz: 0, lots: [{kind: "venue:hall", x0: 0, z0: 0, x1: 12, z1: 10, face: "s"}]}, [], {kind: "festival", couples: []}).stage // [6.5, 12.5] (the door's cell outside is row 11, the stage one block on)
  */
 export function occasionSite(town, people, occasion) {
   if (occasion.kind === "funeral") return {kind: "grave", spot: occasion.grave}; // a funeral is at the grave, hall or not
+  const stageOf = lot => { const [x, z] = outsideDoor(lot), [fx, fz] = FACING[lot.face]; return {stage: [x + fx * STAGE_OUT, z + fz * STAGE_OUT], facing: FACING[lot.face]}; };
   const hall = lotsOf(town, "venue")[0];
-  if (hall) return {kind: "hall", spot: [(hall.x0 + hall.x1) / 2 + 0.5, (hall.z0 + hall.z1) / 2 + 0.5]};
+  if (hall) return {kind: "hall", spot: [(hall.x0 + hall.x1) / 2 + 0.5, (hall.z0 + hall.z1) / 2 + 0.5], ...stageOf(hall)};
   if (occasion.kind === "wedding") {
     const bride = people.find(p => p.id === occasion.couples[0][0]), lot = bride && homeOf(lotsOf(town, "house").filter(l => l.kind === "house"), bride, people)?.lot;
-    if (lot) return {kind: "house", spot: doorSpot(lot, bride.id, 0, 0)};
+    if (lot) return {kind: "house", spot: doorSpot(lot, bride.id, 0, 0), ...stageOf(lot)};
   }
-  return {kind: "square", spot: [town.cx, town.cz]};
+  return {kind: "square", spot: [town.cx, town.cz], stage: [town.cx + 0.5, town.cz + 0.5], facing: null};
 }
 
 /**
@@ -70,8 +80,8 @@ export function occasionSite(town, people, occasion) {
  * @param {{id: number, cx: number, cz: number, lots: object[]}} town @param {Array<{index: number, day: number, kind: string, town: number, actors?: number[], data?: object}>} events - in order
  * @param {number} clock - game days since the pre-sim ended @param {number} baseDay - the sim day the clock started at @param {Array<{id: number}>} people - the town's residents
  * @returns {{kind: "festival" | "wedding", id: number, couples: number[][], site: object, guests: Set<number>|null}|null}
- * @example occasionOn({id: 1, cx: 5, cz: 5, lots: []}, [{index: 3, day: 1201, kind: "festival", town: 1, actors: [], data: {phase: "show"}}], 1.4, 1200, []).kind // "festival"
- * @example occasionOn({id: 1, cx: 5, cz: 5, lots: []}, [{index: 3, day: 1201, kind: "festival", town: 1, actors: [], data: {phase: "show"}}], 2.4, 1200, []) // null
+ * @example occasionOn({id: 1, cx: 5, cz: 5, lots: []}, [{index: 3, day: 1201, kind: "festival", town: 1, actors: [], data: {phase: "show", used: 3}}], 1.4, 1200, []).shells // 12 (3 units of fireworks)
+ * @example occasionOn({id: 1, cx: 5, cz: 5, lots: []}, [{index: 3, day: 1201, kind: "festival", town: 1, actors: [], data: {phase: "show", used: 3}}], 2.4, 1200, []) // null
  */
 export function occasionOn(town, events, clock, baseDay, people) {
   const today = Math.floor(clock), couples = [], deaths = [];
@@ -90,6 +100,10 @@ export function occasionOn(town, events, clock, baseDay, people) {
   const occasion = {kind, id: festival ? festival.index : funeral ? death.index : events.findLast(e => e.kind === "married" && e.town === town.id && e.day - baseDay === today).index, couples: kind === "wedding" ? couples : []};
   if (funeral) occasion.grave = graveSpot(town, deathsOf(events, town.id).findIndex(d => d.index === death.index)).map(c => c + 0.5);
   occasion.site = occasionSite(town, people, occasion);
+  if (festival) { // the sim says how many units of fireworks the show used; each makes SHELLS_PER_UNIT shells
+    if (!Number.isFinite(festival.data?.used)) throw new Error(`occasions: the festival event ${festival.index} of town ${town.id} has no number of fireworks used (data.used), so the show has no size`);
+    occasion.shells = Math.round(festival.data.used * SHELLS_PER_UNIT);
+  }
   occasion.guests = festival ? null : funeral ? new Set(people.filter(p => hash01(p.id, occasion.id + FUNERAL_SALT) < FUNERAL_GUESTS).map(p => p.id)) : new Set(couples.flatMap(c => [...weddingGuests(people, c)]));
   return occasion;
 }
@@ -127,39 +141,9 @@ export function ringAround(grave, personId, occasionId) {
 }
 
 /**
- * Pure function. Where and what one resident does at an occasion: null when they do not go.
+ * Pure function. Where shell k of an occasion bursts: a spread round the middle of the crowd, high over it.
  *
- * @param {{evening: number[], market: number[]}} places - schedule.js placesOf (evening = a spot at the hall door, market = a spot of the square)
- * @param {{id: number}} person @param {{kind: string, site: {kind: string, spot: number[]}, guests: Set<number>|null}|null} occasion
- * @returns {{spot: number[], doing: string, kind: string}|null}
- * @example gatheringFor({evening: [1, 2], market: [3, 4]}, {id: 1}, {kind: "festival", site: {kind: "hall", spot: [0, 0]}, guests: null}) // {spot: [1, 2], doing: "is at the festival", kind: "festival"}
- * @example gatheringFor({evening: [1, 2], market: [3, 4]}, {id: 1}, null) // null
- */
-export function gatheringFor(places, person, occasion) {
-  if (!attends(person, occasion)) return null;
-  const spot = occasion.site.kind === "hall" ? places.evening : occasion.site.kind === "square" ? places.market : occasion.site.kind === "grave" ? ringAround(occasion.site.spot, person.id, occasion.id) : occasion.site.spot;
-  return {spot, doing: OCCASION_DOING[occasion.kind], kind: occasion.kind};
-}
-
-/**
- * Pure function. The fireworks shells due between two times of day (a shell goes up every SHELL_GAP from SHELL_FROM to SHELL_TO).
- *
- * @param {number} t0 @param {number} t1 - times of day, t1 later than t0 on the same day
- * @returns {number[]} shell numbers (0 for the first)
- * @example shellsDue(0.5, 0.529) // [0, 1]
- * @example shellsDue(0.3, 0.4) // []
- * @example shellsDue(0.7, 0.8) // []
- */
-export function shellsDue(t0, t1) {
-  const last = Math.floor((SHELL_TO - SHELL_FROM) / SHELL_GAP), out = [];
-  for (let k = Math.max(0, Math.floor((t0 - SHELL_FROM) / SHELL_GAP) + 1); k <= last; k++) if (SHELL_FROM + k * SHELL_GAP <= t1) out.push(k); else break;
-  return out;
-}
-
-/**
- * Pure function. Where shell k of an occasion bursts: a spread round the site, high over it.
- *
- * @param {number[]} site - [x, z] @param {number} id - occasion id @param {number} k - shell number
+ * @param {number[]} site - [x, z] the middle of the crowd @param {number} id - occasion id @param {number} k - shell number
  * @returns {{x: number, z: number, up: number}} up = blocks above the ground
  * @example shellAt([10, 10], 3, 0).up >= 10 // true
  */

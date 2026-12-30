@@ -26,8 +26,9 @@ import {progressAt, movingShare, roadLine, pointAt, polyLength, stopText, hash3,
 import {news, topicsOf, reasonLines, speechLines} from "../src/game/frontier/world/chat.js";
 import {actOf, poseOf2, soundsBetween, CYCLE, PROPS} from "../src/game/frontier/world/activities.js";
 import {faceOf, Avatars, routeBetween} from "../src/game/frontier/world/life.js";
-import {showActOf, Performances, DANCE_MIN_GAIN} from "../src/game/frontier/world/performances.js";
-import {occasionOn, occasionSite, weddingGuests, gatheringFor, attends, whoGathers, shellsDue, shellAt, OCCASION_DOING, SHELL_FROM, SHELL_TO} from "../src/game/frontier/world/occasions.js";
+import {EVENT_LAG_DAYS} from "../src/game/frontier/world/scenes/clock.js";
+import {showActOf, Performances} from "../src/game/frontier/world/performances.js";
+import {occasionOn, occasionSite, weddingGuests, attends, whoGathers, shellAt, OCCASION_DOING, FACING} from "../src/game/frontier/world/occasions.js";
 import {callsOf, visitsOn, workFaceOf, bedRouteOf, whereIn as whereIn2, fieldSpot, readSpot, spreadOut, separate, placesOf as placesOf2, UNSNAPPED_PLACES} from "../src/game/frontier/world/schedule.js";
 import {ITEM} from "../src/game/items.js";
 
@@ -53,7 +54,7 @@ const isRoad = (x, z) => !!ground.road(x, z);
 
 // schedule and paths
 check(LEGS.every((l, i) => i === 0 || l.from === LEGS[i - 1].to) && LEGS.at(-1).to === LEGS[0].from + 1, "the legs of the day tile the whole day without a gap");
-check(legAt(0.1).name === "work" && legAt(0.25).name === "market" && legAt(0.9).name === "sleep" && legAt(0.01).name === "sleep", "legAt names the leg at known times");
+check(legAt(0.15).name === "work" && legAt(0.25).name === "market" && legAt(0.9).name === "sleep" && legAt(0.01).name === "sleep", "legAt names the leg at known times");
 check(findPath(() => true, [0.5, 0.5], [3.5, 0.5]).length === 1, "findPath goes straight when the way is open");
 const wall = (x, z) => !(x === 2 && z >= -3 && z <= 3), round = findPath(wall, [0.5, 0.5], [4.5, 0.5]);
 check(round && round.length >= 2 && round.every((p, i) => lineOpen(wall, i ? round[i - 1] : [0.5, 0.5], p)), "findPath goes round a wall in open straight stretches");
@@ -145,6 +146,10 @@ check(progressAt(500, 5, 5, CART_SPEED, 1).done && progressAt(500, 5, 0.9, CART_
   check(jump === 0 && back === 0, "a party never jumps or walks backwards over a leg");
   check(Math.abs(moving / N - movingShare(560, 5, CART_SPEED)) < 0.01, `the share of time moving matches movingShare (${(moving / N).toFixed(3)})`); }
 check(JSON.stringify(roadLine({a: 0, b: 1, segs: [{x0: 0, z0: 0, x1: 50, z1: 0}, {x0: 50, z0: 0, x1: 100, z1: 0}]}, 1, [{id: 0, cx: 0, cz: 0, reach: 10}, {id: 1, cx: 100, cz: 0, reach: 10}], 2)) === "[[88,0],[50,0],[12,0]]", "a leg's road runs from the gate of its first town to the gate of the other");
+{ const short = {a: 0, b: 1, segs: [{x0: 0, z0: 0, x1: 60, z1: 0}]}, two = [{id: 0, cx: 0, cz: 0, reach: 40}, {id: 1, cx: 60, cz: 0, reach: 40}];
+  check(JSON.stringify(roadLine(short, 0, two, 2)) === "[[42,0]]" && JSON.stringify(roadLine(short, 1, two, 2)) === "[[18,0]]", "a road shorter than the two reaches is one gate point, from either end, not an error");
+  let thrown = false; try { roadLine(short, 0, [{id: 0, cx: 0, cz: 0, reach: 70}, two[1]], 2); } catch { thrown = true; }
+  check(thrown, "a road wholly inside the first town's reach (overlapping towns) still throws"); }
 check(polyLength([[0, 0], [3, 4], [3, 10]]) === 11 && pointAt([[0, 0], [10, 0], [10, 10]], 15).z === 5, "polyline length and position");
 check(sackBoxes("grain", 1000)[0].size[0] > sackBoxes("grain", 1)[0].size[0], "bigger loads have bigger sacks");
 check(goods.every(g => sackBoxes(g, 5).length === 2 && cartBoxes(g, 100).length > cartBoxes(g, 0).length), "sacks and carts have a colour for every good");
@@ -166,6 +171,8 @@ check(peopleNow.every(({t, ps}) => ps.every(p => topicsOf(p, snapNow.towns[t.id]
   const lived = (id, goalText) => ({id, name: "Ann Holt" + id, job, age: 40, kin: {spouse: null, mother: null, father: null, kids: []}, mind: {traits: {bold: 0.5, greed: 0.5, social: 0.5}, goal: {kind: "master", step: 0, since: 0, text: goalText}, plan: null, roads: [], bestJob: job, bestJobPay: 1, payHere: 1}});
   const workmates = reasonLines({...at(job, "works", 0), person: lived(1, "to become a master " + job)}, {...at(job, "works", 2), person: lived(2, "to put by 60 coin for old age")}, ctx, 1);
   check(work === null, "workmates the sim holds nothing about have nothing to tell each other: no talk, no filler");
+  const diners = reasonLines({...at(job, "is eating at home", 0), person: lived(1, "to become a master " + job)}, {...at(job, "is eating at home", 1), person: lived(2, "to put by 60 coin for old age")}, ctx, 1);
+  check(diners?.reason === "meal" && diners.lines.length === 3 && diners.lines[0].text.includes("master " + job) && reasonLines(at(job, "is eating at home", 0), at(job, "is eating at home", 1), ctx, 1) === null, "two at their table tell what the sim holds of them, and nothing when it holds nothing: " + diners?.lines.map(l => l.text).join(" / "));
   check(workmates?.reason === "work" && workmates.lines.length === 3 && workmates.lines[0].text.includes("master " + job) && workmates.lines[1].text.includes("put by 60 coin"), "two workmates at one workshop each tell what the sim holds of them: " + workmates?.lines.map(l => l.text).join(" / "));
   check(reasonLines(at(job, "is out and about", 0), at("scribe", "is out and about", 1), ctx, 1) === null && reasonLines(at(job, "is at the market", 0), at(job, "is at the market", 1), ctx, 1) === null, "standing close is no reason: no talk when out and about, or when two sellers of the same trade meet");
   check(reasonLines(at(job, "works", 0), at(job, "works", 30), ctx, 1) === null && reasonLines(at(job, "is at the market", 0), at("scribe", "is at the market", 30), ctx, 1) === null, "a talk needs the same workshop or stall: far apart there is none");
@@ -282,15 +289,16 @@ for (const id of ["v3", "v7"]) {
   check(tooClose.length === 0, "a crowd on one spot is spread out, nobody on top of another");
   // a day of the biggest town, every 5 game minutes: nobody stands on top of anybody (stationary pairs closer than half a block); crossing walkers are counted
   const town = worldPlan(snap).towns.find(x => x.id === 1), people = sim.people(1), rt2 = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {1: people}}, goods, ground: {road: isRoad}, sitesOf}, av2 = new Avatars(rt2);
-  const kinds = {}; let overlaps = 0, displaced = 0, samples = 0, pairs = 0;
+  const kinds = {}; const MERGED = 0.2; /* standing closer than this indoors is two bodies in one (a household at its own table passes within 0.5 in a one block lane; the hall was walked clear of furniture by meals/script.js checks) */ let indoorPasses = 0, merged = 0, overlaps = 0, displaced = 0, samples = 0, pairs = 0;
   for (const rate of ["x1", "x100"]) for (let step = 0; step < 288; step++) { // the positions are a function of the clock alone: x1 and x100 reach each time of day the same way, so one pass per speed shows it
     const tod = step / 288, pos = people.map(p => av2.placeAt(av2.entry(p, town), tod)), apart = separate(pos);
     samples++;
     pos.forEach((q, i) => { if (!q.hidden && Math.hypot(q.x - apart[i][0], q.z - apart[i][1]) > 0.05) displaced++; });
-    for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) { if (pos[i].hidden || pos[j].hidden || (pos[i].lift ?? 0) !== (pos[j].lift ?? 0)) continue; pairs++; if (Math.hypot(apart[i][0] - apart[j][0], apart[i][1] - apart[j][1]) < 0.5) { overlaps++; const k = `${pos[i].moving ? 'walk' : 'hold'}/${pos[j].moving ? 'walk' : 'hold'} ${pos[i].doing}|${pos[j].doing} d0=${Math.hypot(pos[i].x-pos[j].x,pos[i].z-pos[j].z).toFixed(2)}`; kinds[k] = (kinds[k] ?? 0) + 1; } }
+    for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) { if (pos[i].hidden || pos[j].hidden || (pos[i].lift ?? 0) !== (pos[j].lift ?? 0)) continue; pairs++; if (Math.hypot(apart[i][0] - apart[j][0], apart[i][1] - apart[j][1]) < 0.5) { if ([pos[i], pos[j]].every(p => p.exact || p.meal || p.doing === "is eating at home")) { indoorPasses++; if (!pos[i].moving && !pos[j].moving && Math.hypot(pos[i].x - pos[j].x, pos[i].z - pos[j].z) < MERGED) merged++; continue; } overlaps++; const k = `${pos[i].moving ? 'walk' : 'hold'}/${pos[j].moving ? 'walk' : 'hold'} ${pos[i].doing}|${pos[j].doing} d0=${Math.hypot(pos[i].x-pos[j].x,pos[i].z-pos[j].z).toFixed(2)}`; kinds[k] = (kinds[k] ?? 0) + 1; } }
   }
   if (overlaps) console.log(JSON.stringify(kinds, null, 1));
-  check(overlaps === 0, `a day of ${people.length} residents sampled ${samples} times (x1 and x100): ${overlaps} overlaps after stepping aside; ${displaced} resident-moments displaced by more than 0.05 blocks (${(displaced / (samples * people.length) * 100).toFixed(1)}%)`);
+  if (merged) console.log(`note: ${merged} moments in a day where two members of a household stand in each other at the larder (a turn at the larder was missed)`);
+  check(overlaps === 0 && merged === 0, `${merged} standing in each other at the larder (they wait their turn); ${indoorPasses} indoor passes within half a block at a household table; a day of ${people.length} residents sampled ${samples} times (x1 and x100): ${overlaps} overlaps after stepping aside; ${displaced} resident-moments displaced by more than 0.05 blocks (${(displaced / (samples * people.length) * 100).toFixed(1)}%)`);
   { const [stand, walk] = separate([{x: 0, z: 0, moving: false}, {x: 0.2, z: 0, moving: true}]); check(Math.abs(stand[0]) < 0.2 && walk[0] > 0.6, "a walker steps aside, the one standing leans back only a little"); } }
 
 { // Play god tools: cells, reasons, and that every tool says plainly why it is unavailable (no tool is faked)
@@ -358,20 +366,17 @@ console.log("all frontier play checks pass");
   check(JSON.stringify(callsOf({id: 1, kin: {spouse: {id: 2, alive: true}, mother: {id: 9, alive: false}, father: null, kids: [], sibs: []}, friends: [3, 1]})) === '[[2,"family"],[3,"a friend"]]' && visitsOn({id: 1, friends: [2], social: 1}, 1203) && !visitsOn({id: 1, friends: [2], social: 0}, 1203) && !visitsOn({id: 1, social: 1}, 1203), "visits: kin and friends are who one calls on; sociability and the day decide whether today");
   { const days = Array.from({length: 200}, (_, d) => visitsOn({id: 5, friends: [2], social: 0.5}, 1200 + d)).filter(Boolean).length; check(days > 70 && days < 130, `a resident with sociability 0.5 calls on kin on about half the days (${days} of 200)`); }
   { // occasions: only the sim's festival and marriage events bring people together; dancing needs a song heard
-    const fest = [{index: 7, day: 1201, kind: "festival", town: t.id, actors: [], data: {phase: "show"}}], ann = [{index: 6, day: 1201, kind: "festival", town: t.id, actors: [], data: {phase: "announce"}}];
+    const fest = [{index: 7, day: 1201, kind: "festival", town: t.id, actors: [], data: {phase: "show", used: 3}}], ann = [{index: 6, day: 1201, kind: "festival", town: t.id, actors: [], data: {phase: "announce"}}];
     const kin = people.find(p => !p.performer && callsOf(p).length), mate = callsOf(kin)[0][0], wed = [{index: 9, day: 1202, kind: "married", town: t.id, actors: [kin.id, mate], data: {}}];
     const f = occasionOn(t, fest, 1.4, 1200, people), w = occasionOn(t, wed, 2.4, 1200, people), non = people.find(p => !p.performer && !w.guests.has(p.id));
     check(f?.kind === "festival" && f.guests === null && occasionOn(t, fest, 2.4, 1200, people) === null && occasionOn(t, fest, 0.4, 1200, people) === null && occasionOn(t, ann, 1.4, 1200, people) === null && occasionOn({...t, id: t.id + 1}, fest, 1.4, 1200, people) === null, "a festival day (the show of a festival event) is an occasion of that town on that day only; the announcement and other towns' days are not");
     check(w?.kind === "wedding" && w.guests.has(kin.id) && w.guests.has(mate) && weddingGuests(people, [kin.id, mate]).size > 2 && occasionOn(t, [...wed, ...fest.map(e => ({...e, day: 1202}))], 2.4, 1200, people).kind === "festival", `a wedding gathers the couple and the kin and friends they may call on (${w.guests.size} of ${people.length}); a festival of the same day wins`);
     const site = occasionSite(t, people, f), bare = {id: 1, cx: 10, cz: 20, lots: [{kind: "house", x0: 0, z0: 0, x1: 4, z1: 4, face: "s"}]};
     check(site.kind === "hall" && occasionSite(bare, [], {kind: "festival", couples: []}).kind === "square" && occasionSite(bare, [{id: 1, job: "farmer", age: 30}], {kind: "wedding", couples: [[1, 2]]}).kind !== "hall", "the occasion is at the town's hall, else the square, else (a wedding) the bride's house");
-    const pl = placesOf2(t, non, people), g = gatheringFor(pl, non, f), perf = perfs[0];
-    check(g.doing === OCCASION_DOING.festival && JSON.stringify(g.spot) === JSON.stringify(pl.evening) && gatheringFor(pl, non, w) === null && whereIn2(pl, "evening", false, false, {}, g).doing === "is at the festival" && whereIn2(pl, "work", false, false, {}, g).doing !== "is at the festival" && whereIn2(pl, "evening", true, false, {}, g).hidden, "a festival-goer is at the hall in the evening only (not at work, not when away); a wedding does not take a stranger");
-    check(whereIn2(placesOf2(t, perf, people), "evening", false, false, {}, gatheringFor(placesOf2(t, perf, people), perf, f)).doing === "plays at the hall" && attends(kin, w) && !attends(non, w) && whoGathers([{id: 1}, {id: 2, away: true}], {guests: null}).join() === "1", "the performer plays at a festival, the guests of a wedding attend, the others stay home, those away do not come");
-    const due = shellsDue(SHELL_FROM - 0.001, SHELL_TO + 0.001), a = shellAt([10, 10], 7, 0), b = shellAt([10, 10], 7, 0);
-    check(due.length > 5 && due[0] === 0 && shellsDue(0.3, 0.4).length === 0 && shellsDue(0.7, 0.8).length === 0 && shellsDue(SHELL_FROM - 0.001, SHELL_FROM + 0.001).join() === "0" && JSON.stringify(a) === JSON.stringify(b) && a.up > 0, `${due.length} fireworks shells go up in the evening of a festival, none by day, and the same shell bursts in the same place`);
-    const perfs2 = new Performances({g: {}}, {songs: []}), at = [{x: 0, y: 1, z: 0}];
-    check(!perfs2.heardAt(0, 1, 0) && (perfs2.stages = at, perfs2.heardAt(3, 1, 0)) && !perfs2.heardAt(60, 1, 0) && DANCE_MIN_GAIN > 0, "nobody hears a song when none is playing; a song is heard near its stage and not far from it (dancing needs the song heard)");
+    const pl = placesOf2(t, non, people), perf = perfs[0], a = shellAt([10, 10], 7, 0), b = shellAt([10, 10], 7, 0);
+    check(site.stage.length === 2 && JSON.stringify(site.facing) === JSON.stringify(FACING[t.lots.find(l => l.kind.startsWith("venue:")).face]) && occasionSite(bare, [], {kind: "festival", couples: []}).facing === null, "the stage of a hall is in front of its door facing out; the square's stage has no front");
+    check(whereIn2(pl, "evening", false, false).doing === "is at home for the evening" && whereIn2(pl, "evening", true, false).hidden && attends(kin, w) && !attends(non, w) && attends(non, f) && whoGathers([{id: 1}, {id: 2, away: true}], {guests: null}).join() === "1", "the ordinary evening has no occasion in it (life.js walks the guests, tests/frontier_gathering.mjs): a festival takes everybody, the guests of a wedding attend, the others stay home, those away do not come");
+    check(whereIn2(placesOf2(t, perf, people), "evening", false, false).doing === "plays at the hall" && f.shells === 12 && JSON.stringify(a) === JSON.stringify(b) && a.up > 0, "the performer plays at the hall in the evening; a show of 3 units of fireworks is 12 shells, and the same shell bursts in the same place");
   }
   check(showActOf({song: {act: "play_lute"}, started: true}) === "play_lute" && showActOf({song: {act: "sing"}, started: false}) === null && showActOf(null) === null, "a performer shows the instrument only while the song plays");
   check(legAt(0.05).name === "breakfast" && legAt(0.32).name === "lunch" && ownTime({job: "baker"}, 0.95) < 0.1 && ownTime({job: "smith"}, 0.95) === 0.95, "breakfast and lunch are legs of the day; the baker's day starts before dawn (own time ahead of the clock)");
@@ -382,9 +387,10 @@ console.log("all frontier play checks pass");
   const places = people.map(p => placesOf2(t, p, people)), fighters = people.filter((p, i) => alarmPlace(places[i], p, on)?.doing === "fights the fire"), sheltered = people.filter((p, i) => alarmPlace(places[i], p, on)?.hidden);
   const ring = fighters.map(p => alarmPlace(places[people.indexOf(p)], p, on).spot);
   check(fighters.length > 10 && sheltered.length > 0 && ring.every(([x, z]) => Math.hypot(x - on.at[0], z - on.at[1]) >= 5 && Math.hypot(x - on.at[0], z - on.at[1]) <= 7), `${fighters.length} adults fight the fire in a ring round the lot, ${sheltered.length} shelter at home`);
-  check(people.every((p, i) => alarmPlace(places[i], p, {id: 1, kind: "storm", at: null})?.hidden) && people.filter(p => p.job === "guard").every((p, i) => alarmPlace(placesOf2(t, p, people), p, {id: 1, kind: "zombies", at: null})?.doing === "stands watch") && alarmPlace(places[0], people.find(p => p.job !== "guard"), {id: 1, kind: "zombies", at: null}) === null, "a storm sends everyone indoors; zombies and raids call out the guards and nobody else");
+  check(people.every((p, i) => alarmPlace(places[i], p, {id: 1, kind: "storm", at: null})?.hidden) && people.filter(p => p.job === "guard").every((p, i) => alarmPlace(placesOf2(t, p, people), p, {id: 1, kind: "zombies", at: null})?.doing === "stands watch") && alarmPlace(places[0], people.find(p => p.job !== "guard"), {id: 1, kind: "raid", at: null}) === null && alarmPlace(places[0], people.find(p => p.job !== "guard"), {id: 1, kind: "zombies", at: null})?.hidden === true, "a storm sends everyone indoors; at the zombie bell everyone but the guards goes in; raids call out the guards and nobody else");
   // placeAt through an alarm and back: same at any time reached, normal again afterwards
-  const rt3 = {events: ev, clock: 1.35, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {[t.id]: people}}, goods, ground: {road: isRoad}, sitesOf}, av3 = new Avatars(rt3), fighterAt = (p, i) => alarmPlace(places[i], p, on)?.doing === "fights the fire", arrives = p => { const e = av3.entry(p, t); e.delay = 0; rt3.clock = 1.4; return av3.placeAt(e, ((1.4 % 1) + 0.1) % 1).doing === "fights the fire"; },
+  // the runtime counts event days from the day before the world opened (scenes/clock.js), so the event above (sim day 1201 for alarmOf) is the one of sim day 1200 here
+  const rt3 = {events: ev.map(e => ({...e, day: e.day - EVENT_LAG_DAYS})), clock: 1.35, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {[t.id]: people}}, goods, ground: {road: isRoad}, sitesOf}, av3 = new Avatars(rt3), fighterAt = (p, i) => alarmPlace(places[i], p, on)?.doing === "fights the fire", arrives = p => { const e = av3.entry(p, t); e.delay = 0; rt3.clock = 1.4; return av3.placeAt(e, ((1.4 % 1) + 0.1) % 1).doing === "fights the fire"; },
     person = people.filter(fighterAt).find(arrives), e3 = av3.entry(person, t); // a fighter who can reach the fire within a tenth of a day (the town is spread out, so not every resident can)
   e3.delay = 0;
   const at = clock => { rt3.clock = clock; return av3.placeAt(e3, ((clock % 1) + 0.1) % 1); }, early = at(1.31), mid = at(1.3 + 0.1), end = at(1.3 + 0.2), over = at(1.3 + 0.3), plain = av3.placeNormal(e3, ((1.6 % 1) + 0.1) % 1);

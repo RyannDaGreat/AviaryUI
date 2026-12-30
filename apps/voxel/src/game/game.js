@@ -543,6 +543,7 @@ export class Game {
     this.inventory = new Inventory();
     if (spec.inventory) this.inventory.fromJSON(spec.inventory);
     else for (const [key, n] of spec.give ?? []) this.inventory.add(ITEM[key], n);
+    if (spec.select !== undefined) this.inventory.selected = spec.select; // the hotbar slot the hand starts on (a demo may start with an empty hand)
     for (const key of spec.wear ?? []) this.inventory.armor[items[ITEM[key]].slot] = newStack(ITEM[key], 1);
     const p = spec.player ?? {};
     const spawn = p.spawn ?? this.findSpawn();
@@ -1157,6 +1158,7 @@ export class Game {
     for (const l of this.light.lights(eye)) out.push(l);
     for (const l of this.magic.lights(eye)) out.push(l); // the motes of the Light spell
     for (const l of this.finds.people.lights(eye)) out.push(l); // road lamps the lamplighter lit (finds/people.js)
+    for (const l of this.ages.lights(eye)) out.push(l); // the Frontier: torches of the guards and their racks (frontier/world/scenes)
     for (const l of this.mobs.lights(eye, MAX_DYNAMIC_LIGHTS)) out.push(l);
     for (const l of this.weather.lights(eye)) out.push(l);
     for (const l of this.fx.lights()) out.push(l); // fireflies: only the slots left over

@@ -1,7 +1,13 @@
 // Citizens on the sidewalks of a Lantern City (vehicles/citizens.js; owner msg 144: "people on it ... we can have less people"; review289 idea 20).
 // Checked on the plain lane network with real cars: walkers stay on cells the city really draws as sidewalk or road, cross only when no car is coming, never
 // share space with a car, cars stop for a walker on the road, turn corners and window-shop, are always somewhere that gets them on, allocate nothing per step.
-// Usage: node --expose-gc apps/voxel/tests/citizens.mjs   (exit code 1 when a check fails)
+// Usage: node apps/voxel/tests/citizens.mjs   (exit code 1 when a check fails; the file starts itself again with --expose-gc, which the heap check needs: without it the
+// 120000-step heap reading is a garbage-collector accident of 2 to 5 MB)
+import {spawnSync} from "node:child_process";
+if (!globalThis.gc) {
+  const again = spawnSync(process.execPath, ["--expose-gc", ...process.argv.slice(1)], {stdio: "inherit"});
+  process.exit(again.status ?? 1);
+}
 import {PITCH, RADIUS_BLOCKS, streetCell} from "../src/game/structures/city.js";
 import {buildNetwork, newCar, stepCar, spawnSpeed, releaseBox, EXIT_MARGIN, CRUISE, CAR_HALF_LEN, CAR_HALF_WID} from "../src/game/vehicles/lanes.js";
 import {makeAppearance} from "../src/game/people/index.js";

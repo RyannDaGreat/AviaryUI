@@ -42,10 +42,10 @@ export class FileSong {
   /** Query. Whether the song played to its end (never true while it loops). */
   finished() { return this.started && this.el.ended && !this.el.loop; }
 
-  /** Command. Starts playing from the start. A refused play (the page has not been touched yet) is an error the engine rethrows. */
-  play() {
+  /** Command. Starts playing `from` seconds into the file (0: the start). A refused play (the page has not been touched yet) is an error the engine rethrows. @param {number} [from] */
+  play(from = 0) {
     this.started = true;
-    this.el.currentTime = 0;
+    this.el.currentTime = from;
     this.resume();
   }
 

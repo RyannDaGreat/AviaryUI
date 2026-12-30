@@ -7,7 +7,7 @@
 // keeps to what they do (stay, wait).
 import {aJob, JOBS, GOODS, J, Q} from "./data.js";
 import {ageOf} from "./world.js";
-import {log, nameOf, edgesOf, otherEnd, marketOf, peopleOf} from "./sim.js";
+import {log, nameOf, edgesOf, otherEnd, marketOf, peopleOf, larderOf} from "./sim.js";
 import {roadDanger, talkTo} from "./mind.js";
 import {projectText} from "./projects.js";
 import {split} from "./beliefs.js";
@@ -115,6 +115,7 @@ export function sheetOf(w, n) {
     coin: n.coin, hunger: +n.hunger.toFixed(2), fear: +n.fear.toFixed(2), health: +n.health.toFixed(2), tools: n.tool, traits: n.tr, naive: n.naive,
     need: n.need, projects: n.projects.map(p => ({kind: p.kind, subject: p.subject, text: projectText(p, w), since: p.since})), plan: n.plan, spouse: n.spouse, kids: n.kids.slice(), home: n.home, bed: n.bed, head: n.head,
     beliefs: {pay, unknown, towns, roads}, ties,
+    ...(n.hold ? {household: larderOf(w, n)} : {}), // v8 goods.js: members, store, coin and the larder (what the household holds)
     activity: n.activity ? n.activity.view() : null, // v8 step A: what they did this block and why, with numbers
     policy: slot ? slot.policy ?? null : null, lastTalk: slot ? slot.lastTalk ?? null : null, // item 6: the policy's own reason and numbers for this decision (the same object the decision event logs), and what the last talk said
     townFacts: t ? {prices: Object.fromEntries(GOODS.map((g, i) => [g, m.price[i]])), stock: Object.fromEntries(GOODS.map((g, i) => [g, +(t.stock[i] / Q).toFixed(1)])),

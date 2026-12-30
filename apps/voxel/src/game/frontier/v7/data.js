@@ -187,6 +187,8 @@ export const FAMINE_STORM_U = 1, FORCED_STORM_U = 0.5;
 export const FIRE_P = 0.01;
 /** Zombie nights per year by biome (each may hurt one person; every wall ring halves it). */
 export const ZOMBIE_RATE = {plains: 0.2, forest: 0.4, hills: 0.5, coast: 0.2, desert: 0.6, snow: 0.6};
+/** A zombie night: the health the struck resident loses (a person has 1), and the most zombies that come (1 to ZOMBIE_PACK, drawn per night). ZOMBIE_PACK invented, not approved by owner. */
+export const ZOMBIE_HURT = 0.4, ZOMBIE_PACK = 3;
 
 // ---- culture
 export const MUSIC_TRAIT_P = 0.12, PRACTICE_GAIN = 0.25, HIRE_SKILL = 30, MILESTONES = [30, 50, 70];

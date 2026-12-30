@@ -18,7 +18,8 @@ import {classOf} from "./ages.js";
 /** Age drawn for a traveller whose age the sim did not give (a grown-up). */
 const ADULT_AGE = 30;
 import {findPath, nearestOpen} from "./pathfind.js";
-import {FOOT_SPEED, CART_SPEED, progressAt, pointAt, polyLength, roadLine, stopText, hash3, clockOf, CAMP} from "./travel.js";
+import {FOOT_SPEED, CART_SPEED, DAY_SECONDS, progressAt, pointAt, polyLength, roadLine, stopText, hash3, clockOf, CAMP} from "./travel.js";
+import {heldDistance} from "./scenes/raid.js";
 
 /** Draw distance of a party in blocks: the game's view distance in columns times a column's width; parties hide a tenth further out (no flicker at the edge). */
 const COLUMN = 16, HIDE_FACTOR = 1.1;
@@ -39,6 +40,8 @@ const UNLOAD_SECONDS = 25;
 /** The camp fire: the box colours and the flicker (scale change per second). */
 const FIRE_BOXES = [{size: [0.5, 0.1, 0.5], at: [0, 0.05, 0], hex: "#4a3a2a"}, {size: [0.28, 0.4, 0.28], at: [0, 0.3, 0], hex: "#f08a2a"}, {size: [0.16, 0.3, 0.16], at: [0, 0.5, 0], hex: "#f8d84a"}];
 const FLICKER_HZ = 7, FLICKER_DEPTH = 0.12;
+/** The acts (scenes/acts.js SCENE_POSES) of a party held up by bandits: hands up, and an escort on guard. */
+const HELD_ACT = "alarmed", ESCORT_ACT = "guard";
 
 /**
  * Pure function. The boxes of a back sack for `qty` units of a good (a box in the good's colour with a darker lid).
@@ -85,9 +88,12 @@ export function cartBoxes(good, qty) {
  * @example doingText({moving: true, night: false, stop: null, arrived: null}, "Dunfell", 1, false) // "is walking to Dunfell"
  * @example doingText({moving: false, night: true, stop: null, arrived: null}, "Dunfell", 1, false) // "sits by the camp fire"
  * @example doingText({moving: false, night: false, stop: null, arrived: 3}, "Dunfell", 1, false) // "unloads at the store of Dunfell"
+ * @example doingText({moving: false, night: false, stop: null, arrived: 3, robbed: true}, "Dunfell", 1, false) // "tells Dunfell that bandits robbed them on the road"
+ * @example doingText({moving: false, held: true, arrived: null}, "Dunfell", 1, false) // "is held up by bandits"
  */
 export function doingText(p, to, key, cart) {
-  if (p.arrived !== null) return "unloads at the store of " + to;
+  if (p.held) return "is held up by bandits";
+  if (p.arrived !== null) return p.robbed ? "tells " + to + " that bandits robbed them on the road" : "unloads at the store of " + to;
   if (p.moving) return "is walking to " + to;
   return p.night ? CAMP : stopText(p.stop, key, cart);
 }
@@ -102,7 +108,7 @@ export const gearLight = tod => GEAR_NIGHT + (GEAR_DAY - GEAR_NIGHT) * Math.max(
 
 export class Wayfarers {
   /** @param {object} rt - the FrontierRuntime (g, plan, ground, state, clock, avatars) */
-  constructor(rt) { this.rt = rt; this.g = rt.g; this.trips = new Map(); this.day0 = null; this.lastEvent = -1; this.paths = new Map(); this.pathVersion = -1; this.reported = new Set(); this.done = new Set(); }
+  constructor(rt) { this.rt = rt; this.g = rt.g; this.trips = new Map(); this.day0 = null; this.lastEvent = -1; this.paths = new Map(); this.pathVersion = -1; this.reported = new Set(); this.done = new Set(); this.raids = new Map(); }
 
   /**
    * Command. Takes a new state: registers every journey the snapshot lists that the world does not know yet (those already under way too, at their place by the clock), and the households that moved.
@@ -116,6 +122,7 @@ export class Wayfarers {
       if (e.index <= this.lastEvent) continue;
       this.lastEvent = Math.max(this.lastEvent, e.index);
       if (e.kind === "moved") this.registerMove(e, s);
+      if (e.kind === "raid" && e.data?.caravan !== undefined) this.raids.set("c" + e.data.caravan, e); // travellers.js names a trade journey "c" + the caravan id; // the raid on a caravan: scenes/raids.js acts it where the party passes the camp
     }
   }
 
@@ -204,9 +211,28 @@ export class Wayfarers {
   where(trip, clock) {
     const now = this.legAt(trip, clock), path = now && this.pathOf(trip, now.i);
     if (!path) return null;
-    const days = now.leg.end - now.leg.start, prog = progressAt(path.len, days, now.t, trip.cart ? CART_SPEED : FOOT_SPEED, trip.key);
-    const behind = hash3(trip.key, 11, 0) * ALONG_JITTER * (prog.arrived === null && prog.s < path.len ? 1 : 0), lane = (hash3(trip.key, 12, 0) - 0.5) * 2 * LANE_JITTER;
-    return {...pointAt(path.pts, Math.max(0, prog.s - behind)), lane, prog, leg: now.leg, path, days, cart: trip.cart};
+    const days = now.leg.end - now.leg.start, walked = progressAt(path.len, days, now.t, trip.cart ? CART_SPEED : FOOT_SPEED, trip.key), prog = this.heldBy(trip, walked, clock);
+    return {...this.spotAt(trip, path, prog.s, prog.arrived), prog, leg: now.leg, path, days, cart: trip.cart};
+  }
+
+  /** Query. The leader's spot at a distance along a leg's path: the point (and unit heading) of the path, a little behind the sim's place while the party is on the road, and the lane they keep. @param {object} trip @param {object} path @param {number} s @param {number|null} arrived */
+  spotAt(trip, path, s, arrived) {
+    const behind = hash3(trip.key, 11, 0) * ALONG_JITTER * (arrived === null && s < path.len ? 1 : 0), lane = (hash3(trip.key, 12, 0) - 0.5) * 2 * LANE_JITTER;
+    return {...pointAt(path.pts, Math.max(0, s - behind)), lane};
+  }
+
+  /**
+   * Query. A robbed party's progress at a clock: the walk as the sim has it, except that the party is held at the ambush point while the bandits take their crates (scenes/raids.js holdOf) and walks on after
+   * at its own pace until it meets the sim's walk again. Any other party's walk is returned as it is.
+   * @param {object} trip @param {object} walked - progressAt result @param {number} clock
+   * @returns {object} progressAt's fields (s, moving, stop, night, done, arrived) and `held`
+   */
+  heldBy(trip, walked, clock) {
+    const h = this.rt.raids.holdOf(trip);
+    if (!h) return walked;
+    const d = heldDistance({s: h.s, tc: h.tc, hold: h.holdDays, speed: (trip.cart ? CART_SPEED : FOOT_SPEED) * DAY_SECONDS}, walked.s, clock);
+    if (d.held) return {...walked, s: d.s, moving: false, stop: null, night: false, arrived: null, held: true};
+    return d.catching ? {...walked, s: d.s, moving: true, stop: null, night: false, arrived: null, done: false} : walked;
   }
 
   /** Command. One game step: puts every party where the clock says, and shows the ones within draw distance. @param {number} dt real seconds */
@@ -220,7 +246,7 @@ export class Wayfarers {
       if (trip.mobs.length && d > show * HIDE_FACTOR) this.drop(trip);
       else if (!trip.mobs.length && d < show) this.show(trip, at);
       if (!trip.mobs.length) continue;
-      const to = rt.plan.towns.find(t => t.id === at.leg.to)?.name ?? "town", doing = doingText(at.prog, to, trip.key, trip.cart);
+      const to = rt.plan.towns.find(t => t.id === at.leg.to)?.name ?? "town", doing = doingText({...at.prog, robbed: trip.robbed}, to, trip.key, trip.cart);
       trip.now = {leg: at.leg, prog: at.prog, doing, to, arrives: clockOf(at.leg.end, this.day0) - clock};
       trip.mobs.forEach((m, i) => this.place(m, trip, at.path, at.prog, at, i, doing, step, light));
     }
@@ -237,6 +263,25 @@ export class Wayfarers {
     if (m.cargo) m.cargo.visible = prog.arrived === null || prog.arrived < UNLOAD_SECONDS / 2;
     if (m.fire) { m.fire.visible = prog.night; m.fire.scale.y = 1 + FLICKER_DEPTH * Math.sin(performance.now() / 1000 * FLICKER_HZ * 2 * Math.PI); }
     this.g.mobs.animate(m, step);
+    if (i === 0) this.showLoad(m, trip);
+    this.poseHeld(m, trip, i, prog);
+  }
+
+  /** Command. Shows the load of a robbed party's leader without the crates the bandits have taken by now (nothing changes for a party that was not robbed). @param {object} m - the leader's creature @param {object} trip */
+  showLoad(m, trip) {
+    const left = this.rt.raids.cratesLeft(trip, this.rt.clock);
+    if (left === null || left === m.cratesLeft || !m.cargo) return;
+    m.cratesLeft = left;
+    const qty = left * UNITS_PER_CRATE, parent = m.cargo.parent, boxes = trip.cart ? cartBoxes(trip.good, qty).filter(b => b.cargo) : left ? sackBoxes(trip.good, qty) : [];
+    parent.remove(m.cargo); m.cargo = boxGroup(boxes, m.model.gear); parent.add(m.cargo);
+  }
+
+  /** Command. A party held up by bandits stands with its hands up (an escort stands guard with the spear, but is not shown fighting: the sim does not record a fight); when it is let go the pose is taken off. @param {object} m @param {object} trip @param {number} i @param {object} prog */
+  poseHeld(m, trip, i, prog) {
+    const acts = this.rt.avatars.acts;
+    if (!prog.held) { if (m.posedAct === HELD_ACT || m.posedAct === ESCORT_ACT) acts.unpose(m); return; }
+    const seconds = (this.rt.clock - this.rt.raids.holdOf(trip).tc) * this.g.ages.daySeconds;
+    acts.pose(m, trip.people[i].role === "escort" ? ESCORT_ACT : HELD_ACT, seconds);
   }
 
   /**

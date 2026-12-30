@@ -27,6 +27,8 @@ export const FIGURE_SKIN = "figure";
  */
 export const skinned = (kind, parts, look) => parts.map(p => ({...p, skin: p.skin ?? kind, skinLook: p.skinLook ?? look}));
 import {acquireLook, releaseLook} from "../people/designer.js";
+import {addJointMeshes, settleJoints} from "../people/joints.js";
+import {rigOfParts} from "../people/limbs.js";
 
 /** Parts of a gnome. Same proportions as the village gnome; the hat, tunic and beard colours vary. y = 0 is the feet, the front is -z. */
 export function gnomeParts({tunic = "#3a6fc4", hat = "#d84a3a", beard = "#f2f2ee", robe = false} = {}) {
@@ -181,8 +183,10 @@ export function buildFigure(list, {shaded = false} = {}) {
     node.add(mesh);
     parts[p.parent].add(node);
     parts[p.name] = node;
+    addJointMeshes(parts, p, node, mesh, lit, (g, m) => new THREE.Mesh(g, m)); // a straight limb or a head with its hat is one mesh (people/joints.js)
   }
-  return {group, parts, lit, bright};
+  settleJoints(parts);
+  return {group, parts, lit, bright, rig: rigOfParts(list)};
 }
 
 /**

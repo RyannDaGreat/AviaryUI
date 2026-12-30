@@ -7,7 +7,7 @@ import {pathToFileURL} from "node:url";
 import {isAbsolute, resolve} from "node:path";
 import {performance} from "node:perf_hooks";
 import {
-  populationStats, deathStats, priceStats, wealthStats, moneyDrift, specialization, goodsTrades, monopoly, trade, eventStats, nonStationarity,
+  populationStats, deathStats, priceStats, wealthStats, wealthSplit, moneyDrift, specialization, goodsTrades, monopoly, trade, eventStats, nonStationarity,
   seedDivergence, median, mean, percentile,
 } from "./metrics.js";
 
@@ -107,7 +107,7 @@ export function summarizeSeed(series, events) {
     townsWithTrade: m.goodsTrades?.townsWithTrade ?? null, tradeVariety: m.goodsTrades?.variety ?? null, goodsJs: m.goodsTrades?.goodsJs ?? null,
     maxMonopolyShare: m.monopoly?.maxShare ?? null, isolatedTowns: m.trade.isolatedTowns?.length ?? null, roadProgressEnd: m.trade.progressEnd,
     notablePer5Years: m.events.notablePerTownPer5Years, fano: m.events.fanoMedian, jobSwitchesPerPersonYear: m.events.jobSwitchesPerPersonYear,
-    nonStationarity: m.nonStationarity.mean,
+    nonStationarity: m.nonStationarity.mean, ...wealthSplit(series[series.length - 1]),
   };
   return {metrics, scalars};
 }

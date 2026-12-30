@@ -115,12 +115,13 @@ export function movingShare(len, days, speed) {
 /**
  * Pure function. The part of a polyline outside a circle, from where it leaves the circle (the first point is on the circle). The polyline starts inside.
  * @param {number[][]} pts - [[x, z], ...] @param {{cx: number, cz: number}} centre @param {number} radius
- * @returns {number[][]}
+ * @returns {number[][]|null} null when no point of the polyline is outside the circle
  * @example leaveCircle([[0, 0], [50, 0], [100, 0]], {cx: 0, cz: 0}, 12) // [[12, 0], [50, 0], [100, 0]]
+ * @example leaveCircle([[0, 0], [5, 0]], {cx: 0, cz: 0}, 12) // null
  */
 export function leaveCircle(pts, centre, radius) {
   const d = p => Math.hypot(p[0] - centre.cx, p[1] - centre.cz), i = pts.findIndex(p => d(p) >= radius);
-  if (i < 0) throw new Error("frontier travel: a road lies wholly inside a town's reach");
+  if (i < 0) return null;
   if (i === 0) return pts;
   const [p, q] = [pts[i - 1], pts[i]], dp = d(p), dq = d(q), f = (radius - dp) / (dq - dp);
   return [[p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f], ...pts.slice(i)];
@@ -130,18 +131,26 @@ export function leaveCircle(pts, centre, radius) {
  * Pure function. The road of a leg as a polyline from town `from` to the other end, outside both towns' reach (the lanes inside are the
  * towns' own): the plan road's segments in order, reversed when the leg runs from the road's b end to its a end.
  *
+ * A road can be shorter than the two reaches (a town grows with its people, the road's length is fixed by the sim's distance), so that the
+ * stretch outside the first town's reach lies wholly inside the second's: the plan has no road cells there (paint.js skips cells inside a reach)
+ * and the party goes from the lanes of one town straight into the lanes of the other. The line is then the single point where the party leaves
+ * the first town's reach. A road wholly inside the first town's reach is not that case (the other town's centre would lie inside it: the towns overlap) and throws.
+ *
  * @param {{a: number, b: number, segs: Array<{x0: number, z0: number, x1: number, z1: number}>}} road - layout.js roadPlan entry
  * @param {number} from - town id the leg starts at @param {Array<{id: number, cx: number, cz: number, reach: number}>} towns
  * @param {number} stop - blocks past a town's reach where the road's cells start (paint.js ROAD_STOP)
- * @returns {number[][]} [[x, z], ...] from the gate of `from` to the gate of the other end
+ * @returns {number[][]} [[x, z], ...] from the gate of `from` to the gate of the other end (one point when the reaches meet on the road)
  * @example roadLine({a: 0, b: 1, segs: [{x0: 0, z0: 0, x1: 50, z1: 0}, {x0: 50, z0: 0, x1: 100, z1: 0}]}, 1, [{id: 0, cx: 0, cz: 0, reach: 10}, {id: 1, cx: 100, cz: 0, reach: 10}], 2) // [[88, 0], [50, 0], [12, 0]]
+ * @example roadLine({a: 0, b: 1, segs: [{x0: 0, z0: 0, x1: 60, z1: 0}]}, 0, [{id: 0, cx: 0, cz: 0, reach: 40}, {id: 1, cx: 60, cz: 0, reach: 40}], 2) // [[42, 0]]
  */
 export function roadLine(road, from, towns, stop) {
   const pts = [[road.segs[0].x0, road.segs[0].z0], ...road.segs.map(s => [s.x1, s.z1])];
   if (road.a !== from) pts.reverse();
   const A = towns.find(t => t.id === from), B = towns.find(t => t.id === (road.a === from ? road.b : road.a));
   const head = leaveCircle(pts, A, A.reach + stop);
-  return leaveCircle(head.reverse(), B, B.reach + stop).reverse();
+  if (!head) throw new Error("frontier travel: a road lies wholly inside a town's reach");
+  const tail = leaveCircle([...head].reverse(), B, B.reach + stop);
+  return tail ? tail.reverse() : [head[0]];
 }
 
 /**

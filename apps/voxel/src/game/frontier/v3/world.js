@@ -50,10 +50,11 @@ export function createWorld(seedText, options = {}) {
   const w = {version: 3, seedText: String(seedText), seed, day: 0, nextNpc: 0, towns: [], edges: [], npcs: [], caravans: [], camps: [], orders: [], nextOrder: 0,
     sites: [], events: [], books: [], ledger: {produced: zeros(GOODS.length), used: zeros(GOODS.length), spoiled: zeros(GOODS.length)},
     stats: {births: 0, deaths: 0, starved: 0}, forced: [], lastFound: -999};
-  const spots = placeSpots(seed, Math.round(nTowns * (1 + FREE_SITES_PER_TOWN)));
+  const given = options.sites; // [{x, z, biome, res}] in sim units: the sites of a map made elsewhere (the varied Frontier land, world/land/); the starting towns are the first ones
+  const spots = given ? given.map(g => [g.x, g.z]) : placeSpots(seed, Math.round(nTowns * (1 + FREE_SITES_PER_TOWN)));
   if (spots.length < nTowns) throw new Error("frontier v3: only " + spots.length + " town sites fit for " + nTowns + " towns");
-  const biomes = biomeOrder(seed, spots.length, nTowns);
-  spots.forEach((p, i) => w.sites.push({id: i, x: p[0], z: p[1], biome: biomes[i], res: siteOf(seed, i, biomes[i]), town: -1}));
+  const biomes = given ? given.map(g => g.biome) : biomeOrder(seed, spots.length, nTowns);
+  spots.forEach((p, i) => w.sites.push({id: i, x: p[0], z: p[1], biome: biomes[i], res: given ? {...given[i].res} : siteOf(seed, i, biomes[i]), town: -1}));
   const oldTown = mix(seed, CH.world, 7, 0, 0) % nTowns;
   const taken = new Set();
   for (let i = 0; i < nTowns; i++) {

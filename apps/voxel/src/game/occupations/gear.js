@@ -79,9 +79,27 @@ export function boxGroup(boxes, material) {
   for (const b of boxes) {
     const mesh = new THREE.Mesh(boxGeometry(b), material);
     mesh.position.set(...b.at);
+    if (b.rot) mesh.rotation.set(...b.rot); // a box turned in the prop's frame (a scythe blade that lies flat while the snath leans)
     group.add(mesh);
   }
   return group;
+}
+
+/** The forearm part that goes with each arm part: a thing held in the hand hangs from the forearm, so it follows the elbow. */
+const FOREARM = {armL: "foreL", armR: "foreR"};
+
+/**
+ * Query. Where a thing held in a hand hangs: on the forearm of a model with elbows (people/designer.js), else on the arm itself. The forearm node is hung from the arm node at its elbow, so
+ * a point given from the arm's pivot is given from the elbow here: the thing stays where it was with the elbow straight. Parts other than the arms are returned unchanged.
+ *
+ * @param {Record<string, THREE.Object3D>} parts - the model's parts @param {string} part - "armL", "armR" or any other part @param {number[]} at - offset from that part's pivot
+ * @returns {{parent: THREE.Object3D, at: number[]}}
+ * @example mountOn({armR: {}, foreR: {position: {x: 0, y: -0.17, z: 0}}}, "armR", [0, -0.34, -0.02]).at // [0, -0.17, -0.02]
+ * @example mountOn({armR: {}}, "armR", [0, -0.34, -0.02]).at // [0, -0.34, -0.02] (no elbows: on the arm)
+ */
+export function mountOn(parts, part, at) {
+  const fore = parts[FOREARM[part]];
+  return fore ? {parent: fore, at: [at[0] - fore.position.x, at[1] - fore.position.y, at[2] - fore.position.z]} : {parent: parts[part], at};
 }
 
 /**
@@ -108,12 +126,12 @@ export function goodBoxes(good) {
  */
 export function ensureGear(model, tools, carries) {
   const material = model.gear ??= new THREE.MeshBasicMaterial({vertexColors: true});
-  const hang = (name, parent, at, boxes) => {
+  const hang = (name, arm, at, boxes) => {
     if (model.parts[`g_${name}`]) return;
-    const node = boxGroup(boxes, material);
-    node.position.set(...at);
+    const node = boxGroup(boxes, material), mount = mountOn(model.parts, arm, at);
+    node.position.set(...mount.at);
     node.visible = false;
-    model.parts[parent].add(node);
+    mount.parent.add(node);
     model.parts[`g_${name}`] = node;
   };
   for (const t of tools) hang(t, "armR", HAND, TOOLS[t]);

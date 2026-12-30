@@ -10,7 +10,8 @@
 import {FACE_TILE, OPAQUE, MESH_KIND, ALPHA, ID, TILES, LIGHT_RGB, blocks} from "./blocks.js";
 import {CS} from "./constants.js";
 import {RW, RSY} from "./light.js";
-import {emitShape} from "./shapes/mesh.js";
+import {emitShape, buriedFace, coversQuad} from "./shapes/mesh.js";
+import {mergeQuads} from "./shapes/merge.js";
 import {liftsOf} from "./zfight/lift16.js";
 import {rampFaces} from "./worlds/amateria/ramp.js";
 import {shapeBoxes} from "./shapes/runtime.js";
@@ -27,7 +28,28 @@ import {pickWaterKind} from "./waters/kinds.js";
 /** Face brightness by face index (+x, -x, +y, -y, +z, -z). */
 const SHADE = [0.8, 0.8, 1, 0.5, 0.9, 0.9];
 /** What shapes/mesh.js needs from this file: the quad writer (box faces, so wood grain follows a stick), the light word of a cell, and the face shades. */
-const SHAPE_ENV = {emitQuad: (b, axis, positive, d, u0, u1, v0, v1, layer, words, shade, edges) => emitQuad(b, axis, positive, d, u0, u1, v0, v1, layer, words, shade, edges, null, grainTurns(grainOf(layer), axis, u0, u1, v0, v1)), modelWord: (...a) => modelWord(...a), SHADE};
+const SHAPE_ENV = {emitQuad: (...a) => emitModelQuad(...a), modelWord: (...a) => modelWord(...a), SHADE};
+
+/**
+ * Command. Writes one box face of a model (a shaped block's or a box model's): the quad of emitQuad with the tile turned on a stick (grainTurns). In the opaque builder of a section being meshed it is
+ * kept instead, to merge with the faces beside it (flushShapeBatch).
+ */
+function emitModelQuad(b, axis, positive, d, u0, u1, v0, v1, layer, words, shade, edges) {
+  const turn = grainTurns(grainOf(layer), axis, u0, u1, v0, v1);
+  if (shapeBatch && b === shapeBatch.builder) shapeBatch.quads.push({axis, positive, d, u0, u1, v0, v1, layer, words, shade, edges, turn});
+  else emitQuad(b, axis, positive, d, u0, u1, v0, v1, layer, words, shade, edges, null, turn);
+}
+/** Options of the mesher (tests switch them to compare): mergeShapes = the quads of shaped blocks that lie side by side in one plane become one quad (shapes/merge.js), as greedy meshing does for cubes; cullBuried = a face of a box model that another box covers is not drawn (emitBoxes). */
+export const MESH_OPTIONS = {mergeShapes: true, cullBuried: true};
+/** The quads of shaped blocks of the section being meshed, in the opaque builder, waiting to be merged: {builder, quads} or null (shaped blocks write at once). */
+let shapeBatch = null;
+
+/** Command. Writes the batched shaped quads, merged, into their builder, and ends the batch. */
+function flushShapeBatch() {
+  const {builder, quads} = shapeBatch;
+  shapeBatch = null;
+  for (const q of mergeQuads(quads, (axis, layer, u0, u1, v0, v1) => grainTurns(grainOf(layer), axis, u0, u1, v0, v1))) emitQuad(builder, q.axis, q.positive, q.d, q.u0, q.u1, q.v0, q.v1, q.layer, q.words, q.shade, q.edges, null, q.turn);
+}
 /** A box face this many times longer than wide is a stick (a post, a leg, a rail seen from above): a wood tile on it turns so its boards run along it. Nearer to square, the tile stays as drawn. */
 const GRAIN_STICK = 2;
 /** Roofing tiles of the plank family whose rows are not wood grain. */
@@ -451,6 +473,7 @@ export function meshColumn(region, sky, blk, {y0, syLo, syHi, floorY, cx = 0, cz
       }
     }
     // models and liquids
+    shapeBatch = MESH_OPTIONS.mergeShapes ? {builder: ob, quads: []} : null;
     for (let ly = 0; ly < CS; ly++) for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
       const i = origin + ly * RSY + lz * RW + lx;
       const id = at(i);
@@ -465,6 +488,7 @@ export function meshColumn(region, sky, blk, {y0, syLo, syHi, floorY, cx = 0, cz
         if (blocks[id].liquid === "water") emitLiquid(bb, region, sky, blk, i, id, lx, sy * CS + ly, lz, waterAt, !blocks[id].wet); // a waterlogged block fills its cell with water (walls and bottom where the cell meets air or a dry block, and the surface); a water plant (kelp, seaweed, coral fan: `liquid` water, not a liquid shape) shows only the surface when it is the top water cell
       }
     }
+    if (shapeBatch) flushShapeBatch();
     if (any) sections.push({sy, op: ob.finish(), bl: bb.finish()});
   }
   return sections;
@@ -480,6 +504,19 @@ function modelWord(sky, blk, i, front) {
   return cellWord(Math.max(sky[i], sky[front] ?? 15), Math.max(v & 0xf00, f & 0xf00) | Math.max(v & 0x0f0, f & 0x0f0) | Math.max(v & 0x00f, f & 0x00f));
 }
 
+/**
+ * Query. Whether the block `nid` next to a face (on the cell border, normal axis `axis`) hides it: a plain opaque box model (furniture) with a box that covers the whole face from the other side.
+ * @param {number} nid - block id of the neighbour @param {number} axis @param {boolean} positive - the face looks to +axis @param {number[]} lo @param {number[]} hi - the face's box in this cell, 16ths
+ * @returns {boolean}
+ */
+function boxNeighbourCovers(nid, axis, positive, lo, hi) {
+  const nd = blocks[nid];
+  if (nid === 0 || nd.shape !== "box" || nd.dyn || nd.part || ALPHA[nid] !== 0 || !nd.boxes) return false;
+  const flatLo = lo.slice(), flatHi = hi.slice();
+  flatLo[axis] = flatHi[axis] = positive ? hi[axis] : lo[axis];
+  return coversQuad(nd.boxes, axis, positive, flatLo, flatHi);
+}
+
 /** Command. Emits the box faces of a model; boxes are in 16ths of a block. */
 function emitBoxes(builder, region, sky, blk, i, id, lx, y, lz, boxes) {
   const FACE_STEPS = [1, -1, RSY, -RSY, RW, -RW];
@@ -491,13 +528,14 @@ function emitBoxes(builder, region, sky, blk, i, id, lx, y, lz, boxes) {
       const onEdge = positive ? hi[axis] === 16 : lo[axis] === 0;
       const ni = i + FACE_STEPS[face];
       if (onEdge) { const nid = region[ni] | 0; if (nid !== 0 && (OPAQUE[nid] || (nid === id && blocks[id].shape === "cube") || (blocks[id].join && blocks[nid].join === blocks[id].join))) continue; } // `join`: translucent pieces of one group (crystal spires, biomes2/xtalmodels.js) draw no wall where the next piece continues them
+      if (MESH_OPTIONS.cullBuried && ALPHA[id] === 0 && (buriedFace(boxes, bi, axis, positive) || (onEdge && boxNeighbourCovers(region[ni] | 0, axis, positive, lo, hi)))) continue; // nothing can see a face another box of the model, or the next block's box model, covers
       const uAx = (axis + 1) % 3, vAx = (axis + 2) % 3;
       const origin = [lx, y, lz];
       const d = origin[axis] + ((positive ? hi[axis] : lo[axis]) + (lifts ? (positive ? 1 : -1) * lifts[bi][face] : 0)) / 16;
       const word = modelWord(sky, blk, i, onEdge ? ni : undefined);
       const w = [word, word, word, word];
       const layer = layers ? layers[face] : FACE_TILE[id * 6 + face], u0 = origin[uAx] + lo[uAx] / 16, u1 = origin[uAx] + hi[uAx] / 16, v0 = origin[vAx] + lo[vAx] / 16, v1 = origin[vAx] + hi[vAx] / 16;
-      emitQuad(builder, axis, positive, d, u0, u1, v0, v1, layer, w, SHADE[face], 0, null, grainTurns(grainOf(layer), axis, u0, u1, v0, v1));
+      emitModelQuad(builder, axis, positive, d, u0, u1, v0, v1, layer, w, SHADE[face], 0);
     }
   }
 }

@@ -6,7 +6,7 @@
  * Glossary: look = the ground block and the block above it of one cell; override = a cell the farmers have already worked today (the picture of the morning plus the work done since).
  * Every look here is invented, not approved by owner.
  */
-import {GROUND_Y, idOf} from "./paint.js";
+import {GROUND_Y, levelOf, idOf} from "./paint.js";
 import {CHILD_AGE, RETIRED_AGE} from "./schedule.js";
 import {cellsOf, furrowsOf, fieldState, farmersPerField, CROP_STAGES, isWinter} from "./farming.js";
 
@@ -46,13 +46,13 @@ export function lookOf(stage, {blight, snow}) {
 
 /**
  * Pure function. The two blocks of one crop cell in a stage (the ground, and what stands on it).
- * @param {{x: number, z: number}} cell - farming.js cellsOf row @param {string} stage - a stage id, or "fallow" @param {{blight: boolean, snow: boolean}} look
+ * @param {{x: number, z: number}} cell - farming.js cellsOf row @param {string} stage - a stage id, or "fallow" @param {{blight: boolean, snow: boolean}} look @param {number} [level] - y of the ground block (the lot's levelOf; default the flat GROUND_Y)
  * @returns {Array<[number, number, number, string|null]>} [x, y, z, block key or null for air]
  * @example cellBlocks({x: 5, z: 6}, "ploughed", {blight: false, snow: false}) // [[5, 40, 6, "dirt"], [5, 41, 6, null]]
  */
-export function cellBlocks(cell, stage, look) {
+export function cellBlocks(cell, stage, look, level = GROUND_Y) {
   const l = stage === "fallow" ? LOOKS.fallow : lookOf(stage, look);
-  return [[cell.x, GROUND_Y, cell.z, l.ground], [cell.x, GROUND_Y + 1, cell.z, l.above]];
+  return [[cell.x, level, cell.z, l.ground], [cell.x, level + 1, cell.z, l.above]];
 }
 
 /**
@@ -65,8 +65,8 @@ export function cellBlocks(cell, stage, look) {
  * @example fieldBlocks({x0: 0, z0: 0, x1: 6, z1: 6}, {fallow: false, blight: false, stages: Array(10).fill("ripe")}, {snow: false}).length // 69
  */
 export function fieldBlocks(lot, state, {snow}) {
-  const G = GROUND_Y, out = [], look = {blight: state.blight, snow};
-  for (const c of cellsOf(lot)) out.push(...cellBlocks(c, state.fallow ? "fallow" : state.stages[c.k], look));
+  const G = levelOf(lot), out = [], look = {blight: state.blight, snow};
+  for (const c of cellsOf(lot)) out.push(...cellBlocks(c, state.fallow ? "fallow" : state.stages[c.k], look, G));
   for (const [x, z] of furrowsOf(lot)) { const l = lookOf(null, look); out.push([x, G, z, l.ground], [x, G + 1, z, l.above], [x, G + 2, z, null]); }
   out.push([lot.x0 + 1, G + 1, lot.z0 + 1, null], [lot.x0 + 1, G + 2, lot.z0 + 1, null]); // the plain field's hay stack stood where a farmer stands
   for (let i = 0; i < STORE_BALES; i++) out.push([lot.x1 - 1, G + 1 + i, lot.z1 - 1, "hay_bale"]);

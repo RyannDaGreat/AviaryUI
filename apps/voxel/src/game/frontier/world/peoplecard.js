@@ -9,6 +9,7 @@
 import {JOB_GOOD} from "./goods.js";
 import {KIND_WORD} from "./towncard.js";
 import {CHILD_AGE, RETIRED_AGE} from "./schedule.js";
+import {MEAL_KINDS} from "./meals/choice.js";
 
 /** Pure function. "a" or "an" before a word. @example an("smith") // "a smith"; an("owl keeper") // "an owl keeper" */
 const an = word => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
@@ -40,7 +41,7 @@ export function describeDoing(doing, person, town, dest = null) {
     "waits for a free place at work": ["waits for a place at work", `the ${person.job} workshops of ${town.name} are full`],
     "is selling at the stall": [good ? `sells ${good} at the market stall` : "keeps a market stall", good && store ? `${store}` : null],
     "is at the market": ["shops at the market", "the households buy what they need there"],
-    "is eating at home": ["eats at home", "it is a mealtime"], "is heading home": ["walks home", null], "is at home for the evening": ["is at home", "the evening is for the household"],
+    "is eating at home": ["eats at home", MEAL_KINDS.table.why], "is without a table": ["has no table to eat at", MEAL_KINDS.bare.why], "eats on the go": ["eats a bite on the go", MEAL_KINDS.hand.why], "has nothing to eat": ["goes hungry", MEAL_KINDS.hungry.why], "is heading home": ["walks home", null], "is at home for the evening": ["is at home", "the evening is for the household"],
     "is asleep": ["sleeps", null], "sleeps outside": ["sleeps outside", "there is no bed for them in town"], "sits on a bench": ["rests on a bench in the square", "too old for the day's work"],
     "is at school": ["is at school", "children learn before they work"], "is reading": ["reads at the library", null], "is playing": ["plays", "a child's day is play"],
     "plays at the hall": ["plays at the hall", `plays for ${town.name}`], "is out for the evening": ["is out for the evening", null],

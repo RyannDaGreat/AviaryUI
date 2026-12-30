@@ -11,6 +11,9 @@
  * for kneeling), `show` (gear parts drawn) and `tilt` (gear part -> extra turn about x, so a pen points at the page, a can pours and a rod points up).
  */
 
+import {FLEX_SIGN, checkFlex} from "../people/limbs.js";
+import {settleJoints} from "../people/joints.js";
+
 /** Breathing of a standing gnome: pitch of the body and the head (radians) and its period (s). */
 const BREATH = 0.02, BREATH_PERIOD = 3.6;
 /**
@@ -53,8 +56,8 @@ export const MOP_PERIOD = 1.7, MOP_ANGLE = 0.3, TURN_PERIOD = 1.3, TURN_BITE = 0
  * squeeze of the accordion and of the strum of the lute, and the angle each instrument is held at, from hanging straight down (forward positive: 1.57 is level, more is up). The bow: the lean in radians. */
 const SWAY_RATE = 0.9, SING_LIFT = 1.2, SQUEEZE_RATE = 2.4, STRUM_RATE = 5.5, LUTE_ANGLE = 2.0, ACCORDION_ANGLE = 1.5, BOW_LEAN = 0.75;
 
-/** A pose with every limb at rest. */
-const rest = () => ({body: [0, 0, 0], head: [0, 0, 0], armL: [0, 0, 0], armR: [0, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], drop: 0, show: [], tilt: {}});
+/** A pose with every limb at rest. `elbowL`, `elbowR`, `kneeL`, `kneeR` are the bends (radians, 0 = straight, never negative: people/limbs.js) of the joints the two-segment limbs of people/designer.js have; a pose that leaves them out has straight limbs. */
+const rest = () => ({body: [0, 0, 0], head: [0, 0, 0], armL: [0, 0, 0], armR: [0, 0, 0], legL: [0, 0, 0], legR: [0, 0, 0], elbowL: 0, elbowR: 0, kneeL: 0, kneeR: 0, drop: 0, show: [], tilt: {}});
 
 /** Pure function. Smooth step from 0 to 1 as t goes from a to b (a may be above b: then it falls). @example ease(0, 2, 1) // 0.5 */
 const ease = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -319,6 +322,32 @@ export function sinkTo(P, drop) {
   for (const n of SINKING_PARTS) P[n].position.y = rest[n] - drop;
 }
 
+/** The parts of the two-segment limbs that hang from the upper segments (people/designer.js). */
+const JOINT_PARTS = new Set(["foreL", "foreR", "shinL", "shinR"]);
+
+/**
+ * Pure function. The node rotations [rx, ry, rz] of every posed part of a model for a pose: this file's forward-positive angles turned into the model's signs (the body and the head
+ * forward = a negative turn about x; an arm or leg forward = a positive one; an elbow bends forward: +x; a knee bends backward: -x). An elbow or knee outside what a body does is refused.
+ *
+ * @param {ReturnType<typeof poseOf>} pose @param {number} [time] - seconds, for the breathing
+ * @returns {Record<string, number[]>} part name -> node rotation
+ * @example nodeAngles(poseOf(null, 0, 0)).armL // [0, 0, 0]
+ * @example nodeAngles({...poseOf(null, 0, 0), elbowR: 1.2}).foreR // [1.2, 0, 0]
+ * @example nodeAngles({...poseOf(null, 0, 0), kneeL: 0.5}).shinL // [-0.5, 0, 0] (the shin folds back)
+ * @example nodeAngles(poseOf("mine", 0, 6)).body[0] < 0 // true (leaning forward is a negative turn)
+ */
+export function nodeAngles(pose, time = 0) {
+  const [bodyB, headB] = breath(time), out = {
+    body: [-(pose.body[0] + bodyB), pose.body[1], pose.body[2]], head: [-(pose.head[0] + headB), pose.head[1], pose.head[2]],
+    armL: pose.armL, armR: pose.armR, legL: pose.legL, legR: pose.legR,
+  };
+  for (const side of ["L", "R"]) {
+    out[`fore${side}`] = [FLEX_SIGN.arm * checkFlex(pose[`elbow${side}`] ?? 0, "elbow"), 0, 0];
+    out[`shin${side}`] = [FLEX_SIGN.leg * checkFlex(pose[`knee${side}`] ?? 0, "knee"), 0, 0];
+  }
+  return out;
+}
+
 /**
  * Command. Writes a pose onto a gnome model: limb angles, the torso's drop and which gear shows (`g_pen`, `g_bread` ...; a gnome carries gear
  * only for its own trade). Turns this file's forward-positive angles into the model's signs.
@@ -330,10 +359,10 @@ export function sinkTo(P, drop) {
  * @param {number} [time] - seconds, for the breathing
  */
 export function applyPose(P, pose, gearNames, set, time = 0) {
-  const [bodyB, headB] = breath(time);
-  set("body", -(pose.body[0] + bodyB), pose.body[1], pose.body[2]); set("head", -(pose.head[0] + headB), pose.head[1], pose.head[2]);
-  for (const limb of ["armL", "armR", "legL", "legR"]) set(limb, ...pose[limb]);
+  const angles = nodeAngles(pose, time);
+  for (const [name, [rx, ry, rz]] of Object.entries(angles)) if (!JOINT_PARTS.has(name) || P[name]) set(name, rx, ry, rz); // the elbows and knees only on a model that has them
   sinkTo(P, pose.drop);
+  settleJoints(P); // a bent elbow or knee draws its two meshes, a straight limb one (people/joints.js)
   for (const n of gearNames) P[`g_${n}`].visible = pose.show.includes(n);
   for (const n of gearNames) P[`g_${n}`].rotation.x = pose.tilt[n] ?? 0;
   if (P.g_line) P.g_line.visible = P.g_string.visible = pose.show.includes("line") && !!pose.lineOut;

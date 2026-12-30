@@ -14,9 +14,10 @@ import {GROUND_Y} from "./paint.js";
 import {workerAppearance} from "./life.js";
 import {classOf} from "./ages.js";
 import {atWork, laidFraction} from "./roadwork.js";
+import {CYCLE, soundsBetween} from "./activities.js";
 
-/** Blocks the crew stands to the side of the road's middle line, and between neighbours along it. */
-const STAND_OFF = 2.6, STAND_GAP = 1.2;
+/** Blocks the crew stands to the side of the road's middle line (the pounding hammer head lands POUND_REACH in front of the feet: on the outer lane of the three-cell road, 1 from the middle line), and between neighbours along it. */
+const POUND_REACH = 0.9, STAND_OFF = 1.0 + POUND_REACH, STAND_GAP = 1.2;
 /** Steps the laid share is counted in when deciding to repaint (a stretch has about thirty cells: finer than a cell). */
 const LAID_STEPS = 60;
 /** Draw distance of a crew: the game's view distance in columns times a column's width; hidden a tenth further out. */
@@ -121,7 +122,9 @@ export class RoadCrews {
     m.state = "idle"; m.doing = this.doingOf(x);
     m.body.vx = m.body.vy = m.body.vz = 0;
     this.g.mobs.animate(m, step);
-    rt.avatars.acts.pose(m, "hammer", (rt.avatars.acts.now + i * STROKE_OFFSET) % 1.2);
+    const t = (rt.avatars.acts.now + i * STROKE_OFFSET) % CYCLE.pound, prev = m.poundT ?? t;
+    m.poundT = t; rt.avatars.acts.pose(m, "pound", t);
+    for (const [name, volume] of soundsBetween("pound", prev, t < prev ? t + CYCLE.pound : t)) this.g.sound(name, m.body.x, m.body.y + 1, m.body.z, {volume}); // the blow lands: its sound, on this frame
   }
 
   /** Query. What a crew is doing, in words (the click card and the creature's "doing"). */

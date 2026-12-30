@@ -1,6 +1,6 @@
 // People: the appearance model, the character designer and the outfit sets (src/game/people/).
 //   1. every humanoid kind (people/index.js HUMANOID_KINDS) sampled 1000 times: feminine and masculine each 45 to 55 percent; also inside the soldiers;
-//   2. a real creature spawn (mobs.js) keeps the split, builds six meshes, and gives its look back when it is removed;
+//   2. a real creature spawn (mobs.js) keeps the split, builds ten meshes (eleven with a hat), and gives its look back when it is removed;
 //   3. every outfit set has a written reason, and every outfit renders (no missing part, no broken box) for both presentations and its ages;
 //   4. the record is saveable (JSON round trip), the same seed gives the same person, a trade keeps the person and changes the clothes;
 //   5. variety and memory: a village of 200 shows many distinct looks, and the look cache stays under its byte budget.
@@ -15,6 +15,10 @@ import {HUMANOID_KINDS, crewAppearance, makeAppearance, redress, appearanceOfJob
 import {missingParts, clanOfBiome, CLANS} from "../src/game/people/appearance.js";
 import {designParts, acquireLook, releaseLook, lookStats, IDLE_LOOK_BYTES} from "../src/game/people/designer.js";
 import {galleryPair, ageOfOutfit} from "../src/game/people/gallery.js";
+import {drawCalls, setHat, settleJoints} from "../src/game/people/joints.js";
+
+/** Meshes of a person without a hat: legs, torso, arms and head, and the lower halves of both arms and both legs (people/designer.js). A hat is one more. */
+const BODY_MESHES = 10, BODY_CALLS = 6; // meshes of the parts, and draw calls of a person at rest
 import {isSoldier} from "../src/game/alive/soldiers.js";
 import {BIOME} from "../src/game/biomes.js";
 
@@ -48,9 +52,13 @@ for (const [kind, make] of Object.entries(HUMANOID_KINDS)) {
   check("300 real village gnomes: both presentations in 40..60 percent", f >= 40 && f <= 60, f.toFixed(1));
   check("a gnome keeps its record (saveable) and its look key is in the variant", made.every(m => m.appearance && m.variant.look === m.appearance.key && m.variant.appearance === m.appearance));
   check("a gnome in a frost biome is a snow gnome", made.every(m => m.appearance.clan === "snow"));
-  const meshes = m => { let n = 0; m.model.group.traverse(o => { if (o.isMesh) n++; }); return n; };
+  const meshes = m => drawCalls(m.model.group); // draw calls: a straight limb and a head with its hat are one mesh each (people/joints.js)
   const glow = m => m.appearance.look.tool === "torch" || m.appearance.look.tool === "fire_staff" || m.appearance.look.tool === "lantern";
-  check("a gnome is six meshes (seven or more only with a flame): was fifteen", made.every(m => meshes(m) >= 6 && (meshes(m) === 6 || glow(m))), `max ${Math.max(...made.map(meshes))}`);
+  check("a gnome at rest is six draw calls, as before the elbows (seven more only with a flame)", made.every(m => meshes(m) >= BODY_CALLS && (meshes(m) === BODY_CALLS || glow(m))), `max ${Math.max(...made.map(meshes))}`);
+  const bent = made.find(m => m.model.parts.foreL && !glow(m)); bent.model.parts.foreL.rotation.x = 1; settleJoints(bent.model.parts);
+  check("a bent elbow costs one more draw call, a straight one goes back", meshes(bent) === BODY_CALLS + 1 && (bent.model.parts.foreL.rotation.x = 0, settleJoints(bent.model.parts), meshes(bent) === BODY_CALLS));
+  const hatted = made.find(m => m.model.parts.hat && !glow(m)); setHat(hatted.model.parts, false);
+  check("a hidden hat shows the bare head (still six draw calls), shown again it is one mesh with the head", meshes(hatted) === BODY_CALLS && (setHat(hatted.model.parts, true), meshes(hatted) === BODY_CALLS));
   const soldier = made.find(m => m.soldier), child = made.find(m => m.appearance.age === "child");
   check("a soldier wears the soldier outfit and carries a spear or sword", soldier && soldier.appearance.outfit === "soldier" && ["spear", "sword"].includes(soldier.appearance.look.tool));
   check("a child has a smaller body", child && child.body.h < soldier.body.h);
@@ -77,10 +85,10 @@ for (const o of OUTFITS) {
     if (missing.length) bad.push(`${presentation} ${age}: missing ${missing.join(",")}`);
     const parts = designParts(a), base = parts.filter(p => !p.deco && !p.glow).map(p => p.name);
     if (NEEDED.some(n => !base.includes(n))) bad.push("base parts");
-    if (parts.some(p => p.size.some(v => !(v > 0)) || p.pivot.some(v => !Number.isFinite(v)))) bad.push("a box has no size");
+    if (parts.some(p => !p.bare && p.size.some(v => !(v > 0)) || p.pivot.some(v => !Number.isFinite(v)))) bad.push("a box has no size");
     const baked = acquireLook(a, {tool: true});
     for (const p of baked) if (!p.glow || p.geometry) { const pos = p.geometry.getAttribute("position").array; if (pos.some(v => !Number.isFinite(v))) bad.push("NaN in geometry"); }
-    if (baked.filter(p => !p.glow).length !== 6) bad.push("not six meshes");
+    if (baked.filter(p => !p.glow).length !== BODY_MESHES + (baked.some(p => p.name === "hat") ? 1 : 0)) bad.push("not ten meshes (eleven with a hat)");
     releaseLook(a, {tool: true});
     rendered++;
   }

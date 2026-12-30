@@ -264,6 +264,7 @@ export class World {
     this.nextId = 1;
     this.results = [];
     this.listeners = {mesh: [], unload: [], block: [], gen: [], ready: [], deep: []};
+    this.painting = 0; // depth of setBlock calls with record false whose listeners are running (see setBlock)
     /** @type {Map<string, number[]>} light sources that are not blocks, by owner: flat [x, y, z, rgb, ...] (setLamps) */
     this.lamps = new Map();
     /** @type {Set<string>} "cx,sy,cz" of every section holding a lamp (settledSection) */
@@ -384,7 +385,7 @@ export class World {
     return {...out, workers: {held, queued, count: this.pool.length}};
   }
 
-  /** Command. Registers a callback: "mesh" (column, result) after a mesh job lands, "unload" (column), "block" (x, y, z, oldId, newId) after setBlock changes a block, "gen" (column) when generated surface blocks arrive (before saved edits), "ready" (column) once edits are applied, "deep" (column, y0, y1) once a deep slab and its edits are in */
+  /** Command. Registers a callback: "mesh" (column, result) after a mesh job lands, "unload" (column), "block" (x, y, z, oldId, newId, record) after setBlock changes a block (record: a real edit, false for the painters of generated things), "gen" (column) when generated surface blocks arrive (before saved edits), "ready" (column) once edits are applied, "deep" (column, y0, y1) once a deep slab and its edits are in */
   on(type, fn) { this.listeners[type].push(fn); }
 
   /** Query. Column at world column coordinates, or undefined. */
@@ -460,7 +461,10 @@ export class World {
     }
     const lightChange = LIGHT_RGB[old] !== LIGHT_RGB[id] || OPAQUE[old] !== OPAQUE[id];
     this.markAround(x, y, z, lightChange ? LIGHT_REMESH_REACH : EDIT_REMESH_REACH, skyLow, true);
-    for (const fn of this.listeners.block) fn(x, y, z, old, id);
+    // A change a painter makes (record false) can set off changes of its own inside the listeners (the multiblock manager removes the other parts of an object whose part was painted over, with record true):
+    // those are the painter's doing, not a force's, so listeners are told record = false for them (the edit itself is still recorded as before).
+    if (!record) this.painting++;
+    try { for (const fn of this.listeners.block) fn(x, y, z, old, id, record && this.painting === 0); } finally { if (!record) this.painting--; }
     return old;
   }
 

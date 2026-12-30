@@ -60,7 +60,7 @@ const SEPARATED = new Map();
  * @example separatedModel([{name: "body", parent: "root", size: [1, 1, 1], pivot: [0, 0, 0], offset: [0, 0, 0], hex: "#aa0000"}]).length // 1
  */
 export function separatedModel(parts) {
-  const key = JSON.stringify(parts, (k, v) => k === "geometry" ? !!v : v);
+  const key = JSON.stringify(parts, (k, v) => k === "geometry" || k === "wholeGeometry" ? !!v : v);
   let done = SEPARATED.get(key);
   if (!done) { done = separateParts(parts, [...walkPoses(parts), ...armPoses(parts)]); SEPARATED.set(key, done); }
   return done.map(p => ({...p}));

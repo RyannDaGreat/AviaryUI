@@ -147,8 +147,20 @@ export function createTerrain(seedValue, era = ERA_OLD) {
   return parseAgeSeed(seedValue)?.[0] === TARDIS_ID ? terrain : withInteriors(terrain); // the insides of the Tardises lie in a far region of every world (tardis/sites.js); the old pocket world of saves made before is its own
 }
 
+/**
+ * Query. A terrain generator whose ground is reshaped by the caller (the varied Frontier, frontier/world/land/): the same generator as an ordinary world of that era, plus
+ * `shaping.pad(x, z, h)`, which may return {h, w} (the final profile height, and how strongly it was reshaped, 0..1; overhangs and canyons fade out with w), `shaping.calm` (the calm massif field: broad walkable mountains, relief/massifs.js) and `shaping.bare`,
+ * which leaves out the structures (villages, ruins, dungeons) so the caller's own towns stand alone. No interiors (tardis) wrapper.
+ *
+ * @param {number|string} seedValue
+ * @param {number} era
+ * @param {{pad?: (x: number, z: number, h: number) => ({h: number, w: number}|null), bare?: boolean, calm?: boolean}} shaping
+ * @returns {object} generator, as createTerrain
+ */
+export const createShapedTerrain = (seedValue, era, shaping) => makeTerrain(seedValue, era, shaping);
+
 /** Query. The terrain of a world without the interiors (see createTerrain). */
-function makeTerrain(seedValue, era) {
+function makeTerrain(seedValue, era, shaping = null) {
   if (parseAgeSeed(seedValue)) return createAgeTerrain(seedValue, era); // a linked world (ages/): its own generator
   const seed = seedToInt(seedValue);
   const N = Object.fromEntries(NOISE_NAMES.map(k => [k, makeNoise(seed, k)]));
@@ -159,7 +171,7 @@ function makeTerrain(seedValue, era) {
   const climateAt = (x, z) => ({temp: fbm2(N.temp.n2, x / 700, z / 700, 2), humid: fbm2(N.humid.n2, x / 650, z / 650, 2)});
   const regions = createRegions(seed, climateAt, regionSeason);
   /** Era 5 and later: the massif field (relief/massifs.js) replaces the ridge fins of eras 1 to 4. Older eras have none, so their profile code runs as it always did. */
-  const relief = era >= ERA_TERRAIN ? createMassifs(seed, climateAt, N.mmask.n2, era >= ERA_GEOLOGY) : null;
+  const relief = era >= ERA_TERRAIN ? createMassifs(seed, climateAt, N.mmask.n2, era >= ERA_GEOLOGY, !!shaping?.calm) : null;
   /** Query. The season of the region at a point (seasons.js). */
   const seasonAt = (x, z) => regions.regionAt(x, z).region.season;
   /** Pure function of the field. Noise of a named field mapped to 0..1 with a wider spread than raw simplex noise (which rarely leaves +-0.6). */
@@ -306,12 +318,14 @@ function makeTerrain(seedValue, era) {
     }
     const lm = landmarkShape(seed, x, z, h); // a great place (landmarks/) may reshape the ground here
     if (lm) h = lm.h;
+    const pad = shaping?.pad ? shaping.pad(x, z, h) : null; // the caller's flat ground (town pads), rivers and their grading
+    if (pad) h = pad.h;
     const biome = lm?.biome !== undefined && h >= SEA - 0.5 ? lm.biome : pickBiome(h, reg.biome, mount, rel ? rel.tree : relief ? Infinity : undefined);
-    if (biome === BIOME.MESA && !lm) { const t = h / 6, f = Math.floor(t); h = (f + smoothstep(0.65, 1, t - f)) * 6 + 5; }
-    const amp = lm?.amp ?? 0.25 + 0.85 * smoothstep(-0.2, 0.6, fbm2(N.amp.n2, x / 260, z / 260, 2)) + mount / 90 + (rel ? 0.3 * rel.w : 0);
+    if (biome === BIOME.MESA && !lm && !pad) { const t = h / 6, f = Math.floor(t); h = (f + smoothstep(0.65, 1, t - f)) * 6 + 5; }
+    const amp = (lm?.amp ?? 0.25 + 0.85 * smoothstep(-0.2, 0.6, fbm2(N.amp.n2, x / 260, z / 260, 2)) + mount / 90 + (rel ? 0.3 * rel.w : 0)) * (pad ? 1 - pad.w : 1);
     // canyons: a narrow band around the zero line of a warped noise, only where the canyon mask is on
     let canF = 0, canFloor = MAX_Y;
-    if (h > SEA + 4 && biome !== BIOME.PEAKS && !lm && !(rel && rel.up > MASSIF_NO_CANYON)) {
+    if (h > SEA + 4 && biome !== BIOME.PEAKS && !lm && !pad && !(rel && rel.up > MASSIF_NO_CANYON)) {
       const mask = biome === BIOME.MESA ? 1 : smoothstep(0.05, 0.4, fbm2(N.canm.n2, x / 800, z / 800, 2));
       if (mask > 0) {
         const wx = x + 40 * N.canw.n2(x / 120, z / 120), wz = z + 40 * N.canw.n2(z / 120 + 99, x / 120);
@@ -664,7 +678,7 @@ function makeTerrain(seedValue, era) {
     growTrees(out, surf, cx, cz);
     const spawns = [];
     const structCtx = {gen: api, cx, cz, seed, extras, spawns, top: colH - 1, set: (x, y, z, id) => setInColumn(out, x0, z0, x, y, z, id), get: (x, y, z) => getInColumn(out, x0, z0, x, y, z)};
-    placeStructures(structCtx);
+    if (!shaping?.bare) placeStructures(structCtx);
     const spawnsBeforeVast = spawns.length;
     const vastRange = vastOf().surface(out, cx, cz, colH, extras, {surf, biomes, spawns}); // the big structures' parts in the surface band (vast/); the Front also sets the column's ground, biomes and posts
     if (vastRange) afterPassRange(structCtx, vastRange[0], vastRange[1], spawnsBeforeVast); // what the big sites' carving left hanging (cave formations, lanterns)

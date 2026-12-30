@@ -6,6 +6,8 @@ import {startPop} from "./econ.js";
 import {startBeliefs} from "./mind.js";
 import {inheritBeliefs} from "./beliefs.js";
 import {startTaste} from "./taste.js";
+import {startHold} from "./goods.js";
+import {startMarket} from "./market.js";
 import {KINDS} from "./activity.js";
 import {traitsOf, orientationOf, likesOf, valuesOf, mutual} from "./identity.js";
 import {BASE_SKILLS, GOODS, G, GOOD, JOBS, J, Q, DAYS_PER_YEAR, START_COIN, ADULT_AGE, CH, DEATH_BASE, DEATH_AGE, MARRY_GAP, FERTILE, HOUSE_BEDS,
@@ -58,10 +60,11 @@ export function createWorld(seedText, options = {}) {
   const w = {version: 3, seedText: String(seedText), seed, day: 0, nextNpc: 0, towns: [], edges: [], npcs: [], caravans: [], camps: [], orders: [], nextOrder: 0,
     sites: [], events: [], books: [], ledger: {produced: zeros(GOODS.length), used: zeros(GOODS.length), spoiled: zeros(GOODS.length)},
     stats: {births: 0, deaths: 0, starved: 0}, acts: {kinds: zeros(KINDS.length), rain: [0, 0, 0, 0]}, forced: [], lastFound: -999, outside: 0, start: couple ? "couple" : "towns"};
-  const spots = placeSpots(seed, Math.round(mapTowns * (1 + FREE_SITES_PER_TOWN)));
+  const given = options.sites; // [{x, z, biome, res}] in sim units: the sites of a map made elsewhere (the varied Frontier land, world/land/); the starting towns are the first ones
+  const spots = given ? given.map(g => [g.x, g.z]) : placeSpots(seed, Math.round(mapTowns * (1 + FREE_SITES_PER_TOWN)));
   if (spots.length < nTowns) throw new Error("frontier v3: only " + spots.length + " town sites fit for " + nTowns + " towns");
-  const biomes = biomeOrder(seed, spots.length, nTowns);
-  spots.forEach((p, i) => w.sites.push({id: i, x: p[0], z: p[1], biome: biomes[i], res: siteOf(seed, i, biomes[i]), town: -1}));
+  const biomes = given ? given.map(g => g.biome) : biomeOrder(seed, spots.length, nTowns);
+  spots.forEach((p, i) => w.sites.push({id: i, x: p[0], z: p[1], biome: biomes[i], res: given ? {...given[i].res} : siteOf(seed, i, biomes[i]), town: -1}));
   if (couple) { startCouple(w); return w; }
   const oldTown = mix(seed, CH.world, 7, 0, 0) % nTowns;
   const taken = new Set();
@@ -109,6 +112,7 @@ export function newTown(w, site, name) {
     importEma: zeros(GOODS.length), exportEma: zeros(GOODS.length), produced: zeros(GOODS.length), treasury: 0, level: 1,
     wageEma: 6, threat: 0, bounties: [], nextBounty: 0, performers: [], shelf: [], festival: null, lastFestival: -999, target: zeros(JOBS.length),
     popNow: 0, landRatio: 1, foodRatio: 1, foodDays: FOOD_START_DAYS, bedRatio: 1, lastShow: -1, noOrder: {}, blight: 1, blightUntil: -1, jobless: 0, effort: 1, demand: zeros(GOODS.length), askedToday: zeros(GOODS.length), works: 0, foodMult: 1, spoilMult: 1, need: zeros(JOBS.length), jobPay: JOBS.map(() => 6) /* same start as wageEma */, openings: zeros(JOBS.length), bonus: zeros(JOBS.length)};
+  startMarket(t); // market.js: the stall books (nothing with the switch off)
   w.towns.push(t);
   return t;
 }
@@ -218,6 +222,7 @@ export function newNpc(w, townId, sex, age, fam, mother, father) {
   startBeliefs(w, n, w.towns[townId]);
   if (mom || dad) inheritBeliefs(n, [mom, dad].filter(Boolean)); // v8 item 5: a baby takes over the household's beliefs at ID.familyShare of their confidence
   startTaste(w, w.towns[townId], n, [mom, dad].filter(Boolean));
+  startHold(n);
   w.npcs.push(n);
   return n;
 }

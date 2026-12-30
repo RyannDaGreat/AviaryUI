@@ -74,6 +74,11 @@ export const KINDS_GEO = {
   buttes: {R: [300, 440], H: [40, 90], aspect: [1, 1.3], rocky: 0.6, treeShare: 1.5},
   terraced: {R: [300, 420], H: [40, 70], aspect: [1, 1.4], rocky: 0, treeShare: 3},
 };
+/**
+ * Kinds a calm field leaves out (the varied Frontier, frontier/world/land/): the ones that measure steep or narrow or hard to cross on foot in the current era (agents/reports or the terrain2 report):
+ * horn (pyramid peak with aretes), plateau and buttes (cliff rims), mesa, dome and spires (walls and pillars). What stays: hills, rounded, shoulders, range, terraced, and the volcano cones.
+ */
+export const CALM_KINDS_OFF = new Set(["horn", "plateau", "buttes", "mesa", "dome", "spires"]);
 /** Alpine ranges: share of ranges that are alpine, their height, and how much of a pillar's height the crest teeth keep. */
 const ALPINE_CHANCE = 0.2, ALPINE_H = [110, 170], TEETH_SHARE = 0.3;
 /** Plateau: share that holds a gorge; the gorge's floor half width and rim half width as a share of its noise (scale GORGE_SCALE blocks), and the floor's height as a share of H. */
@@ -112,10 +117,13 @@ const ROCKS_BY_KIND = {
  * @param {(x: number, z: number) => {temp: number, humid: number}} climateAt - the terrain's climate (about -0.7 .. 0.7 each)
  * @param {(x: number, z: number) => number} maskNoise - the 2D noise whose smoothstep is the mountain mask (the terrain's mmask field)
  * @param {boolean} [geo] - era 11: the geology kinds (KINDS_GEO) and their pick weights; false gives exactly the era 5 field
+ * @param {boolean} [calm] - only with geo: leave out the steep and narrow kinds (CALM_KINDS_OFF), no giants and no alpine teeth: broad massifs, ridges and valleys, walkable slopes. False gives exactly the era 11 field
  * @returns {{at: (x: number, z: number, base: number) => object|null, massifsIn: (box: number[]) => object[]}}
  */
-export function createMassifs(seed, climateAt, maskNoise, geo = false) {
+export function createMassifs(seed, climateAt, maskNoise, geo = false, calm = false) {
   const SPEC = geo ? {...KINDS, ...KINDS_GEO} : KINDS;
+  /** Pure function. The pick weights without the kinds a calm field leaves out (the weights unchanged when the field is not calm). */
+  const calmed = weights => (calm ? Object.fromEntries(Object.entries(weights).filter(([k]) => !CALM_KINDS_OFF.has(k))) : weights);
   const NA = makeNoise(seed, "relA"), NB = makeNoise(seed, "relB");
   /** The three grids: cell size, how a cell's massif is made, a cache of cells and the last cell asked (consecutive points are nearly always in the same cell, so most calls skip the Map). */
   const grids = [{size: CELL, build: buildNormal}, {size: VOLCANO_CELL, build: buildVolcano}, {size: GIANT_CELL, build: buildGiant}].map(g => ({...g, map: new Map(), lastKey: NaN, last: null}));
@@ -157,11 +165,11 @@ export function createMassifs(seed, climateAt, maskNoise, geo = false) {
     const {temp, humid} = climateAt(mx, mz);
     const cold = smoothstep(-0.1, -0.4, temp), arid = smoothstep(0, -0.35, humid);
     const warm = smoothstep(0, 0.4, temp) * smoothstep(-0.1, 0.3, humid);
-    const kind = geo ? pick({hills: 0.14, rounded: 0.2, shoulders: 0.1, range: 0.2, horn: 0.02 + 0.2 * cold, plateau: 0.06 + 0.1 * arid, buttes: 0.02 + 0.22 * arid, terraced: 0.03 + 0.14 * warm, mesa: 0.02 + 0.15 * arid, dome: 0.02 + 0.05 * arid, spires: 0.01}, r())
+    const kind = geo ? pick(calmed({hills: 0.14, rounded: 0.2, shoulders: 0.1, range: 0.2, horn: 0.02 + 0.2 * cold, plateau: 0.06 + 0.1 * arid, buttes: 0.02 + 0.22 * arid, terraced: 0.03 + 0.14 * warm, mesa: 0.02 + 0.15 * arid, dome: 0.02 + 0.05 * arid, spires: 0.01}), r())
       : pick({hills: 0.3, shoulders: 0.22, ridges: 0.24, horn: 0.05 + 0.25 * cold, mesa: 0.02 + 0.3 * arid, dome: 0.03 + 0.07 * arid, spires: 0.03}, r());
     const m = base(kind, ix, iz, CELL, r, "normal");
     m.H = between(r, ...SPEC[kind].H);
-    if (kind === "range") { m.alpine = r() < ALPINE_CHANCE; if (m.alpine) m.H = between(r, ...ALPINE_H); m.peaks = 3 + Math.floor(r() * 3); m.phase = r() * 2 * Math.PI; m.pillarSalt = hash3(seed, ix, iz, 4103); }
+    if (kind === "range") { m.alpine = r() < ALPINE_CHANCE && !calm; if (m.alpine) m.H = between(r, ...ALPINE_H); m.peaks = 3 + Math.floor(r() * 3); m.phase = r() * 2 * Math.PI; m.pillarSalt = hash3(seed, ix, iz, 4103); }
     if (kind === "plateau") { m.gorge = r() < GORGE_CHANCE; m.gorgeSalt = r() * 100; }
     if (kind === "buttes") m.pillarSalt = hash3(seed, ix, iz, 4105);
     if (kind === "terraced") m.steps = 5 + Math.floor(r() * 4);
@@ -184,7 +192,7 @@ export function createMassifs(seed, climateAt, maskNoise, geo = false) {
   }
 
   function buildGiant(ix, iz, r) {
-    if (r() >= GIANT_CHANCE) return null;
+    if (r() >= GIANT_CHANCE || calm) return null;
     const m = base("giant", ix, iz, GIANT_CELL, r, "giant");
     m.H = between(r, ...KINDS.giant.H);
     return m;

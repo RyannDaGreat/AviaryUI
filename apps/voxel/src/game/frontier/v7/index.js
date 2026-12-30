@@ -1,6 +1,6 @@
 // Frontier iteration v7 (report section 24; copied from v6, report section 23) behind the adapter (../adapter.js): create, step, snapshot, events, hash, save/load, command.
 import {createWorld, ageOf} from "./world.js";
-import {stallOf, damageBuilding, dayOf, allocate, residents, roadProgress, plotsUsed, want, householdsOf, prehistory, houseIds, tripDays} from "./sim.js";
+import {stallOf, damageBuilding, dayOf, allocate, residents, roadProgress, plotsUsed, want, householdsOf, prehistory, houseIds, tripDays, ringProtection} from "./sim.js";
 import {travellersOf} from "../travellers.js";
 import {damageRoad, roadworksOf} from "../roads.js";
 import {possessCommand, sheetOf} from "./possess.js";
@@ -52,7 +52,7 @@ export function snapshotOf(w) {
       households: householdsOf(w, res).map(f => ({head: f[0].id, members: f.map(n => n.id), home: f[0].home >= 0 ? houseIds(t)[f[0].home] ?? null : null, beds: f.map(n => (n.bed >= 0 ? n.bed : null))})), // v7 H1 optional view field (home: building id; bed null: sleeps outside)
       residents: residentsOf(w, t, res), // v7 optional view field for the demo world's houses: who lives where (see residentsOf)
       buildings: {houses: t.houses, ruinedHouses: t.ruinedHouses, workplaces: jobCounts(t.workplaces), ruinedWorkplaces: jobCounts(t.ruinedWork),
-        venue: t.venue, venueRuined: t.venueRuined, library: t.library, rings: t.rings, plotCap: t.plotCap, works: FOOD_WORKS.slice(0, t.works).map(x => x.name), // v5 optional view field
+        venue: t.venue, venueRuined: t.venueRuined, library: t.library, rings: t.rings, ringProtection: +ringProtection(t).toFixed(3), plotCap: t.plotCap, works: FOOD_WORKS.slice(0, t.works).map(x => x.name), // v5 optional view field
         underway: t.projects.filter(p => p.kind !== "road" && p.kind !== "repair").map(p => (p.kind === "workplace" ? JOBS[p.job] : p.kind === "works" ? FOOD_WORKS[p.tier].name : p.kind)),
         progress: t.projects.map(p => projectView(p, stallOf(w, t, p))), // v7 optional view field: every project's stage (repairs and road stretches included)
         list: t.built.filter(b => !b.ruined).map(b => ({id: b.id, kind: b.kind, job: b.job >= 0 ? JOBS[b.job] : null, event: b.ev, damage: b.damage || 0}))}, // v7 N1 optional view field: standing buildings, each with the event that built it
@@ -239,7 +239,7 @@ function wrap(w) {
     command(cmd) {
       if (["possess", "turns", "act", "talk", "abandon_plan"].includes(cmd.kind)) return possessCommand(w, cmd); // v7 possession (possess.js)
       if (cmd.kind === "damage_building") { // play-god and block-loss hook: {kind, town, id, lost} lost = share of the building's blocks gone, in (0, 1]
-        return damageBuilding(w, w.towns[cmd.town], cmd.id, cmd.lost) && true;
+        return damageBuilding(w, w.towns[cmd.town], cmd.id, cmd.lost, cmd.by) && true; // by = the person who saw it; a town wall is a building of kind "ring"
       }
       if (cmd.kind === "famine") { // v4: forced blight plus the worst storm of the town's biome kind, if its biome has one (tornadoes stay in plains)
         const t = w.towns[cmd.town], h = HAZARDS.find(x => x.biome === t.biome && x.kind !== "blight");

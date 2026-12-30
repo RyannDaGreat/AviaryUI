@@ -3,7 +3,7 @@
  * with a progress message after each, then the sim steps whole days and runs player commands when the runtime asks. Every state message
  * carries the snapshot, the residents of every town and the events since the last message.
  *
- * Messages in:  {kind: "start", iteration, seed, years}  |  {kind: "step", days}  |  {kind: "command", id, cmd}  |  {kind: "person", id, person}
+ * Messages in:  {kind: "start", iteration, seed, years, options}  |  {kind: "step", days}  |  {kind: "command", id, cmd}  |  {kind: "person", id, person}
  * Messages out: {kind: "progress", year, years}  |  {kind: "state", snap, people, events, lives?, presimMs?} (lives: the first state only, each person's last events from the whole history, thoughts.js addLives)  |  {kind: "result", id, value}  |  {kind: "error", text}
  * "person" answers with a result whose value is personView(sim.person(person)): the full record with story (iterations that have sim.person, v7 on).
  */
@@ -35,7 +35,7 @@ self.onmessage = ({data}) => {
     if (data.kind === "start") {
       const t0 = performance.now(), it = iterations[data.iteration];
       if (!it) throw new Error(`frontier sim worker: no iteration "${data.iteration}"`);
-      sim = it.create(data.seed);
+      sim = it.create(data.seed, data.options);
       const perYear = sim.snapshot().daysPerYear;
       for (let year = 1; year <= data.years; year++) { sim.step(perYear); self.postMessage({kind: "progress", year, years: data.years}); }
       self.postMessage(state({presimMs: performance.now() - t0}));

@@ -10,6 +10,7 @@
 import {doorOf, squareSpots, bedSlots, stationsOf} from "./paint.js";
 import {hash01} from "./hash.js";
 import {parentOf} from "./ages.js";
+import {ZOMBIE_NIGHT_AT} from "./scenes/clock.js";
 import {shelterPlace} from "./shelter.js";
 import {kidOptions, kidPick, groupKey, SCHOOL_AGE} from "./kids.js";
 import {roundOf} from "./workrounds.js";
@@ -17,14 +18,15 @@ import {farmersPerField} from "./farming.js";
 
 /** Legs of the day as [start, end) times of day, in order; the last wraps past 1 to the first. */
 export const LEGS = [
-  {name: "breakfast", from: 0.04, to: 0.08},
-  {name: "work", from: 0.08, to: 0.2},
-  {name: "market", from: 0.2, to: 0.3},
-  {name: "lunch", from: 0.3, to: 0.35},
-  {name: "work", from: 0.35, to: 0.44},
-  {name: "evening", from: 0.44, to: 0.62},
+  {name: "breakfast", from: 0.02, to: 0.12},
+  {name: "work", from: 0.12, to: 0.2},
+  {name: "market", from: 0.2, to: 0.28},
+  {name: "lunch", from: 0.28, to: 0.38},
+  {name: "work", from: 0.38, to: 0.44},
+  {name: "supper", from: 0.44, to: 0.54}, // the third meal, at the table like breakfast and lunch (a window as wide as theirs: 72 s; invented, not approved by owner)
+  {name: "evening", from: 0.54, to: 0.62}, // SEMANTIC BINDING: festival-evening (gathering.js EVENING_LEG: the occasion's guests set off when this leg begins, after supper)
   {name: "home", from: 0.62, to: 0.7},
-  {name: "sleep", from: 0.7, to: 1.04},
+  {name: "sleep", from: 0.7, to: 1.02},
 ];
 /** Blocks along the lane that people at one door are spread over, by kind of spot; and how far out across the lane (its second block) they may stand (lanes are two blocks wide). */
 const SPREAD = {home: 1.5, work: 4, wander: 3, evening: 6}, LANE_DEPTH = 0.9;
@@ -37,7 +39,7 @@ export const UNSNAPPED_PLACES = /Route$|Target$|^(performer|elder|child|trader|p
 /** Time of day a trade's whole day is moved by: the baker's starts earlier (they work before dawn, sell their bread early and go to bed early). */
 const JOB_SHIFT = {baker: 0.12};
 /** Sim events that raise an alarm and the clock fraction of their day they start at (a fire in the day, zombies in the night), how long residents respond (days), and how long they take to go back. */
-const ALARM_AT = {fire: 0.3, storm: 0.2, tornado: 0.2, zombies: 0.62, raid: 0.15}, ALARM_DAYS = 0.12, RETURN_DAYS = 0.04;
+const ALARM_AT = {fire: 0.3, storm: 0.2, tornado: 0.2, zombies: ZOMBIE_NIGHT_AT, raid: 0.15}, ALARM_DAYS = 0.12, RETURN_DAYS = 0.04;
 /** Share of the adults of a town who fight a fire (the rest shelter), and how far from the burning lot's middle they stand (blocks, plus up to RING_SPREAD more). */
 const FIGHTERS = 0.6, RING_RADIUS = 5.5, RING_SPREAD = 1.5;
 /** Where children play: a ring this far from their own door, plus up to PLAY_SPREAD more (blocks). */
@@ -64,7 +66,7 @@ export const ownTime = (person, tod) => (tod + (JOB_SHIFT[person.job] ?? 0)) % 1
  *
  * @param {number} tod - 0..1
  * @returns {{name: string, from: number, to: number}}
- * @example legAt(0.1).name // "work"
+ * @example legAt(0.15).name // "work"
  * @example legAt(0.25).name // "market"
  * @example legAt(0.9).name // "sleep"
  * @example legAt(0.01).name // "sleep" (the night runs on past midnight into the first hour of the day)
@@ -155,12 +157,12 @@ export function spreadOut(points, space = PERSONAL_SPACE, rounds = SPREAD_ROUNDS
  * Pure function. Where residents are after nobody's body overlaps another's: walkers step aside from anyone (and from each other), those standing, at work, asleep or talking hold their place.
  * A function of the positions alone, so it is the same at any speed.
  *
- * @param {Array<{x: number, z: number, moving: boolean, hidden?: boolean, lift?: number}>} places - placeAt results
+ * @param {Array<{x: number, z: number, moving: boolean, hidden?: boolean, exact?: boolean, lift?: number}>} places - placeAt results
  * @returns {number[][]} [x, z] for each, same order (hidden ones are left where they are)
  * @example separate([{x: 0, z: 0, moving: false}, {x: 0.2, z: 0, moving: true}])[1][0] // about 0.7
  */
 export function separate(places) {
-  const idx = places.map((p, i) => (p.hidden ? -1 : i)).filter(i => i >= 0), out = places.map(p => [p.x, p.z]);
+  const idx = places.map((p, i) => (p.hidden || p.exact ? -1 : i)).filter(i => i >= 0), out = places.map(p => [p.x, p.z]); // exact: seated at a table or walking indoors (meals): their place is where the furniture is, nobody pushes them
   const moved = spreadOut(idx.map(i => out[i]), PERSONAL_SPACE, SEPARATE_ROUNDS, idx.map(i => !places[i].moving), idx.map(i => places[i].lift ?? 0));
   idx.forEach((i, k) => { out[i] = moved[k]; });
   return out;
@@ -360,7 +362,7 @@ export function placesOf(town, person, people = [person], born = new Map(), site
   const angle = hash01(person.id, 5) * 2 * Math.PI, round = PLAY_RADIUS + hash01(person.id, 6) * PLAY_SPREAD;
   return {home, work: works, wander, market, evening, performer: !!person.performer && !!venue, hall: venue ? evening : null, elder: person.age >= RETIRED_AGE, visit, visitKind: visit ? call[1] : null, child: person.age < CHILD_AGE, kidCtx: person.age < CHILD_AGE ? kidContext(town, person, people, born, {fire, home, shelter, built}) : null, homeIn: shelter ? doorRoute(shelter.lot, [0, 0]).slice(0, 3) : null, venueIn: venue ? doorRoute(venue, [0, 0]).slice(0, 3) : null, trader: person.job === "trader" && person.age >= CHILD_AGE && person.age < RETIRED_AGE,
     play: [home[0] + Math.cos(angle) * round, home[1] + Math.sin(angle) * round], guardPost: [town.cx + 4.5, town.cz - 6.5 + hash01(person.id, 8) * 4], boardSpot: [town.cx + 1.5, town.cz + 5.5], boardTarget: [town.cx + 1.5, town.cz + 6.5],
-    stall, post: POST_JOBS.has(person.job), sleepsOutside: shelter?.bed === null, bedRoute: bedRouteOf(houses, person, people), workRound, workRoute: field?.route ?? null, workTarget: field?.target ?? null, readRoute: reads?.route ?? null, readTarget: reads?.target ?? null};
+    homeLot: shelter?.lot ?? null, stall, post: POST_JOBS.has(person.job), sleepsOutside: shelter?.bed === null, bedRoute: bedRouteOf(houses, person, people), workRound, workRoute: field?.route ?? null, workTarget: field?.target ?? null, readRoute: reads?.route ?? null, readTarget: reads?.target ?? null};
 }
 
 /**
@@ -391,12 +393,11 @@ export const dayCtx = (day, leg) => ({day, half: leg.from >= LEGS.find(l => l.na
  *
  * @param {object} places - placesOf result @param {string} leg - leg name @param {boolean} away - on a trip (not in town)
  * @param {{day?: number, half?: number}} [ctx] - the sim day and the half of the working day (0 morning, 1 afternoon: dayCtx), which pick a child's game; left out, children play at the square's fire
- * @param {{spot: number[], doing: string}|null} [gather] - the occasion the resident goes to this evening (occasions.js gatheringFor)
- * @returns {{spot: number[], hidden: boolean, doing: string}}
+ * @returns {{spot: number[], hidden: boolean, doing: string}} (an occasion of the day, a festival, a wedding or a funeral, is not decided here: life.js inOccasion walks its guests over the ordinary day)
  * @example whereIn({home: [1, 1], work: [5, 5], wander: [2, 2], market: [3, 3], evening: [4, 4]}, "work", false) // {spot: [5, 5], hidden: false, doing: "works"}
  * @example whereIn({home: [1, 1], work: null, wander: [2, 2], market: [3, 3], evening: [4, 4]}, "sleep", false).hidden // true
  */
-export function whereIn(places, leg, away, visiting = false, ctx = {}, gather = null) {
+export function whereIn(places, leg, away, visiting = false, ctx = {}) {
   if (away) return {spot: places.market, hidden: true, doing: "is away on the road"};
   switch (leg) {
     case "work":
@@ -408,11 +409,10 @@ export function whereIn(places, leg, away, visiting = false, ctx = {}, gather = 
       if (places.trader) return {spot: places.boardSpot, hidden: false, doing: "reads the bounty board", target: places.boardTarget}; // traders read what the roads need
       if (places.child) return places.kidCtx && ctx.day !== undefined ? kidPick(kidOptions({...places.kidCtx, day: ctx.day, half: ctx.half ?? 0, group: groupKey(places.kidCtx.person, ctx.day)}), places.kidCtx.id, ctx.day, ctx.half ?? 0).place : {spot: places.play, hidden: false, doing: "is playing"};
       return places.work ? {spot: places.work, hidden: false, doing: "waits for a free place at work"} : {spot: places.home, hidden: false, doing: "is at home"}; // the sim gives no free-time place: at home
-    case "breakfast": case "lunch": return {spot: places.home, hidden: false, doing: "is eating at home"};
+    case "breakfast": case "lunch": case "supper": return {spot: places.home, hidden: false, doing: "is eating at home", meal: true}; // meal: the table of their house (life.js mealPlace) when they have one and are near enough to eat there
     case "market": return places.stall ? {spot: places.stall.spot, hidden: false, doing: "is selling at the stall", target: places.stall.target} : {spot: places.home, hidden: false, doing: "is at home"}; // only sellers go to the square
     case "evening":
       if (places.performer) return {spot: places.hall, hidden: false, doing: "plays at the hall"}; // a performer the sim has plays at the venue in the evening show
-      if (gather) return {spot: gather.spot, hidden: false, doing: gather.doing}; // an occasion the sim gives (a festival, a wedding) brings its people together
       if (visiting && places.visit) return {spot: places.visit, hidden: false, doing: "is visiting " + places.visitKind};
       return {spot: places.home, hidden: false, doing: "is at home for the evening"}; // the hall is for the performer (and events), everyone else is home
     case "home": return {spot: places.home, hidden: false, doing: places.child ? "was called home at dusk" : "is heading home"};
@@ -467,7 +467,7 @@ export const responseSince = alarm => (alarm.weather ? alarm.since : Math.min(al
 export function alarmPlace(places, person, alarm, doing = "") {
   if (alarm.weather) return shelterPlace(places, person, alarm, doing); // rain or hard snow (shelter.js)
   const shelter = {spot: places.home, hidden: true, doing: "is sheltering at home"}, adult = person.age >= CHILD_AGE && person.age < RETIRED_AGE;
-  if (alarm.kind === "storm" || alarm.kind === "tornado") return shelter;
+  if (alarm.kind === "storm" || alarm.kind === "tornado" || (alarm.kind === "zombies" && person.job !== "guard")) return shelter; // the bell: everyone but the guards is indoors before the dead come
   if (alarm.kind === "fire") {
     if (!adult || hash01(person.id, 31) >= FIGHTERS) return shelter;
     const a = hash01(person.id, 32) * 2 * Math.PI, r = RING_RADIUS + hash01(person.id, 33) * RING_SPREAD;

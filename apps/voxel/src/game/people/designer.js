@@ -29,6 +29,12 @@ const AGE_BODY = {child: {trunk: [0.9, 0.8], limb: [0.9, 0.72], head: 1.12}, adu
 const BUILD_WIDTH = {lean: 0.88, average: 1, stout: 1.15};
 /** How much of the gnome's height a stilt walker's stilts add (gnome units; the legs end at -0.4, the stilt poles go to the ground). */
 const STILT = 0.9;
+/** Where the elbow and the knee are along a limb (share of its length from the shoulder or hip): half way, so the two boxes of a limb are equal. Not approved by owner. */
+const JOINT_AT = 0.5;
+/** Blocks (authored gnome frame) the arm box reaches above its shoulder pivot: the arm has always been drawn this much above the pivot. */
+const SHOULDER_RISE = 0.03;
+/** Where a hand holds a tool, in the authored gnome frame: blocks below the shoulder pivot (the old occupations/gear.js HAND) and forward (-z) of the arm's middle. */
+const GRIP_DROP = 0.34, GRIP_Z = -0.02;
 
 /**
  * Pure function. The size of every host (a body part's box) and the factor from the authored gnome frame to it.
@@ -105,25 +111,35 @@ export function designParts(a, {tool = true, apart = true} = {}) {
   const {dims, scale} = hostScales(a), t = dims.t, k = a.colours, L = a.look;
   const lift = L.stilts ? STILT * scale.legL[1] : 0, hip = dims.leg[1] + lift;
   const legColour = k[BOTTOMS[L.bottom].legs], fullSleeve = ["robe", "parka", "labcoat", "fur_mantle"].includes(L.top) || L.sleeves === "long";
-  const arm = side => part(`arm${side}`, "body", dims.arm, [(side === "L" ? -1 : 1) * t.armX * dims.body[0] / t.bodyW, dims.body[1] - (t.bodyH - t.armY) * scale.body[1], 0], [0, -(dims.arm[1] / 2 - 0.03), 0], L.sleeves === "short" && !fullSleeve ? a.skin : k.top);
+  // Each limb is two boxes: the upper segment (named as before: armL, legL) and a lower one hung from it at the joint (foreL, shinL), so every old pose that turns only armL or legL moves the whole limb as it always did.
+  const upperLen = dims.arm[1] * JOINT_AT, foreLen = dims.arm[1] - upperLen, elbowY = SHOULDER_RISE - upperLen, thighLen = dims.leg[1] * JOINT_AT, shinLen = dims.leg[1] - thighLen;
+  const armColour = L.sleeves === "short" && !fullSleeve ? a.skin : k.top, gripY = -GRIP_DROP * scale.armL[1] - elbowY;
+  const arm = side => part(`arm${side}`, "body", [dims.arm[0], upperLen, dims.arm[2]], [(side === "L" ? -1 : 1) * t.armX * dims.body[0] / t.bodyW, dims.body[1] - (t.bodyH - t.armY) * scale.body[1], 0], [0, SHOULDER_RISE - upperLen / 2, 0], armColour);
+  const fore = side => part(`fore${side}`, `arm${side}`, [dims.arm[0], foreLen, dims.arm[2]], [0, elbowY, 0], [0, -foreLen / 2, 0], armColour, {lowerOf: true, rig: {tip: [0, gripY, GRIP_Z]}});
+  const leg = side => part(`leg${side}`, "root", [dims.leg[0], thighLen, dims.leg[2]], [(side === "L" ? -1 : 1) * t.legX * scale.legL[0], hip, 0], [0, -thighLen / 2, 0], legColour, {skinName: `thigh${side}`});
+  const shin = side => part(`shin${side}`, `leg${side}`, [dims.leg[0], shinLen, dims.leg[2]], [0, -thighLen, 0], [0, -shinLen / 2, 0], legColour, {skinName: `leg${side}`, lowerOf: true, rig: {tip: [0, -shinLen, 0]}});
   const parts = [
-    part("legL", "root", dims.leg, [-t.legX * scale.legL[0], hip, 0], [0, -dims.leg[1] / 2, 0], legColour),
-    part("legR", "root", dims.leg, [t.legX * scale.legL[0], hip, 0], [0, -dims.leg[1] / 2, 0], legColour),
+    leg("L"), leg("R"),
     part("body", "root", dims.body, [0, hip, 0], [0, dims.body[1] / 2, 0], k.top),
     arm("L"), arm("R"),
     part("head", "body", dims.head, [0, dims.body[1], 0], [0, dims.head[1] / 2, 0], a.skin),
+    fore("L"), fore("R"), shin("L"), shin("R"),
   ];
-  for (const p of parts) if (p.hex === a.skin && p.name !== "head") p.skinName = "hand"; // bare arms and legs: skin, not cloth
+  const joints = {armL: elbowY, armR: elbowY, legL: -thighLen, legR: -thighLen}, lowerOf = {armL: "foreL", armR: "foreR", legL: "shinL", legR: "shinR"};
+  for (const p of parts) if (p.hex === a.skin && p.name !== "head" && !p.bare) p.skinName = "hand"; // bare arms and legs: skin, not cloth
   const rows = allBoxes(a, {tool});
   // hands, forearms, short sleeves, and stilts
   rows.push(["armL", [0.15, 0.09, 0.17], [0, -0.33, 0], a.skin, {mat: "skin"}], ["armR", [0.15, 0.09, 0.17], [0, -0.33, 0], a.skin, {mat: "skin"}]);
   if (L.sleeves === "rolled" && !fullSleeve) rows.push(["armL", [0.15, 0.2, 0.17], [0, -0.26, 0], a.skin, {mat: "skin"}], ["armR", [0.15, 0.2, 0.17], [0, -0.26, 0], a.skin, {mat: "skin"}]);
   if (L.sleeves === "short" && !fullSleeve) rows.push(["armL", [0.155, 0.16, 0.175], [0, -0.07, 0], k.top, {mat: "cloth"}], ["armR", [0.155, 0.16, 0.175], [0, -0.07, 0], k.top, {mat: "cloth"}]);
-  if (L.stilts) for (const s of ["L", "R"]) rows.push([`leg${s}`, [0.07, STILT + 0.05, 0.07], [0, -0.4 - STILT / 2, 0], k.wood, {mat: "wood"}], [`leg${s}`, [0.18, 0.03, 0.22], [0, -0.41, -0.02], k.wood, {mat: "wood"}]);
+  if (L.stilts) for (const s of ["L", "R"]) rows.push([`leg${s}`, [0.07, STILT + 0.05, 0.07], [0, -0.4 - STILT / 2, 0], k.wood, {mat: "wood", rigid: true}], [`leg${s}`, [0.18, 0.03, 0.22], [0, -0.41, -0.02], k.wood, {mat: "wood", rigid: true}]);
   let n = 0;
-  for (const [host, size, at, hex, flags = {}] of rows) {
-    const s = scale[host], name = `${flags.glow ? "flame" : "d"}${n++}`;
-    parts.push(part(name, host, size.map((v, i) => v * s[i]), at.map((v, i) => v * s[i]), [0, 0, 0], hex, flags.glow ? {glow: true} : {deco: true, mat: flags.mat ?? materialOf(hex, k, "cloth"), src: flags.src ?? "limb", ...(flags.decal ? {decal: true} : {})}));
+  for (const [row, size, rowAt, hex, flags = {}] of rows) {
+    const s = scale[row], name = `${flags.glow ? "flame" : "d"}${n++}`;
+    let host = row, at = rowAt.map((v, i) => v * s[i]);
+    if (joints[row] !== undefined && !flags.rigid && at[1] < joints[row]) { host = lowerOf[row]; at = [at[0], at[1] - joints[row], at[2]]; } // a worn box centred below the joint hangs from the lower segment (stilts stay on the thigh: they do not bend)
+    else if (row === "head" && flags.src?.startsWith("hat:")) { host = "hat"; if (!parts.some(p => p.name === "hat")) parts.push(part("hat", "head", [0, 0, 0], [0, 0, 0], [0, 0, 0], a.skin, {bare: true, lowerOf: true})); } // the hat: no box of its own, only the worn boxes; a bare head has no hat part
+    parts.push(part(name, host, size.map((v, i) => v * s[i]), at, [0, 0, 0], hex, flags.glow ? {glow: true} : {deco: true, mat: flags.mat ?? materialOf(hex, k, "cloth"), src: flags.src ?? "limb", ...(flags.decal ? {decal: true} : {})}));
   }
   return apart ? separateParts(parts, [...walkPoses(parts), ...armPoses(parts)]) : parts; // no two worn layers share a plane (zfight/separate.js); `apart: false` is the raw list, for the z-fight test
 }
@@ -179,7 +195,8 @@ function mergeDecos(parts, shaded) {
       const skin = personSkin(q), painted = q === p && marks.length ? {...skin, marks: [...skin.marks, ...marks]} : skin;
       return tintBox(shadedBox(q.size, q.hex, shaded), q.size, painted, {key: `${PERSON_KIND}|${patch ? q.mat : q.skinName ?? q.name}${q === p ? signature : ""}`, seedKey: `${PERSON_KIND}|${patch ? q.mat : q.skinName ?? q.name}`, patch, variety});
     };
-    const geos = p.glow ? [shadedBox(p.size, p.hex, true)] : [tinted(p, false, 0), ...(decosOf.get(p.name) ?? []).map((d, i) => tinted(d, true, hashText(p.name) + i).translate(d.pivot[0] - p.offset[0], d.pivot[1] - p.offset[1], d.pivot[2] - p.offset[2]))];
+    const worn = (decosOf.get(p.name) ?? []);
+    const geos = p.glow ? [shadedBox(p.size, p.hex, true)] : [...(p.bare ? [] : [tinted(p, false, 0)]), ...worn.map((d, i) => tinted(d, true, hashText(p.name) + i).translate(d.pivot[0] - p.offset[0], d.pivot[1] - p.offset[1], d.pivot[2] - p.offset[2]))];
     const g = geos.length > 1 ? mergeGeometries(geos) : geos[0];
     if (!g) throw new Error(`people: could not merge the parts of ${p.name}`);
     if (geos.length > 1) for (const x of geos) x.dispose();
@@ -188,6 +205,14 @@ function mergeDecos(parts, shaded) {
     geometries.push(g);
     return {...p, geometry: g, plain: true};
   });
+  for (const lower of out.filter(p => p.lowerOf)) { // the whole mesh of a joint (people/joints.js): the lower part's geometry moved into the upper part's mesh frame, merged with the upper's
+    const upper = out.find(p => p.name === lower.parent), to = [0, 1, 2].map(i => lower.pivot[i] + lower.offset[i] - upper.offset[i]);
+    const low = lower.geometry.clone().translate(...to), up = upper.geometry.clone();
+    upper.wholeGeometry = mergeGeometries([up, low]);
+    upper.wholeGeometry.userData.shared = true;
+    up.dispose(); low.dispose();
+    bytes += upper.wholeGeometry.getAttribute("position").count * VERTEX_BYTES;
+  }
   return {parts: out, bytes};
 }
 
@@ -224,7 +249,7 @@ export function releaseLook(a, {tool = true, shaded = false} = {}) {
   if (idleBytes <= IDLE_LOOK_BYTES) return;
   for (const old of [...LOOKS.values()].filter(l => l.idle).sort((x, y) => x.lastUsed - y.lastUsed)) {
     if (idleBytes <= IDLE_LOOK_BYTES) break;
-    for (const p of old.parts) p.geometry.dispose();
+    for (const p of old.parts) { p.geometry.dispose(); p.wholeGeometry?.dispose(); }
     LOOKS.delete(old.id); idleBytes -= old.bytes;
   }
 }

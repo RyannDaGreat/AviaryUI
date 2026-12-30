@@ -10,7 +10,7 @@
  */
 import {foundedItems, foundedRoadItems} from "./founded.js";
 import {paintWall} from "./walls.js";
-import {paintLot, paintPile, paintRoadCell, pileHeight, squareSpots, spotY, idOf, GROUND_Y} from "./paint.js";
+import {paintLot, paintPile, paintRoadCell, pileHeight, squareSpots, spotY, idOf, levelOf, onGround} from "./paint.js";
 import {layOrder, stageOf} from "./roadwork.js";
 import {homeSig} from "./layout.js";
 
@@ -23,21 +23,38 @@ const PILE_CLEAR = 16;
 export const lotSig = l => `${l.kind}@${l.x0},${l.z0},${l.face}${l.home ? "|" + homeSig(l.home) : ""}`;
 
 /**
+ * Pure function. What a lot's repaint item shows apart from the blocks the builders lay: the signature without the percent of a lot under way (the laid count says how much stands, works.js).
+ * @example lotLook({kind: "underway:house:37", x0: 1, z0: 2, x1: 7, z1: 8, face: "s"}) // "underway:house@1,2,s"
+ * @example lotLook({kind: "house", x0: 1, z0: 2, x1: 7, z1: 8, face: "s"}) // "house@1,2,s"
+ */
+export const lotLook = l => lotSig({...l, kind: l.kind.replace(/^(underway:[^:]+):\d+$/, "$1")});
+
+/** Pure function. What the repaint item of a wall shows, apart from the blocks the builders lay of a wall under way: size, state, guards and gates (the ring project's stage and percent only matter while it is under way). @example wallLook({id: 0, wall: 30, wallUnderway: false, guards: 2, gates: []}) // "30falsetrue[]" */
+export const wallLook = t => `${t.wall}${t.wallUnderway}${t.guards > 0}${JSON.stringify(t.gates)}`;
+
+/**
  * Pure function. The repaint items where a live town plan differs from its baseline (or is one that was changed before, so it must go back):
  * changed or new lots, lots that vanished (painted as empty plots), piles whose height changed, and the wall.
  *
  * @param {object} base - baseline plan town @param {object} live - live plan town @param {string[]} goods - the sim's goods in order @param {object} ground - makeGround result (the wall is not drawn across roads)
  * @param {Set<string>} [touched] - ids of items painted away from the baseline earlier
+ * @param {{get: Function, lookOf: Function, paintLot: Function}|null} [works] - the builders' works (works.js): a lot or wall under way, or a house being changed, is drawn as its laid count says
  * @returns {Array<{id: string, sig: string, isBase: boolean, rect: number[], paint: (put: Function) => void}>} rect = [x0, z0, x1, z1] in blocks, margins included; sig = what the item shows; isBase = it shows the baseline again
  * @example diffTown({lots: [{kind: "plot", x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}], stock: {}, cx: 0, cz: 0, square: [0, 0, 1, 1], wall: 0}, {lots: [{kind: "house", x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}], stock: {}, cx: 0, cz: 0, square: [0, 0, 1, 1], wall: 0}, [], null).length // 1
  */
-export function diffTown(base, live, goods, ground, touched = new Set()) {
-  const items = [], n = Math.max(base.lots.length, live.lots.length);
-  for (let i = 0; i < n; i++) {
-    const a = base.lots[i], b = live.lots[i], lot = b ?? {...a, kind: "plot"}; // a lot that vanished is painted as an emptied plot
-    const same = a && b && lotSig(a) === lotSig(b), id = `lot:${lot.x0},${lot.z0}`;
+export function diffTown(base, live, goods, ground, touched = new Set(), works = null) {
+  const items = [], origin = l => `${l.x0},${l.z0}`, baseAt = new Map(base.lots.map(l => [origin(l), l])), liveAt = new Set(live.lots.map(origin));
+  const pairs = [...live.lots.map(b => [baseAt.get(origin(b)), b]), ...base.lots.filter(a => !liveAt.has(origin(a))).map(a => [a, undefined])]; // a lot is the same lot where it stands (a building never moves, lotledger.js), whatever its place in the list
+  for (const [a, b] of pairs) {
+    const lot = b ?? {...a, kind: "plot"}; // a lot that vanished is painted as an emptied plot
+    const same = a && b && lotSig(a) === lotSig(b), id = `lot:${lot.x0},${lot.z0}`, w = works?.get(id);
+    const rect = [lot.x0 - 1, lot.z0 - 1, lot.x1 + 1, lot.z1 + 1];
+    if (w) { // a lot under way, or a house being changed: the builders' laid count says what is drawn (works.js), and only a change of what is not blocks (the scaffold) repaints it
+      if (!(same && w.fromBase) || touched.has(id)) items.push({id, sig: lotLook(lot) + (works.lookOf(w) ? "|" + works.lookOf(w) : ""), isBase: !!(same && w.fromBase), rect, paint: put => works.paintLot(put, live, lot)});
+      continue;
+    }
     if (same && !touched.has(id)) continue;
-    items.push({id, sig: lotSig(lot), isBase: !!same, rect: [lot.x0 - 1, lot.z0 - 1, lot.x1 + 1, lot.z1 + 1], paint: put => paintLot(put, live, lot)});
+    items.push({id, sig: lotSig(lot), isBase: !!same, rect, paint: put => paintLot(put, live, lot, ground)});
   }
   const spots = squareSpots(live, goods);
   for (const p of spots.piles) {
@@ -45,10 +62,11 @@ export function diffTown(base, live, goods, ground, touched = new Set()) {
     if (same && !touched.has(id)) continue;
     items.push({id, sig: String(h), isBase: same, rect: [p.at[0], p.at[1], p.at[0], p.at[1]], paint: put => paintPile(put, p, live.stock[p.good] ?? 0, PILE_CLEAR)});
   }
-  const wallSig = t => `${t.wall}${t.wallUnderway}${t.wallStage}${t.wallPct}${t.guards > 0}${JSON.stringify(t.gates)}`, sameWall = wallSig(base) === wallSig(live);
-  if (!sameWall || touched.has(`wall:${live.id}`)) {
-    const W = Math.max(base.wall, live.wall);
-    items.push({id: `wall:${live.id}`, sig: wallSig(live), isBase: sameWall, rect: [live.cx - W, live.cz - W, live.cx + W, live.cz + W], paint: put => { paintWall(put, {...live, wall: W}, ground); }});
+  const wallId = `wall:${live.id}`, ww = works?.get(wallId), underwayAt = t => (t.wallUnderway ? `${t.wallStage}${t.wallPct}` : ""); // a wall that stands is drawn whole whatever the ring project does next
+  const sameWall = wallLook(base) + underwayAt(base) === wallLook(live) + underwayAt(live) && (!ww || ww.fromBase);
+  if (!sameWall || touched.has(wallId)) {
+    const W = ww ? live.wall : Math.max(base.wall, live.wall), look = ww ? works.lookOf(ww) : underwayAt(live);
+    items.push({id: wallId, sig: wallLook(live) + (look ? "|" + look : ""), isBase: sameWall, rect: [live.cx - W, live.cz - W, live.cx + W, live.cz + W], paint: put => paintWall(live.y === undefined ? put : onGround(put, ground), {...live, wall: W}, ground, ww ? {laid: ww.laid} : {})});
   }
   return items;
 }
@@ -108,13 +126,16 @@ export class LiveWorld {
     this.workItems = new Map(); // the woods and workings (workview.js)
     this.planItems = new Map(); this.campItems = new Map(); this.graveItems = new Map(); // current items by id, from the live plan, the camps and the graves
     this.applied = new Map(); // id -> sig of what was last painted over the baseline (only items away from the baseline)
-    this.work = new Map(); this.holes = new Map(); this.livePlan = null; this.painting = false; this.onRoadDamaged = null; // road crews' laid shares, dug-up road cells, the newest plan, whether this class is painting, and who hears of a damaged stretch
+    this.work = new Map(); this.holes = new Map(); this.livePlan = null; this.painting = false; this.keeps = null; this.works = null; this.onRoadDamaged = null; // road crews' laid shares, dug-up road cells, the newest plan, whether this class is painting, and who hears of a damaged stretch
     game.world.on("ready", col => this.columnReady(col)); // the listener goes with the world: a new world is a new object
     game.world.on("block", (x, y, z, old, id) => this.blockChanged(x, y, z, old, id));
   }
 
-  /** Command. Writes a block without recording an edit. */
-  put = (x, y, z, id) => { this.g.world.setBlock(x, y, z, id, false); };
+  /** Command. Writes a block without recording an edit, except into a cell that is an open hole of damage (`keeps`, set by the Mender): a repaint of the lot must not mend it for free; only a builder does (`fill`). */
+  put = (x, y, z, id) => { if (!this.keeps?.(x, y, z)) this.g.world.setBlock(x, y, z, id, false); };
+
+  /** Command. Writes a block without recording an edit, into any cell: what a builder sets into a hole. */
+  fill = (x, y, z, id) => { this.g.world.setBlock(x, y, z, id, false); };
 
   /**
    * Command. Takes a new live plan: works out what differs from the baseline and queues the repaints of what changed since the last one.
@@ -126,8 +147,8 @@ export class LiveWorld {
     const items = new Map(), touched = new Set(this.applied.keys());
     for (const live of plan.towns) {
       const base = this.base.towns.find(t => t.id === live.id);
-      if (!base) { if (this.founded) for (const item of foundedItems(live, this.goods, this.ground, touched, this.padded)) items.set(item.id, item); continue; } // a town founded after the baseline: drawn on a pad of its own (founded.js), or not at all when that is off
-      for (const item of diffTown(base, live, this.goods, this.ground, touched)) items.set(item.id, item);
+      if (!base) { if (this.founded) for (const item of foundedItems(live, this.goods, this.ground, touched, this.padded, this.works)) items.set(item.id, item); continue; } // a town founded after the baseline: drawn on a pad of its own (founded.js), or not at all when that is off
+      for (const item of diffTown(base, live, this.goods, this.ground, touched, this.works)) items.set(item.id, item);
     }
     for (const item of diffRoads(this.base.roads, plan.roads, this.ground, touched, this.work, this.holes)) items.set(item.id, item);
     for (const base of this.base.towns) if (!plan.towns.some(t => t.id === base.id)) for (const item of diffTown(base, abandoned(base), this.goods, this.ground, touched)) items.set(item.id, item); // a town the sim lost
@@ -135,6 +156,9 @@ export class LiveWorld {
     this.planItems = items;
     this.refresh();
   }
+
+  /** Command. A work changed its look or left the baseline (works.js): the items are worked out again from the newest plan, so the lot or the wall is repainted when its signature changed. */
+  rediff() { if (this.livePlan) this.setPlan(this.livePlan); }
 
   /**
    * Command. Takes the stretches a crew is at work on (roadcrews.js): their laid shares. Repaints only the stretches whose number of laid cells changed.
@@ -241,9 +265,9 @@ export class LiveWorld {
   setSigns(plan, textsOf) {
     for (const t of plan.towns) {
       const spots = squareSpots(t, this.goods), texts = textsOf(t);
-      this.setSign(spotY(spots.sign, GROUND_Y + 1), texts.sign);
-      this.setSign(spotY(spots.board, GROUND_Y + 1), texts.board);
-      for (const p of spots.piles) this.setSign(spotY(p.sign, GROUND_Y + 1), texts.piles[p.good]);
+      this.setSign(spotY(spots.sign, levelOf(t) + 1), texts.sign);
+      this.setSign(spotY(spots.board, levelOf(t) + 1), texts.board);
+      for (const p of spots.piles) this.setSign(spotY(p.sign, levelOf(t) + 1), texts.piles[p.good]);
     }
   }
 }

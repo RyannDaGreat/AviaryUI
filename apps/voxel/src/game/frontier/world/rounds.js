@@ -46,13 +46,13 @@ export const lengthOf = (from, path) => { let at = from, len = 0; for (const p o
  * Pure function. Where the worker is `seconds` into the stretch, and what they do: the segment they are in, the position, the way they face, whether they walk, the act and the
  * seconds into it, what they hold, and how many laps of the loop they have finished.
  *
- * @param {object} timeline - roundTimeline result @param {number} seconds - since the stretch began (0 or more)
+ * @param {object} timeline - roundTimeline result @param {number} seconds - since the stretch began (0 or more) @param {number} [left] - seconds the stretch has left (a live step plans its work by it)
  * @returns {{x: number, z: number, dx: number, dz: number, moving: boolean, act: string|null, t: number, carry: string|null, laps: number, step: object|null}}
  * @example const tl = roundTimeline({pre: [], loop: [{at: [10, 0], face: [20, 0], act: "cast", dur: 20}]}, [0, 0], (a, b) => [b], 2); roundAt(tl, 5).act // "cast" (arrived at second 5)
  * @example roundAt(tl, 10).t // 5 (five seconds into the cast)
  * @example roundAt(tl, 25 + 20).laps // 2
  */
-export function roundAt(timeline, seconds) {
+export function roundAt(timeline, seconds, left = Infinity) {
   const {segs, preCount, preSeconds, loopSeconds} = timeline;
   let s = Math.max(0, seconds), laps = 0, list = segs;
   if (s >= preSeconds && loopSeconds > 0) { laps = Math.floor((s - preSeconds) / loopSeconds); s = (s - preSeconds) % loopSeconds; list = segs.slice(preCount); } // past the once-only part: lap after lap
@@ -62,7 +62,7 @@ export function roundAt(timeline, seconds) {
       const k = Math.min(s, seg.seconds);
       if (seg.kind === "walk") { const w = walkAlong(seg.from, seg.path, k * (seg.len / seg.seconds)); return {x: w.x, z: w.z, dx: w.dx, dz: w.dz, moving: !w.done, act: null, t: 0, carry: seg.carry, laps, step: null}; }
       const {at, face} = seg.step;
-      if (seg.step.live) return {...seg.step.live(k), carry: seg.step.carry ?? null, laps, step: seg.step}; // a step whose place and act follow the world (workview.js): {x, z, dx, dz, moving, act, t}
+      if (seg.step.live) { const now = seg.step.live(k, left); return {...now, carry: now.carry ?? seg.step.carry ?? null, laps, step: seg.step}; } // a live step may carry something itself (a woodcutter with a log) // a step whose place and act follow the world (workview.js): {x, z, dx, dz, moving, act, t}
       return {x: at[0], z: at[1], dx: face[0] - at[0], dz: face[1] - at[1], moving: false, act: seg.step.act, t: k, carry: seg.step.carry ?? null, laps, step: seg.step};
     }
     s -= seg.seconds; carry = seg.kind === "walk" ? seg.carry : seg.step.carry ?? null;

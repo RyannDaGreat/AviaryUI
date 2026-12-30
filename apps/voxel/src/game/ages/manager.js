@@ -231,6 +231,12 @@ export class Ages {
     if (voidY !== undefined && g.player.body.y < voidY) { const s = this.age.spawn; g.player.teleport(s[0], s[1], s[2]); g.sound("link_whoosh"); g.say("The clouds give you back"); }
   }
 
+  /**
+   * Query. The dynamic lights the Age's runtime adds to the frame ([[x, y, z, level]]; a runtime may have none, and the home world has no runtime).
+   * @param {number[]} eye - [x, y, z] of the camera @returns {number[][]}
+   */
+  lights(eye) { return this.run?.lights?.(eye) ?? []; }
+
   /** Query. Sky arguments for the renderer (empty at home). */
   skyArgs() {
     if (!this.id) return {};

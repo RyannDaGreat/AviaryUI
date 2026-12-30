@@ -22,13 +22,13 @@ const key = (x, y, z) => `${x},${y},${z}`;
 
 /** Command. A MultiBlocks over a stub game: a map world with a stone floor, a player at (x, z) looking toward `facing`. `broken` collects spilled crates. */
 function stub(facing, at) {
-  const cells = new Map(), handlers = {}, spilled = [];
-  const world = {minY: 0, getBlock: (x, y, z) => (y < FLOOR ? ID.stone : cells.get(key(x, y, z)) ?? 0), on: (name, fn) => { handlers[name] = fn; }, columns: new Map()};
+  const cells = new Map(), handlers = {}, spilled = [], chipped = [];
+  const world = {minY: 0, painting: 0, getBlock: (x, y, z) => (y < FLOOR ? ID.stone : cells.get(key(x, y, z)) ?? 0), on: (name, fn) => { handlers[name] = fn; }, columns: new Map()};
   const player = {yaw: yawOf(facing), mode: "creative", eye: [at[0] + 0.5, FLOOR + 1.6, at[1] + 0.5], dir: [STEP[facing][0], 0, STEP[facing][1]], body: {x: 0, y: -100, z: 0, w: 0.6, h: 1.8}};
   const g = {
-    world, player, mobs: {list: []}, net: {isClient: false}, renderer: {scene: {add() {}}, blendMeshes: new Set()}, spilled,
+    world, player, mobs: {list: []}, net: {isClient: false}, renderer: {scene: {add() {}}, blendMeshes: new Set()}, spilled, chipped,
     sim: {set: (x, y, z, id) => { const old = world.getBlock(x, y, z); if (id) cells.set(key(x, y, z), id); else cells.delete(key(x, y, z)); handlers.block?.(x, y, z, old, id); }},
-    sound() {}, hand: {swingNow() {}}, particles: {chips() {}}, spillCrate: (x, y, z) => spilled.push([x, y, z]), inventory: {takeOne() {}, selected: 0},
+    sound() {}, hand: {swingNow() {}}, particles: {chips: () => chipped.push(1)}, spillCrate: (x, y, z) => spilled.push([x, y, z]), inventory: {takeOne() {}, selected: 0},
   };
   const mb = new MultiBlocks(g);
   return {g, mb, cells, world};
@@ -86,7 +86,19 @@ for (const kindKey of ["bed_blue", "bed_big_blue", "bed_bunk", "bed_day", "sofa_
     s.g.sim.set(x, y, z, 0);
     ok(s.cells.size === 0, `${kindKey} facing ${pf}: breaking part ${which} left ${s.cells.size} parts standing`);
     if (kind.parts.length > 1 && blocks[kind.ids[0][0][0]].container) ok(s.g.spilled.length === kind.parts.length - 1, `${kindKey}: the other halves must spill their contents (${s.g.spilled.length})`);
+    ok(s.g.chipped.length === kind.parts.length - 1, `${kindKey}: a broken piece throws chips from the other parts (${s.g.chipped.length})`);
   }
+}
+
+/* 3b. a painter's own clear (a house repainted clears its old furniture, world.painting > 0) removes the other parts too, silently: no chips, no spilled crates (nobody broke anything) */
+for (const kindKey of ["bed_big_red", "bed_bunk", "wardrobe_tall_oak", "fridge_tall"].filter(k => KINDS.has(k))) {
+  const kind = KINDS.get(kindKey), s = stub(0, [ORIGIN[0], ORIGIN[2]]);
+  s.mb.place(kind, {id: ID.stone, x: ORIGIN[0], y: FLOOR - 1, z: ORIGIN[2] - 1, nx: 0, ny: 1, nz: 0, t: 1.2});
+  const [x, y, z] = [...s.cells.keys()][0].split(",").map(Number);
+  s.world.painting = 1;
+  s.g.sim.set(x, y, z, 0);
+  s.world.painting = 0;
+  ok(s.cells.size === 0 && s.g.chipped.length === 0 && s.g.spilled.length === 0, `${kindKey}: a painter's clear removes every part with no chips and no spilled crates (${s.cells.size} left, ${s.g.chipped.length} chips, ${s.g.spilled.length} spilled)`);
 }
 
 /* 4. save round trip: the block ids alone say kind, facing and part, so a chunk array that is stored and read back restores the bed */

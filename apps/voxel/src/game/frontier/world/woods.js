@@ -22,12 +22,12 @@ export const UNITS_PER_TREE = 6;
 /** Axe strokes that fell one tree. */
 export const STROKES_PER_TREE = 8;
 /** Mean radius of a grove (blocks), the gap between a town's reach and the grove's near edge, and the blocks of free land wanted round it from roads, lakes and other towns. */
-export const GROVE = {radius: 11, gap: 8, clearance: 6};
+export const GROVE = {radius: 13, gap: 8, clearance: 6};
 /** Grid step (blocks) the trees of a grove are laid on, the jitter either way, and the least Chebyshev distance between two trees so their crowns (cells +-2) never overlap. */
 export const TREE_STEP = 5, TREE_JITTER = 1, TREE_APART = 5;
 /** Crown radius (blocks) of a full tree, and of a young tree. A full tree's trunk is TRUNK_RANGE logs: at least 5, so the lowest leaf (trunk - 2 above the base) clears the head of a gnome at the trunk (about 1.7 blocks tall). */
 export const CROWN_R = 2.5, YOUNG_CROWN_R = 1.2, TRUNK_RANGE = [5, 7];
-/** A felled plot shows a stump for this share of a round of the grove, a shoot until SHOOT, a young tree until YOUNG, then a full tree again (YOUNG < 1 - 1/n: ready before its turn). */
+/** A felled plot shows a stump for this share of the trees felled before it is needed again (n - 2: the one before its turn), a shoot until SHOOT, a young tree until YOUNG, then a full tree again. */
 export const REGROW = {stump: 0.25, shoot: 0.5, young: 0.75};
 /** Fewest trees a grove may have. Technical: REGROW needs 4 plots to tell its stages apart. */
 export const MIN_TREES = 4;
@@ -72,16 +72,16 @@ export function strokesOf(wood) { const f = felledOf(wood); return f.q * STROKES
  * @example stageOf(0, 8, 0) // "full" (nothing felled yet)
  * @example stageOf(0, 8, 1) // "logs" (the tree of plot 0 has just come down)
  * @example stageOf(0, 8, 2) // "stump" (1 tree since)
- * @example stageOf(0, 8, 4) // "shoot" (3 trees since)
- * @example stageOf(0, 8, 6) // "young" (5 trees since)
- * @example stageOf(0, 8, 8) // "full" again (7 trees since: ready before its turn comes at 9)
+ * @example stageOf(0, 8, 3) // "shoot" (2 trees since)
+ * @example stageOf(0, 8, 5) // "young" (4 trees since)
+ * @example stageOf(0, 8, 7) // "full" again (6 trees since = n - 2: ready when the tree before its turn is cut)
  * @example stageOf(0, 8, 9) // "logs" (its second tree comes down)
  */
 export function stageOf(p, n, q) {
   if (q <= p) return "full"; // its turn has not come
   const last = p + n * Math.floor((q - 1 - p) / n), age = q - 1 - last; // the last tree felled on this plot, and the trees felled since it
   if (age === 0) return "logs";
-  const share = age / n;
+  const share = age / (n - 2); // the plot is full again by the time the tree before its turn is being cut (age n - 2): it is the one the second group waits at
   return share < REGROW.stump ? "stump" : share < REGROW.shoot ? "shoot" : share < REGROW.young ? "young" : "full";
 }
 
@@ -105,6 +105,24 @@ export function ballOffsets(r) {
 }
 
 /**
+ * Pure function. The cell of the k-th lying log of a felled tree (k = 1 is next to the stump), on the ground.
+ * @param {{x: number, z: number, dir: number[]}} tree @param {number} k @param {(x: number, z: number) => number} heightAt @returns {number[]} [x, y, z]
+ * @example logCell({x: 10, z: 5, dir: [1, 0]}, 2, () => 40) // [12, 41, 5]
+ */
+export const logCell = (tree, k, heightAt) => { const x = tree.x + tree.dir[0] * k, z = tree.z + tree.dir[1] * k; return [x, heightAt(x, z) + 1, z]; };
+
+/**
+ * Pure function. How many of the `logs` lying logs of the last felled tree are carried off once `strokes` strokes of the next tree are struck: they go one after another while the next tree is
+ * cut, all gone by its last stroke (so the logs of one tree are never still lying when the next comes down). Invented rule, not approved by owner.
+ * @param {number} strokes - 0..STROKES_PER_TREE-1 @param {number} logs
+ * @returns {number} 0..logs
+ * @example haulTarget(0, 4) // 0
+ * @example haulTarget(7, 4) // 4 (all gone by the last stroke)
+ * @example haulTarget(3, 4) // 1
+ */
+export const haulTarget = (strokes, logs) => Math.min(logs, Math.floor(strokes * logs / (STROKES_PER_TREE - 1)));
+
+/**
  * Pure function. The blocks of a tree at a stage, as [x, y, z, key] (block keys; the painter resolves them with idOf).
  * Leaves are written first and logs after (as the generator's trees), so the trunk runs up through the crown.
  *
@@ -115,7 +133,7 @@ export function ballOffsets(r) {
  * @example treeBlocks({x: 0, z: 0, h: 40, trunk: 4, dir: [1, 0], log: "oak_log", leaves: "oak_leaves"}, "stump", () => 40) // [[0, 41, 0, "oak_log"]]
  * @example treeBlocks({x: 0, z: 0, h: 40, trunk: 4, dir: [1, 0], log: "oak_log", leaves: "oak_leaves"}, "full", () => 40).filter(b => b[3] === "oak_log").length // 4
  */
-export function treeBlocks(tree, stage, heightAt) {
+export function treeBlocks(tree, stage, heightAt, hauled = 0) {
   const {x, z, h, trunk, dir, log, leaves} = tree, out = [];
   if (stage === "full") {
     for (const [dx, dy, dz] of ballOffsets(CROWN_R)) out.push([x + dx, h + trunk + dy, z + dz, leaves]);
@@ -125,14 +143,18 @@ export function treeBlocks(tree, stage, heightAt) {
     out.push([x, h + 1, z, log], [x, h + 2, z, log]);
   } else if (stage === "shoot") {
     out.push([x, h + 2, z, leaves], [x, h + 1, z, log]);
-  } else {
-    out.push([x, h + 1, z, log]);
-    if (stage === "logs") { // the trunk lies along the fall direction on the ground, its crown's leaves in a heap at the far end
-      const axis = dir[0] !== 0 ? "x" : "z";
-      for (let k = 1; k <= trunk - 1; k++) { const cx = x + dir[0] * k, cz = z + dir[1] * k; out.push([cx, heightAt(cx, cz) + 1, cz, `${LYING[log]}_${axis}`]); }
-      for (const [k, s] of [[trunk, 0], [trunk, 1], [trunk, -1], [trunk + 1, 0]]) { const cx = x + dir[0] * k + dir[1] * s, cz = z + dir[1] * k + dir[0] * s; out.push([cx, heightAt(cx, cz) + 1, cz, leaves]); }
+  } else if (stage === "logs") { // the trunk lies along the fall direction on the ground and the crown lies over its far end, as the tree came down (workfx.js: the ball keeps its shape)
+    const axis = dir[0] !== 0 ? "x" : "z", lying = new Set();
+    for (let k = 1; k <= trunk - 1; k++) lying.add(`${k},0,0`); // [along, up, across] of the lying logs
+    const crownAt = trunk - 1; // the crown's middle is as far along as the trunk's last log
+    for (const [along, dy, across] of ballOffsets(CROWN_R).map(([dx, dy, dz]) => [crownAt + dx, dy, dz])) {
+      if (dy < 0 || lying.has(`${along},${dy},${across}`) || along < 1) continue; // the lower half of the ball is in the ground; the stump and the logs keep their cells
+      const cx = x + dir[0] * along + dir[1] * across, cz = z + dir[1] * along + dir[0] * across;
+      out.push([cx, heightAt(cx, cz) + 1 + dy, cz, leaves]);
     }
-  }
+    out.push([x, h + 1, z, log]);
+    for (let k = hauled + 1; k <= trunk - 1; k++) { const [cx, cy, cz] = logCell(tree, k, heightAt); out.push([cx, cy, cz, `${LYING[log]}_${axis}`]); } // the first `hauled` logs (nearest the stump) are carried off
+  } else out.push([x, h + 1, z, log]);
   return out;
 }
 
@@ -168,7 +190,7 @@ export const staticCells = (tree, heightAt) => ["full", "stump", "shoot", "young
 export const workRing = tree => [[1, 0], [-1, 0], [0, 1], [0, -1]].flatMap(([dx, dz]) => [1, 2].map(up => cellKey(tree.x + dx, tree.h + up, tree.z + dz)));
 
 /**
- * Pure function. The fall direction of a tree: the first of the four cardinal directions (starting from one picked by the plot's hash) in which the felled trunk and its leaves lie on cells that
+ * Pure function. The fall direction of a tree: the first of the four cardinal directions (starting from one picked by the plot's hash) in which the felled trunk and its leaves lie on level ground, on cells that
  * nothing else of the grove ever uses (no other tree's blocks at any stage, no other trunk's resting place). So drawing one plot again never touches another's blocks.
  *
  * @param {object} tree @param {Set<string>} taken - cell keys in use @param {(x: number, z: number) => number} heightAt @param {number} pick - 0..3
@@ -177,8 +199,9 @@ export const workRing = tree => [[1, 0], [-1, 0], [0, 1], [0, -1]].flatMap(([dx,
  */
 export function treeDirection(tree, taken, heightAt, pick) {
   for (let i = 0; i < FALL_DIRS.length; i++) {
-    const dir = FALL_DIRS[(pick + i) % FALL_DIRS.length], cells = treeBlocks({...tree, dir}, "logs", heightAt).slice(1).map(([x, y, z]) => cellKey(x, y, z));
-    if (!cells.some(k => taken.has(k))) return {dir, cells};
+    const dir = FALL_DIRS[(pick + i) % FALL_DIRS.length], lying = treeBlocks({...tree, dir}, "logs", heightAt).filter(([cx, cy, cz]) => !(cx === tree.x && cy === tree.h + 1 && cz === tree.z));
+    const cells = lying.map(([x, y, z]) => cellKey(x, y, z)), level = lying.every(([x, , z]) => heightAt(x, z) === tree.h); // it comes down on level ground: the falling picture (workfx.js) ends exactly where the lying one is drawn
+    if (level && !cells.some(k => taken.has(k))) return {dir, cells};
   }
   return null;
 }
@@ -255,9 +278,9 @@ export const groveCovers = (groves, x, z) => groves.some(g => Math.hypot(x - g.x
  * @param {Function} put - (x, y, z, id) @param {object} tree @param {string} stage @param {(x: number, z: number) => number} heightAt @param {(key: string) => number} idOf - block key to id
  * @param {boolean} [clear] - false on a column the generator has just made empty
  */
-export function paintTree(put, tree, stage, heightAt, idOf, clear = true) {
+export function paintTree(put, tree, stage, heightAt, idOf, clear = true, hauled = 0) {
   if (clear) for (const [x, y, z] of footprint(tree, heightAt)) put(x, y, z, 0);
-  for (const [x, y, z, key] of treeBlocks(tree, stage, heightAt)) put(x, y, z, idOf(key));
+  for (const [x, y, z, key] of treeBlocks(tree, stage, heightAt, hauled)) put(x, y, z, idOf(key));
 }
 
 /**
@@ -267,12 +290,12 @@ export function paintTree(put, tree, stage, heightAt, idOf, clear = true) {
  * @param {(x: number, z: number) => number} heightAt @param {(key: string) => number} idOf
  * @returns {Array<{id: string, sig: string, isBase: boolean, rect: number[], paint: (put: Function) => void}>}
  */
-export function groveItems(grove, q, falling, heightAt, idOf) {
+export function groveItems(grove, q, falling, heightAt, idOf, hauled = 0) {
   const n = grove.trees.length;
   return grove.trees.map(tree => {
     let stage = stageOf(tree.p, n, q);
     if (falling?.has(tree.p) && stage === "logs") stage = "stump";
-    const cells = footprint(tree, heightAt), xs = cells.map(c => c[0]), zs = cells.map(c => c[2]);
-    return {id: `tree:${grove.town}:${tree.p}`, sig: stage, isBase: stage === "full", rect: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], paint: put => paintTree(put, tree, stage, heightAt, idOf)};
+    const gone = stage === "logs" ? hauled : 0, cells = footprint(tree, heightAt), xs = cells.map(c => c[0]), zs = cells.map(c => c[2]);
+    return {id: `tree:${grove.town}:${tree.p}`, sig: gone ? `${stage}:${gone}` : stage, isBase: stage === "full", rect: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], paint: put => paintTree(put, tree, stage, heightAt, idOf, true, gone)};
   });
 }

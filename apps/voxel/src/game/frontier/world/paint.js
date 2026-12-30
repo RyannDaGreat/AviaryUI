@@ -5,6 +5,7 @@
  * changes it (runtime.js, put = a world edit). Runs in the world workers and on the main thread: no DOM, no three.js.
  * Every shape, block choice and number here is invented and not approved by owner.
  */
+import {SEA} from "../../constants.js";
 import {ID} from "../../blocks.js";
 import {JOB_GOOD} from "./goods.js";
 import {BIOME} from "../../biomes.js";
@@ -15,8 +16,9 @@ import {paintWall} from "./walls.js";
 import {laneCells} from "./streets.js";
 import {lakesOf, depthAt, shoreNoise} from "./lakes.js";
 import {paletteOf} from "./palette.js";
-import {paintBuilding, paintTradeMarks, HALL_H, LIBRARY_H} from "./buildings.js";
+import {paintBuilding, paintShed, paintTradeMarks, HALL_H, LIBRARY_H, TAVERN_H, TAVERN_CHIMNEY_RISE, SMITH_OPEN_HALF, CHIMNEY_RISES} from "./buildings.js";
 import {grovesOf, groveCovers} from "./woods.js";
+import {workshopPlaces, paintPlaces} from "./places.js";
 
 /** The flat level (y of the top block) every town stands on; hills rise from it away from the towns. */
 export const GROUND_Y = 40;
@@ -58,9 +60,9 @@ export const SIM_BIOME = {plains: BIOME.FLATS, forest: BIOME.WOODS, desert: BIOM
 const PLINTH_BLOCK = "oak_planks";
 /** House materials per biome: wall, roof, and roof shape ("peak": stepped pyramid; "flat": one layer). */
 const STYLE = {
-  plains: {wall: "oak_planks", roof: "thatch", shape: "peak"}, forest: {wall: "logwall_oak", roof: "shingle_green", shape: "peak"},
-  hills: {wall: "cobble", roof: "shingle_red", shape: "peak"}, coast: {wall: "oak_planks", roof: "shingle_blue", shape: "peak"},
-  desert: {wall: "sandstone_brick", roof: "sandstone", shape: "flat"}, snow: {wall: "logwall_pine", roof: "shingle_blue", shape: "peak"},
+  plains: {wall: "oak_planks", roof: "thatch", shape: "peak"}, forest: {wall: "logwall_oak", roof: "pine_planks", shape: "peak"},
+  hills: {wall: "cobble", roof: "basalt_brick", shape: "peak"}, coast: {wall: "oak_planks", roof: "pine_planks", shape: "peak"},
+  desert: {wall: "sandstone_brick", roof: "sandstone", shape: "flat"}, snow: {wall: "logwall_pine", roof: "pine_planks", shape: "peak"},
 };
 /** Top and soil block per biome. */
 const GROUND = {plains: ["grass", "dirt"], forest: ["grass", "dirt"], hills: ["grass", "dirt"], coast: ["sand", "sand"], desert: ["sand", "sandstone"], snow: ["snowdirt", "dirt"]};
@@ -72,8 +74,8 @@ export const WORKSHOP = {
   farmer: {kind: "field", yard: "hay_bale"}, fisher: {kind: "shed", yard: "barrel", props: [{u: 1, v: 3, key: "barrel"}, {u: 2, v: 3, key: "barrel"}, {u: 4, v: 3, key: "crate"}, {u: 5, v: 3, key: "crate"}]}, baker: {wall: "stone_brick", roof: "shingle_red", yard: "crate", chimney: "campfire", station: {key: "kiln"}},
   woodcutter: {kind: "shed", yard: "oak_log", station: {key: "oak_log", h: 2}}, sawyer: {kind: "shed", yard: "oak_planks", station: {key: "workbench"}},
   quarrier: {kind: "pit", yard: "cobble", station: {key: "stone", h: 3}}, miner: {kind: "pit", yard: "iron_ore", station: {key: "iron_ore", h: 3}},
-  smith: {wall: "stone_brick", roof: "shingle_red", yard: "anvil", chimney: "smokestack", station: {key: "anvil"}}, papermaker: {roof: "thatch", yard: "crate", station: {key: "workbench"}},
-  scribe: {yard: "bookshelf", station: {key: "desk_oak"}}, pyrotechnist: {wall: "sandstone_brick", yard: "lantern_paper_red", station: {key: "tinker_table"}}, builder: {yard: "scaffold", station: {key: "fletch_bench"}},
+  smith: {wall: "stone_brick", roof: "basalt_brick", yard: "anvil", chimney: "smokestack", station: {key: "anvil"}}, papermaker: {roof: "thatch", yard: "crate", station: {key: "cauldron"}},
+  scribe: {yard: "bookshelf", station: {key: "desk_oak"}}, pyrotechnist: {wall: "sandstone_brick", yard: "lantern_paper_red", station: {key: "cauldron"}}, builder: {yard: "scaffold", station: {key: "fletch_bench"}},
   trader: {yard: "crate", station: {key: "counter_oak"}}, guard: {kind: "tower", yard: "cobble"},
   musician: {yard: "bell"}, idle: {},
 };
@@ -89,6 +91,28 @@ export function idOf(key) {
   }
   return resolved.get(key);
 }
+
+/**
+ * Pure function. A put that writes every block `dy` higher: a painter drawn at the flat level, lifted to a lot's own level.
+ * @param {Function} put - (x, y, z, id) @param {number} dy
+ * @returns {Function} (x, y, z, id)
+ * @example shiftPut((x, y, z, id) => console.log(y), 3)(0, 40, 0, 1) // logs 43
+ */
+export const shiftPut = (put, dy) => (x, y, z, id) => put(x, y + dy, z, id);
+
+/**
+ * Pure function. A put for things drawn at the flat level that each stand on their own column's ground (a wall): every block lands (heightAt - GROUND_Y) higher.
+ * @param {Function} put - (x, y, z, id) @param {{heightAt: Function}} ground - makeGround result @returns {Function} (x, y, z, id)
+ * @example onGround(put, {heightAt: () => 45})(0, 41, 0, 1) // put(0, 46, 0, 1)
+ */
+export const onGround = (put, ground) => (x, y, z, id) => put(x, y + ground.heightAt(x, z) - GROUND_Y, z, id);
+
+/**
+ * Pure function. The y of the ground block a lot or town stands on: its own level on the varied land (levelLots), else the flat GROUND_Y.
+ * @param {{y?: number}} thing - a lot or a town @returns {number}
+ * @example levelOf({}) // 40 @example levelOf({y: 47}) // 47
+ */
+export const levelOf = thing => thing.y ?? GROUND_Y;
 
 /** Command. Fills an inclusive box through `put`. */
 function box(put, x0, y0, z0, x1, y1, z1, id) {
@@ -123,6 +147,19 @@ export function lotFrame({x0, z0, x1, z1, face}) {
   return {w: (alongZ ? x1 - x0 : z1 - z0) + 1, d: (alongZ ? z1 - z0 : x1 - x0) + 1, at};
 }
 
+/** Work stations a workshop room has (anvils, benches, cauldrons, desks, counters), spread along its back wall; a trade not listed fills the whole wall as before. A workshop is
+ * lived in by a few workers, not by a row of them wall to wall (invented, not approved by owner). */
+const STATIONS = {smith: 5, papermaker: 5, pyrotechnist: 5, scribe: 5, builder: 5, trader: 5, sawyer: 5};
+
+/**
+ * Pure function. Picks `n` of the columns, evenly spread along the row, so stations stand apart with room to walk between them; all of them when n covers the row.
+ * @param {number[]} cols @param {number} n
+ * @returns {number[]}
+ * @example spreadCols([1, 2, 3, 4, 5, 6, 7, 8, 9], 3) // [2, 5, 8]
+ * @example spreadCols([1, 2, 3], 5) // [1, 2, 3]
+ */
+export const spreadCols = (cols, n) => (n >= cols.length ? cols : Array.from({length: n}, (_, i) => cols[Math.floor((i + 0.5) * cols.length / n)]));
+
 /**
  * Pure function. The objects of a workshop room and the places to work at them, in door terms (lotFrame): a bench-type room (a house with a station) has its objects along the back wall,
  * a shed a row of work objects with its pile behind, a pit a rock face along the back. A fisher's shed has no work object: the fishers work on the shore of the lake (sites.js). One work place per cell along the row: the worker stands on the cell
@@ -137,11 +174,12 @@ export function lotFrame({x0, z0, x1, z1, face}) {
 export function stationsOf(lot, job) {
   const w = WORKSHOP[job], station = w?.station, f = lotFrame(lot), cols = Array.from({length: f.w - 2}, (_, i) => i + 1);
   if (!station) return {blocks: [], spots: []};
-  const row = (v, key, h = 1, y = 1) => cols.map(u => ({cell: f.at(u, v), y, h, key})), spot = (stand, target) => cols.map(u => ({stand: f.at(u, stand), target: f.at(u, target)}));
+  const stationCols = spreadCols(cols, STATIONS[job] ?? Infinity);
+  const at = (cs, v, key, h = 1, y = 1) => cs.map(u => ({cell: f.at(u, v), y, h, key})), spot = (stand, target) => stationCols.map(u => ({stand: f.at(u, stand), target: f.at(u, target)}));
   switch (w.kind ?? "house") {
-    case "shed": return {blocks: [...row(3, station.key, station.h), ...row(4, w.yard, 2)], spots: spot(2, 3)};
-    case "pit": return {blocks: row(f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2)};
-    default: return {blocks: row(f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2)};
+    case "shed": return {blocks: [...at(stationCols, 3, station.key, station.h), ...at(cols, 4, w.yard, 2)], spots: spot(2, 3)};
+    case "pit": return {blocks: at(stationCols, f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2)};
+    default: return {blocks: at(stationCols, f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2)};
   }
 }
 
@@ -196,6 +234,28 @@ export function stallsOf(cx, cz) {
   });
 }
 
+/** Blocks the stall poles rise above the counter top (the canopy then sits 4 above the square: a seller 2 high stands under it with room to spare; invented, not approved by owner). */
+const STALL_POLE = 2;
+/** Awning materials of the stalls in turn: reed thatch and split pine, what a market could afford to roof a counter with (invented, not approved by owner). */
+const STALL_AWNINGS = ["thatch_slab", "pine_planks_slab"];
+
+/**
+ * Command. Paints one market stall: its counter blocks, a fence pole standing on the first counter block, and an awning of slabs over the counter, the seller's row behind it and the
+ * customer's row in front, so the square reads as a market from far away and a stall keeps the sun and rain off its goods.
+ *
+ * @param {(x: number, y: number, z: number, id: number) => void} put - block setter
+ * @param {{counter: number[][], stand: number[][]}} stall - one entry of stallsOf (cells [x, z])
+ * @param {number} index - the stall's place in the row (alternates the awning material)
+ * @param {number} G - ground y of the square
+ * @example paintStall(put, stallsOf(100, 200)[0], 0, 40) // counters at y 41, a pole at (94, 42..43), thatch slabs at y 44 over x 94..95, z 194..196
+ */
+function paintStall(put, stall, index, G) {
+  const [[px, cz]] = stall.counter, behind = stall.stand[0][1], toward = Math.sign(behind - cz), awning = idOf(STALL_AWNINGS[index % STALL_AWNINGS.length]);
+  for (const c of stall.counter) put(...spotY(c, G + 1), idOf("counter_oak"));
+  for (let y = 0; y < STALL_POLE; y++) put(...spotY([px, cz], G + 2 + y), idOf("fence"));
+  for (const [x] of stall.counter) for (const z of [cz - toward, cz, behind]) put(...spotY([x, z], G + 2 + STALL_POLE), awning);
+}
+
 /**
  * Pure function. Where a town's square puts its things: the town sign, the bounty board, the fire, the lamps, and one stock pile (with
  * its sign) per good. Piles stand along the square's north and west edges, each sign on the open side.
@@ -239,14 +299,15 @@ export const pileLines = (good, units, price) => [good.toUpperCase(), String(Mat
  * columns and the live repaints need to agree on comes from here, so it is built from the year-100 plan only (later plans keep it).
  *
  * @param {{towns: object[], roads: object[]}} plan
+ * @param {object|null} [land] - the varied Frontier's land (land/land.js): its heightAt, waterAt and biomeAt replace the plain hills and coast lakes below (the roads, pads and towns work the same)
  * @returns {{heightAt: Function, naturalHeightAt: Function, addPad: Function, addRoad: Function, biomeAt: Function, waterAt: Function, road: Function, segCells: Function, nearTown: Function, nearTownWithin: Function, lakes: object[]}}
  * @example makeGround(plan).heightAt(541, 450) // 40 (a town square is flat)
  */
-export function makeGround(plan) {
+export function makeGround(plan, land = null) {
   const hill = makeNoise(SALT, "hills").n2, wobX = makeNoise(SALT, "border-x").n2, wobZ = makeNoise(SALT, "border-z").n2;
   const towns = plan.towns;
   // every town has natural water out in the landscape (lakes.js): a coast town's big lake, any other town's pond
-  const lakes = lakesOf(plan, SALT), wobble = shoreNoise(SALT);
+  const lakes = land ? [] : lakesOf(plan, SALT), wobble = shoreNoise(SALT);
   /** Query. The town whose reach is nearest, and how far outside its reach the cell lies (negative inside). */
   const nearTown = (x, z) => {
     let best = null, bd = Infinity;
@@ -255,21 +316,23 @@ export function makeGround(plan) {
   };
   /** Query. Whether (x, z) lies within `margin` blocks of some town's reach (same test as nearTown(x, z).out < margin, without the square roots). */
   const nearTownWithin = (x, z, margin) => towns.some(t => (x - t.cx) ** 2 + (z - t.cz) ** 2 < (t.reach + margin) ** 2);
-  const biomeAt = (x, z) => {
+  const biomeAt = land ? land.biomeAt : (x, z) => {
     const qx = x + wobX(x / BORDER_SCALE, z / BORDER_SCALE) * BORDER_WOBBLE, qz = z + wobZ(x / BORDER_SCALE, z / BORDER_SCALE) * BORDER_WOBBLE;
     let best = towns[0], bd = Infinity;
     for (const t of towns) { const d = Math.hypot(qx - t.cx, qz - t.cz); if (d < bd) { bd = d; best = t; } }
     return best.biome;
   };
   const lakeDepth = (x, z) => depthAt(lakes, x, z, wobble);
-  const naturalHeightAt = (x, z) => {
+  const naturalHeightAt = land ? land.heightAt : (x, z) => {
     const depth = lakeDepth(x, z);
     if (depth > 0) return WATER_Y - depth;
     const {out} = nearTown(x, z), fade = smoothstep(FLAT_MARGIN, FLAT_MARGIN + HILL_FADE, out);
     if (fade <= 0) return GROUND_Y;
     return GROUND_Y + Math.round(fade * HILL_AMP[biomeAt(x, z)] * Math.max(0, fbm2(hill, x / HILL_SCALE, z / HILL_SCALE, HILL_OCTAVES) + 0.3));
   };
-  const waterAt = (x, z) => lakeDepth(x, z) > 0;
+  const waterAt = land ? (x, z) => land.waterAt(x, z) !== null || land.heightAt(x, z) < SEA : (x, z) => lakeDepth(x, z) > 0; // land: also the shore blocks the generator fills with sea water (land.waterAt judges by the smoothed profile)
+  /** Query. y of the top water block at a wet column (the coast lakes lie at WATER_Y; the varied land's rivers, lakes and sea at their own levels). */
+  const waterY = land ? (x, z) => land.waterAt(x, z)?.surface ?? SEA : () => WATER_Y;
   // pads: flat ground made later for a town founded after the plan (live.js): [x0, z0, x1, z1] rectangles, flat at GROUND_Y over the natural land
   const pads = [], onPad = (x, z) => pads.some(p => x >= p[0] && x <= p[2] && z >= p[1] && z <= p[3]);
   const heightAt = (x, z) => (onPad(x, z) ? GROUND_Y : naturalHeightAt(x, z));
@@ -302,7 +365,7 @@ export function makeGround(plan) {
   const road = (x, z) => (x < roadBounds[0] || x > roadBounds[2] || z < roadBounds[1] || z > roadBounds[3] ? undefined : cells.get(key(x, z)));
   /** Query. Road cells of segment si of road ri: [{x, z, built, stake, roads}]. */
   const segCells = (ri, si) => (segs.get(`${ri}:${si}`) ?? []).map(k => cells.get(k));
-  const ground = {heightAt, naturalHeightAt, addPad, addRoad, biomeAt, waterAt, road, segCells, nearTown, nearTownWithin, lakes, shoreWobble: wobble};
+  const ground = {heightAt, naturalHeightAt, addPad, addRoad, biomeAt, waterAt, waterY, road, segCells, nearTown, nearTownWithin, lakes, shoreWobble: wobble, land}; // land: the varied land (null on the flat Frontier)
   ground.groves = grovesOf(plan, ground, SALT); // the woods of each town (woods.js), out in the landscape
   return ground;
 }
@@ -314,15 +377,16 @@ const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const TREE_ROOM = TRUNK[1] + 2 * LEAF_R + 2;
 
 /**
- * Command. Makes one column flat ground at GROUND_Y: fills a dip with soil, cuts a rise (and the trees on it) away, and puts the biome's top block and soil on top. Water is left alone.
- * @param {Function} put - (x, y, z, id) @param {object} ground - makeGround result (naturalHeightAt) @param {number} x @param {number} z @param {string} biome - the town's biome (its ground blocks)
+ * Command. Makes one column flat ground at `level` (default GROUND_Y): fills a dip with soil, cuts a rise (and the trees on it) away, and puts the biome's top block and soil on top. Water is left alone.
+ * Also the footing of a lot on the varied land: the lot's own level, with the soil down to the natural ground under it.
+ * @param {Function} put - (x, y, z, id) @param {object} ground - makeGround result (naturalHeightAt) @param {number} x @param {number} z @param {string} biome - the town's biome (its ground blocks) @param {number} [level]
  */
-export function paintPadColumn(put, ground, x, z, biome) {
+export function paintPadColumn(put, ground, x, z, biome, level = GROUND_Y) {
   if (ground.waterAt(x, z)) return;
   const n = ground.naturalHeightAt(x, z), [top, soil] = GROUND[biome];
-  for (let y = Math.max(n, GROUND_Y) + TREE_ROOM; y > GROUND_Y; y--) put(x, y, z, 0);
-  put(x, GROUND_Y, z, idOf(top));
-  for (let y = Math.min(n + 1, GROUND_Y - SOIL); y < GROUND_Y; y++) put(x, y, z, idOf(soil));
+  for (let y = Math.max(n, level) + TREE_ROOM; y > level; y--) put(x, y, z, 0);
+  put(x, level, z, idOf(top));
+  for (let y = Math.min(n + 1, level - SOIL); y < level; y++) put(x, y, z, idOf(soil));
 }
 
 /**
@@ -337,7 +401,7 @@ export function paintPadColumn(put, ground, x, z, biome) {
  */
 export function paintRoadCell(put, ground, cell, built, work = null) {
   const {x, z} = cell, h = ground.heightAt(x, z), water = ground.waterAt(x, z), [top, soil] = GROUND[ground.biomeAt(x, z)];
-  if (water) { put(x, WATER_Y, z, built ? idOf("oak_planks") : idOf("water_8")); put(x, WATER_Y + 1, z, 0); return; }
+  if (water) { const wy = ground.waterY(x, z); put(x, wy, z, built ? idOf("oak_planks") : idOf("water_8")); put(x, wy + 1, z, 0); return; }
   put(x, h, z, built ? idOf("path") : work === "levelled" ? idOf(soil) : idOf(top));
   put(x, h + 1, z, !built && !work && cell.stake ? idOf("fence") : 0);
 }
@@ -347,18 +411,20 @@ export function paintRoadCell(put, ground, cell, built, work = null) {
  *
  * @param {object} c - ages/kit.js makeColumn
  * @param {object} ground - makeGround result
+ * @param {{at: Function}|null} [cover] - cover.js makeCover result: the natural ground cover of the open ground (null: bare turf, as before)
  */
-export function paintGround(c, ground) {
+export function paintGround(c, ground, cover = null) {
   const bedrock = idOf("bedrock"), stone = idOf("stone"), water = idOf("water_8");
   for (let z = c.z0; z <= c.z1; z++) for (let x = c.x0; x <= c.x1; x++) {
     const h = ground.heightAt(x, z), biome = ground.biomeAt(x, z), [biomeTop, soil] = GROUND[biome], water0 = ground.waterAt(x, z);
     const top = !water0 && NEIGHBOURS.some(([dx, dz]) => ground.waterAt(x + dx, z + dz)) ? "sand" : biomeTop; // a beach: the dry cells touching water
+    const cell = ground.road(x, z), dressed = cover && !water0 && !cell ? cover.at(x, z, SIM_BIOME[biome], idOf(top)) : null; // the ground cover (cover.js): the top block and a plant
     c.biomes[(z - c.z0) * (c.x1 - c.x0 + 1) + (x - c.x0)] = SIM_BIOME[biome];
     c.set(x, 0, z, bedrock);
-    c.layers(x, z, 1, h, [[idOf(top), 1], [idOf(soil), SOIL], [stone, 999]]);
+    c.layers(x, z, 1, h, [[dressed?.top ?? idOf(top), 1], [idOf(soil), SOIL], [stone, 999]]);
     if (h < WATER_Y) c.box(x, h + 1, z, x, WATER_Y, z, water);
-    const cell = ground.road(x, z);
     if (cell) paintRoadCell(c.set, ground, cell, cell.built);
+    else if (dressed?.plant) c.set(x, h + 1, z, dressed.plant);
   }
   // trees and cacti: one jittered candidate per TREE_GRID square; the leaves reach LEAF_R into the next column, so look one square further
   const g0x = Math.floor((c.x0 - LEAF_R) / TREE_GRID), g1x = Math.floor((c.x1 + LEAF_R) / TREE_GRID);
@@ -469,10 +535,10 @@ function workshop(put, lot, style, job) {
     return;
   }
   if (w.kind === "shed") {
-    for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) box(put, x, G + 1, z, x, G + 3, z, idOf("oak_log"));
-    box(put, x0, G + 4, z0, x1, G + 4, z1, idOf("oak_planks_slab"));
+    paintShed(put, lot, {roof: "oak_planks", wall: "oak_planks"}); // posts, beams and a plank gable roof: open at the sides
     stationBlocks(put, lot, job);
     paintTradeMarks(put, lot, job);
+    paintPlaces(put, workshopPlaces(lot, job)); // the tool post and the input stack at the door
     const f = lotFrame(lot);
     for (const p of w.props ?? []) { const [x, z] = f.at(p.u, f.d - 1 - p.v); put(x, G + 1, z, idOf(p.key)); } // what the trade keeps in its shed, along the back
     return;
@@ -491,9 +557,10 @@ function workshop(put, lot, style, job) {
     put((x0 + x1) >> 1, G + 9, (z0 + z1) >> 1, idOf("torch"));
     return;
   }
-  paintBuilding(put, lot, {...style, wall: w.wall ?? style.wall}, {chimney: w.chimney ?? null, wideChimney: job === "smith", openFront: job === "smith", bulge: job === "baker"});
+  paintBuilding(put, lot, {...style, wall: w.wall ?? style.wall}, {chimney: w.chimney ?? null, wideChimney: job === "smith", openFront: job === "smith", openHalf: job === "smith" ? SMITH_OPEN_HALF : undefined, chimneyRise: CHIMNEY_RISES[job], bulge: job === "baker"});
   stationBlocks(put, lot, job);
   paintTradeMarks(put, lot, job); // what the trade does shows at its door (buildings.js)
+  paintPlaces(put, workshopPlaces(lot, job)); // the tool post and the input stack at the door
   yard(put, lot, JOB_GOOD[job] ? PLINTH_BLOCK : w.yard ?? "crate"); // a trade that makes a good shows it on a plinth in its yard (goodsshow.js)
 }
 
@@ -517,10 +584,18 @@ function ruin(put, lot) {
  *
  * @param {Function} put - (x, y, z, id)
  * @param {object} town - town plan (its biome picks the style)
- * @param {{kind: string, x0: number, z0: number, x1: number, z1: number, face: string}} lot
+ * @param {{kind: string, x0: number, z0: number, x1: number, z1: number, face: string, y?: number}} lot - y: the lot's own ground level (levelLots); none = the flat GROUND_Y
+ * @param {object|null} [ground] - makeGround result: with it, a lot at its own level gets its footing (soil down to the natural ground, the rise cut away) over its margin
+ * @param {number} [laid] - for a lot under way: how many blocks of its model the builders have laid (default: the share the lot's own percent says)
  * @throws {Error} for a lot kind or workshop job with no drawing
  */
-export function paintLot(put, town, lot) {
+export function paintLot(put, town, lot, ground = null, laid) {
+  if (lot.y !== undefined) { // a lot at its own level is drawn flat at GROUND_Y and lifted: every painter, the scaffold and the build order keep working in the flat frame
+    const {y, ...flat} = lot;
+    if (ground) for (let z = lot.z0 - 1; z <= lot.z1 + 1; z++) for (let x = lot.x0 - 1; x <= lot.x1 + 1; x++) paintPadColumn(put, ground, x, z, town.biome, y);
+    paintLot(y === GROUND_Y ? put : shiftPut(put, y - GROUND_Y), town, flat, null, laid);
+    return;
+  }
   const G = GROUND_Y, {x0, z0, x1, z1} = lot, style = STYLE[town.biome], [kind, what, stage] = lot.kind.split(":");
   const pal = paletteOf({name: town.name ?? "the town", biome: town.biome, stock: town.stock, lots: town.lots}, {tier: 1, distance: Infinity, kind: lot.kind}); // the town's own palette for its public buildings and workshops
   box(put, x0 - 1, G + 1, z0 - 1, x1 + 1, G + LOT_TOP, z1 + 1, 0); // the margin holds the yard stack (yard): lanes are two wide, so a neighbour's margin never overlaps
@@ -529,12 +604,12 @@ export function paintLot(put, town, lot) {
   if (kind === "plot") return; // a free plot is open ground: nobody made anything there, so nothing is drawn (a project staked on it is an "underway" lot)
   if (kind === "house") { paintHome(put, paletteOf({name: town.name ?? "the town", biome: town.biome, stock: town.stock, lots: town.lots}, {tier: lot.home?.tier ?? 1, residents: lot.home?.people.length, distance: town.cx === undefined ? Infinity : Math.hypot((lot.x0 + lot.x1) / 2 - town.cx, (lot.z0 + lot.z1) / 2 - town.cz)}), lot); return; }
   if (kind === "ruin") { ruin(put, lot); return; }
-  if (kind === "underway") { paintUnderway(put, town, lot, what, Number(stage ?? 0)); return; }
+  if (kind === "underway") { paintUnderway(put, town, lot, what, Number(stage ?? 0), laid); return; }
   if (kind === "workplace") { workshop(put, lot, pal, what); return; }
-  if (kind === "library") { paintBuilding(put, lot, {...pal, wall: "stone_brick", roof: "stone_brick", footing: null}, {height: LIBRARY_H, tallWindows: true}); box(put, x0 + 1, G + 1, z0 + 1, x0 + 1, G + 2, z1 - 1, idOf("bookshelf")); return; }
+  if (kind === "library") { paintBuilding(put, lot, {...pal, wall: "stone_brick", roof: "stone_brick", footing: null}, {height: LIBRARY_H, tallWindows: true, portico: true}); box(put, x0 + 1, G + 1, z0 + 1, x0 + 1, G + LIBRARY_H - 1, z1 - 1, idOf("bookshelf")); return; }
   if (kind === "venue") {
     const hall = what === "hall";
-    paintBuilding(put, lot, hall ? {...pal, wall: "stone_brick", footing: null} : pal, hall ? {height: HALL_H, bell: true, banners: true} : {sign: true, benches: true, chimney: "smokestack"});
+    paintBuilding(put, lot, hall ? {...pal, wall: "stone_brick", footing: null} : pal, hall ? {height: HALL_H, bell: true, belfry: true, banners: true, venue: "hall", chimney: "smokestack"} : {sign: true, benches: true, chimney: "smokestack", hangingSign: true, height: TAVERN_H, veranda: true, venue: "tavern", chimneyRise: TAVERN_CHIMNEY_RISE});
     return;
   }
   throw new Error(`frontier paint: unknown lot kind "${lot.kind}"`);
@@ -555,16 +630,51 @@ const DOOR_PATH_MAX = 8;
 
 /**
  * Command. Paints a footpath from each built lot's doorstep straight out to the nearest lane cell in the direction the door faces, so every door reaches a lane.
- * @param {Function} put @param {object} town - plan town (lots, lanes) @param {Function} hits - (x0, z0, x1, z1) whether a rectangle is being painted
+ * On the varied land (town.y set) the path climbs or falls in even steps from the doorstep's level to the lane's ground, with soil under it and the rise cut away over it.
+ * @param {Function} put @param {object} town - plan town (lots, lanes) @param {Function} hits - (x0, z0, x1, z1) whether a rectangle is being painted @param {object|null} ground - makeGround result
  */
-function doorPaths(put, town, hits) {
-  const lane = new Set((town.lanes ?? []).flatMap(l => laneCells(l, l.from, l.to).map(([x, z]) => x + "," + z))), STEP = {n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0]};
+function doorPaths(put, town, hits, ground) {
+  const leveled = town.y !== undefined, laneSet = laneSetOf(town);
   for (const lot of town.lots) {
-    if (lot.kind === "plot" || lot.kind === "ruin") continue;
-    const [dx, dz] = STEP[lot.face], [x0, z0] = doorOf(lot).out, cells = [];
-    for (let k = 1; k <= DOOR_PATH_MAX; k++) { const x = x0 + dx * k, z = z0 + dz * k; if (lane.has(x + "," + z)) { for (const [px, pz] of cells) if (hits(px, pz, px, pz)) put(px, GROUND_Y, pz, idOf("path")); break; } cells.push([x, z]); }
+    const route = doorRoute(lot, laneSet);
+    if (!route) continue;
+    const {cells, lane: [x, z]} = route;
+    cells.forEach(([px, pz], i) => {
+      if (!hits(px, pz, px, pz)) return;
+      if (!leveled) { put(px, GROUND_Y, pz, idOf("path")); return; }
+      const from = levelOf(lot), y = from + Math.round((ground.heightAt(x, z) - from) * (i + 1) / (cells.length + 1));
+      if (ground.waterAt(px, pz)) return;
+      paintPadColumn(put, ground, px, pz, town.biome, y);
+      put(px, y, pz, idOf("path"));
+    });
   }
 }
+
+/**
+ * Query. The cells of a town's lanes as a set of "x,z" keys.
+ * @param {{lanes?: object[]}} town @returns {Set<string>}
+ */
+export const laneSetOf = town => new Set((town.lanes ?? []).flatMap(l => laneCells(l, l.from, l.to).map(([x, z]) => x + "," + z)));
+
+/**
+ * Pure function. The footpath of a lot's door: the cells straight out from the doorstep, in the direction the door faces, up to (not including) the first lane cell.
+ * @param {object} lot @param {Set<string>} laneSet - laneSetOf(town)
+ * @returns {{cells: number[][], lane: number[]}|null} cells [[x, z], ...] and the lane cell [x, z] they reach; null for a plot or ruin (no door) or a door further than DOOR_PATH_MAX from every lane
+ * @example doorRoute({kind: "plot"}, new Set()) // null
+ */
+export function doorRoute(lot, laneSet) {
+  if (lot.kind === "plot" || lot.kind === "ruin") return null;
+  const [dx, dz] = DOOR_STEP[lot.face], [x0, z0] = doorOf(lot).out, cells = [];
+  for (let k = 1; k <= DOOR_PATH_MAX; k++) {
+    const x = x0 + dx * k, z = z0 + dz * k;
+    if (laneSet.has(x + "," + z)) return {cells, lane: [x, z]};
+    cells.push([x, z]);
+  }
+  return null;
+}
+
+/** [dx, dz] one block out from a door, by the side it faces. */
+const DOOR_STEP = {n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0]};
 
 /**
  * Command. Paints a whole town: square, signs, lamps, fire, stock piles, lots, wall. Sign texts go to `sign(x, y, z, lines)`.
@@ -576,24 +686,84 @@ function doorPaths(put, town, hits) {
  * @param {(x0: number, z0: number, x1: number, z1: number) => boolean} hits - whether a rectangle touches the area being painted
  */
 export function paintTown(put, sign, town, ground, hits) {
-  const G = GROUND_Y, [sx0, sz0, sx1, sz1] = town.square, spots = squareSpots(town, Object.keys(town.stock));
+  const G = GROUND_Y, S = levelOf(town), leveled = town.y !== undefined, [sx0, sz0, sx1, sz1] = town.square, spots = squareSpots(town, Object.keys(town.stock));
+  const inSquare = (x, z) => x >= sx0 && x <= sx1 && z >= sz0 && z <= sz1;
+  const flat = shiftPut(put, S - G), flatSign = (x, y, z, lines) => sign(x, y + S - G, z, lines); // the square and its things are drawn at the flat level and lifted to the square's own
   if (hits(sx0, sz0, sx1, sz1)) {
-    box(put, sx0, G, sz0, sx1, G, sz1, idOf("flagstone"));
-    put(...spotY(spots.sign, G + 1), idOf("sign_post_s")); sign(...spotY(spots.sign, G + 1), townSignLines(town));
-    put(...spotY(spots.board, G + 1), idOf("sign_post_s")); sign(...spotY(spots.board, G + 1), boardLines(town.bounties));
-    put(...spotY(spots.fire, G + 1), idOf("campfire"));
-    for (const l of spots.lamps) { put(...spotY(l, G + 1), idOf("fence")); put(...spotY(l, G + 2), idOf("lantern")); }
-    for (const s of spots.stalls) for (const c of s.counter) put(...spotY(c, G + 1), idOf("counter_oak"));
+    if (leveled) for (let z = sz0; z <= sz1; z++) for (let x = sx0; x <= sx1; x++) paintPadColumn(put, ground, x, z, town.biome, S);
+    box(flat, sx0, G, sz0, sx1, G, sz1, idOf("flagstone"));
+    flat(...spotY(spots.sign, G + 1), idOf("sign_post_s")); flatSign(...spotY(spots.sign, G + 1), townSignLines(town));
+    flat(...spotY(spots.board, G + 1), idOf("sign_post_s")); flatSign(...spotY(spots.board, G + 1), boardLines(town.bounties));
+    flat(...spotY(spots.fire, G + 1), idOf("campfire"));
+    for (const l of spots.lamps) { flat(...spotY(l, G + 1), idOf("fence")); flat(...spotY(l, G + 2), idOf("lantern")); }
+    spots.stalls.forEach((s, i) => paintStall(flat, s, i, G));
     for (const p of spots.piles) {
-      paintPile(put, p, town.stock[p.good]);
-      put(...spotY(p.sign, G + 1), idOf("sign_post_" + p.face)); sign(...spotY(p.sign, G + 1), pileLines(p.good, town.stock[p.good], town.price[p.good]));
+      paintPile(flat, p, town.stock[p.good]);
+      flat(...spotY(p.sign, G + 1), idOf("sign_post_" + p.face)); flatSign(...spotY(p.sign, G + 1), pileLines(p.good, town.stock[p.good], town.price[p.good]));
     }
   }
-  for (const lane of town.lanes ?? []) for (const [x, z] of laneCells(lane, lane.from, lane.to)) if (hits(x, z, x, z)) put(x, G, z, idOf("path")); // the footpaths first: lots and the square paint over their margins
-  for (const b of benchesOf(town.cx, town.cz)) if (hits(b.at[0], b.at[1], b.at[0], b.at[1])) put(...spotY(b.at, G + 1), idOf("bench_oak"));
-  for (const lot of town.lots) if (hits(lot.x0 - 1, lot.z0 - 1, lot.x1 + 1, lot.z1 + 1)) paintLot(put, town, lot);
-  doorPaths(put, town, hits);
-  if (town.wall && hits(town.cx - town.wall, town.cz - town.wall, town.cx + town.wall, town.cz + town.wall)) paintWall(put, town, ground);
+  // the footpaths first: lots and the square paint over their margins. On the varied land a lane follows the ground (the square's own level inside the square).
+  for (const lane of town.lanes ?? []) for (const [x, z] of laneCells(lane, lane.from, lane.to)) {
+    if (!hits(x, z, x, z)) continue;
+    const y = !leveled ? G : inSquare(x, z) ? S : ground.heightAt(x, z);
+    if (leveled) for (let up = 1; up <= TREE_ROOM; up++) put(x, y + up, z, 0); // the trees of the natural ground do not grow in a lane
+    put(x, y, z, idOf("path"));
+  }
+  for (const b of benchesOf(town.cx, town.cz)) if (hits(b.at[0], b.at[1], b.at[0], b.at[1])) flat(...spotY(b.at, G + 1), idOf("bench_oak"));
+  for (const lot of town.lots) if (hits(lot.x0 - 1, lot.z0 - 1, lot.x1 + 1, lot.z1 + 1)) paintLot(put, town, lot, ground);
+  doorPaths(put, town, hits, ground);
+  if (town.wall && hits(town.cx - town.wall, town.cz - town.wall, town.cx + town.wall, town.cz + town.wall)) paintWall(leveled ? onGround(put, ground) : put, town, ground, {hits}); // on the varied land each wall column stands on its own ground
+}
+
+/**
+ * Query. The middle height of a set of columns (the lower middle for an even count): a lot cut into a slope as much as it is built up from it, so the least soil is moved.
+ * Columns under water are left out (a lot is not built into a lake); all wet gives the natural height of the first.
+ * @param {Array<number[]>} cells - [[x, z], ...] @param {object} ground - makeGround result @returns {number}
+ * @example medianHeight([[0, 0], [1, 0], [2, 0]], {naturalHeightAt: (x) => [40, 44, 41][x], waterAt: () => false}) // 41
+ */
+export function medianHeight(cells, ground) {
+  const dry = cells.filter(([x, z]) => !ground.waterAt(x, z)), heights = (dry.length ? dry : cells.slice(0, 1)).map(([x, z]) => ground.naturalHeightAt(x, z)).sort((a, b) => a - b);
+  return heights[Math.floor((heights.length - 1) / 2)];
+}
+
+/**
+ * Query. The y of the ground block a creature stands on at (x, z) in a town: the lot's own level inside a lot (its margin and doorstep too), the square's inside the square, else the
+ * ground's height. On the flat Frontier (no levels) that is the ground's height, as it always was.
+ * @param {{y?: number, square: number[], lots: Array<{x0: number, z0: number, x1: number, z1: number, y?: number}>}} town @param {{heightAt: Function}} ground @param {number} x @param {number} z
+ * @returns {number}
+ * @example standLevel({y: 45, square: [0, 0, 9, 9], lots: []}, {heightAt: () => 40}, 3, 3) // 45
+ * @example standLevel({square: [0, 0, 9, 9], lots: []}, {heightAt: () => 40}, 30, 30) // 40
+ */
+export function standLevel(town, ground, x, z) {
+  const [sx0, sz0, sx1, sz1] = town.square, cx = Math.floor(x), cz = Math.floor(z);
+  if (town.y !== undefined && cx >= sx0 && cx <= sx1 && cz >= sz0 && cz <= sz1) return town.y;
+  const lot = town.lots.find(l => l.y !== undefined && cx >= l.x0 - 1 && cx <= l.x1 + 1 && cz >= l.z0 - 1 && cz <= l.z1 + 1);
+  return lot ? lot.y : ground.heightAt(cx, cz);
+}
+
+/**
+ * Pure function. `value` held within `reach` of `centre`.
+ * @param {number} value @param {number} centre @param {number} reach @returns {number}
+ * @example clampTo(52, 40, 3) // 43 @example clampTo(41, 40, 3) // 41
+ */
+const clampTo = (value, centre, reach) => Math.min(centre + reach, Math.max(centre - reach, value));
+
+/**
+ * Command. Gives every lot and the square of every town of a plan its own ground level on the varied land: sets `lot.y` and `town.y` to the median natural height under them.
+ * Safe to run again (it only reads the natural ground). The flat Frontier never runs it: its lots and squares keep no `y` and stand at GROUND_Y, painted exactly as before.
+ * @param {{towns: object[]}} plan @param {object} ground - makeGround result of the varied land
+ */
+export function levelLots(plan, ground) {
+  const rect = (x0, z0, x1, z1) => { const cells = []; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) cells.push([x, z]); return cells; };
+  for (const town of plan.towns) {
+    town.y = medianHeight(rect(...town.square), ground);
+    const laneSet = laneSetOf(town);
+    for (const lot of town.lots) {
+      lot.y = medianHeight(rect(lot.x0, lot.z0, lot.x1, lot.z1), ground);
+      const route = doorRoute(lot, laneSet);
+      if (route) lot.y = clampTo(lot.y, ground.heightAt(...route.lane), route.cells.length + 1); // a door path rises one block per cell at most: a lot on a cliff stands no further above or below its lane than its path is long
+    }
+  }
 }
 
 /** Pure function. [x, z] and a height to [x, y, z]. @example spotY([3, 4], 41) // [3, 41, 4] */
@@ -607,7 +777,7 @@ export const spotY = ([x, z], y) => [x, y, z];
  */
 export function paintFishing(put, site, ground) {
   if (!site) return;
-  const G = GROUND_Y;
+  const G = site.lake.level ?? GROUND_Y; // the varied land's lakes lie at their own height (land/fishing.js)
   for (const [x, z] of site.bait.cells) { const h = ground.heightAt(x, z); put(x, h, z, idOf("dirt")); put(x, h + 1, z, 0); }
   site.jetty.forEach(([x, z], i) => {
     put(x, G, z, idOf("oak_planks"));

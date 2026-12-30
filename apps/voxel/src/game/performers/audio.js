@@ -13,6 +13,8 @@ import {gainAt, panOf} from "./mix.js";
 
 /** Seconds the gain and the pan take to follow the listener (a smoothing constant: walking past the stage must not click). */
 const FOLLOW_TAU = 0.12;
+/** The rates (HTMLMediaElement.playbackRate) the browser plays an audio file at: a hard limit of the browser (outside it the element is muted or refuses). */
+const MIN_RATE = 0.0625, MAX_RATE = 16;
 
 export class PerformanceAudio {
   /**
@@ -33,7 +35,7 @@ export class PerformanceAudio {
     this.gain = net.ctx.createGain(); this.pan = net.ctx.createStereoPanner();
     this.gain.gain.value = 0; // silent until the first `follow` says how far the listener is
     this.file.out.connect(this.gain); this.gain.connect(this.pan); this.pan.connect(net.bus.music);
-    this.level = 0; this.disposed = false;
+    this.level = 0; this.disposed = false; this.held = false;
   }
 
   /** Query. The audio element's error, if it failed to load or play (the runtime reports it and throws), else null. */
@@ -45,8 +47,18 @@ export class PerformanceAudio {
   /** Query. The song's own length in seconds (NaN until its header is read). */
   get duration() { return this.file.duration; }
 
-  /** Command. Starts the song from the beginning. */
-  start() { this.file.play(); }
+  /** Command. Starts the song `from` seconds into it (0: the beginning; a song the evening's program says is already part way through starts there, in step with the clock). @param {number} [from] */
+  start(from = 0) { this.file.play(from); }
+
+  /**
+   * Command. Plays at the clock's speed, like a record: speed 2 is twice as fast and a tone higher, so the song stays in step with an evening that runs at that speed. The browser plays rates from
+   * MIN_RATE to MAX_RATE only; outside them (a paused clock, a clock far faster than a song can be played) the song is held, silent, and goes on from where it is when the speed comes back.
+   * @param {number} speed - the clock's speed (game days per day of play)
+   */
+  setPace(speed) {
+    this.held = !(speed >= MIN_RATE && speed <= MAX_RATE);
+    if (!this.held) this.file.setRate(speed);
+  }
 
   /** Query. Whether the song played to its end. */
   finished() { return this.file.finished(); }
@@ -62,7 +74,7 @@ export class PerformanceAudio {
     this.level = gainAt(Math.hypot(s.x - listener.x, s.y - listener.y, s.z - listener.z));
     this.gain.gain.setTargetAtTime(this.level * this.trim, t, FOLLOW_TAU);
     this.pan.pan.setTargetAtTime(panOf([s.x, s.z], listener), t, FOLLOW_TAU);
-    this.file.tick(this.audio.running !== false, false);
+    this.file.tick(this.audio.running !== false && !this.held, false);
   }
 
   /** Command. Stops the song and frees the file and the nodes. Only for a song that never started, or the world ending; a song that played to its end is disposed after it too. */

@@ -15,6 +15,8 @@ const FALL_MIN = 22, FALL_SPAN = 8, STREAK = 1.3, LEAN = 0.12;
 const LEVEL_RATE = 0.8, FOG_PULL = 0.45, GREY_PULL = 0.78, LIGHT_LOSS = 0.5, SUN_LOSS = 0.85;
 /** The overcast sky colour at full rain, as a share of the clear sky's brightness. */
 const OVERCAST_GREY = [0.46, 0.52, 0.58];
+/** Share of the sky and ambient light an overcast sky takes away at full rain: rain falls from a dark sky, not a bright grey one (the grey above keeps the clear sky's brightness). Not approved by owner. */
+const OVERCAST_DIM = 0.4;
 
 const VERT = `
 attribute vec4 seed; attribute float tip;
@@ -88,7 +90,7 @@ export class RainStreaks {
 export function overcastSky(s, level) {
   if (level <= 0) return s;
   const grey = v => { const lum = (v.x + v.y + v.z) / 3 * 1.1; return new THREE.Vector3(OVERCAST_GREY[0] * lum * 1.6, OVERCAST_GREY[1] * lum * 1.6, OVERCAST_GREY[2] * lum * 1.6); };
-  const toGrey = v => v.clone().lerp(grey(v), GREY_PULL * level);
+  const dim = 1 - OVERCAST_DIM * level, toGrey = v => v.clone().lerp(grey(v), GREY_PULL * level).multiplyScalar(dim);
   return {...s, zenith: toGrey(s.zenith), horizon: toGrey(s.horizon), sunColor: s.sunColor.clone().multiplyScalar(1 - SUN_LOSS * level),
     lightColor: s.lightColor.clone().multiplyScalar(1 - LIGHT_LOSS * level), skyAmb: toGrey(s.skyAmb)};
 }

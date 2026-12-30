@@ -66,7 +66,7 @@ export class FishLife {
     for (let attempt = 0; attempt < FISH_TRIES; attempt++) {
       const [x, z] = fishSpot(lake, i, attempt);
       if (!this.rt.ground.waterAt(Math.floor(x), Math.floor(z))) continue;
-      const m = this.g.mobs.spawn("fish", x, GROUND_Y - SPAWN_DEPTH, z, {spawnKey: `frontier:fish:${townId}:${i}`});
+      const m = this.g.mobs.spawn("fish", x, (lake.level ?? GROUND_Y) - SPAWN_DEPTH, z, {spawnKey: `frontier:fish:${townId}:${i}`});
       m.frontierFish = townId;
       return m;
     }

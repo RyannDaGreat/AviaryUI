@@ -6,7 +6,7 @@
  *
  * Glossary: impact time = seconds into the working stretch at which a step's tool meets the work (start of the step + IMPACT fraction of its stroke).
  */
-import {GROUND_Y, idOf} from "./paint.js";
+import {GROUND_Y, levelOf, idOf} from "./paint.js";
 import {opResult} from "./farming.js";
 import {cellsOf} from "./farming.js";
 import {cellBlocks, snowLies} from "./fieldpaint.js";
@@ -66,6 +66,6 @@ export class FarmFx {
     if (!map.has(id)) map.set(id, new Map());
     map.get(id).set(cell, stage);
     const look = {blight: false, snow: snowLies(snap.day, town.biome)}; // an op leaves bare ground: a blight shows on crops only
-    for (const [x, y, z, key] of cellBlocks(cellsOf(lot)[cell], stage, look)) this.rt.live.put(x, y, z, key === null ? 0 : idOf(key));
+    for (const [x, y, z, key] of cellBlocks(cellsOf(lot)[cell], stage, look, levelOf(lot))) this.rt.live.put(x, y, z, key === null ? 0 : idOf(key));
   }
 }

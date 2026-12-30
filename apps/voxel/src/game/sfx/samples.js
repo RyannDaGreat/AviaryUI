@@ -22,6 +22,7 @@
  * other group 1.3 to 11.1 MB and 12 to 103 ms. All 17 groups: 234 MB; the later "retake" group (8.8 s) adds 1.7 MB.
  */
 import {pickRound} from "./vary.js";
+import {IMPACT_ALIGN, STRIKE_FADE_IN, alignedTake} from "./strike.js"; // impact sounds start at their strike
 import {SAMPLE_ATLASES} from "./samples/index.js";
 import {LAYER_ATLASES} from "./samples/layers.js";
 import {TOWN_ATLASES} from "./samples/town.js"; // town work and life (sfx/town.js), built by agents/.scratchpad/sfx2/tools/build_town.py
@@ -165,6 +166,17 @@ export function windowLoudnessDb(data, sampleRate) {
 }
 
 /**
+ * Command. Sets the level of a play. A take cut inside its recording (an impact sound aligned to its strike, sfx/strike.js) rises from silence over STRIKE_FADE_IN so the cut does not click.
+ * Changes the audio parameter.
+ *
+ * @param {AudioParam} param @param {number} level @param {number} t - audio clock time the play starts @param {boolean} [aligned]
+ */
+function setLevel(param, level, t, aligned) {
+  if (!aligned) { param.value = level; return; }
+  param.setValueAtTime(0, t); param.linearRampToValueAtTime(level, t + STRIKE_FADE_IN);
+}
+
+/**
  * Command. Plays one take of a recorded sound into the voice (see audio.js `play`): random take, rate and low-pass; extends `v.end`.
  *
  * @param {object} v - the voice
@@ -178,7 +190,7 @@ export function playTake(v, name, entry) {
   const src = ctx.createBufferSource(), gain = ctx.createGain();
   src.buffer = entry.buffer; src.playbackRate.value = rate;
   const levelling = entry.gains[take];
-  gain.gain.value = levelling * ceilingLevel(levelFor(v.o.intensity, v.rand), entry.peaks[take] * levelling);
+  setLevel(gain.gain, levelling * ceilingLevel(levelFor(v.o.intensity, v.rand), entry.peaks[take] * levelling), v.t, entry.aligned);
   let tail = src;
   if (entry.lp) { // a different brightness every time: cut-off between the recipe's two corners
     const lp = ctx.createBiquadFilter(), [lo, hi] = entry.lp;
@@ -197,8 +209,8 @@ export function playTake(v, name, entry) {
  *
  * @param {object} v - the voice
  * @param {string} key - layer name
- * @param {{at?: number, g?: number, rate?: number, jit?: number, lp?: number, hp?: number, take?: number, out?: AudioNode}} [o]
- *   g: level; rate: playback rate on top of the voice pitch; jit: semitones of random pitch (default the layer's); lp, hp: filter corners Hz
+ * @param {{at?: number, g?: number, rate?: number, jit?: number, lp?: number, hp?: number, take?: number, from?: number, out?: AudioNode}} [o]
+ *   g: level; rate: playback rate on top of the voice pitch; jit: semitones of random pitch (default the layer's); lp, hp: filter corners Hz; from: seconds skipped at the start of the take
  * @returns {number}
  */
 export function playLayer(v, key, o = {}) {
@@ -209,7 +221,7 @@ export function playLayer(v, key, o = {}) {
   const t = v.t + (o.at ?? 0), rate = rateFor(v.pitch * (o.rate ?? 1), o.jit ?? entry.jit, v.rand);
   const src = ctx.createBufferSource(), gain = ctx.createGain();
   src.buffer = entry.buffer; src.playbackRate.value = rate;
-  gain.gain.value = (o.g ?? 1) * entry.gains[take];
+  setLevel(gain.gain, (o.g ?? 1) * entry.gains[take], t, entry.aligned && !o.from);
   let tail = src;
   for (const [type, f] of [["lowpass", o.lp], ["highpass", o.hp]]) {
     if (!f) continue;
@@ -218,8 +230,8 @@ export function playLayer(v, key, o = {}) {
     tail.connect(filt); tail = filt;
   }
   tail.connect(gain); gain.connect(o.out ?? v.out);
-  const dur = length / rate;
-  src.start(t, start, length); src.stop(t + dur + STOP_PAD);
+  const from = o.from ?? 0, dur = (length - from) / rate; // `from`: seconds of the take that are skipped (the play starts that far into it)
+  src.start(t, start + from, length - from); src.stop(t + dur + STOP_PAD);
   v.end = Math.max(v.end, t + dur);
   return take;
 }
@@ -233,11 +245,12 @@ export function playLayer(v, key, o = {}) {
  */
 function bankAtlas(atlas, takes, group) {
   const sr = atlas.sampleRate, data = atlas.getChannelData(0);
-  for (const [name, {jit = DEFAULT_PITCH_JITTER, lp = null, gain = 0, at}] of Object.entries(takes)) {
+  for (const [name, {jit = DEFAULT_PITCH_JITTER, lp = null, gain = 0, at: table}] of Object.entries(takes)) {
+    const share = IMPACT_ALIGN[name], at = share === undefined ? table : table.map(take => alignedTake(take, data, sr, share)); // an impact sound strikes at the start of its take
     const views = at.map(([start, dur]) => data.subarray(Math.round(start * sr), Math.round((start + dur) * sr)));
     const peaks = views.map(x => x.reduce((m, y) => Math.max(m, Math.abs(y)), 0));
     const target = METER_TARGETS[name], gains = views.map(x => 10 ** (gain / 20) * (target === undefined ? 1 : 10 ** ((target - windowLoudnessDb(x, sr)) / 20)));
-    BANK.set(name, {buffer: atlas, at, peaks, gains, jit, lp, group});
+    BANK.set(name, {buffer: atlas, at, peaks, gains, jit, lp, group, aligned: share !== undefined});
   }
 }
 

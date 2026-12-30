@@ -15,7 +15,7 @@ import {BASE_PLOTS, NEWCOMER_PER_YEAR, NEWCOMER_AGE, NEWCOMER_SPAN, BANDIT, GOOD
   STAGES, STAGE_AT, STAGE_DOWN, VENUE_SLOTS, SEG_LABOR, SEG_STONE, TRAIL_SPEED, ROAD_SPEED, CARRY_FOOT, CARRY_CART, TRADE_MIN_DAYS,
   ORDER_GOODS, ORDER_REVIEW_DAYS, ORDER_KEEP, ORDER_RETRY_YEARS, ORDER_FEE, ORDER_MIN_LOAD, ORDER_GRACE_REVIEWS,
   TRADER_CUT, TRADE_MARGIN, CAMP_P, TRAFFIC_REF, CAMP_STRENGTH, RAID_P, CLEAR_RATE, THREAT_PER_GUARD, THREAT_DECAY, HAZARDS, FIRE_P,
-  ZOMBIE_RATE, PRACTICE_GAIN, HIRE_SKILL, MILESTONES, TICKET, ATTEND_P, PERFORMANCE_EVERY, BOOK_DAYS, BOOK_PER_RESIDENTS,
+  ZOMBIE_RATE, ZOMBIE_HURT, ZOMBIE_PACK, PRACTICE_GAIN, HIRE_SKILL, MILESTONES, TICKET, ATTEND_P, PERFORMANCE_EVERY, BOOK_DAYS, BOOK_PER_RESIDENTS,
   FESTIVAL_GAP, FESTIVAL_NOTICE, SHOW_FIREWORKS, TRIP_COST, TRIP_P, TRIP_MAX_DAYS, FOUND_POP, FOUND_GROUP, FOUND_GAP_YEARS, CH,
   BLIGHT, FORCED_STORM_U, HUNGER_EMA, HUNGER_DRAG, FEAR_RAID, FEAR_ZOMBIE, FEAR_STORM, FEAR_DECAY, NEED_HUNGER, NEED_POOR, NEED_KID, NEED_SKILL,
   PUSH, PUSH_ATTRACT, JOBLESS_WEIGHT, GLUT_COVER, FOOD_SPARE, HUNGER_SAFE, HEALTH_LOSS, HOUSEHOLD_GOODS, HOUSEHOLD_UPKEEP, COMFORT_SPEND, ORDER_SELF_KEEP, FOOD_WORKS, WORKS_COIN_MARGIN, MIND, ROLES} from "./data.js";
@@ -293,11 +293,12 @@ function hazards(w, res) {
       break;
     }
     const list = res[t.id];
-    if (list.length && rand(s, CH.zombie, t.id, 0, d) < ZOMBIE_RATE[t.biome] / DAYS_PER_YEAR / (1 << t.rings)) {
-      const ev = log(w, "hazard", t.id, [], -1, "Zombies came over the edge of " + t.name + " in the night", {hazard: "zombies"});
-      t.lastZombie = ev;
+    if (list.length && rand(s, CH.zombie, t.id, 0, d) < ZOMBIE_RATE[t.biome] / DAYS_PER_YEAR / 2 ** ringProtection(t)) {
       const victim = list[Math.floor(rand(s, CH.zombie, t.id, 1, d) * list.length)];
-      victim.health -= 0.4;
+      const pack = 1 + Math.floor(rand(s, CH.zombie, t.id, 2, d) * ZOMBIE_PACK); // how many came: its own draw, so no other draw moves. The event records who was struck, for how much and how many came (the 3D demo acts it out from these)
+      const ev = log(w, "hazard", t.id, [], -1, "Zombies came over the edge of " + t.name + " in the night", {hazard: "zombies", victim: victim.id, hurt: ZOMBIE_HURT, zombies: pack});
+      t.lastZombie = ev;
+      victim.health -= ZOMBIE_HURT;
       scare(householdOf(w, victim), FEAR_ZOMBIE, ev);
       t.threat += THREAT_PER_GUARD / 2;
       if (victim.health <= 0) kill(w, victim, "zombies", ev);
@@ -306,6 +307,18 @@ function hazards(w, res) {
 }
 
 /** Pure function. A building spec with cost and labor scaled (repairs). */
+/**
+ * Query. How many wall rings guard the town counting damage: each standing ring counts 1 minus the share of it lost (play-god and block-loss damage, damage_building on a ring). The zombie
+ * night chance falls with 2 to this power, so an unbroken wall keeps its old 1 << rings and a hole lets the dark in again (no other effect).
+ * @param {{rings: number, built: Array<{kind: string, ruined: boolean, damage?: number}>}} t
+ * @returns {number} 0..t.rings
+ * @example ringProtection({rings: 2, built: [{kind: "ring", ruined: false, damage: 0.25}, {kind: "ring", ruined: false}]}) // 1.75
+ * @example ringProtection({rings: 1, built: []}) // 1
+ */
+export function ringProtection(t) {
+  return t.rings - t.built.filter(b => b.kind === "ring" && !b.ruined).reduce((s, b) => s + (b.damage || 0), 0);
+}
+
 /**
  * Query. v7: what a house (k = 1) or its repair (k = REPAIR_SHARE) costs in town t: plank and stone when the store has them, else a log
  * cabin of wood. @example houseSpec(t, 1) // {plots: 1, cost: {wood: 16}, labor: 8, cabin: true} when the store has 3 plank
@@ -691,24 +704,54 @@ function ruinBuilding(t, kind, job = -1) {
 }
 
 /**
+ * Pure function. What mending a share of a town's wall costs: stone and labor of a new ring (its cost grows with the ring's number, wallOrClearing) times the share.
+ * Like scaled(): whole units, rounded up, so even a small hole costs one stone and one day.
+ * @param {number} ordinal - 1 for the first ring built, 2 for the second @param {number} k - share of a new ring
+ * @returns {{plots: number, cost: {stone: number}, labor: number}}
+ * @example ringSpec(1, 0.5 * 0.25) // {plots: 0, cost: {stone: 5}, labor: 4}
+ * @example ringSpec(2, 0.01) // {plots: 0, cost: {stone: 1}, labor: 1}
+ */
+export const ringSpec = (ordinal, k) => scaled({cost: {stone: RING_COST.stone * ordinal}, labor: RING_COST.labor * ordinal}, k);
+
+/**
+ * Pure function. The words for the event of damage: who saw it (when someone did) and what lost how much.
+ * @param {string} subject - "a house in Coldfield", "the wall of Coldfield" @param {number} damage - share lost so far, 0..1 @param {string|null} by - the name of the person who saw it, or null
+ * @returns {string}
+ * @example damageText("a house in Coldfield", 0.25, null) // "A house in Coldfield lost 25 percent of its blocks"
+ * @example damageText("the wall of Coldfield", 0.1, "Edda Carter") // "Edda Carter saw that the wall of Coldfield lost 10 percent of its blocks"
+ */
+export const damageText = (subject, damage, by) => (by ? by + " saw that " + subject : subject[0].toUpperCase() + subject.slice(1)) + " lost " + Math.round(damage * 100) + " percent of its blocks";
+
+/**
  * Command. Play-god and block-loss hook: a standing building loses a share of its blocks. A share of 1 (or more) ruins it like a storm
  * does (counts move, an urgent repair project of REPAIR_SHARE of a new building is queued). A smaller share leaves it standing and in
  * use with b.damage = the share lost so far, and queues a "mend" repair project whose cost and labor are REPAIR_SHARE * share of a new
  * building. Repair is done by builders like any project (materials, a builder who can lead it); nothing is repaired for free.
+ * A town wall ring is never ruined: damage 1 is a wall breached everywhere, mended by a "mend" project of stone and labor (ringSpec); its only effect in the sim is that ringProtection
+ * counts it for less in the zombie night chance. mend1: `by` names the person who saw the damage (the event says who noticed it).
  * @param {object} w - World. @param {object} t - Town. @param {number} id - Building id (t.built[i].id). @param {number} lost - Share of the building's blocks lost, in (0, 1].
- * @returns {object} The building. @throws {Error} unknown or ruined building; a kind the sim cannot ruin yet (library, ring, food works)
+ * @param {number} [by] - id of the person who saw the damage (the event names them and lists them as its actor); omitted: nobody in particular
+ * @returns {object} The building. @throws {Error} unknown or ruined building; a kind the sim cannot ruin yet (library, food works); a witness who is not a person
  * @example damageBuilding(w, t, 7, 0.25) // house 7 stays standing, damage 0.25, a mend project of a quarter of a repair is queued
  */
-export function damageBuilding(w, t, id, lost) {
+export function damageBuilding(w, t, id, lost, by) {
   const b = t.built.find(x => x.id === id);
   if (!b) throw new Error("frontier v7: " + t.name + " has no building " + id);
   if (b.ruined) throw new Error("frontier v7: building " + id + " of " + t.name + " is already ruined");
   if (!(lost > 0)) throw new Error("frontier v7: damage must be above 0, got " + lost);
-  const ruinable = b.kind === "house" || b.kind === "workplace" || b.kind === t.venue;
-  if (!ruinable) throw new Error("frontier v7: the sim cannot damage a " + b.kind + " yet (only houses, workplaces and the venue)");
+  const ring = b.kind === "ring", ruinable = b.kind === "house" || b.kind === "workplace" || b.kind === t.venue;
+  if (!ruinable && !ring) throw new Error("frontier v7: the sim cannot damage a " + b.kind + " yet (only houses, workplaces, the venue and the town wall)");
+  const witness = by === undefined ? null : w.npcs[by];
+  if (by !== undefined && !witness) throw new Error("frontier v7: damage_building names a witness " + by + " who is not a person");
   b.damage = Math.min(1, (b.damage || 0) + lost);
-  const ev = log(w, "hazard", t.id, [], -1, "A " + (b.kind === "workplace" ? JOBS[b.job] + "s' workshop" : b.kind) + " in " + t.name + " lost " + Math.round(b.damage * 100) + " percent of its blocks", {hazard: "damage", building: id, damage: b.damage});
+  const subject = ring ? "the wall of " + t.name : "a " + (b.kind === "workplace" ? JOBS[b.job] + "s' workshop" : b.kind) + " in " + t.name;
+  const ev = log(w, "hazard", t.id, witness ? [witness.id] : [], -1, damageText(subject, b.damage, witness ? nameOf(witness) : null), {hazard: "damage", building: id, damage: b.damage, ...(ring ? {wall: true} : {}), ...(witness ? {witness: witness.id} : {})});
   t.projects = t.projects.filter(p => p.mend !== id); // an older mend of this building is replaced by one for the new total
+  if (ring) { // a town wall is never ruined: damage 1 is a wall breached everywhere (ringProtection counts it for less)
+    const ordinal = t.built.filter(x => x.kind === "ring" && !x.ruined).indexOf(b) + 1;
+    addProject(t, {kind: "repair", what: "ring", mend: id, urgent: true, cause: ev}, ringSpec(ordinal, REPAIR_SHARE * b.damage));
+    return b;
+  }
   const what = b.kind === "workplace" ? "workplace" : b.kind === "house" ? "house" : "venue";
   const specOf = k => b.kind === "house" ? houseSpec(t, k) : scaled(b.kind === "workplace" ? BUILD.workplace : BUILD[t.venue], k);
   if (b.damage < 1) { addProject(t, {kind: "repair", what, job: b.job, mend: id, urgent: true, cause: ev}, specOf(REPAIR_SHARE * b.damage)); return b; }
@@ -848,7 +891,7 @@ function finish(w, t, p) {
   const crew = Object.keys(p.crew).map(Number); // v7 N1: everyone who worked on it, named in the event
   if (p.kind === "repair") {
     if (p.mend) { // a partly damaged building that stood the whole time: its damage is gone
-      const b = t.built.find(x => x.id === p.mend); b.damage = 0; b.repaired = log(w, "building_repaired", t.id, crew, p.cause ?? -1, t.name + " mended a " + k, {kind: k, leader: p.leader ?? -1, mend: p.mend});
+      const b = t.built.find(x => x.id === p.mend); b.damage = 0; b.repaired = log(w, "building_repaired", t.id, crew, p.cause ?? -1, t.name + " mended " + (k === "ring" ? "its town wall" : "a " + k), {kind: k, leader: p.leader ?? -1, mend: p.mend});
       return;
     }
     const ev = log(w, "building_repaired", t.id, crew, p.cause ?? -1, t.name + " rebuilt a " + (k === "workplace" ? JOBS[p.job] + "s' workshop" : k === "venue" ? t.venue : p.cabin ? "house as a log cabin" : k), {kind: k, leader: p.leader ?? -1, ...(p.cabin ? {cabin: true} : {})});
@@ -1103,7 +1146,7 @@ function depart(w, t, n, e, load, escort, fee) {
     const home = w.towns[n.town];
     const value = stolen / Q * t.price[g];
     home.threat += value; t.threat += value / 2;
-    home.lastRaid = log(w, "raid", home.id, [n.id], camp.event, (e.water ? "Pirates" : "Bandits") + " robbed " + nameOf(n) + " of " + home.name + " on the road to " + w.towns[otherEnd(e, home.id)].name, {camp: camp.id, edge: e.id, value});
+    home.lastRaid = log(w, "raid", home.id, [n.id], camp.event, (e.water ? "Pirates" : "Bandits") + " robbed " + nameOf(n) + " of " + home.name + " on the road to " + w.towns[otherEnd(e, home.id)].name, {camp: camp.id, edge: e.id, value, caravan: c.id, good: GOODS[g], carried: q / Q, taken: stolen / Q, bandits: camp.members.slice(), escorted: escort >= 0}); // the amounts and the bandits are what the 3D demo acts out on the road
     scare(householdOf(w, n), FEAR_RAID, home.lastRaid);
     c.robbed = home.lastRaid; robbed(w, n, e, home.lastRaid); // v6: the trader remembers and fears that road
   }
@@ -1504,7 +1547,7 @@ function kill(w, n, cause, ev) {
   t.performers = t.performers.filter(id => id !== n.id);
   const c = n.away > 0 ? w.caravans.find(k => k.id === n.away) : null;
   if (c) { t.stock[c.good] += c.q; w.caravans.splice(w.caravans.indexOf(c), 1); } // the cargo comes home with the news
-  const dev = log(w, "died", n.town, [n.id], ev, nameOf(n) + " of " + t.name + " died (" + cause + ")", {cause});
+  const dev = log(w, "died", n.town, [n.id], ev, nameOf(n) + " of " + t.name + " died (" + cause + ")", {cause, job: JOBS[n.job], age: Math.floor(ageOf(w, n))}); // job and age: the 3D demo draws a death scene from the record when the person is no longer in the town's list
   for (const id of [n.spouse, n.mother, n.father, ...n.kids]) { const p = id >= 0 ? w.npcs[id] : null; if (p && p.alive && !p.naive) remember(w, p, "loss", dev); } // v6: grief
 }
 

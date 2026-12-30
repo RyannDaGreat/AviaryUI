@@ -39,6 +39,8 @@ import {NearGrid} from "./alive/near.js";
 import {armRightPose} from "./people/gesture.js";
 import {gnomeAppearance, appearanceOfJob} from "./people/index.js"; // who a gnome is to the eye: presentation, outfit, face (people/)
 import {acquireLook, releaseLook} from "./people/designer.js";
+import {addJointMeshes, settleJoints} from "./people/joints.js";
+import {rigOfParts} from "./people/limbs.js";
 import {separatedModel} from "./zfight/separate.js";
 import {isSoldier, SOLDIER_LOOK, SOLDIER_TOUGHNESS, SOLDIER_BRACE, soldierStep, rally, soldierTag} from "./alive/soldiers.js"; // gnomes that fight back (alive/soldiers.js)
 import {escortStep} from "./deep/folk/escort.js"; // a cave folk courier that walks with the player (deep/folk/escort.js)
@@ -282,10 +284,12 @@ function buildModel(kind, variant) {
     node.add(mesh);
     parts[p.parent].add(node);
     parts[p.name] = node;
+    addJointMeshes(parts, p, node, mesh, lit, (g, m) => new THREE.Mesh(g, m)); // a straight limb or a head with its hat is one mesh (people/joints.js)
   }
+  settleJoints(parts);
   const held = variant.appearance, tool = variant.tool !== false; // what this model took from the look cache (the variant changes when the gnome takes a trade)
   const release = held && KINDS[kind].designer ? () => releaseLook(held, {tool}) : null; // the look's geometry is shared; its count of users goes down when the model goes
-  return {group, parts, lit, bright, release};
+  return {group, parts, lit, bright, release, rig: KINDS[kind].designer ? rigOfParts(list) : null}; // rig: the lengths of the two-segment limbs of a designer person (people/limbs.js), for reaching points
 }
 
 /** A creature is in water when the cell this far above its feet is water (a body standing on a lake bed has its feet in the water cell). */

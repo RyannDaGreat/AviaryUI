@@ -19,7 +19,8 @@ import {OffHand} from "./arsenal/offhand.js";
 import {INSPECT_KEYS, INSPECT_TIME} from "./weapons/skins.js";
 import {setCamo} from "./weapons/camoshader.js";
 import {PORTAL_GUN_POSE, buildPortalGunModel} from "./portalgun/model.js";
-import {FACE_SHADE, boxesOf, itemModel, itemMaterial} from "./itemmesh.js";
+import {boxesOf, itemModel, itemMaterial} from "./itemmesh.js";
+import {armCells, armGeometry} from "./handarm.js";
 import {BookRig} from "./ages/bookrig.js";
 import {metalizeBasic, setBasicMetal} from "./shaders/metalbasic.js";
 import {metalKindOfItem} from "./textures/metals.js";
@@ -29,11 +30,6 @@ import {SIZE as BOOK_SIZE} from "./ages/bookmodel.js";
 export {boxesOf, boxesCenter, boxQuads} from "./itemmesh.js";
 
 const DEG = Math.PI / 180;
-
-/** The colour of a bare hand (linear rgb share, before the face shade). */
-const SKIN = [0.93, 0.74, 0.58];
-/** A chest piece covers the arm with a sleeve: its share of the arm's length (from the shoulder end), how much wider than the arm it is, and the cuff's share of the sleeve. */
-const SLEEVE_LENGTH = 0.62, SLEEVE_WIDEN = 1.18, CUFF_SHARE = 0.18;
 
 /** Seconds: the old item lowering, the new item rising. */
 const LOWER_TIME = 0.11, RAISE_TIME = 0.17;
@@ -131,8 +127,8 @@ export const POSES = {
   upright: {size: 0.55, depth: 1, grip: [0.5, 0.88], pos: [0.34, -0.4, -0.7], rot: [-8, -24, -4],
     swing: {time: 0.28, contact: 0.4, keys: [key(0, Z, Z), key(0.4, [-0.1, 0, -0.1], [-34, 0, 10]), key(1, Z, Z)]},
     use: USE_LITTLE},
-  // the bare hand: a skin-coloured arm from the lower right that jabs forward when you punch. length: arm length as a multiple of its width
-  fist: {size: 0.16, length: 3.4, depth: 0, grip: null, pos: [0.36, -0.36, -0.34], rot: [14, 12, 0],
+  // the bare hand: a voxel arm (handarm.js) from the lower right, a sleeve, a wrist and a closed fist, that jabs forward when you punch. voxel: blocks per cell of the arm
+  fist: {size: 0.24, voxel: 0.028, depth: 0, grip: null, pos: [0.33, -0.41, -0.22], rot: [28, 22, 0],
     swing: {time: 0.2, contact: 0.4, keys: [key(0, Z, Z), key(0.4, [-0.1, 0.05, -0.2], [-4, 8, 0]), key(1, Z, Z)]},
     use: {pos: [0, 0.01, 0], rot: [-3, 0, 0]}},
   // everything else that is flat (materials, ammo, plants, armour): the icon slab held in front, turned to catch the light
@@ -238,14 +234,6 @@ export function sampleTrack(keys, t) {
   return {pos: [0, 1, 2].map(a => channel("pos", a)), rot: [0, 1, 2].map(a => channel("rot", a))};
 }
 
-/** Pure function. A unit-per-pixel box geometry with a colour attribute that darkens its sides (so a slab reads as solid). */
-function shadedCube(width, depth) {
-  const g = new THREE.BoxGeometry(width, width, depth), colors = [];
-  for (let face = 0; face < FACE_SHADE.length; face++) for (let v = 0; v < 4; v++) colors.push(FACE_SHADE[face], FACE_SHADE[face], FACE_SHADE[face]);
-  g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  return g;
-}
-
 export class Hand {
   /**
    * @param {THREE.Scene} scene - the renderer's hand scene
@@ -283,20 +271,8 @@ export class Hand {
 
   /** Query. The bare hand: an arm that points forward from the lower right, in the sleeve of the worn chest piece if there is one. */
   buildFist(pose) {
-    const length = pose.size * pose.length, geometry = shadedCube(pose.size, length), colors = geometry.getAttribute("color");
-    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, colors.getX(i) * SKIN[0], colors.getY(i) * SKIN[1], colors.getZ(i) * SKIN[2]);
-    geometry.translate(0, 0, -length / 2); // the shoulder end is at the origin, the arm reaches forward to the fist
-    const mat = new THREE.MeshBasicMaterial({vertexColors: true}), obj = new THREE.Mesh(geometry, mat), tints = [{mat, shade: 1}];
-    if (this.sleeve) {
-      const long = length * SLEEVE_LENGTH, wide = pose.size * SLEEVE_WIDEN;
-      for (const [hex, from, to] of [[this.sleeve.c1, 0, 1 - CUFF_SHARE], [this.sleeve.c2 ?? this.sleeve.c1, 1 - CUFF_SHARE, 1]]) {
-        const g = shadedCube(wide, long * (to - from)), m = new THREE.MeshBasicMaterial({vertexColors: true}), c = new THREE.Color(hex);
-        g.translate(0, 0, -long * (from + to) / 2);
-        obj.add(new THREE.Mesh(g, m));
-        tints.push({mat: m, shade: 1, color: c});
-      }
-    }
-    return {obj, tints};
+    const mat = new THREE.MeshBasicMaterial({vertexColors: true}); // the shoulder end is at the origin, the arm reaches forward to the fist (handarm.js)
+    return {obj: new THREE.Mesh(armGeometry(armCells(this.sleeve), pose.voxel), mat), tints: [{mat, shade: 1}]};
   }
 
   /**

@@ -7,7 +7,7 @@ import {kidOptions, kidPick, kidOrbit, groupKey} from "../src/game/frontier/worl
 import {episodeOf, wetKind, shelterPlace, wetDoing, RAIN_SEEK} from "../src/game/frontier/world/shelter.js";
 import {placesOf, whereIn, dayCtx, LEGS, alarmOn, backSince} from "../src/game/frontier/world/schedule.js";
 
-import {occasionOn, gatheringFor, attends, OCCASION_DOING, ringAround, FUNERAL_RING_NEAR, FUNERAL_RING_SPREAD} from "../src/game/frontier/world/occasions.js";
+import {occasionOn, attends, ringAround, FUNERAL_RING_NEAR, FUNERAL_RING_SPREAD} from "../src/game/frontier/world/occasions.js";
 import {graveSpot} from "../src/game/frontier/world/graves.js";
 
 let failed = 0;
@@ -54,8 +54,8 @@ check(wetDoing("works", "farmer", "rain") === "works on in the rain" && wetDoing
   const fu = occasionOn(gt, died, 1.4, 1200, folk), none = occasionOn(gt, died, 2.4, 1200, folk), at = graveSpot(gt, 1).map(c => c + 0.5);
   check(fu?.kind === "funeral" && fu.id === 7 && JSON.stringify(fu.site) === JSON.stringify({kind: "grave", spot: at}), "a death of the day is a funeral at the newest grave");
   check(none === null, "no funeral on a later day");
-  const mourners = folk.filter(p => attends(p, fu)), where = gatheringFor({evening: [0, 0], market: [0, 0]}, mourners[0], fu);
-  check(mourners.length > 5 && mourners.length < 30 && where.doing === OCCASION_DOING.funeral && Math.hypot(where.spot[0] - at[0], where.spot[1] - at[1]) <= FUNERAL_RING_NEAR + FUNERAL_RING_SPREAD + 1e-9, "a share of the town stands round the grave (" + mourners.length + " of 40)");
+  const mourners = folk.filter(p => attends(p, fu)), where = ringAround(fu.site.spot, mourners[0].id, fu.id);
+  check(mourners.length > 5 && mourners.length < 30 && Math.hypot(where[0] - at[0], where[1] - at[1]) <= FUNERAL_RING_NEAR + FUNERAL_RING_SPREAD + 1e-9, "a share of the town stands round the grave (" + mourners.length + " of 40)");
   check(ringAround([10, 10], 3, 7).every(c => Math.abs(c - 10) <= FUNERAL_RING_NEAR + FUNERAL_RING_SPREAD), "the ring stays near the grave");
 }
 console.log(failed ? `${failed} FAILED` : "all frontier life checks pass");

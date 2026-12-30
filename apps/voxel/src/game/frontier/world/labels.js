@@ -9,6 +9,42 @@
 import * as THREE from "three";
 import {labelOf} from "./peoplecard.js";
 import {JOB_TUNIC} from "./goods.js";
+import {OPAQUE} from "../../blocks.js";
+
+/** Seconds a town label keeps its last answer to "can the player see that town" (a walk of one block cell per step is long for 400 blocks; a view does not change in a quarter of a second). Invented, not approved by owner. */
+const SIGHT_REFRESH_SECONDS = 0.25;
+
+/**
+ * Query (reads blocks). Whether an opaque block lies between two points: the straight line is walked one block at a time (a block is the smallest thing that can hide a label).
+ * A cell that is not loaded ends the walk as clear: what lies there is not known, and far land is drawn without blocks.
+ *
+ * @param {(x: number, y: number, z: number) => number} getBlock - world.getBlock: id, or -1 where nothing is loaded
+ * @param {number[]} from - [x, y, z] the eye
+ * @param {number[]} to - [x, y, z] the point looked at
+ * @returns {boolean}
+ * @example lineBlocked((x, y, z) => x === 5 ? 1 : 0, [0.5, 1, 0.5], [10.5, 1, 0.5]) // true when block id 1 is opaque (a wall at x = 5)
+ * @example lineBlocked(() => 0, [0, 1, 0], [10, 1, 0]) // false (open air)
+ */
+export function lineBlocked(getBlock, from, to) {
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]), steps = Math.ceil(length);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps, id = getBlock(Math.floor(from[0] + (to[0] - from[0]) * t), Math.floor(from[1] + (to[1] - from[1]) * t), Math.floor(from[2] + (to[2] - from[2]) * t));
+    if (id < 0) return false;
+    if (OPAQUE[id] === 1) return true;
+  }
+  return false;
+}
+
+/**
+ * Pure function. Whether two screen rectangles overlap.
+ *
+ * @param {{left: number, top: number, right: number, bottom: number}} a
+ * @param {{left: number, top: number, right: number, bottom: number}} b
+ * @returns {boolean}
+ * @example rectsOverlap({left: 0, top: 0, right: 10, bottom: 10}, {left: 5, top: 5, right: 15, bottom: 15}) // true
+ * @example rectsOverlap({left: 0, top: 0, right: 10, bottom: 10}, {left: 10, top: 0, right: 20, bottom: 10}) // false (they only touch)
+ */
+export const rectsOverlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 /** Blocks within which a resident's label is drawn (further, the words are too small to read and the street too crowded). */
 const PEOPLE_RADIUS = 40;
@@ -33,15 +69,21 @@ export class Labels {
   constructor(rt) {
     this.rt = rt; this.g = rt.g; this.host = rt.g.canvas.parentElement ?? document.body;
     this.people = []; this.towns = []; this.on = false; this.v = new THREE.Vector3();
+    this.sight = new Map(); // town id -> {at: seconds of the look, seen}
   }
 
-  /** Command. Puts a pooled label at a world point (blocks) with a chip colour, chip letter and text, or hides it when the point is behind the camera or off screen. */
+  /**
+   * Command. Puts a pooled label at a world point (blocks) with a chip colour, chip letter and text, or hides it when the point is behind the camera or off screen.
+   * @returns {{left: number, top: number, right: number, bottom: number}|null} where the label now stands on screen (canvas pixels), or null when it is hidden
+   */
   place(label, x, y, z, color, letter, text) {
     const p = this.v.set(x, y, z).project(this.g.renderer.camera), box = this.g.canvas.getBoundingClientRect();
-    if (!(p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1)) { label.box.style.display = "none"; return; }
+    if (!(p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1)) { label.box.style.display = "none"; return null; }
     label.chip.style.background = color; label.chip.textContent = letter; label.text.textContent = text;
     label.box.style.display = "block";
-    label.box.style.transform = `translate(calc(${(p.x + 1) / 2 * box.width}px - 50%), calc(${(1 - p.y) / 2 * box.height}px - 100%))`;
+    const px = (p.x + 1) / 2 * box.width, py = (1 - p.y) / 2 * box.height, w = label.box.offsetWidth, h = label.box.offsetHeight;
+    label.box.style.transform = `translate(calc(${px}px - 50%), calc(${py}px - 100%))`;
+    return {left: px - w / 2, top: py - h, right: px + w / 2, bottom: py};
   }
 
   /** Command. Draws the label of each resident near the player (or hides them all when the toggle is off). */
@@ -58,20 +100,57 @@ export class Labels {
     for (let i = used; i < this.people.length; i++) this.people[i].box.style.display = "none";
   }
 
-  /** Command. Draws the name and kind of every town the player is not in. */
+  /**
+   * Command (refreshes the sight cache every SIGHT_REFRESH_SECONDS). Whether the player can see the point a town's label hangs at: nothing opaque on the line from the eye to it.
+   * @param {number} id - the town
+   * @param {number[]} eye - [x, y, z]
+   * @param {number[]} at - [x, y, z] the label's anchor
+   * @param {number} now - seconds
+   * @returns {boolean}
+   */
+  townInSight(id, eye, at, now) {
+    const old = this.sight.get(id);
+    if (old && now - old.at < SIGHT_REFRESH_SECONDS) return old.seen;
+    const seen = !lineBlocked((x, y, z) => this.g.world.getBlock(x, y, z), eye, at);
+    this.sight.set(id, {at: now, seen});
+    return seen;
+  }
+
+  /**
+   * Query (reads layout). Where the game's own corner panel ("On the road, ..." / the town the player is in) stands, in canvas pixels, so a town tag never lands on it.
+   * @returns {{left: number, top: number, right: number, bottom: number}}
+   */
+  wherePanelRect() {
+    const r = this.rt.hud.where.getBoundingClientRect(), box = this.g.canvas.getBoundingClientRect();
+    return {left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top};
+  }
+
+  /**
+   * Command. Draws the name and kind of every town the player is not in and can see (a name hangs over a town like a signpost: a wall or a house in the way hides it), nearest first;
+   * a label that would land on a nearer one is left out, so two towns in the same direction do not print over each other.
+   */
   updateTowns() {
-    const desk = this.rt.story, here = this.rt.townHere(); let used = 0;
-    for (const t of this.rt.plan.towns) {
-      const card = desk.card(t.id);
-      if (!card || (here.inside && here.town.id === t.id)) continue;
-      const label = (this.towns[used] ??= makeLabel(this.host)); used++;
-      this.place(label, t.cx, this.rt.ground.heightAt(Math.floor(t.cx), Math.floor(t.cz)) + TOWN_HEIGHT, t.cz, card.color, card.name[0], `${card.name}: ${card.kind ?? "new"} ${card.stage}, ${card.pop}`);
+    const desk = this.rt.story, here = this.rt.townHere(), cam = this.g.renderer.camera.position, eye = [cam.x, cam.y, cam.z], now = performance.now() / 1000, taken = [this.wherePanelRect()];
+    const drawn = this.g.renderer.fog.far; // past this the land fades to pure fog: a tag there would hang over ground nobody can see, and no town stands under it
+    const towns = this.rt.plan.towns.filter(t => desk.card(t.id) && !(here.inside && here.town.id === t.id)).map(t => ({t, dist: Math.hypot(t.cx - cam.x, t.cz - cam.z)})).filter(({dist}) => dist <= drawn).sort((a, b) => a.dist - b.dist);
+    let used = 0;
+    for (const {t} of towns) {
+      const card = desk.card(t.id), label = (this.towns[used] ??= makeLabel(this.host)); used++;
+      const at = [t.cx, this.rt.ground.heightAt(Math.floor(t.cx), Math.floor(t.cz)) + TOWN_HEIGHT, t.cz];
+      const rect = this.townInSight(t.id, eye, at, now) ? this.place(label, at[0], at[1], at[2], card.color, card.name[0], `${card.name}: ${card.kind ?? "new"} ${card.stage}, ${card.pop}`) : null;
+      if (rect && taken.some(r => rectsOverlap(r, rect))) label.box.style.display = "none";
+      else if (rect) taken.push(rect);
+      else label.box.style.display = "none";
     }
     for (let i = used; i < this.towns.length; i++) this.towns[i].box.style.display = "none";
   }
 
   /** Command. One frame. */
-  update() { this.updatePeople(); this.updateTowns(); }
+  update() {
+    this.updatePeople();
+    if (this.rt.story.notes) this.updateTowns();
+    else for (const l of this.towns) l.box.style.display = "none";
+  }
 
   /** Command. Removes every label. */
   dispose() { for (const l of [...this.people, ...this.towns]) l.box.remove(); this.people = []; this.towns = []; }

@@ -12,6 +12,9 @@ import {commitDaysOf, satisfactionOf, triggerOf, triggerText} from "./trades.js"
 import {knowCalling, believe, markOwn, knows} from "./beliefs.js";
 import {termFor, termText} from "./schedule.js";
 import {giftDecision} from "./kin.js";
+import {boughtTool, takeUpTool, wearTool} from "./goods.js";
+import {payTown} from "./market.js";
+import {curved, curveYes, curveP, curvedBold, curveNumbers, yearOf} from "./curves.js";
 import {verdicts, endProject, startProject, projectText, savingFor, they, subjectKey} from "./projects.js";
 
 /** Command. A speech act from s to n in town t (speech.js) with its motive ({kind: need | plan | belief, ref}), display names filled in. */
@@ -96,7 +99,7 @@ export function afterWork(w, t, n, paid, full, side) {
   n.workDays++; n.earned += paid;
   if (n.job !== J.idle && !n.naive) { n.bp[n.job] += payWeight(n.job) * (full - n.bp[n.job]); n.conf[n.job] = 1; markOwn(n, n.job); }
   if (n.side && !n.naive) { const j = n.side.job; n.bp[j] += MIND.ownWeight * (side / n.side.share - n.bp[j]); n.conf[j] = 1; n.why[j] = {src: "own"}; }
-  if (n.tool > 0 && JOB[JOBS[n.job]].tools) n.tool--;
+  if (n.tool > 0 && JOB[JOBS[n.job]].tools) { if (n.hold) wearTool(w, n); else n.tool--; } // goods.js: a worn-out tool leaves the household store
 }
 
 /** Pure function. Per-day weight of own experience in a pay belief (v7: a trader's lumpy income needs a longer memory). @example payWeight(0) // MIND.ownWeight for a farmer */
@@ -296,7 +299,7 @@ function settledIn(w, n, hungry, j) { return n.job !== J.idle && w.day - n.jobSi
  */
 function chooseJob(w, t, n, count, workers, why = null) {
   const d = w.day, {value, hungry, cur} = valuesOf(w, t, n, count), table = why ? [] : null;
-  const hurdle = MIND.switchHurdle * (1.5 - n.tr.bold) * (n.values.includes("craft") ? 1 + ID.craftHold : 1) * (n.values.includes("freedom") ? ID.freedomItch : 1) * (n.job === n.calling ? 1 + ID.callingStay : 1);
+  const hurdle = MIND.switchHurdle * (1.5 - curvedBold(n, "switch_job")) * (n.values.includes("craft") ? 1 + ID.craftHold : 1) * (n.values.includes("freedom") ? ID.freedomItch : 1) * (n.job === n.calling ? 1 + ID.callingStay : 1);
   const done = (result, verdict, text, numbers = {}) => {
     if (why) Object.assign(why, {verdict, text, numbers: {stay: +cur.toFixed(2), hurdle: +hurdle.toFixed(2), hungry: +hungry.toFixed(2), ...numbers, jobs: table}});
     return result;
@@ -318,12 +321,14 @@ function chooseJob(w, t, n, count, workers, why = null) {
   if (settledIn(w, n, hungry, best.j)) return done(null, "settled", "they are still giving their job a fair try (" + (w.day - n.jobSince) + " of " + Math.round(commitDaysOf(n)) + " days)", {...ahead, sinceJob: w.day - n.jobSince, commit: +commitDaysOf(n).toFixed(1)});
   const sat = satisfactionOf(n, cur, t.wageEma);
   if (sat >= ID.satLow) return done(null, "satisfied", "they are satisfied (" + sat.toFixed(2) + ", they look elsewhere below " + ID.satLow + ")", {...ahead, satisfaction: +sat.toFixed(2), satLow: ID.satLow});
-  const needConf = ID.altConf * (1.5 - n.tr.bold); // v8 L7: the bold act on thinner word than the timid (0.5 x ID.altConf for the boldest, 1.5 x for the shyest)
+  const needConf = ID.altConf * (1.5 - curvedBold(n, "switch_job")); // curves: boldness acts through the switch_job draw below instead // v8 L7: the bold act on thinner word than the timid (0.5 x ID.altConf for the boldest, 1.5 x for the shyest)
   if (n.conf[best.j] < needConf) { n.wonder = {job: best.j, day: d}; return done(null, "hearsay", "all they have of " + JOBS[best.j] + " is hearsay (confidence " + n.conf[best.j].toFixed(2) + ", it needs " + needConf.toFixed(2) + "): they ask around first", {...ahead, satisfaction: +sat.toFixed(2), confidence: +n.conf[best.j].toFixed(2), altConf: +needConf.toFixed(2)}); } // hearsay opens the question; asking (ask) settles it
   const trigger = triggerOf(n, {pay: cur, ref: t.wageEma, ratio: best.v / Math.max(cur, 1e-9), best: best.j, opening: HIRED_JOBS.includes(best.j) && t.openings[best.j] > 0, offer: !!best.master}, d);
   const numbers = {...ahead, satisfaction: +sat.toFixed(2), confidence: +n.conf[best.j].toFixed(2), ratio: +(best.v / Math.max(cur, 1e-9)).toFixed(2)};
   if (!trigger) return done(null, "no trigger", "nothing has happened to make them leave (no bad season, hurt, opening or offer; " + JOBS[best.j] + " is worth " + best.v.toFixed(1) + " against " + cur.toFixed(1) + ")", numbers);
-  return done({...best, trigger, sat: +sat.toFixed(2)}, "change", "they change to " + JOBS[best.j] + " (worth " + best.v.toFixed(1) + " against " + cur.toFixed(1) + "): " + triggerText(trigger) + "; satisfaction " + sat.toFixed(2), numbers);
+  const draw = curved("switch_job") ? curveYes(w.seed, "switch_job", n, best.j, yearOf(w)) : null; // curves: even with every reason, most people do not leave a trade unless bold (one draw per trade per year)
+  if (draw && !draw.yes) return done(null, "courage", "they have every reason to change to " + JOBS[best.j] + " but courage " + n.tr.bold.toFixed(2) + " gives only " + Math.round(draw.p * 100) + "% of daring it (draw " + draw.roll.toFixed(2) + "): they stay", {...numbers, ...curveNumbers("switch_job", draw)});
+  return done({...best, trigger, sat: +sat.toFixed(2)}, "change", "they change to " + JOBS[best.j] + " (worth " + best.v.toFixed(1) + " against " + cur.toFixed(1) + "): " + triggerText(trigger) + "; satisfaction " + sat.toFixed(2) + (draw ? "; courage " + n.tr.bold.toFixed(2) + " gives " + Math.round(draw.p * 100) + "% (draw " + draw.roll.toFixed(2) + ")" : ""), draw ? {...numbers, ...curveNumbers("switch_job", draw)} : numbers);
 }
 
 /**
@@ -429,10 +434,11 @@ function dropPlan(w, t, n, why) {
  */
 function saveForTools(w, t, n) {
   const j = n.job;
-  if (j === J.idle || !JOB[JOBS[j]].tools || n.tool > 0 || n.tr.greed < MIND.saveGreed || ageOf(w, n) < ADULT_AGE) {
+  if (j === J.idle || !JOB[JOBS[j]].tools || n.tool > 0 || !(curved("save_tools") ? curveYes(w.seed, "save_tools", n, j, n.jobSince).yes : n.tr.greed >= MIND.saveGreed) || ageOf(w, n) < ADULT_AGE) { // curves: one draw per trade spell (jobSince) on the greed curve
     if (n.plan && n.plan.kind === "tools") dropPlan(w, t, n, "no longer needs them");
     return;
   }
+  if (n.hold && takeUpTool(n)) return; // goods.js: a tool in their household store (inherited) is theirs to work with
   const price = t.price[G.tools], goal = Math.ceil(MIND.toolSave * price);
   if (!n.plan && n.coin < price) { // v8: only someone who cannot pay now is "saving" (v7 logged "64 of 21 coin")
     n.plan = {kind: "tools", coin: goal, since: w.day};
@@ -440,8 +446,8 @@ function saveForTools(w, t, n) {
     return;
   }
   if ((n.plan && n.plan.kind !== "tools") || n.coin < price || t.stock[G.tools] < Q) return;
-  take(w, t, G.tools, Q);
-  const c = Math.ceil(price); n.coin -= c; t.treasury += c;
+  if (n.hold) boughtTool(t, n); else take(w, t, G.tools, Q); // goods.js: the tool goes into the household store and wears there
+  const c = Math.ceil(price); n.coin -= c; payTown(w, t, G.tools, Q, c); // market.js: the toolmakers on the stall are paid, with the market off the treasury
   n.tool = MIND.toolLife;
   log(w, "plan_done", t.id, [n.id], n.plan ? n.plan.ev : -1, nameOf(n) + " bought " + (n.sex === "f" ? "her" : "his") + " own tools for " + c + " coin", {plan: "tools", coin: c});
   n.plan = null;
@@ -559,7 +565,7 @@ export function chooseRoute(w, t, n, cands) {
 
 /** Query. A trader's view of one load c ({e, b: {value, cargo}}): {e, v (margin less expected loss), escort (worth hiring one), fear}. */
 export function routeOf(w, n, c) {
-  const fear = n.naive ? 0 : roadDanger(n.br[c.e.id], w.day) * (1.2 - n.tr.bold), loss = fear * MIND.raidLoss * c.b.cargo;
+  const fear = n.naive ? 0 : roadDanger(n.br[c.e.id], w.day) * (curved("risky_road") ? 1 - curveP("risky_road", n) : 1.2 - n.tr.bold), loss = fear * MIND.raidLoss * c.b.cargo; // curves: the share of a road's danger they are not talked out of by the risky_road curve
   const withEscort = loss * MIND.escortCut + MIND.escortFee;
   const escort = !n.naive && withEscort < loss && n.coin >= MIND.escortFee;
   return {e: c.e, v: c.b.value - (escort ? withEscort : loss), escort, fear};
@@ -706,7 +712,8 @@ export function savingGoal(n) {
 function ask(w, t, n, workers) {
   let j = n.wonder && SELF_JOBS.includes(n.wonder.job) && n.wonder.job !== n.job ? n.wonder.job : -1; // v8: hearsay opened a question: ask about that job first
   if (j < 0) for (const k of SELF_JOBS) if (k !== n.job && knows(n, k) && (j < 0 || n.bp[k] > n.bp[j])) j = k;
-  if (j < 0 || w.day - (n.asked[j] ?? -1e9) < DAYS_PER_YEAR * (1.5 - n.tr.curious)) return; // v8 L7: the curious ask about a trade again sooner
+  if (j < 0 || w.day - (n.asked[j] ?? -1e9) < DAYS_PER_YEAR * (curved("ask_trades") ? 1 : 1.5 - n.tr.curious)) return; // v8 L7: the curious ask about a trade again sooner (curves: once a year for all, and a draw on the curiosity curve, below)
+  if (curved("ask_trades") && !curveYes(w.seed, "ask_trades", n, j, yearOf(w)).yes) return;
   let s = null; for (const m of workers) if (m !== n && m.job === j && !m.naive && m.away < 0 && (!s || (n.ties[m.id] || 0) > (n.ties[s.id] || 0))) s = m;
   if (!s) return;
   n.asked[j] = w.day; if (n.wonder && n.wonder.job === j) n.wonder = null;

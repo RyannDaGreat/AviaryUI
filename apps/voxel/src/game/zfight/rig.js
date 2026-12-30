@@ -38,7 +38,7 @@ export function rigBoxes(parts, pose = {}) {
     const origin = applyAxes(up.axes, p.pivot).map((v, k) => v + up.c[k]);
     node.set(p.name, {c: origin, axes});
     const c = applyAxes(axes, p.offset).map((v, k) => v + origin[k]);
-    boxes.push({...aabb(p.name, c, p.size, `${p.hex}|${p.mat ?? ""}`, {host: p.deco ? p.parent : p.name, src: p.src}), axes, skip: !!p.hidden});
+    boxes.push({...aabb(p.name, c, p.size, `${p.hex}|${p.mat ?? ""}`, {host: p.deco ? p.parent : p.name, src: p.src}), axes, skip: !!p.hidden || !!p.bare}); // a bare part (the hat) has no box of its own, only what is worn on it
   }
   return boxes;
 }

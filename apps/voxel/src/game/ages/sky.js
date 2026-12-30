@@ -25,17 +25,19 @@ const plainVec = c => new THREE.Vector3(...c);
 /**
  * Pure function of its arguments (reads the memoised base sky). The sky state for an Age at a time of day.
  *
- * @param {object} look - catalog look: zenith, horizon, mix, light, sunTilt
+ * @param {object} look - catalog look: zenith, horizon, mix, light, sunTilt; `dayCycle: true` when the Age's own clock runs through the night (its colours are the daytime ones, so they are pulled in only by day: dusk and night keep the ordinary sky)
  * @param {number} t - time of day 0..1
  * @returns {object} a state like `skyState(t)`
+ * @example ageSky({zenith: [0.36, 0.56, 0.86], horizon: [0.78, 0.84, 0.9], mix: 0.85, light: [1, 1, 1], sunTilt: 0.5, dayCycle: true}, 0.75).skyAmb.x // 0.174 (midnight is dark; with dayCycle off it is about 0.44)
  */
 export function ageSky(look, t) {
   const base = skyState(t), s = {...base};
   s.bodies = bodiesShare(look); // 0 under a roof: no sun, moon or stars (skyflags.js)
-  s.zenith = base.zenith.clone().lerp(linearVec(look.zenith), look.mix);
-  s.horizon = base.horizon.clone().lerp(linearVec(look.horizon), look.mix);
+  const mix = look.dayCycle ? look.mix * base.day : look.mix;
+  s.zenith = base.zenith.clone().lerp(linearVec(look.zenith), mix);
+  s.horizon = base.horizon.clone().lerp(linearVec(look.horizon), mix);
   const ambient = plainVec(look.zenith).lerp(plainVec(look.horizon), AMBIENT_HORIZON_SHARE).multiplyScalar(AMBIENT_SCALE);
-  s.skyAmb = base.skyAmb.clone().lerp(ambient, look.mix);
+  s.skyAmb = base.skyAmb.clone().lerp(ambient, mix);
   s.lightColor = base.lightColor.clone().multiply(plainVec(look.light));
   s.sunColor = base.sunColor.clone().multiply(plainVec(look.light));
   if (look.sunTilt !== DEFAULT_TILT) {

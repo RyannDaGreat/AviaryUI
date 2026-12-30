@@ -23,6 +23,7 @@
   const watched = $derived((void tick, following ? desk.personView(desk.follow.id) : null));
   const watchedStory = $derived((void tick, following ? desk.life(desk.follow.id) : null));
   const log = $derived(desk ? (void tick, [...desk.liveLog()]) : []);
+  const notes = $derived(desk ? (void tick, desk.notes) : true); // the town tags and this log are shown (the Notes key, App.svelte)
   const spd = $derived(desk ? (void tick, desk.rt.state.snap.daysPerYear) : 1);
   /** Pure function. A log line's date. @example stamp(1205, 12) // "Y100 d6" */
   const stamp = (day, perYear) => { const c = calendar(day, perYear); return `Y${c.year} d${c.dayOfYear}`; };
@@ -76,7 +77,7 @@
     <button class="theme-control" type="button" use:squares={{min: 3}} onclick={() => onopen("lives", {})}><iconify-icon icon="mdi:book-open-page-variant"></iconify-icon>Stories</button>
     <button class="theme-control" type="button" use:squares={{min: 3}} aria-pressed={labelsOn} onclick={toggleLabels}><iconify-icon icon="mdi:tag-text-outline"></iconify-icon>Labels</button>
   </nav>
-  {#if log.length}
+  {#if log.length && notes}
     <ol class="frontier-log" aria-label="What is happening">
       {#each log as line (line.index)}
         <li><button class="theme-control log-line" type="button" onclick={() => openLine(line)}><span class="note">{stamp(line.day, spd)}</span> {line.text}</button></li>
@@ -89,8 +90,12 @@
 {/if}
 
 <style>
+  :global(:root) { --frontier-hints-squares: 3.5; } /* the shortcut bar along the bottom (up to three rows on a phone) and its margin: the log ends above it, and where that leaves no room for a whole line the log shows none */
+  :global(:root) { --frontier-left-squares: 8; } /* the left column (dock and log, 7 bar squares wide) and a square of air, in bar squares */
   /* over the time control (z-index one above its own): on a phone screen the two meet and the card is what was asked for; its close button clears it */
-  .frontier-top { position: absolute; z-index: calc(var(--sticky-layer) + 3); top: calc(var(--toolbar-height) + var(--space-large)); left: 50%; transform: translateX(-50%); width: max-content; max-width: 60%; display: flex; flex-direction: column; align-items: center; gap: var(--space-medium); font-size: var(--font-size-small); --house-card-height: 55vh; }
+  .frontier-top { position: absolute; z-index: calc(var(--sticky-layer) + 3); top: calc(var(--toolbar-height) + var(--space-large)); left: calc(var(--hud-gap) + var(--frontier-left-squares) * var(--toolbar-height)); right: calc(var(--hud-gap) + (var(--frontier-time-squares) + 1) * var(--toolbar-height)); display: flex; flex-direction: column; align-items: center; gap: var(--space-medium); font-size: var(--font-size-small); --house-card-height: 55vh; }
+  /* the cards sit between the left column (dock and log) and the time control, never over either; where that gap is too narrow they go under the time control */
+  @media (max-width: 75rem) { .frontier-top { left: auto; right: var(--hud-gap); top: calc(var(--hud-gap) + 2 * var(--toolbar-height) + var(--space-medium)); width: calc(var(--frontier-time-squares) * var(--toolbar-height)); max-width: calc(100vw - 2 * var(--hud-gap)); align-items: stretch; } }
   .frontier-plate { height: auto; min-height: var(--toolbar-height); padding-block: var(--space-medium); gap: var(--space-large); pointer-events: none; }
   .frontier-card { background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); padding: var(--space-medium) var(--space-large); display: flex; flex-direction: column; gap: var(--space-small); }
   .frontier-card p { margin: var(--zero); }
@@ -99,7 +104,8 @@
   .note { color: var(--muted); font-size: var(--font-size-small); }
   .key { color: var(--muted); font-size: var(--font-size-small); margin-left: var(--space-medium); }
   .frontier-dock { position: absolute; left: var(--space-large); top: calc(2 * var(--toolbar-height) + var(--space-large)); display: flex; flex-direction: column; }
-  .frontier-log { position: absolute; left: var(--space-large); top: calc(5 * var(--toolbar-height) + var(--space-large)); width: calc(7 * var(--toolbar-height)); max-width: 40%; max-height: calc(4 * var(--toolbar-height)); overflow: hidden; margin: var(--zero); padding: var(--zero); list-style: none; display: flex; flex-direction: column; gap: var(--space-small); font-size: var(--font-size-small); opacity: 0.85; }
+  .frontier-log { position: absolute; left: var(--space-large); top: calc(5 * var(--toolbar-height) + var(--space-large)); width: calc(7 * var(--toolbar-height)); max-width: 40%; max-height: max(var(--zero), calc(100dvh - (5 + var(--frontier-hints-squares)) * var(--toolbar-height) - var(--space-large))); overflow: hidden; margin: var(--zero); padding: var(--zero); list-style: none; display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: var(--space-small); font-size: var(--font-size-small); opacity: 0.85; } /* a line that does not fit whole wraps into a second column the overflow hides: no half lines */
+  .frontier-log li { width: 100%; }
   .log-line { width: 100%; height: auto; justify-content: flex-start; text-align: left; padding: var(--zero) var(--space-medium); background: var(--panel); }
   .frontier-story { position: absolute; right: var(--space-large); top: calc(5 * var(--toolbar-height)); width: calc(16 * var(--toolbar-height)); max-width: 40%; max-height: 55%; overflow-y: auto; background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); padding: var(--space-medium); font-size: var(--font-size-small); }
 </style>

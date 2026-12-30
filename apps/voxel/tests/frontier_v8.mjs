@@ -11,15 +11,19 @@ import {verbOf} from "./frontier/intents.mjs";
 import {J, ID, BOOK_MIN_LEVEL, MOVE_STAY_YEARS} from "../src/game/frontier/v8/data.js";
 import {ageOf} from "../src/game/frontier/v8/world.js";
 import {isWet, activities, KINDS, ACTIVITIES, TERMS} from "../src/game/frontier/v8/activity.js";
-import {householdsOf, houseIds, COMMON, residents, leads, canBear} from "../src/game/frontier/v8/sim.js";
+import {householdsOf, houseIds, COMMON, residents, leads, canBear, wageShareOf, settleWages} from "../src/game/frontier/v8/sim.js";
 import {sheetOf, sameAction} from "../src/game/frontier/v8/possess.js";
 import {practisedIn, srcOf, SOURCES, likedJobs, split} from "../src/game/frontier/v8/beliefs.js";
 import {lovedOf} from "../src/game/frontier/v8/mind.js";
-import {isKin} from "../src/game/frontier/v8/projects.js";
-import {nameOf} from "../src/game/frontier/v8/sim.js";
+import {isKin, dropsCourt} from "../src/game/frontier/v8/projects.js";
+import {curveAt, curveYes, curveP, curvedBold, CURVES} from "../src/game/frontier/v8/curves.js";
+import {nameOf, kill} from "../src/game/frontier/v8/sim.js";
+import {mealTownOf} from "../src/game/frontier/v8/travelfood.js";
 import {ADULT_AGE, HOUSE_BEDS, aJob, JOBS, JOB, SITE_MIN, FERTILE, applySwitches} from "../src/game/frontier/v8/data.js";
 import {richness} from "../src/game/frontier/v8/econ.js";
 import {variety, landAllows, tasteView, eaten} from "../src/game/frontier/v8/taste.js";
+import {rotated, fairShare, settle, gather, startMarket, claimedOf} from "../src/game/frontier/v8/market.js";
+import {G, GOODS, Q} from "../src/game/frontier/v8/data.js";
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
@@ -27,6 +31,7 @@ const v8 = iterations.v8;
 const DAYS = 12 * 15; // 15 sim years: talk, goals, trips, homes and building have all happened
 const LONG = 12 * 60; // camps and recipe spread need decades
 const POSSESSED = 10, POSSESS_YEARS = 8; // people a copy agent plays, and for how long
+const STOCKED_SHARE = 0.7; // goods: share of households with half their cover of food (the rest are poor: nothing to buy ahead with); measured 0.83 at coverDays 0.5
 const BED_SHARE = 0.9; // H1: share of people with a bed
 
 check(ID.act.on === 0 && ID.taste.on === 0 && ID.siteMin > 0 && Object.values(ID.fix).every(x => x === 1), "defaults: the activity chooser and food taste are on HOLD (off); site minimum and the fixes are on");
@@ -461,22 +466,24 @@ const meanOf = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), isSite
 }
 
 // switches: each new mechanic can be turned off alone; all off is the world before step A (digests taken from that code with the same function)
-const SWITCH_YEARS = 12, OLD_DIGEST = {"t8-off": 0x699e48a0, "t8-off2": 0x4f425c05}; // digests of the code before step A (aa60a5ef9), same seeds, same years
+const SWITCH_YEARS = 12, OLD_DIGEST = {"t8-off": 0x08573de2, "t8-off2": 0x10e3e4a6}; // digests of the code before step A (aa60a5ef9) plus the one change since that moves the world: a builder is shown how by any resident who knows the recipe (sim.js leaderOf, as in v7 c02e5b3f4); same seeds, same years
 const NEW_NPC_KEYS = ["timeShare", "joy", "company", "blocks", "week", "together", "rainDay", "activity", "taste", "diet", "feast"];
+const SCENE_RECORD_KEYS = {hazard: ["victim", "hurt", "zombies"], died: ["job", "age"], raid: ["caravan", "good", "carried", "taken", "bandits", "escorted"]};
 const digestOf = sim => { // FNV hash of the saved world without what step A added (the left_home wording is blanked: it now names the parent)
   const w = JSON.parse(JSON.stringify(sim.save(), (k, v) => (NEW_NPC_KEYS.includes(k) || k === "acts" || k === "wet" ? undefined : v)));
   for (const e of w.events) if (e.kind === "left_home") { e.text = ""; delete e.data.parent; delete e.data.relation; }
+  for (const e of w.events) for (const k of SCENE_RECORD_KEYS[e.kind] ?? []) delete e.data[k]; // what the events record for the 3D demo's scenes (zombie night, death, robbery) does not change the world
   const text = JSON.stringify(w); let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193); return h >>> 0;
 };
-const withSwitches = (spec, f) => { applySwitches("all=1"); applySwitches(spec); try { return f(); } finally { applySwitches("all=1"); } };
+const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0"); applySwitches(spec); try { return f(); } finally { applySwitches("all=1,curves=0,market=0"); } }; // curves stays off outside its own tests (default off, see the curves block at the end)
 {
   for (const seed of Object.keys(OLD_DIGEST)) {
     const d = withSwitches("all=0", () => { const sim = v8.create(seed); sim.step(12 * SWITCH_YEARS); return digestOf(sim); });
     check(d === OLD_DIGEST[seed], "switches: all off gives the world before step A (" + seed + ", " + SWITCH_YEARS + " years, digest " + d.toString(16) + ")");
   }
   const base = OLD_DIGEST["t8-off"], moved = {};
-  for (const sw of ["act", "taste", "site", "likes"]) moved[sw] = withSwitches("all=0," + sw + "=1", () => { const sim = v8.create("t8-off"); sim.step(12 * SWITCH_YEARS); return digestOf(sim) !== base; });
-  check(Object.values(moved).every(Boolean), "switches: each of act, taste, site, likes changes the world when it alone is on (" + JSON.stringify(moved) + ")");
+  for (const sw of ["act", "taste", "goods", "site", "likes", "market"]) moved[sw] = withSwitches("all=0," + sw + "=1", () => { const sim = v8.create("t8-off"); sim.step(12 * SWITCH_YEARS); return digestOf(sim) !== base; });
+  check(Object.values(moved).every(Boolean), "switches: each of act, taste, goods, site, likes, market changes the world when it alone is on (" + JSON.stringify(moved) + ")");
   withSwitches("act=0", () => { const sim = v8.create("t8-sw1"); sim.step(12 * 5); const w = sim.world;
     check(w.acts.kinds.every(k => k === 0) && !w.events.some(e => e.kind === "activity") && w.living.every(n => n.timeShare === 1), "switches: act off: no blocks, no activity events, everyone works a full month"); });
   withSwitches("taste=0", () => { const sim = v8.create("t8-sw2"); sim.step(12 * 5);
@@ -493,6 +500,85 @@ const withSwitches = (spec, f) => { applySwitches("all=1"); applySwitches(spec);
   }
   let threw = false; try { applySwitches("nonsense=1"); } catch (e) { threw = /bad switch/.test(e.message); }
   check(threw, "switches: an unknown switch name throws");
+}
+// household goods (goods.js): off adds nothing; on keeps the goods ledger and the money exact, fills households' stores, feeds from them first, passes them on at death
+{
+  withSwitches("goods=0", () => { const sim = v8.create("t8-hg0"); sim.step(12 * 3); check(sim.world.npcs.every(n => !("hold" in n)) && sim.snapshot().towns.every(t => t.households.every(h => !("store" in h))) && !("household" in sim.sheet(sim.world.living[0].id)),
+    "goods off: nobody holds goods; the snapshot and the sheet say nothing of a household store"); });
+  withSwitches("goods=1", () => {
+    const sim = v8.create("t8-hg1"), w = sim.world, money0 = moneyOf(w);
+    let ok = true, moneyOk = true, deadEmpty = true;
+    for (let y = 0; y < 15; y++) {
+      sim.step(12);
+      if (moneyOf(w) !== money0) moneyOk = false;
+      const g = goodsOf(w), L = w.ledger;
+      for (let i = 0; i < g.length; i++) if (g[i] !== L.produced[i] - L.used[i] - L.spoiled[i]) ok = false;
+      if (w.npcs.some(n => !n.alive && n.hold.some(q => q !== 0))) deadEmpty = false;
+    }
+    check(ok, "goods on: goods in the world (town stock, cargo, loot, household stores) = produced - used - spoiled, every year for 15 years");
+    check(moneyOk, "goods on: money is constant for 15 years (buying ahead moves coin to the treasury, never makes it)");
+    check(deadEmpty, "goods on: a dead person holds nothing (the store went to an heir, else to the town's stock)");
+    const snap = sim.snapshot(), hh = snap.towns.flatMap(t => t.households);
+    const stocked = hh.filter(h => h.foodDays >= ID.goods.coverDays / 2).length / hh.length;
+    check(hh.length > 0 && stocked > STOCKED_SHARE && hh.every(h => typeof h.coin === "number" && h.store), "goods on: " + (stocked * 100).toFixed(0) + "% of households hold at least half their cover of food; the snapshot gives each one's members, store and coin");
+    const p = w.living.find(n => n.alive), sheet = sim.sheet(p.id), pv = sim.person(p.id);
+    check(/^your household holds [\d.]+ days of food, [\d.]+ wood$/.test(sheet.household.larder) && sheet.household.members.includes(p.id) && pv.household.larder === sheet.household.larder, "goods on: the sheet and the person view give the household's larder in words");
+    const e = w.living.find(n => n.alive && n.town >= 0 && n.spouse < 0 && n.kids.length === 0 && ageOf(w, n) >= ADULT_AGE), t = w.towns[e.town]; // eats from the store first
+    e.hold[0] += 1000; w.ledger.produced[0] += 1000; const before = {stock: t.stock[0], held: e.hold[0]}; sim.step(1);
+    check(e.hold[0] < before.held && w.ledger.produced[0] - w.ledger.used[0] - w.ledger.spoiled[0] === goodsOf(w)[0], "goods on: a person eats from their household's store before buying (" + (before.held - e.hold[0]) + " centi-units of grain eaten from it)");
+  });
+}
+// market (market.js): off adds nothing; on keeps money and goods exact, producers sell to buyers who pay them (not the treasury), a short supply is shared pro rata, matching rotates
+{
+  const STALL = [[0, 60], [1, 40]], SOLD = 50, PAID = 10, STORE = 150; // Ann owns 60 and Bo 40 of 150 centi-units in store (50 are the town's); a buyer takes 50 for 10 coin
+  withSwitches("market=0,goods=0", () => { const sim = v8.create("t8-mk0"); sim.step(12 * 3); check(sim.world.towns.every(t => !("claims" in t) && !("askK" in t)) && sim.world.npcs.every(n => !("hold" in n)), "market off: towns keep no stall books and nobody holds goods (goods off too)"); });
+  withSwitches("all=0,market=1", () => check(ID.goods.on === 1 && ID.market.on === 1, "market on turns goods on"));
+  withSwitches("market=1,goods=0", () => check(ID.goods.on === 1, "market on keeps goods on even when goods=0 comes after it"));
+  check(rotated([1, 2, 3, 4], 1).join() === "2,3,4,1" && rotated([1, 2, 3, 4], 5).join() === "2,3,4,1" && rotated([9], 3).join() === "9", "market: matching order rotates one place a day, so nobody is always first");
+  check(fairShare(40, 100) === 0.4 && fairShare(300, 100) === 1 && fairShare(5, 0) === 1, "market: a short supply gives every buyer the same share of what they asked");
+  withSwitches("market=1", () => {
+    const people = [0, 1, 2].map(id => ({id, alive: true, coin: 0, job: J.farmer})), w = {day: 0, npcs: people, ledger: {used: new Array(GOODS.length).fill(0)}};
+    const t = {name: "T", treasury: 0, stock: new Array(GOODS.length).fill(0), usedToday: new Array(GOODS.length).fill(0), price: new Array(GOODS.length).fill(1)}; startMarket(t);
+    t.stock[0] = STORE; STALL.forEach(c => t.claims[0].push(c.slice()));
+    t.stock[0] -= SOLD; settle(w, t, 0, SOLD, PAID); // the buyer paid before; coin is only moved to the sellers
+    check(people[0].coin === 4 && people[1].coin === 2 && t.treasury === 4 && people[0].coin + people[1].coin + t.treasury === PAID, "market: a sale pays the owners by what they sold (pro rata, rounded down) and the treasury the town's part (" + people[0].coin + ", " + people[1].coin + ", treasury " + t.treasury + ")");
+    check(t.claims[0].map(c => c[1]).join() === "39,27" && claimedOf(t, 0) <= t.stock[0], "market: owners' claims fall by what they sold and never pass the store (" + t.claims[0].map(c => c[1]).join() + " of " + t.stock[0] + ")");
+    let threw = false; t.stock[0] = 10; try { settle(w, t, 0, 1, 1); } catch (e) { threw = /on the stall and only/.test(e.message); }
+    check(threw, "market: books that say more is owned than the store holds throw (a missed site would otherwise lose sellers' goods quietly)");
+    // short supply: two sawyers each ask 10 units of wood, the stall holds 10: each may take half (fairShare), the inputs are paid to the town
+    const wood = G.wood, ask = 10 * Q, sawyers = [3, 4].map(id => ({id, alive: true, coin: 100, hold: new Array(GOODS.length).fill(0)})), t2 = {name: "T2", treasury: 0, stock: new Array(GOODS.length).fill(0), usedToday: new Array(GOODS.length).fill(0), price: new Array(GOODS.length).fill(2)};
+    startMarket(t2); t2.stock[wood] = 10 * Q;
+    const take = (ww, tt, g, q) => { const got = Math.min(tt.stock[g], Math.ceil(q)); tt.stock[g] -= got; ww.ledger.used[g] += got; return got; };
+    const short = new Array(GOODS.length).fill(1); short[wood] = fairShare(t2.stock[wood], 2 * ask);
+    const made = sawyers.map(s => gather(w, t2, s, [s], [[wood, 1]], ask, short, take));
+    check(made[0] === 5 * Q && made[1] === 5 * Q && t2.stock[wood] === 0 && sawyers.every(s => s.coin === 90) && t2.treasury === 20, "market: when the stall is short every maker gets the same share of what they asked and pays for it (made " + made.join(" and ") + ", coin " + sawyers.map(s => s.coin).join(" and ") + ")");
+    sawyers[0].hold[wood] = 7 * Q; t2.stock[wood] = 10 * Q; sawyers[0].coin = 0;
+    check(gather(w, t2, sawyers[0], [sawyers[0]], [[wood, 1]], ask, new Array(GOODS.length).fill(1), take) === 7 * Q && t2.stock[wood] === 10 * Q, "market: a maker with no coin still works with what their household holds (and buys nothing)");
+  });
+  withSwitches("market=1", () => {
+    const sim = v8.create("t8-mk1"), w = sim.world, money0 = moneyOf(w);
+    let ledgerOk = true, moneyOk = true, deadEmpty = true, stallOk = true, brokeOk = true;
+    for (let y = 0; y < 15; y++) {
+      sim.step(12);
+      if (moneyOf(w) !== money0) moneyOk = false;
+      if (w.npcs.some(n => n.coin < 0)) brokeOk = false;
+      const g = goodsOf(w), L = w.ledger;
+      for (let i = 0; i < g.length; i++) if (g[i] !== L.produced[i] - L.used[i] - L.spoiled[i]) ledgerOk = false;
+      if (w.npcs.some(n => !n.alive && n.hold.some(q => q !== 0))) deadEmpty = false;
+      for (const t of w.towns) if (t.alive) t.claims.forEach((book, i) => { if (claimedOf(t, i) > t.stock[i] || book.some(c => !w.npcs[c[0]].alive || w.npcs[c[0]].town !== t.id)) stallOk = false; });
+    }
+    check(moneyOk && brokeOk, "market on: money is constant for 15 years (buyers pay sellers, the treasury pays for common goods) and nobody ever owes coin (a trader leaving with an escort buys only what they can still pay for)");
+    check(ledgerOk && deadEmpty, "market on: goods in the world = produced - used - spoiled every year, and a dead person holds nothing");
+    check(stallOk, "market on: every year every owner on a stall is alive and in that town, and owns no more than the store holds");
+    const sold = {}; let farmerSales = 0, total = 0;
+    for (const t of w.towns) { farmerSales += t.sales.byJob[J.farmer]; total += t.sales.coin; for (const j in t.sales.byJob) sold[j] = (sold[j] || 0) + t.sales.byJob[j]; }
+    check(farmerSales > 0 && total > farmerSales, "market on: farmers are paid by the people who buy their grain (" + farmerSales + " coin of " + total + " sold in 15 years)");
+    const day = w.day, copy = JSON.stringify(w.towns.map(t => t.askK)); check(w.towns.every(t => t.askK.every(k => k > 0)) && copy.length > 0 && day > 0, "market on: every asking price stays above zero");
+  });
+  withSwitches("market=1", () => { // seed s28 had a trader leave with an escort and spend all their coin on cargo, then pay the fee: coin -3, and the sale threw (found by the 96-seed sweep)
+    const sim = v8.create("s28"); sim.step(12 * 46);
+    check(!sim.world.npcs.some(n => n.coin < 0), "market on: seed s28 for 46 years: nobody owes coin (the trader who paid an escort buys less cargo)");
+  });
 }
 // mind view: goal is the first project, roads is returned, loved entries carry id and age (names repeat: they come from a pool)
 {
@@ -548,6 +634,116 @@ const withSwitches = (spec, f) => { applySwitches("all=1"); applySwitches(spec);
   sim.command({kind: "famine", town: 0}); sim.step(1);
   const snap = sim.snapshot();
   check(snap.towns[0].blightUntil > snap.day && snap.towns.every(t => t.blightUntil === undefined || t.blightUntil > snap.day), "snapshot: a blighted town reports blightUntil ahead of the day");
+}
+// estate split (switch "estate"): equal shares to the spouse and all living children in town, a dead child's coin to the parents, else the treasury
+{
+  const ESTATE = 1001, ESTATE_YEARS = 25; // 1001 does not divide by 2 or 3: the remainder rule shows
+  const world = () => { const sim = v8.create("t8-fixes"); sim.step(12 * ESTATE_YEARS); return sim.world; };
+  const alive = (w, id) => id >= 0 && w.npcs[id].alive;
+  const here = (w, n, id) => alive(w, id) && w.npcs[id].town === n.town;
+  const adult = (w, n) => ageOf(w, n) >= ADULT_AGE;
+  const deathOf = (w, n) => { const t = w.towns[n.town], before = [...w.npcs.map(p => p.coin), t.treasury]; n.coin = ESTATE; const m0 = moneyOf(w); kill(w, n, "sickness", -1); return {t, before, m0}; };
+  { // an adult with a living spouse and at least one living child in town
+    const w = world(), n = w.living.find(p => p.alive && adult(w, p) && here(w, p, p.spouse) && p.kids.some(k => here(w, p, k)));
+    check(!!n, "estate: the world has an adult with a spouse and a child in town");
+    const heirs = [n.spouse, ...n.kids].filter(id => here(w, n, id)), before = heirs.map(id => w.npcs[id].coin), minors = heirs.some(id => !adult(w, w.npcs[id]));
+    const {t, before: b, m0} = deathOf(w, n), gains = heirs.map((id, i) => w.npcs[id].coin - before[i]);
+    check(gains.every((g, i) => g === Math.floor(ESTATE / heirs.length) + (i === 0 ? ESTATE % heirs.length : 0)) && t.treasury === b[b.length - 1] && n.coin === 0, "estate: a dead adult's coin is split equally among the spouse and the " + (heirs.length - 1) + " living children in town, the remainder to the first (gains " + gains + (minors ? ", minors included" : "") + ")");
+    check(moneyOf(w) === m0, "estate: money is conserved by the split");
+  }
+  { // a dead child's coin goes to the living parents in town
+    const w = world(), n = w.living.find(p => p.alive && !adult(w, p) && here(w, p, p.mother) && here(w, p, p.father));
+    check(!!n, "estate: the world has a child with both parents in town");
+    if (n) { const parents = [n.mother, n.father], before = parents.map(id => w.npcs[id].coin);
+      const {t, before: b, m0} = deathOf(w, n), gains = parents.map((id, i) => w.npcs[id].coin - before[i]);
+      check(gains[0] === Math.floor(ESTATE / 2) + ESTATE % 2 && gains[1] === Math.floor(ESTATE / 2) && t.treasury === b[b.length - 1] && moneyOf(w) === m0, "estate: a dead child's coin goes to the two living parents (gains " + gains + ")"); }
+  }
+  { // no heir: the treasury takes it
+    const w = world(), n = w.living.find(p => p.alive && adult(w, p)); n.spouse = -1; n.kids = [];
+    const t = w.towns[n.town], t0 = t.treasury; n.coin = ESTATE; const m0 = moneyOf(w); kill(w, n, "sickness", -1);
+    check(t.treasury === t0 + ESTATE && moneyOf(w) === m0, "estate: with no heir the treasury takes the coin");
+  }
+  { // switch off: the old rule, one grown heir (the spouse first), minors get nothing
+    const w = world(), n = w.living.find(p => p.alive && adult(w, p) && here(w, p, p.spouse) && adult(w, w.npcs[p.spouse]) && p.kids.some(k => here(w, p, k)));
+    const others = n.kids.filter(k => here(w, n, k)), before = [n.spouse, ...others].map(id => w.npcs[id].coin);
+    withSwitches("estate=0", () => { n.coin = ESTATE; kill(w, n, "sickness", -1); });
+    const gains = [n.spouse, ...others].map((id, i) => w.npcs[id].coin - before[i]);
+    check(gains[0] === ESTATE && gains.slice(1).every(g => g === 0), "estate: switch off: the whole estate goes to the spouse alone (gains " + gains + ")");
+  }
+}
+// travel food (switch "travelFood"): a trader on a caravan leg eats from the nearest town's store and pays from their own coin; off, a leg costs no meals
+{
+  const TRAVEL_YEARS = 12, withTravel = (v, f) => { const was = ID.fix.travelFood; applySwitches("travelFood=" + v); try { return f(); } finally { applySwitches("travelFood=" + was); } };
+  const leg = {from: 3, to: 5, left: 10, arrive: 15};
+  check(mealTownOf(leg, 12) === 3 && mealTownOf(leg, 13) === 5 && mealTownOf({from: 1, to: 2, left: 4, arrive: 5}, 5) === 2, "travelFood: a leg is fed from the town left up to half way, then from the town reached (a one month leg: the town reached)");
+  withTravel(1, () => {
+    const sim = v8.create("t8-trav"), w = sim.world; let money0 = moneyOf(w);
+    let away = null;
+    while (w.day < 12 * TRAVEL_YEARS && !away) { sim.step(1); away = w.caravans.find(c => c.left < w.day && c.arrive > w.day + 1 && w.npcs[c.trader].alive && w.npcs[c.trader].coin > 20); }
+    check(!!away, "travelFood: a trader is on a leg after a few years");
+    if (away) {
+      const t = w.towns[mealTownOf(away, w.day)], meals0 = away.meals ?? 0;
+      sim.step(1);
+      check(away.meals > meals0 && (away.meals - meals0) > 0 && moneyOf(w) === money0, "travelFood: a trader away pays for a month's meals (" + (away.meals - meals0) + " coin, the town " + t.name + " is paid) and money is conserved");
+      const poor = away.arrive > w.day + 1 ? away : null; // the same trader, next month, down to their last coin
+      if (poor) { const p = w.npcs[poor.trader], paid0 = poor.meals, m1 = moneyOf(w) - p.coin; p.coin = 0; money0 = m1; sim.step(1);
+        check(p.coin === 0 && poor.meals === paid0 && moneyOf(w) === m1, "travelFood: a trader with no coin pays nothing for the month (min(coin, price), like a broke person at home), goes negative nowhere, and the world goes on (hunger " + p.hunger.toFixed(2) + ")"); }
+    }
+    sim.step(12 * TRAVEL_YEARS - w.day);
+    const arrived = w.events.filter(e => e.kind === "caravan_arrived"), withMeals = arrived.filter(e => e.data.meals > 0);
+    check(arrived.length > 20 && withMeals.length > 0.5 * arrived.length && w.ledger.travelMeals >= withMeals.reduce((s, e) => s + e.data.meals, 0) && moneyOf(w) === money0, "travelFood: most arrivals report the meals their leg cost (" + withMeals.length + " of " + arrived.length + "), the ledger holds at least that, money is conserved");
+  });
+  withTravel(0, () => {
+    const sim = v8.create("t8-trav"), w = sim.world; sim.step(12 * TRAVEL_YEARS);
+    check(w.caravans.every(c => !("meals" in c)) && !("travelMeals" in w.ledger) && w.events.every(e => e.kind !== "caravan_arrived" || !("meals" in e.data)), "travelFood: switch off: no leg is fed, nothing is recorded (the old world; its digest is the all-off check above)");
+  });
+}
+// wage share (switch "wageShare"): a dry treasury pays everyone owed the same share, not the first ids
+{
+  check(wageShareOf(100, 40) === 0.4 && wageShareOf(100, 250) === 1 && wageShareOf(0, 0) === 1 && wageShareOf(100, 0) === 0, "wageShare: the share is treasury over owed, at most 1, and 1 when nothing is owed");
+  const sim = v8.create("t8-fixes"); sim.step(12 * 3); const w = sim.world;
+  const t = w.towns.find(x => x.alive), people = w.living.filter(p => p.alive && p.town === t.id).slice(0, 7), OWED = [100, 60, 40, 300, 1, 10, 25];
+  const owed = new Map(people.map((p, i) => [p, OWED[i]])), total = OWED.reduce((a, b) => a + b, 0);
+  for (const TREASURY of [total * 2, total, Math.floor(total / 2), Math.floor(total / 10), 3, 0]) {
+    t.treasury = TREASURY; const before = people.map(p => p.coin), m0 = moneyOf(w), share = settleWages(t, owed);
+    const gains = people.map((p, i) => p.coin - before[i]), want = Math.min(1, TREASURY / total);
+    check(gains.every((g, i) => g === Math.floor(OWED[i] * want)) && Math.abs(share - want) < 1e-12, "wageShare: treasury " + TREASURY + " of " + total + " owed: all get the same share " + want.toFixed(3) + " (gains " + gains + ")");
+    check(moneyOf(w) === m0 && t.treasury === TREASURY - gains.reduce((a, b) => a + b, 0) && t.treasury >= 0, "wageShare: money is conserved and the treasury never goes below 0 (treasury " + TREASURY + ")");
+  }
+  check(ID.fix.wageShare === 1, "wageShare: default on");
+  withSwitches("wageShare=0", () => check(ID.fix.wageShare === 0, "wageShare: switch off sets it to 0"));
+  const run = flag => withSwitches("wageShare=" + flag, () => { const s = v8.create("t8-off2"); s.step(12 * 10); return moneyOf(s.world); });
+  check(run(1) === run(1), "wageShare: deterministic with the switch on");
+}
+// curves (switch "curves", default OFF): trait decisions follow five-point curves measured on LLM villagers (curves.js)
+{
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  check(ID.curves === 0, "curves: off by default (HOLD)");
+  check(near(curveAt([0, 0, 10, 50, 50], 0.6), 0.3) && curveAt([0, 0, 10, 50, 50], 0.05) === 0 && curveAt([0, 0, 10, 50, 50], 1) === 0.5 && near(curveAt([20, 65, 75, 75, 75], 0.2), 0.425) && near(curveAt([20, 65, 75, 75, 75], 0.5), 0.75), "curves: curveAt is straight lines between the five points, flat beyond 0.1 and 0.9");
+  const ok = Object.entries(CURVES).every(([, c]) => TRAITS.includes(c.trait) && [c.points, c.sonnet, c.qwen].every(a => a.length === 5 && a.every(v => v >= 0 && v <= 100)));
+  check(ok && Object.keys(CURVES).length === 17, "curves: 17 decisions, each with a known trait and five percentages (proposed, Sonnet, Qwen) in 0..100");
+  const a = curveYes(7, "move_town", {id: 3, tr: {bold: 0.9}}, 2, 5), b = curveYes(7, "move_town", {id: 3, tr: {bold: 0.9}}, 2, 5);
+  check(a.roll === b.roll && near(a.p, 0.15) && curveYes(7, "move_town", {id: 3, tr: {bold: 0.5}}, 2, 5).yes === false && curveYes(7, "save_tools", {id: 3, tr: {greed: 0}}, 2, 5).p === 0.95, "curves: a draw is the same for the same keys, p comes from the curve of the decision's trait");
+  let threw = false; try { curveP("nonsense", {tr: {}}); } catch (e) { threw = /unknown decision/.test(e.message); }
+  check(threw, "curves: an unknown decision throws");
+  const boldOn = withSwitches("curves=1", () => curvedBold({tr: {bold: 0.9}}, "scout")), boldOff = curvedBold({tr: {bold: 0.9}}, "scout");
+  check(boldOn === 0.5 && boldOff === 0.9, "curves: boldness scaled factors use the average bold when curves are on, the person's own when off");
+  const w = {seed: 5, day: 0};
+  check(dropsCourt(w, {id: 1, tr: {patient: 0.1}}, {id: 2}, 3.9) === false && dropsCourt(w, {id: 1, tr: {patient: 0.5}}, {id: 2}, 3.9) === false, "curves: a courtship is never dropped before the first checkpoint (4 years)");
+  const drops = [0.1, 0.5, 0.9].map(patient => { let k = 0; for (let id = 0; id < 400; id++) if (dropsCourt(w, {id, tr: {patient}}, {id: 1000}, 4)) k++; return k / 400; });
+  check(drops[0] > 0.85 && drops[1] > 0.5 && drops[1] < 0.7 && drops[2] > 0.5 && drops[2] < 0.7, "curves: at 4 years about 95% / 60% / 60% drop at patience 0.1 / 0.5 / 0.9 (" + drops.map(d => d.toFixed(2)).join(" ") + ")");
+  // off digests: all off, and curves alone is the only switch that moves the world
+  for (const seed of Object.keys(OLD_DIGEST)) {
+    const d = withSwitches("all=0", () => { const sim = v8.create(seed); sim.step(12 * SWITCH_YEARS); return digestOf(sim); });
+    check(d === OLD_DIGEST[seed], "curves: all=0 (curves off with every other switch) still gives the old world (" + seed + ")");
+  }
+  const dOn = withSwitches("all=0,curves=1", () => { const sim = v8.create("t8-off"); sim.step(12 * SWITCH_YEARS); return digestOf(sim); });
+  check(dOn !== OLD_DIGEST["t8-off"], "curves: switching curves on changes the world");
+  // on: the CPU gives and decides by the curves (the old rule never gave below kindness 0.5 and never dropped a courtship at patience 0.3-0.9 after 4 years)
+  const giversBelow = flag => withSwitches("curves=" + flag, () => { const sim = v8.create("t8-curves"), w2 = sim.world; sim.step(12 * 20); return w2.events.filter(e => e.kind === "gift" && w2.npcs[e.actors[0]].tr.kind <= 0.5).length; });
+  const off = giversBelow(0), on = giversBelow(1);
+  check(off === 0 && on > 0, "curves: the CPU gives to kin below kindness 0.5 only with curves on (off " + off + ", on " + on + ")");
+  withSwitches("curves=1", () => { const sim = v8.create("t8-curves"), w2 = sim.world; sim.step(12 * 20); check(moneyOf(w2) !== undefined && w2.living.some(n => n.alive), "curves: on, the world runs 20 years and keeps people alive"); });
 }
 console.log(failed ? failed + " FAILED" : "all passed");
 process.exit(failed ? 1 : 0);

@@ -4,6 +4,7 @@
 // out: bought from towns; centi-units), so the goods ledger still balances.
 import {GOODS, G, Q} from "./data.js";
 import {leaveCamp} from "./sim.js";
+import {payTown} from "./market.js";
 
 /** Command. Appends an event and returns its index (the same record sim.js logs). */
 function log(w, kind, town, actors, cause, text, data = {}) {
@@ -47,7 +48,7 @@ export function playerCommand(w, cmd) {
     if (cmd.mode === "buy") {
       if (units * Q > t.stock[g]) { units = Math.floor(t.stock[g] / Q); reason = t.name + " has only " + units + " " + cmd.good; }
       const coin = Math.ceil(units * unit);
-      t.stock[g] -= units * Q; t.treasury += coin; playerLedger(w).out[g] += units * Q;
+      t.stock[g] -= units * Q; payTown(w, t, g, units * Q, coin); playerLedger(w).out[g] += units * Q; // market.js: the stall's owners are paid (the treasury with the market off)
       if (units > 0) log(w, "player_trade", t.id, [], -1, "A traveller bought " + units + " " + cmd.good + " in " + t.name + " for " + coin, {good: cmd.good, qty: units, coin, mode: "buy"});
       return {ok: units > 0, units, coin, unit, ...(reason ? {reason} : {})};
     }

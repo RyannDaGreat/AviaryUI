@@ -4,6 +4,7 @@
  * The first rows were backfilled from git history: the time of the first commit that holds the demo's id.
  */
 export const DEMO_ADDED = {
+  "frontier-land": "2026-12-29 12:00",
   frontier: "2026-12-29 01:00",
   aquarium: "2026-12-28 01:30",
   magic_practice: "2026-12-28 00:40",

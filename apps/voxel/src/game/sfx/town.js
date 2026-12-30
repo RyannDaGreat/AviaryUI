@@ -57,6 +57,24 @@ const LAYER_OF = {
   mob_bigcat_roar: "beast_tiger_roar", mob_bigcat_growl: "beast_growl", bst_hippo_bellow: "beast_hippo",
 };
 
+/** Seconds into each take of town_tree_fall (samples/town.js, in order) at which the trunk hits the ground: the rise of the crash, read from the recordings' loudness (6.9 s take: 4.5 s, 4.05 s take: 2.8 s). */
+export const TREE_CRASH_AT = [4.55, 2.85];
+
+/**
+ * Pure function. How to play the felled tree so that its crash lands `land` seconds after the call (the tree's fall: workfx.js FALL_SECONDS): a take is picked and the play is delayed, or
+ * starts that far into the take, so the crash is on the landing frame whichever take plays.
+ *
+ * @param {number} land - seconds from the call to the trunk hitting the ground
+ * @param {() => number} rand - uniform in [0, 1)
+ * @returns {{take: number, at: number, from: number}} take index, seconds to wait before it starts, seconds of it to skip
+ * @example treeFallPlay(3, () => 0) // {take: 0, at: 0, from: 1.5499999999999998} (the 4.55 s crash is brought forward by skipping the creaking)
+ * @example treeFallPlay(3, () => 0.9) // {take: 1, at: 0.15000000000000002, from: 0} (the 2.85 s crash waits a moment)
+ */
+export function treeFallPlay(land, rand) {
+  const take = Math.min(TREE_CRASH_AT.length - 1, Math.floor(rand() * TREE_CRASH_AT.length)), crash = TREE_CRASH_AT[take];
+  return land >= crash ? {take, at: land - crash, from: 0} : {take, at: 0, from: crash - land};
+}
+
 /**
  * Pure function. The layer plays of one call of a town sound: [layer, seconds after the call, level, low-pass Hz or 0].
  *
@@ -104,6 +122,11 @@ const RETAKE_GROUP = "retake";
 export function registerTownSfx(sfx, table) {
   const run = name => v => {
     if (!layerReady(v, LAYER_OF[name] ?? name)) return; // the group is being decoded: audio.js makes this play again once it is (samples.js waitFor)
+    if (name === "town_tree_fall" && v.o.land !== undefined) { // the call says when the trunk lands: time the crash to it, at the recording's own speed
+      const {take, at, from} = treeFallPlay(v.o.land, v.rand);
+      playLayer(v, name, {take, at, from, rate: 1 / v.pitch, jit: 0});
+      return;
+    }
     for (const [layer, at, g, lp] of townPlays(name, v.rand)) playLayer(v, layer, {at, g, lp: lp || undefined});
   };
   for (const name of TOWN_SOUNDS) sfx(name, run(name), 0.15);

@@ -7,31 +7,32 @@
  * Glossary: done = strokes struck so far in a town's wood (a monotone count; q = done / STROKES_PER_TREE trees are down); target = strokes the shown wood calls for (worksync.js); watched = a woodcutter
  * of the town was in sight lately; falling = a tree in the air (drawn by workfx.js, its plot shows a stump until it lands).
  */
-import {strokesOf, STROKES_PER_TREE, groveItems, standAt, stageOf} from "./woods.js";
+import {strokesOf, STROKES_PER_TREE, groveItems, standAt, stageOf, haulTarget} from "./woods.js";
+import {findPath} from "./pathfind.js";
+import {PitView} from "./pitview.js";
 import {workShare, shownAmount, settleDone, WATCH_GRACE} from "./worksync.js";
-import {WorkFx, FALL_SECONDS, TREE_HEX} from "./workfx.js";
-import {ROUND_WALK_SPEED} from "./rounds.js";
+import {WorkFx, FALL_SECONDS} from "./workfx.js";
 import {idOf} from "./paint.js";
-import {WORK_CYCLE} from "./workacts.js";
+import {WoodCrew} from "./woodcrew.js";
 import {CRACK_STAGES} from "../../textures/cracks.js";
 
-/** Seconds of the axe swing (activities.js CYCLE.fell); a worker re-decides (swing again, or lean) at the end of each. */
-const SWING_SECONDS = WORK_CYCLE.fell;
 /** Blocks from the player beyond which no crack is drawn on the tree being cut (the worker is not posed there either: activities.js ANIM_RANGE). */
 const CRACK_RANGE = 40;
 /** Woodcutters that stand at one tree (behind it and on either side: woods.js standAt slots 0..2). */
 const SPOTS_PER_TREE = 3;
 /** Particles at a landing: count, speed (blocks/s), size, seconds alive, gravity. */
-const LAND_PUFF = {count: 24, speed: 3, size: 0.12, life: 0.8, gravity: 6};
+const LAND_PUFF = {count: 48, speed: 3, size: 0.22, life: 0.9, gravity: 6};
+/** The falling tree's blocks are lit this fraction as bright as the world's blocks of the same tree are drawn (measured on frames just before and after a landing: mean green 122 falling, 108 landed), so the landing has no pop of brightness. */
+const FALL_SHADE = 0.88;
 /** Brightness (0..1) of the falling tree when the world is dark: never black. */
 const MIN_LIGHT = 0.12;
 
 export class WorkView {
   /** @param {object} rt - the FrontierRuntime */
   constructor(rt) {
-    this.rt = rt; this.g = rt.g; this.fx = new WorkFx(rt.g);
+    this.rt = rt; this.g = rt.g; this.fx = new WorkFx(rt.g); this.pits = new PitView(rt, this.fx); // the quarries and mines (pitview.js)
     this.towns = new Map(); // town id -> {grove, cum, prev, day, done, target, watched, falling, qDrawn}
-    this.workers = new Map(); // person id -> {x, z, plot, mode, since, last}
+    this.crew = new WoodCrew(this); // the woodcutters on the rig (woodcrew.js)
     this.dirty = false;
   }
 
@@ -43,12 +44,13 @@ export class WorkView {
 
   /** Query. The record of a town's wood, made on first need. */
   town(id) {
-    if (!this.towns.has(id)) { const grove = this.rt.ground.groves.find(g => g.town === id); this.towns.set(id, {grove, cum: 0, prev: 0, day: null, done: 0, target: 0, watched: -Infinity, falling: new Map(), qDrawn: -1}); }
+    if (!this.towns.has(id)) { const grove = this.rt.ground.groves.find(g => g.town === id); this.towns.set(id, {grove, cum: 0, prev: 0, day: null, done: 0, target: 0, watched: -Infinity, falling: new Map(), qDrawn: -1, hauledQ: -1, hauled: 0, delivered: 0, claimed: 0, haulWanted: 0, hauler: null}); }
     return this.towns.get(id);
   }
 
   /** Command. Takes a snapshot: each town's cumulative wood, and (when exactly a day passed) yesterday's, so the day's output is acted out through the day. @param {{day: number, towns: Array<{id: number, produced: Object<string, number>}>}} snap */
   take(snap) {
+    this.pits.take(snap);
     for (const t of snap.towns) {
       const s = this.town(t.id);
       if (!s.grove) continue;
@@ -71,10 +73,36 @@ export class WorkView {
       if (done !== s.done) s.done = done;
       const q = Math.floor(s.done / STROKES_PER_TREE);
       if (q !== s.qDrawn) { s.qDrawn = q; this.dirty = true; }
+      this.settleHaul(s, q, now - s.watched < WATCH_GRACE);
       for (const [plot, f] of s.falling) this.advanceFall(s, plot, f, now);
       this.showCrack(s, p);
     }
-    if (this.dirty) this.pushItems();
+    this.pits.update(dt);
+    if (this.dirty || this.pits.dirty) this.pushItems();
+  }
+
+  /** Query. The felled tree whose logs lie on the ground now (the one that came down last, once it has landed), or null. @param {object} s - town record @param {number} q - trees felled */
+  lyingTree(s, q) {
+    const n = s.grove.trees.length, tree = q > 0 ? s.grove.trees[(q - 1) % n] : null;
+    return tree && stageOf(tree.p, n, q) === "logs" && !s.falling.has(tree.p) ? tree : null;
+  }
+
+  /**
+   * Command. Keeps the carried-off logs of the lying tree true to the sim: the sim's strokes on the next tree decide how many are gone (woods.js haulTarget). Out of sight that is the picture;
+   * in sight a woodcutter carries them off one by one (haulerStep) and `hauled` follows the pickups, never past the target. A new tree down starts the count again.
+   * @param {object} s - town record @param {number} q - trees felled @param {boolean} watched
+   */
+  settleHaul(s, q, watched) {
+    if (q !== s.hauledQ) { s.hauledQ = q; s.hauled = 0; s.delivered = 0; s.claimed = 0; s.hauler = null; this.dirty = true; }
+    const lying = this.lyingTree(s, q);
+    s.haulWanted = lying ? haulTarget(s.done % STROKES_PER_TREE, lying.trunk - 1) : 0;
+    if (!watched && s.hauled !== s.haulWanted) { s.hauled = s.claimed = s.delivered = s.haulWanted; s.hauler = null; this.dirty = true; }
+  }
+
+  /** Query. A walkable route from a point to a point through the town's streets (pathfind.js; straight when nothing is in the way). @param {number} townId @param {number[]} from @param {number[]} to @returns {number[][]} waypoints */
+  routeOf(townId, from, to) {
+    const town = this.rt.plan.towns.find(t => t.id === townId);
+    return findPath(this.rt.avatars.openOf(town), from, to) ?? [to];
   }
 
   /** Command. Draws or removes the crack on the base block of the tree being cut. */
@@ -88,7 +116,8 @@ export class WorkView {
   pushItems() {
     this.dirty = false;
     const items = [];
-    for (const s of this.towns.values()) if (s.grove) items.push(...groveItems(s.grove, Math.floor(s.done / STROKES_PER_TREE), new Set(s.falling.keys()), this.rt.ground.heightAt, idOf));
+    for (const s of this.towns.values()) if (s.grove) items.push(...groveItems(s.grove, Math.floor(s.done / STROKES_PER_TREE), new Set(s.falling.keys()), this.rt.ground.heightAt, idOf, s.hauled));
+    items.push(...this.pits.items());
     this.rt.live.setWorks(items);
   }
 
@@ -97,34 +126,22 @@ export class WorkView {
     const k = (now - f.t0) / FALL_SECONDS, tree = f.tree;
     if (k >= 1) {
       s.falling.delete(plot); this.fx.endFall(`${s.grove.town}:${plot}`); this.dirty = true;
-      const [dx, dz] = tree.dir, reach = tree.trunk / 2;
-      this.g.particles.burst([tree.x + 0.5 + dx * reach, tree.h + 1.2, tree.z + 0.5 + dz * reach], [0.4, 0.55, 0.25], LAND_PUFF.count, LAND_PUFF.speed, LAND_PUFF.size, LAND_PUFF.life, LAND_PUFF.gravity); // the crown lands in a puff of leaves
+      const [dx, dz] = tree.dir;
+      this.g.particles.burst([tree.x + 0.5 + dx * (tree.trunk - 1), tree.h + 1.5, tree.z + 0.5 + dz * (tree.trunk - 1)], [0.4, 0.55, 0.25], LAND_PUFF.count, LAND_PUFF.speed, LAND_PUFF.size, LAND_PUFF.life, LAND_PUFF.gravity); // the crown lands in a puff of leaves
       return;
     }
     const light = this.rt.avatars.acts.lightAt(tree.x + 0.5, tree.h + 2, tree.z + 0.5);
-    this.fx.fall(`${s.grove.town}:${plot}`, tree, k, Math.max(MIN_LIGHT, light), tree.leaves.startsWith("pine") ? TREE_HEX.pine : tree.leaves.startsWith("acacia") ? TREE_HEX.acacia : TREE_HEX.leaves);
+    this.fx.fall(`${s.grove.town}:${plot}`, tree, k, Math.max(MIN_LIGHT, light) * FALL_SHADE);
   }
 
   /** Command. A figure was posed for an act in sight: its town's wood is watched. @param {{person: {job: string}, town: {id: number}}} e @param {string} act */
-  seen(e, act) { if (act === "fell" || act === "fell_wait") { const s = this.towns.get(e.town.id); if (s) s.watched = this.now; } }
+  seen(e, act) { this.pits.seen(e, act); if (act === "fell" || act === "fell_wait") { const s = this.towns.get(e.town.id); if (s) s.watched = this.now; } }
 
-  /**
-   * Command. A blow landed (the contact frame of the act): the cut deepens by one stroke when the town's wood is ahead of it; the last stroke fells the tree: it tips over and the sound is played.
-   * @param {{person: {id: number, job: string}, town: {id: number}}} e @param {string} act @param {{body: {x: number, y: number, z: number}}} mob
-   */
-  impact(e, act, mob) {
-    if (act !== "fell" || e.person.job !== "woodcutter") return;
-    const s = this.towns.get(e.town.id), w = this.workers.get(e.person.id);
-    if (!s?.grove || !w || w.mode !== "chop" || s.done >= s.target) return;
-    s.done++;
-    const n = s.grove.trees.length, q = Math.floor(s.done / STROKES_PER_TREE);
-    if (s.done % STROKES_PER_TREE === 0) { // the last stroke: the tree tips over
-      const tree = s.grove.trees[(q - 1) % n];
-      s.falling.set(tree.p, {t0: this.now, tree}); s.qDrawn = q; this.dirty = true;
-      this.g.sound("town_tree_fall", tree.x + 0.5, tree.h + 2, tree.z + 0.5, {volume: 1});
-    }
-    this.showCrack(s, this.g.player.body);
-  }
+  /** Command. An event of a plan on the rig (woodcrew.js event). @param {object} e @param {object} ev @param {object} mob */
+  rigEvent(e, ev, mob) { if (e.person.job === "woodcutter") this.crew.event(e, ev, mob); }
+
+  /** Command. A blow landed (the contact frame of the act) of a pit worker (the woodcutters' blows come from the rig plan: woodcrew.js event). @param {{person: {id: number, job: string}, town: {id: number}}} e @param {string} act */
+  impact(e, act) { if (act.startsWith("pick")) this.pits.impact(e, act); }
 
   /**
    * Query. Where a woodcutter of a town works: three stand about the tree being cut (SPOTS_PER_TREE, behind it and on either side); when the crew is bigger a second group waits at the next tree, standing
@@ -140,32 +157,31 @@ export class WorkView {
     return {tree, active: !waits, ...standAt(tree, slot % SPOTS_PER_TREE)};
   }
 
-  /** Query. Where a woodcutter of a town stands now and the point they face. @param {number} townId @param {number} slot */
-  standNow(townId, slot) { const {stand, face} = this.stationOf(townId, slot); return {stand, face}; }
+  /** Query. Where a woodcutter of a town begins a stretch: at the rack where their axe is kept, at the grove's landing (woodcrew.js). @param {number} townId @param {number} slot @returns {{stand: number[], face: number[]}} */
+  startOf(townId, slot) { return this.crew.startOf(townId, slot); }
 
   /**
-   * Command. Where a woodcutter is and what they do, for the round (rounds.js `live` step): walking to the tree being cut (the next one when one has fallen), swinging while the cut is behind
-   * the sim, leaning on the axe while it is not. Advances the worker by the clock since the last call (calls within a frame change nothing).
-   * @param {number} personId @param {number} townId @param {number} slot
-   * @returns {{x: number, z: number, dx: number, dz: number, moving: boolean, act: string|null, t: number}}
+   * Command. Where a woodcutter is and what they do, for the round (rounds.js `live` step): the rig plan of the crew (woodcrew.js).
+   * @param {number} personId @param {number} townId @param {number} slot @param {number} k - seconds since the stretch began @param {number} left - seconds the stretch has left
+   * @returns {object} the place, with the plan to pose (`rig`)
    */
-  woodcutterAt(personId, townId, slot) {
-    const s = this.town(townId), now = this.now, {tree, active, stand, face} = this.stationOf(townId, slot), spot = {stand, face};
-    let w = this.workers.get(personId);
-    if (!w) { w = {x: spot.stand[0], z: spot.stand[1], plot: tree.p, mode: "wait", since: now, last: now}; this.workers.set(personId, w); }
-    const dt = Math.max(0, now - w.last); w.last = now;
-    if (w.plot !== tree.p) { w.plot = tree.p; w.mode = "walk"; }
-    const behind = active && s.done < s.target;
-    if (w.mode === "walk") {
-      const dx = spot.stand[0] - w.x, dz = spot.stand[1] - w.z, dist = Math.hypot(dx, dz), step = ROUND_WALK_SPEED * dt;
-      if (step >= dist) { w.x = spot.stand[0]; w.z = spot.stand[1]; w.mode = "wait"; w.since = now; } else { w.x += dx / dist * step; w.z += dz / dist * step; }
+  woodcutterAt(personId, townId, slot, k, left) { return this.crew.woodcutterAt(personId, townId, slot, k, left); }
+
+  /**
+   * Command. A blow of the axe landed on the standing tree (woodcrew.js fellBlow): the cut deepens by one stroke; the last stroke fells the tree: it tips over and the sound is played.
+   * @param {object} s - town record @param {{person: {id: number}, town: {id: number}}} e
+   */
+  stroke(s) {
+    s.done++;
+    const n = s.grove.trees.length, q = Math.floor(s.done / STROKES_PER_TREE);
+    if (s.done % STROKES_PER_TREE === 0) { // the last stroke: the tree tips over
+      const tree = s.grove.trees[(q - 1) % n];
+      s.falling.set(tree.p, {t0: this.now, tree}); s.qDrawn = q; this.dirty = true;
+      this.g.sound("town_tree_fall", tree.x + 0.5, tree.h + 2, tree.z + 0.5, {volume: 1, land: FALL_SECONDS}); // the crash is timed to the trunk landing (sfx/town.js treeFallPlay)
     }
-    if (w.mode === "wait" && behind) { w.mode = "chop"; w.since = now; }
-    else if (w.mode === "chop" && now - w.since >= SWING_SECONDS) { w.mode = behind ? "chop" : "wait"; w.since = now; }
-    const facing = w.mode === "walk" ? [spot.stand[0] - w.x, spot.stand[1] - w.z] : [spot.face[0] - w.x, spot.face[1] - w.z];
-    return {x: w.x, z: w.z, dx: facing[0], dz: facing[1], moving: w.mode === "walk", act: w.mode === "walk" ? null : w.mode === "chop" ? "fell" : "fell_wait", t: now - w.since};
+    this.showCrack(s, this.g.player.body);
   }
 
   /** Command. Removes what the work drew (leaving the world). */
-  dispose() { this.fx.dispose(); }
+  dispose() { this.pits.dispose(); this.fx.dispose(); }
 }

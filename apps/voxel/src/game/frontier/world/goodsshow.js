@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import {boxGroup} from "../../occupations/gear.js";
 import {GOOD_MODELS, stackLayout, heightOf} from "./goodsmodels.js";
-import {squareSpots, yardCell, WORKSHOP, GROUND_Y} from "./paint.js";
+import {squareSpots, yardCell, levelOf, WORKSHOP, GROUND_Y} from "./paint.js";
 import {JOB_GOOD} from "./goods.js";
 
 /** Models one pile can show at most: three courses of four (a pile this tall is still within reach; the cap is the shape of the pile, not a rule on the sim). */
@@ -44,14 +44,14 @@ export function pileSlots(good, units) {
  * stock of the good is shared out evenly between the workplaces making it.
  *
  * @param {{lots: Array<{kind: string, face: string, x0: number, z0: number, x1: number, z1: number}>, stock: Object<string, number>}} town
- * @returns {Array<{id: string, good: string, at: number[], units: number}>} at = [x, z] of the plinth
+ * @returns {Array<{id: string, good: string, at: number[], level: number, units: number}>} at = [x, z] of the plinth; level = the lot's ground y
  * @example yardPiles({lots: [], stock: {}}) // []
  */
 export function yardPiles(town) {
   const lots = town.lots.filter(l => l.kind.startsWith("workplace:") && JOB_GOOD[l.kind.slice("workplace:".length)] && WORKSHOP[l.kind.slice("workplace:".length)]?.kind !== "field");
   const makers = {};
   for (const l of lots) { const good = JOB_GOOD[l.kind.slice("workplace:".length)]; makers[good] = (makers[good] ?? 0) + 1; }
-  return lots.map(l => { const good = JOB_GOOD[l.kind.slice("workplace:".length)]; return {id: `yard:${l.x0},${l.z0}`, good, at: yardCell(l), units: (town.stock[good] ?? 0) / makers[good]}; });
+  return lots.map(l => { const good = JOB_GOOD[l.kind.slice("workplace:".length)]; return {id: `yard:${l.x0},${l.z0}`, good, at: yardCell(l), level: levelOf(l), units: (town.stock[good] ?? 0) / makers[good]}; });
 }
 
 /** Draws the goods piles of the towns near the player. */
@@ -60,7 +60,8 @@ export class GoodsShow {
   constructor(rt) {
     this.rt = rt; this.g = rt.g; this.group = null; this.t = 0;
     this.material = new THREE.MeshBasicMaterial({vertexColors: true});
-    this.piles = new Map(); // "town:good" -> {count, node}
+    this.piles = new Map(); // "town:good" -> {count, node, spot, units}
+    this.lent = new Map(); // "town:good" -> models taken off the stack by builders carrying a block (lend)
   }
 
   /** Command. Every LOOK_EVERY seconds: piles of towns near the player show their stock, far ones are removed. @param {number} dt real seconds */
@@ -74,9 +75,9 @@ export class GoodsShow {
       for (const p of squareSpots(town, Object.keys(town.stock)).piles) {
         const key = `${town.id}:${p.good}`, units = town.stock[p.good] ?? 0;
         wanted.add(key);
-        this.show(key, p, units);
+        this.show(key, {...p, level: levelOf(town)}, units);
       }
-      for (const y of yardPiles(town)) { const key = `${town.id}:${y.id}`; wanted.add(key); this.show(key, {good: y.good, at: y.at}, y.units); }
+      for (const y of yardPiles(town)) { const key = `${town.id}:${y.id}`; wanted.add(key); this.show(key, {good: y.good, at: y.at, level: y.level}, y.units); }
     }
     for (const [key, pile] of this.piles) if (!wanted.has(key)) { this.group.remove(pile.node); this.piles.delete(key); }
     const light = Math.min(1, Math.max(MIN_LIGHT, this.rt.avatars.acts.lightAt(b.x, b.y, b.z)));
@@ -86,13 +87,23 @@ export class GoodsShow {
   /** Command. Draws or redraws one pile when its shown count changed. @param {string} key @param {{good: string, at: number[]}} spot @param {number} units */
   show(key, spot, units) {
     if (!this.group) { this.group = new THREE.Group(); this.g.renderer.scene.add(this.group); }
-    const slots = pileSlots(spot.good, units), have = this.piles.get(key);
-    if (have?.count === slots.length) return;
+    const slots = pileSlots(spot.good, units).slice(0, Math.max(0, pileSlots(spot.good, units).length - (this.lent.get(key) ?? 0))), have = this.piles.get(key);
+    if (have?.count === slots.length) { have.spot = spot; have.units = units; return; }
     if (have) this.group.remove(have.node);
     const node = new THREE.Group();
     for (const s of slots) { const m = boxGroup(GOOD_MODELS[spot.good], this.material); m.position.set(s.x, s.y, s.z); node.add(m); }
-    node.position.set(spot.at[0] + 0.5, GROUND_Y + PLINTH_TOP, spot.at[1] + 0.5);
-    this.group.add(node); this.piles.set(key, {count: slots.length, node});
+    node.position.set(spot.at[0] + 0.5, (spot.level ?? GROUND_Y) + PLINTH_TOP, spot.at[1] + 0.5);
+    this.group.add(node); this.piles.set(key, {count: slots.length, node, spot, units});
+  }
+
+  /**
+   * Command. A builder lifts a block off a stack (n = 1) or has set it (n = -1): while it is in the arms the stack shows one model fewer, so the block has a place it came from. Redraws that stack at once.
+   * @param {number} townId @param {string} good @param {number} n
+   */
+  lend(townId, good, n) {
+    const key = `${townId}:${good}`, held = Math.max(0, (this.lent.get(key) ?? 0) + n), have = this.piles.get(key);
+    this.lent.set(key, held);
+    if (have) this.show(key, have.spot, have.units);
   }
 
   /** Command. Removes everything (leaving the world). */

@@ -8,23 +8,37 @@
  * cache); shown = the entry has a creature in the world (residents far from the player, asleep or on a trip have none).
  * Every number here is invented, not approved by owner.
  */
-import {LEGS, hash01, legAt, placesOf, whereIn, dayCtx, visitsOn, townOpen, workFaceOf, spreadOut, separate, UNSNAPPED_PLACES, ownTime, alarmOf, alarmOn, alarmPlace, backSince, responseSince} from "./schedule.js";
+import {LEGS, hash01, legAt, placesOf, whereIn, dayCtx, visitsOn, townOpen, workFaceOf, spreadOut, separate, UNSNAPPED_PLACES, ownTime, alarmOf, alarmOn, alarmPlace, backSince, responseSince, lotsOf, homeOf, CHILD_AGE} from "./schedule.js";
 import {classOf, parentOf, parentsFromEvents} from "./ages.js";
 import {kidOrbit} from "./kids.js";
-import {episodeOf, wetDoing, OUTDOOR_JOBS, LOOK_STEP} from "./shelter.js";
-import {DEMO} from "./age.js";
+import {episodeOf, wetDoing, wetKind, OUTDOOR_JOBS, LOOK_STEP} from "./shelter.js";
+import {eventBaseDay, clockFractionOf} from "./scenes/clock.js";
 import {findPath, walkAlong, nearestOpen} from "./pathfind.js";
-import {GROUND_Y} from "./paint.js";
+import {standLevel} from "./paint.js";
 import {JOB_ROLE} from "./goods.js";
 import {figureAppearance} from "../../people/index.js";
 import {Activities} from "./activities.js";
-import {Performances} from "./performances.js";
-import {occasionOn, gatheringFor} from "./occasions.js";
+import {Performances, PLAYS_DOING} from "./performances.js";
+import {occasionOn, attends, ringAround, OCCASION_DOING, DANCING_DOING, WATCHING_DOING, FACING} from "./occasions.js";
+import {crowdSpots, launchSpot, roofFree, programOf, phaseAt, dances, occasionTime, EVENING_LEG} from "./gathering.js";
+import {venueFloor, placesOf as lotPlacesOf} from "./places.js";
+import {songFor} from "../../performers/repertoire.js";
 import {FestivalSky} from "./festivalsky.js";
 import {roundTimeline, roundAt, ROUND_WALK_SPEED} from "./rounds.js";
+import {homeSite} from "./meals/homesite.js";
+import {mealRound, arrivalOrder, bitesOf} from "./meals/script.js";
+import {mealKind} from "./meals/choice.js";
+import {dishFor, COOKED} from "./dishfx.js";
 
 /** Walking pace (blocks per second) and the longest a resident waits at the start of a leg before setting off (seconds), so a town does not move as one. */
 const WALK_SPEED = 1.7, MAX_START_DELAY = 25;
+/** When the bell rings for the dead: the residents leave at once (the share of their usual start delay, so each still starts a moment apart) and run (times the walking pace). Invented, not approved by owner. */
+const PANIC_DELAY_SHARE = 0.12, FLEE_PACE = 2;
+/** Seconds after the meal hour begins that a household starts its meal, all together (a household does not set out one by one like workers do): up to this, by the house. Not approved by owner. */
+const MAX_MEAL_DELAY = 6;
+const INSIDE_WALK = 4; // INSIDE_WALK: seconds from the door (or the bed) to the larder, invented
+/** Seconds of the dance's cycle that one guest's steps are moved on by (their own hash), so the crowd does not step as one: salt of the hash and the spread (the dance cycle is 3.2 s: activities.js CYCLE.dance). */
+const DANCE_PHASE_SALT = 53, DANCE_PHASE_SPREAD = 3.2;
 /** A resident gets a creature within SHOW_RADIUS blocks of the player and loses it past HIDE_RADIUS (performance: each is an animated model; the gap stops flicker at the edge). */
 const SHOW_RADIUS = 90, HIDE_RADIUS = 110;
 /** Towns are looked at while the player is within this many blocks of their centre (their reach plus the show radius). */
@@ -33,6 +47,8 @@ const TOWN_REACH_PLUS = 140;
 const HEALTH = 1e9;
 /** A resident stops walking when the player is closer than this (blocks), so they never walk through the player. */
 const PLAYER_ROOM = 1.3;
+/** Seconds a creature shows the red flash of a blow (mobs.js sets 0.22). */
+const HURT_FLASH = 0.22;
 /** Seconds between looks at which residents to show (the per-frame work is only moving the shown ones). */
 const SELECT_EVERY = 0.5;
 
@@ -44,6 +60,14 @@ const SELECT_EVERY = 0.5;
  * @example faceOf({workFace: null}, {doing: "works"}, {x: 4, z: 0, dx: 0, dz: 1}) // {dx: 0, dz: 1}
  */
 export const faceOf = (e, now, w) => (now.doing === "works" && e.workFace ? {dx: e.workFace[0] - w.x, dz: e.workFace[1] - w.z} : {dx: w.dx, dz: w.dz});
+
+/**
+ * Pure function. Seconds a person on a round takes to walk a path (rounds.js speed).
+ * @param {number[][]} path - [x, z] points, the start first @returns {number}
+ * @example walkSeconds([[0, 0], [3.4, 0]]) // 2
+ * @example walkSeconds([[0, 0]]) // 0
+ */
+export const walkSeconds = path => path.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0) / ROUND_WALK_SPEED;
 
 /**
  * Pure function. The appearance of a resident: the outfit of their job (everyday clothes when idle) without the outfit's hand tool, so only the animated prop of the act is seen.
@@ -102,14 +126,17 @@ export class Avatars {
   constructor(rt) {
     this.rt = rt; this.g = rt.g;
     this.entries = new Map(); // resident id -> entry
+    this.notes = new Map(); // resident id -> words that replace what they are doing (news of damage on its way, mend.js)
     this.opens = new Map(); // town id -> open(x, z) of the live plan
     this.selectT = 0; this.version = 0; this.settled = new Map();
     this.acts = new Activities(rt);
     this.perf = new Performances(rt);
     this.occasions = new Map(); // town id -> {key, occasion}
-    this.sky = new FestivalSky(rt, town => this.occasionOf(town));
+    this.evenings = new Map(); // town id -> {key, evening}: the program of the occasion of the day (eveningOf)
+    this.sky = new FestivalSky(rt, town => this.eveningOf(town));
     this.reported = new Set(); // ids of residents already reported by reportNoCreature
     this.wx = new Map(); // town id -> {step, alarm}: the weather episode of a town at one look step
+    this.homes = new Map(); // town id -> {key, map}: who lives in each house (householdsOf)
     this.bornAt = -1; this.bornMap = new Map(); // parents of the babies, from the sim's birth events (rebuilt when events came)
   }
 
@@ -125,13 +152,11 @@ export class Avatars {
     if (!snap) return null;
     const key = `${Math.floor(this.rt.clock)}|${this.version}|${this.rt.events.length}`, kept = this.occasions.get(town.id);
     if (kept?.key === key) return kept.occasion;
-    const occasion = occasionOn(town, this.rt.events, this.rt.clock, DEMO.years * snap.daysPerYear, this.rt.state.people[town.id] ?? []);
+    const occasion = occasionOn(town, this.rt.events, this.rt.clock, eventBaseDay(snap.daysPerYear), this.rt.state.people[town.id] ?? []);
     this.occasions.set(town.id, {key, occasion});
     return occasion;
   }
 
-  /** Query. Where the occasion of the day takes a resident this evening (occasions.js gatheringFor), or null. @param {object} e - entry */
-  gather(e) { return gatheringFor(e.places, e.person, this.occasionOf(e.town)); }
 
   /** Query. The walkable test of a town of the live plan (cached until the plan changes). */
   openOf(town) {
@@ -163,9 +188,9 @@ export class Avatars {
     const key = `${e.town.id}|${group}|${this.version}|${this.rt.state.snap.day}`;
     if (!this.settled.has(key)) {
       const open = this.openOf(e.town), who = [], spots = [];
-      const people = this.rt.state.people[e.town.id], occasion = this.occasionOf(e.town);
+      const people = this.rt.state.people[e.town.id];
       for (const person of people) { // from the plan and the people alone (never from the entries, which exist only for those near the player): the same on any run
-        const places = placesOf(e.town, person, people, this.born, this.rt.sitesOf(e.town)), p = whereIn(places, group === "home" ? "home" : leg, person.away, visitsOn(person, this.rt.state.snap.day), dayCtx(this.rt.state.snap.day, LEGS.find(l => l.name === leg)), gatheringFor(places, person, occasion));
+        const places = placesOf(e.town, person, people, this.born, this.rt.sitesOf(e.town)), p = whereIn(places, group === "home" ? "home" : leg, person.away, visitsOn(person, this.rt.state.snap.day), dayCtx(this.rt.state.snap.day, LEGS.find(l => l.name === leg)));
         if (!p.route && !p.hidden) { who.push(person.id); spots.push(p.spot); }
       }
       let pts = spots;
@@ -186,8 +211,99 @@ export class Avatars {
    * @returns {{x: number, z: number, dx: number, dz: number, moving: boolean, hidden: boolean, doing: string, lift: number}} lift = blocks above the ground (a sleeper on a bed)
    */
   placeAt(e, tod, alarm = this.alarmOf(e.town)) {
+    const acted = this.rt.scenes?.placeOf(e); // a scene the sim's event is acted out in (scenes/stage.js) puts its victim and guards where it needs them
+    if (acted) return acted;
     if (classOf(e.person.age).name === "baby") return this.carried(e, tod, alarm);
-    return (alarm && this.inAlarm(e, tod, alarm)) ?? this.placeNormal(e, tod);
+    const weather = !!alarm?.weather; // a fire, zombies or a storm of the sim call everybody; rain does not: the guests of an occasion stay (under the hall's roof when it rains at the start)
+    return (alarm && !weather ? this.inAlarm(e, tod, alarm) : null) ?? this.inOccasion(e, tod) ?? (alarm && weather ? this.inAlarm(e, tod, alarm) : null) ?? this.placeNormal(e, tod);
+  }
+
+  /**
+   * Query. The evening of a town's occasion today as one program (gathering.js): where each guest stands and when they get there, the song, the shells, when they go home. Worked out once a day from the
+   * plan, the people's own walks and the weather at the start, kept until the day, the plan, the town's size or a forced weather changes. Null on an ordinary day.
+   * @param {object} town @returns {object|null} {occasion, program (gathering.js programOf), guests: Map id -> guest, stage, launch, middle, song, lead, indoors}
+   */
+  eveningOf(town) {
+    const occasion = this.occasionOf(town);
+    if (!occasion) return null;
+    const people = this.rt.state.people[town.id] ?? [], key = `${occasion.id}|${this.version}|${people.length}|${this.g.weather?.forced}`, kept = this.evenings.get(town.id);
+    if (kept?.key === key) return kept.evening;
+    const evening = this.buildEvening(town, occasion, people);
+    this.evenings.set(town.id, {key, evening});
+    return evening;
+  }
+
+  /**
+   * Query. A guest's walk from their doorstep at the start of the evening to their spot: the waypoints after the start, the seconds it takes, and where along it (blocks) a performer picks up their instrument.
+   * @param {(x: number, z: number) => boolean} open @param {number[]} start - [x, z] @param {{spot: number[], route?: number[][]}} dest @param {number[]|null} via - [x, z] a place to call at first (the instrument's post)
+   * @param {number} pace - the walker's pace (paceOf) @returns {{path: number[][], seconds: number, viaAt: number|null}}
+   */
+  walkTo(open, start, dest, via, pace) {
+    const leg1 = via ? findPath(open, start, via) ?? [via] : [], from2 = via ?? start, leg2 = routeBetween(open, {spot: from2}, dest), path = [...leg1, ...leg2];
+    const lengthOf = (from, pts) => pts.reduce((sum, p, i) => sum + Math.hypot(p[0] - (i ? pts[i - 1][0] : from[0]), p[1] - (i ? pts[i - 1][1] : from[1])), 0);
+    return {path, seconds: lengthOf(start, path) / (WALK_SPEED * pace), viaAt: via ? lengthOf(start, leg1) : null};
+  }
+
+  /**
+   * Query. Builds the evening of an occasion (see eveningOf): who goes, the ground they stand on (outdoors, clear of roofs; the hall's floor when it rains at the start; a ring round a grave), each guest's walk and
+   * arrival, the performer's song and instrument, and the program of gathering.js from those arrivals. Every guest sets off from their doorstep when the evening leg begins (after supper) plus their own delay.
+   * SEMANTIC BINDING: festival-evening (the set-off time is EVENING_LEG.from + the entry's delay: the same two numbers inOccasion walks with)
+   */
+  buildEvening(town, occasion, people) {
+    const daySeconds = this.g.ages.daySeconds, from = occasionTime(EVENING_LEG.from), open = this.openOf(town), {site} = occasion, hall = lotsOf(town, "venue")[0];
+    const fields = this.rt.weatherAt?.(town, Math.floor(this.rt.clock) + clockFractionOf(EVENING_LEG.from)), wet = !!fields && !!wetKind(fields);
+    const indoors = wet && site.kind === "hall", floor = indoors ? venueFloor(hall) : null;
+    const performers = site.kind === "hall" ? people.filter(p => p.performer && !p.away).sort((a, b) => a.id - b.id) : [], lead = performers[0] ?? null;
+    const goers = people.filter(p => !p.away && (p.id === lead?.id || attends(p, occasion)));
+    const entries = new Map(goers.map(p => [p.id, this.entry(p, town)])), starts = new Map(goers.map(p => [p.id, this.whereAt(entries.get(p.id), EVENING_LEG.from).spot]));
+    const stage = indoors ? floor.at(-1).spot : site.stage ?? null, facing = indoors ? null : site.facing ?? null, crowdIds = goers.filter(p => p.id !== lead?.id).sort((a, b) => Math.hypot(...[0, 1].map(i => starts.get(a.id)[i] - (stage ?? site.spot)[i])) - Math.hypot(...[0, 1].map(i => starts.get(b.id)[i] - (stage ?? site.spot)[i])) || a.id - b.id).map(p => p.id);
+    let spotOf; // guest id -> {spot, route?}
+    if (site.kind === "grave") spotOf = id => ({spot: nearestOpen(open, ringAround(site.spot, id, occasion.id))});
+    else if (indoors) { const slots = new Map(crowdIds.map((id, i) => [id, floor[Math.min(i, floor.length - 1)]])); spotOf = id => slots.get(id) ?? floor.at(-1); }
+    else { const ground = crowdSpots({open, clear: roofFree(town.lots), stage, facing, ids: crowdIds, salt: occasion.id}); spotOf = id => ({spot: ground.get(id)}); }
+    const lit = lead ? songFor(lead.id, "tavern", EVENING_LEG.from) : null, song = occasion.kind === "funeral" ? null : lit;
+    const guests = new Map();
+    for (const p of goers) {
+      const e = entries.get(p.id), start = starts.get(p.id), isLead = p.id === lead?.id, dest = isLead ? (indoors ? floor.at(-1) : {spot: nearestOpen(open, stage)}) : spotOf(p.id);
+      const post = isLead && song?.tool && e.places.homeLot ? lotPlacesOf(e.places.homeLot).tool : null, out = post && FACING[e.places.homeLot.face], via = post ? [post.x + out[0], post.z + out[1]] : null; // the instrument hangs at the house's tool post by the door
+      const walk = this.walkTo(open, start, dest, via, paceOf(p)), leaveAt = from + e.delay / daySeconds;
+      guests.set(p.id, {start, dest, path: walk.path, viaAt: walk.viaAt, prop: post ? song.tool : null, leaveAt, arrive: leaveAt + walk.seconds / daySeconds, pace: paceOf(p), lead: isLead});
+    }
+    const program = programOf({kind: occasion.kind, from, daySeconds, arrivals: [...guests.values()].map(g => g.arrive), performer: lead ? guests.get(lead.id).arrive : null, song, shells: occasion.shells ?? 0, dry: !wet});
+    const spots = crowdIds.map(id => guests.get(id).dest.spot), middle = spots.length ? [0, 1].map(i => spots.reduce((sum, s) => sum + s[i], 0) / spots.length) : stage ?? site.spot;
+    const launch = occasion.kind === "festival" && !indoors && stage ? launchSpot({open, clear: roofFree(town.lots), stage, facing, spots, salt: occasion.id}) : null;
+    return {occasion, program, guests, stage: stage ?? site.spot, middle, launch, song, lead: lead?.id ?? null, indoors, hall};
+  }
+
+  /**
+   * Query. A guest's place in the evening of their town's occasion, or null when the ordinary day has them (they do not go, or the evening has not begun for them: it begins when they set off). A pure function
+   * of the program, the guest's walk and the time: they walk to their spot, stand there and (by the phase of gathering.js) wait, dance while the song is heard near them, look up at the shells, then walk home.
+   * @param {object} e - entry @param {number} tod @returns {object|null} placeAt result, with `act`/`actT`/`target`/`song` where the phase gives them
+   */
+  inOccasion(e, tod) {
+    const t = occasionTime(tod);
+    if (t < occasionTime(EVENING_LEG.from)) return null; // before the evening leg: supper, the ordinary day
+    const evening = this.eveningOf(e.town), g = evening?.guests.get(e.person.id);
+    if (!g) return null;
+    const {program, occasion} = evening, daySeconds = this.g.ages.daySeconds, setOff = (t - g.leaveAt) * daySeconds;
+    if (setOff <= 0) return null; // still at their door: the ordinary day has them there
+    const away = (t - program.leave - (g.leaveAt - program.from)) * daySeconds; // seconds since they set off for home
+    const there = {spot: g.dest.spot, hidden: false, doing: OCCASION_DOING[occasion.kind], route: g.dest.route, target: evening.stage};
+    if (away > 0) { // home again: the walk back to where the day has them when the others leave (one fixed time: the path is cached, so it must not depend on when it is first asked for) (the instrument goes back with its owner)
+      const back = this.walkPlace(e, `home${occasion.id}`, there, this.whereAt(e, program.leave % 1), away, true);
+      return back && (g.prop ? {...back, carry: {prop: g.prop, count: 1}} : back);
+    }
+    const blocks = setOff * WALK_SPEED * g.pace, walked = walkAlong(g.start, g.path, blocks); // blocks = how far along their walk they are
+    const carry = g.prop && (g.viaAt === null || blocks >= g.viaAt) ? {prop: g.prop, count: 1} : null;
+    if (!walked.done) { const side = (hash01(e.person.id, 71) - 0.5) * LANE_WIDTH; return {x: walked.x - walked.dz * side, z: walked.z + walked.dx * side, dx: walked.dx, dz: walked.dz, moving: true, hidden: false, doing: "is walking", lift: 0, carry}; }
+    const phase = phaseAt(program, t), dist = Math.hypot(walked.x - evening.stage[0], walked.z - evening.stage[1]);
+    const watching = phase === "watch" && evening.launch, face = watching ? evening.launch : evening.stage;
+    const base = {x: walked.x, z: walked.z, dx: face[0] - walked.x, dz: face[1] - walked.z, moving: false, hidden: false, lift: 0, exact: true, carry, target: face};
+    if (g.lead && phase === "song") return {...base, doing: PLAYS_DOING, song: {row: evening.song, seconds: (t - program.songFrom) * daySeconds}};
+    if (g.lead) return {...base, doing: OCCASION_DOING[occasion.kind]};
+    if (dances(phase, dist)) return {...base, doing: DANCING_DOING, act: "dance", actT: (t - program.songFrom) * daySeconds + hash01(e.person.id, DANCE_PHASE_SALT) * DANCE_PHASE_SPREAD};
+    if (watching) return {...base, doing: WATCHING_DOING, act: "watch_sky", actT: (t - program.watchFrom) * daySeconds};
+    return {...base, doing: OCCASION_DOING[occasion.kind]};
   }
 
   /**
@@ -200,13 +316,14 @@ export class Avatars {
     if (!parent) return {x: e.town.cx, z: e.town.cz, dx: 0, dz: 1, moving: false, hidden: true, doing: "is carried", lift: 0};
     // the parent's entry as it is: entry() rebuilds a stale one and would drop the parent's body in the middle of the frame
     const p = this.placeAt(this.entries.get(parent.id) ?? this.entry(parent, e.town), tod, alarm), len = Math.hypot(p.dx, p.dz) || 1;
-    return {...p, x: p.x + p.dx / len * CARRY_REACH, z: p.z + p.dz / len * CARRY_REACH, moving: false, doing: "is carried", lift: (p.lift || CARRY_LIFT), parent: parent.name};
+    // the parent's own act, goods and round are the parent's: a baby only lies in the arms (it must not repeat the parent's swing on top of them)
+    return {...p, x: p.x + p.dx / len * CARRY_REACH, z: p.z + p.dz / len * CARRY_REACH, moving: false, doing: "is carried", lift: (p.lift || CARRY_LIFT), parent: parent.name, act: undefined, actT: undefined, carry: null, laps: 0, round: false, farm: null};
   }
 
   /** Query. The alarm a town is in now (schedule.js alarmOf, from the sim's events and the one clock), or null. */
   alarmOf(town) {
     const snap = this.rt.state?.snap;
-    return snap ? alarmOf(town, this.rt.events, this.rt.clock, DEMO.years * snap.daysPerYear) ?? this.weatherAlarm(town) : null; // the sim's own alarms first, then the weather
+    return snap ? alarmOf(town, this.rt.events, this.rt.clock, eventBaseDay(snap.daysPerYear)) ?? this.weatherAlarm(town) : null; // the sim's own alarms first, then the weather
   }
 
   /**
@@ -230,9 +347,9 @@ export class Avatars {
     const open = this.openOf(e.town), snapOpen = s => (s ? nearestOpen(open, s) : s);
     const from = this.whereAt(e, (((tod - alarm.since) % 1) + 1) % 1), post = alarmPlace(e.places, e.person, alarm, from.doing);
     if (!post) return null;
-    const there = {...post, spot: post.hidden || post.route ? post.spot : snapOpen(post.spot)}, secs = d => d * this.g.ages.daySeconds - e.delay;
+    const there = {...post, spot: post.hidden || post.route ? post.spot : snapOpen(post.spot)}, flee = alarm.kind === "zombies" && post.hidden, secs = d => d * this.g.ages.daySeconds - (flee ? e.delay * PANIC_DELAY_SHARE : e.delay);
     if (e.alarmId !== alarm.id) { for (const k of [...e.paths.keys()]) if (/^(alarm|back)/.test(k)) e.paths.delete(k); e.alarmId = alarm.id; } // paths of an earlier alarm are not this one's
-    if (alarmOn(alarm)) return this.walkPlace(e, `alarm${alarm.id}`, from, there, secs(responseSince(alarm)));
+    if (alarmOn(alarm)) return this.walkPlace(e, `alarm${alarm.id}`, from, there, secs(responseSince(alarm)) * (flee ? FLEE_PACE : 1), undefined, flee);
     return this.walkPlace(e, `back${alarm.id}`, there, this.whereAt(e, tod), secs(backSince(alarm)), true);
   }
 
@@ -242,18 +359,19 @@ export class Avatars {
   /** Query. The place (whereIn result, settled) a resident's day has them at a time of day. */
   whereAt(e, tod) {
     const t = ownTime(e.person, tod), leg = legAt(t);
-    return this.settle(e, whereIn(e.places, leg.name, e.person.away, this.visits(e), dayCtx(this.rt.state.snap.day, leg), this.gather(e)), leg.name);
+    return this.settle(e, whereIn(e.places, leg.name, e.person.away, this.visits(e), dayCtx(this.rt.state.snap.day, leg)), leg.name);
   }
 
   /**
    * Query. Where a resident is `seconds` into a walk from one place to another (paths cached per `key`): on the way, or at the destination.
    * @returns {object} placeAt result @param {object} e @param {string} key @param {object} was @param {object} now @param {number} seconds @param {object} [after] - what to give once they have arrived (default: the place's own look)
+   * @param {boolean} [panic] - they run with their arms up (the "flee" act) while they are on the way
    */
-  walkPlace(e, key, was, now, seconds, after) {
+  walkPlace(e, key, was, now, seconds, after, panic = false) {
     if (seconds <= 0) return {x: was.spot[0], z: was.spot[1], dx: 0, dz: 1, moving: false, hidden: was.hidden, doing: was.doing, lift: liftOf(was)};
     if (!e.paths.has(key)) e.paths.set(key, routeBetween(this.openOf(e.town), was, now));
     const w = walkAlong(was.spot, e.paths.get(key), seconds * WALK_SPEED * paceOf(e.person));
-    if (!w.done) return {x: w.x - w.dz * (hash01(e.person.id, 71) - 0.5) * LANE_WIDTH, z: w.z + w.dx * (hash01(e.person.id, 71) - 0.5) * LANE_WIDTH, dx: w.dx, dz: w.dz, moving: true, hidden: false, doing: "is walking", lift: 0};
+    if (!w.done) return {x: w.x - w.dz * (hash01(e.person.id, 71) - 0.5) * LANE_WIDTH, z: w.z + w.dx * (hash01(e.person.id, 71) - 0.5) * LANE_WIDTH, dx: w.dx, dz: w.dz, moving: true, hidden: false, doing: panic ? "runs from the dead" : "is walking", lift: 0, ...(panic ? {act: "flee", actT: seconds} : {})};
     if (after) return null; // arrived back: the ordinary day takes over
     const face = now.target ? {dx: now.target[0] - w.x, dz: now.target[1] - w.z} : faceOf(e, now, w);
     return {x: w.x, z: w.z, ...face, moving: false, hidden: now.hidden, doing: now.doing, lift: 0, orbit: now.orbit};
@@ -286,22 +404,77 @@ export class Avatars {
    * Query. Where a worker on a round is `elapsed` seconds into a working stretch: walking, or doing an act (rounds.js roundAt), with what they carry and the laps they have done.
    * @returns {object} placeAt result with `act`, `actT` (seconds into the act), `carry` ({prop, count}|null) and `round` (true)
    */
-  roundPlace(e, idx, now, elapsed) {
-    const timeline = this.roundTimelineOf(e, idx, now), r = roundAt(timeline, elapsed);
+  roundPlace(e, idx, now, elapsed, left) {
+    const timeline = this.roundTimelineOf(e, idx, now), r = roundAt(timeline, elapsed, left);
     const carry = r.carry ? {prop: r.carry, count: r.laps} : null;
-    return {x: r.x, z: r.z, dx: r.dx, dz: r.dz, moving: r.moving, hidden: false, doing: r.moving ? "is walking" : "works", lift: 0, act: r.act, actT: r.t, carry, laps: r.laps, round: true,
+    return {x: r.x, z: r.z, dx: r.dx, dz: r.dz, moving: r.moving, hidden: false, doing: r.moving ? "is walking" : "works", lift: r.lift ?? 0, act: r.act, actT: r.t, carry, laps: r.laps, round: true, rig: r.rig ?? null,
       farm: now.round.byDay ? {key: `${this.rt.state.snap.day}|${idx}`, timeline, elapsed, step: r.step} : null}; // farm: what the field's work needs of this frame (farmfx.js progress)
+  }
+
+  /** Query. The people who live in each house of a town (by lot), from the sim's own homes (schedule.js homeOf); kept for the sim day, the plan and the town's size. @param {object} town @returns {Map<object, object[]>} lot -> people */
+  householdsOf(town) {
+    const people = this.rt.state.people[town.id], key = `${this.version}|${people.length}|${this.rt.state.snap.day}`, hit = this.homes.get(town.id);
+    if (hit?.key === key) return hit.map;
+    const houses = lotsOf(town, "house").filter(l => l.kind === "house"), map = new Map();
+    for (const p of people) { const h = homeOf(houses, p, people); if (h) { if (!map.has(h.lot)) map.set(h.lot, []); map.get(h.lot).push(p); } }
+    this.homes.set(town.id, {key, map});
+    return map;
+  }
+
+  /**
+   * Query. How a resident takes a meal in a leg (meals/choice.js), with the timeline of it when it is at the table of their house (meals/script.js). Kept for the sim day: it depends on the household,
+   * the town's food in store and where the resident was.
+   * @param {object} e - entry @param {number} idx - LEGS index @param {{from: number, to: number}} leg @param {object} was - the place before @param {object} now - the meal place (whereIn)
+   * @returns {{kind: string, doing: string, why: string, timeline: object|null, site: object|null, lot: object|null, seat: number, dish: string|null, delay: number}}
+   */
+  mealPlan(e, idx, leg, was, now) {
+    const day = this.rt.state.snap.day, key = `meal${idx}d${day}`;
+    for (const k of [...e.paths.keys()]) if (k.startsWith("meal") && !k.endsWith("d" + day)) e.paths.delete(k); // meals of the days before are over
+    if (e.paths.has(key)) return e.paths.get(key);
+    const lot = e.places.homeLot, site = lot ? homeSite(lot) : null, stock = e.town.stock, dish = dishFor(e.person, stock);
+    const members = (lot ? this.householdsOf(e.town).get(lot) ?? [] : []).filter(p => !p.away && classOf(p.age).name !== "baby").sort((a, b) => a.id - b.id); // the table seats everyone at home but a baby (carried)
+    const rank = members.findIndex(p => p.id === e.person.id), seated = site ? Math.min(members.length, site.seats.length) : 0, hasSeat = rank >= 0 && rank < seated;
+    const delay = hash01(lot ? lot.x0 * 7 + lot.z0 : e.person.id, 9) * MAX_MEAL_DELAY;
+    let timeline = null, total = Infinity;
+    if (site && dish && hasSeat) {
+      const occupied = arrivalOrder(site).filter(i => i < seated), cook = members.find(p => p.job === "baker") ?? members.find(p => p.age >= CHILD_AGE) ?? members[0];
+      const cooked = members.some(p => COOKED.has(dishFor(p, stock))), open = this.openOf(e.town), pathOf = (a, b) => findPath(open, a, b) ?? [b], from = was.spot;
+      // arrivalOf reads the entry of another member as it is: entry() would remake a stale one and drop its creature in the middle of the update pass
+      const prevIdx = (idx + LEGS.length - 1) % LEGS.length, prev = LEGS[prevIdx], arrivalOf = p => { const ep = this.entries.get(p.id) ?? this.entry(p, e.town), w = this.settle(ep, whereIn(ep.places, prev.name, ep.person.away, this.visits(ep), dayCtx(day, prev)), prev.name); return INSIDE_WALK + (w.route || w.hidden ? 0 : walkSeconds([w.spot, ...(findPath(open, w.spot, site.out) ?? [site.out])])); };
+      const arrivals = occupied.map(s => arrivalOf(members[s])), round = mealRound({site, seatIx: rank, order: occupied.indexOf(rank), cooks: cook.id === e.person.id, cooked, bites: bitesOf(e.person.id), people: occupied.length, arrivals, from, fromBed: !!was.route, end: now.spot, pathOf});
+      timeline = roundTimeline(round, from, pathOf);
+      total = timeline.segs.reduce((t, s) => t + s.seconds, 0);
+    }
+    const budget = (leg.to - leg.from) * this.g.ages.daySeconds - delay, plan = {...mealKind({dish, hasHouse: !!lot, hasSeat, fits: total <= budget}), timeline, site, lot, seat: rank, dish, delay};
+    e.paths.set(key, plan);
+    return plan;
+  }
+
+  /**
+   * Query. Where a resident is `elapsed` seconds into a meal at the table of their house: walking, or at a step of the meal (meals/script.js), with the record the figure and the dish follow (mealfx.js).
+   * @param {object} plan - mealPlan result of kind table @param {number} elapsed @param {object} now - the meal place @returns {object} placeAt result with `meal`, `act` (stir) and `exact` (indoors: nobody pushes them)
+   */
+  tablePlace(plan, elapsed, now) {
+    const r = roundAt(plan.timeline, elapsed), step = r.step, phase = step?.meal.phase ?? (r.carry ? (r.carry === "dish" ? "carry" : "carry_empty") : null);
+    const meal = phase ? {...(step?.meal ?? {seat: plan.seat}), phase, dur: step?.dur ?? 0, lot: plan.lot, dish: plan.dish} : null;
+    return {x: r.x, z: r.z, dx: r.dx, dz: r.dz, moving: r.moving, hidden: false, doing: now.doing, lift: 0, exact: plan.site.contains(r.x, r.z), act: step?.act === "stir" ? "stir" : null, actT: r.t, meal};
   }
 
   /** Query. Where a resident is at a time of day by their ordinary day (no alarm). */
   placeNormal(e, tod) {
     tod = ownTime(e.person, tod);
     const idx = LEGS.indexOf(legAt(tod)), prevIdx = (idx + LEGS.length - 1) % LEGS.length, leg = LEGS[idx], prev = LEGS[prevIdx];
-    const day = this.rt.state.snap.day, now = this.settle(e, whereIn(e.places, leg.name, e.person.away, this.visits(e), dayCtx(day, leg), this.gather(e)), leg.name), was = this.settle(e, whereIn(e.places, prev.name, e.person.away, this.visits(e), dayCtx(day, prev), this.gather(e)), prev.name);
+    const day = this.rt.state.snap.day;
+    let now = this.settle(e, whereIn(e.places, leg.name, e.person.away, this.visits(e), dayCtx(day, leg)), leg.name), was = this.settle(e, whereIn(e.places, prev.name, e.person.away, this.visits(e), dayCtx(day, prev)), prev.name);
     const t = tod < LEGS[0].from ? tod + 1 : tod, elapsed = (t - leg.from) * this.g.ages.daySeconds - e.delay;
     const carry = this.carryOf(e, prevIdx, was); // a worker leaving a round takes their basket along
+    if (now.meal) { // a meal hour: at the table of their house, at the door, on the spot or hungry (meals/choice.js)
+      const plan = this.mealPlan(e, idx, leg, was, now), mealElapsed = (t - leg.from) * this.g.ages.daySeconds - plan.delay;
+      if (plan.kind === "table") return mealElapsed <= 0 ? {x: was.spot[0], z: was.spot[1], dx: 0, dz: 1, moving: false, hidden: was.hidden, doing: was.doing, lift: liftOf(was), carry} : this.tablePlace(plan, mealElapsed, now);
+      now = {...now, doing: plan.doing, meal: undefined, spot: plan.kind === "hand" && !was.route && !was.hidden ? was.spot : now.spot};
+    }
     if (elapsed <= 0) return {x: was.spot[0], z: was.spot[1], dx: 0, dz: 1, moving: false, hidden: was.hidden, doing: was.doing, lift: liftOf(was), carry};
-    if (now.round) return this.roundPlace(e, idx, now, elapsed);
+    if (now.round) return this.roundPlace(e, idx, now, elapsed, (leg.to - leg.from) * this.g.ages.daySeconds - e.delay - elapsed);
     const key = prev.name + ">" + leg.name;
     if (!e.paths.has(key)) e.paths.set(key, routeBetween(this.openOf(e.town), was, now));
     const w = walkAlong(was.spot, e.paths.get(key), elapsed * WALK_SPEED * paceOf(e.person));
@@ -310,10 +483,16 @@ export class Avatars {
     return {x: w.x, z: w.z, ...face, moving: false, hidden: now.hidden, doing: now.doing, lift: liftOf(now), orbit: now.orbit};
   }
 
+  /**
+   * Query. The y a resident's feet stand at over (x, z): one above the ground block of the lot, square or lane the cell lies in (paint.js standLevel).
+   * @param {{town: {id: number}}} e - a resident entry @param {number} x @param {number} z @returns {number}
+   */
+  standY(e, x, z) { return standLevel(this.rt.plan.towns.find(t => t.id === e.town.id), this.rt.ground, x, z) + 1; }
+
   /** Command. Gives an entry its creature, drawn at the resident's age (ages.js): the figure of the class's look, sized by the class, and remembered in `e.cls` so growing up draws it again. */
   show(e, where) {
     const p = e.person, mobs = this.g.mobs, cls = classOf(p.age), ages = [cls.look];
-    const m = mobs.spawn("gnome", where.x, GROUND_Y + 1, where.z, {home: [where.x, where.z], spawnKey: "frontier:" + p.id, ages, appearance: workerAppearance(p.job, p.id, ages)});
+    const m = mobs.spawn("gnome", where.x, this.standY(e, where.x, where.z), where.z, {home: [where.x, where.z], spawnKey: "frontier:" + p.id, ages, appearance: workerAppearance(p.job, p.id, ages)});
     m.puppet = true; m.job = null; m.health = HEALTH; m.gnomeName = p.name; m.frontier = {id: p.id, town: e.town.id};
     if (cls.scale !== 1) m.model.group.scale.setScalar(cls.scale); // motion.js applyScale leaves a scale that is not 1 to its owner
     e.mob = m; e.cls = cls.name;
@@ -333,7 +512,7 @@ export class Avatars {
       for (const person of rt.state.people[town.id] ?? []) {
         const e = this.entry(person, town), where = this.placeAt(e, tod), d = Math.hypot(b.x - where.x, b.z - where.z);
         live.add(person.id);
-        const hidden = where.hidden || (rt.wayfarers.hides(person.id) || rt.roadcrews.hides(person.id)); // an escort or a household on the road is drawn there (wayfarers.js)
+        const hidden = where.hidden || (rt.wayfarers.hides(person.id) || rt.roadcrews.hides(person.id) || rt.sitecrews.hides(person.id)); // an escort or a household on the road is drawn there (wayfarers.js)
         if (e.mob && (hidden || d > HIDE_RADIUS || e.cls !== classOf(person.age).name)) this.drop(e); // a resident who has grown into the next age class is drawn again at the new age
         else if (!e.mob && !hidden && d < SHOW_RADIUS) this.show(e, where);
       }
@@ -369,20 +548,22 @@ export class Avatars {
       s.w = {...s.w, doing: wetDoing(s.w.doing, s.e.person.job, wet)};
     }
     for (const s of shown) if (s.w.orbit && !s.e.chat) s.w = {...s.w, ...kidOrbit(s.w.orbit, rt.clock * this.g.ages.daySeconds + hash01(s.e.person.id, 79)), moving: true}; // the chase runs round its circle
+    for (const s of shown) if (s.w.meal) s.w = this.acts.meals.frameOf(s.e, s.w); // a meal at the table: the pose, the lift onto the seat and the dish (mealfx.js)
     const apart = separate(shown.map(s => s.w)); // nobody's body overlaps another's: whoever walks steps aside
-    shown.forEach((s, i) => { s.w = {...s.w, x: apart[i][0], z: apart[i][1]}; });
-    this.sky.update(tod, p); // the fireworks of a festival (festivalsky.js)
-    this.perf.update(shown.map(s => s.e), tod, game); // the evening shows of the performers the sim has (performances.js): songs and who plays
+    shown.forEach((s, i) => { if (!s.w.scene) s.w = {...s.w, x: apart[i][0], z: apart[i][1]}; }); // a scene's actors stand where the scene puts them (the contact is measured there)
+    this.sky.update(tod, p, dt, town => this.occasionOf(town)); // the fireworks of a festival (festivalsky.js)
+    this.perf.update(shown, tod, game); // the shows of the performers the sim has (performances.js): the song of the occasion's program, or an ordinary evening's
     for (const {e, w} of shown) {
       const m = e.mob;
       if (!m) { this.reportNoCreature(e, "update"); continue; } // listed with a creature at the top of the frame, none now: skipped so the frame goes on, and reported
       if (w.farm) rt.farm.progress(e, w.farm.key, w.farm.timeline, w.farm.elapsed); // the cells the farmer has worked by now are worked (farmfx.js)
       const near = Math.hypot(p.x - w.x, p.z - w.z) < PLAYER_ROOM;
-      if (!near) { m.body.x = w.x; m.body.z = w.z; m.body.y = rt.ground.heightAt(Math.floor(w.x), Math.floor(w.z)) + 1 + (w.lift ?? 0); m.yaw = Math.atan2(-w.dx, -w.dz); m.state = w.moving ? "wander" : "idle"; }
-      m.doing = w.doing;
+      if (!near) { m.body.x = w.x; m.body.z = w.z; m.body.y = this.standY(e, w.x, w.z) + (w.lift ?? 0); m.yaw = Math.atan2(-w.dx, -w.dz); m.state = w.moving ? "wander" : "idle"; }
+      m.doing = this.notes.get(e.person.id) ?? w.doing; // a resident carrying news of damage says so (mend.js)
       m.body.vx = m.body.vy = m.body.vz = 0;
+      m.flash = w.scene?.flash ? HURT_FLASH : 0; // the blow's red flash, on the frame the scene says
       this.g.mobs.animate(m, game);
-      this.acts.apply(e, w, game);
+      if (w.scene) rt.scenes.pose(e, w); else this.acts.apply(e, w, game);
     }
   }
 }
