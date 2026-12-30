@@ -204,26 +204,39 @@ async function main() {
 
 // Puppeteer's default protocolTimeout is 180 s. Software WebGL on a 4-core CI runner needs longer for one screenshot of a heavy app (modular timed out in the first CI run), and a timeout fails the whole build.
 const PROTOCOL_TIMEOUT_MS = 900_000;
+// The heaviest app (modular) took 851 s of the 900 s in the CI run that passed and went over it in two later runs of the same code: four heavy apps share the runner's cores. A failed capture is retried once, alone, with twice the limit.
+const RETRY_PROTOCOL_TIMEOUT_MS = 2 * PROTOCOL_TIMEOUT_MS;
   const server = http.createServer(staticHandler(DOCS));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   console.log(`Serving ${DOCS} at ${origin}; capturing ${built.length} app(s)`);
-  const browser = await puppeteer.launch({protocolTimeout: PROTOCOL_TIMEOUT_MS, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required']});
+  const launchBrowser = protocolTimeout => puppeteer.launch({protocolTimeout, args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required']});
+  const browser = await launchBrowser(PROTOCOL_TIMEOUT_MS);
 
   const captured = {}, failed = {};
-  await eachLimited(built, CONCURRENCY, async app => {
+  /** Command. Captures one app with the given browser: fills `captured[app.id]` and clears `failed[app.id]`, or sets `failed[app.id]` to the error message. */
+  const tryCapture = async (browserToUse, app, label) => {
     const started = Date.now();
     try {
-      const result = await captureApp(browser, origin, app, steps[app.id] ?? {});
+      const result = await captureApp(browserToUse, origin, app, steps[app.id] ?? {});
       captured[app.id] = result;
-      console.log(`  ok    ${app.id.padEnd(11)} ${((Date.now() - started) / 1000).toFixed(1)}s  demo: ${result.demo || '(none)'}${result.errors.length ? `  page errors: ${result.errors.length}` : ''}`);
+      delete failed[app.id];
+      console.log(`  ok    ${app.id.padEnd(11)} ${((Date.now() - started) / 1000).toFixed(1)}s  ${label}demo: ${result.demo || '(none)'}${result.errors.length ? `  page errors: ${result.errors.length}` : ''}`);
       result.errors.forEach(error => console.log(`        page error: ${error}`));
     } catch (error) {
-      failed[app.id] = error.message;  // reported below and in the exit code; the other apps still get captured
-      console.log(`  FAIL  ${app.id.padEnd(11)} ${error.message}`);
+      failed[app.id] = failed[app.id] ? `${failed[app.id]}; retry: ${error.message}` : error.message;  // reported below and in the exit code; the other apps still get captured
+      console.log(`  FAIL  ${app.id.padEnd(11)} ${label}${error.message}`);
     }
-  });
+  };
+  await eachLimited(built, CONCURRENCY, app => tryCapture(browser, app, ''));
   await browser.close();
+  const retry = built.filter(app => failed[app.id]);
+  if (retry.length) {  // one more try for each failed app, one at a time (nothing else competes for the cores); still failing = still FAILED below, exit code 1
+    console.log(`Retrying ${retry.map(app => app.id).join(', ')} alone, protocolTimeout ${RETRY_PROTOCOL_TIMEOUT_MS / 1000} s`);
+    const retryBrowser = await launchBrowser(RETRY_PROTOCOL_TIMEOUT_MS);
+    for (const app of retry) await tryCapture(retryBrowser, app, '(retry) ');
+    await retryBrowser.close();
+  }
   server.close();
 
   const now = new Date().toISOString();
