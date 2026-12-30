@@ -55,6 +55,6 @@ export function calmKindAt(world, x, y, z) {
  * @returns {boolean}
  */
 export function calmPlace(world, x, y, z) {
-  if (!world.terrain.age && world.terrain.vast.sitesAt(x, z, y).length) return true;
+  if (!world.terrain.age && world.terrain.vast.sitesAt(x, z, y, world.extras).length) return true;
   return calmKindAt(world, x, y, z) !== null;
 }

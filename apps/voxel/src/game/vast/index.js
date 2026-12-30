@@ -108,9 +108,9 @@ export function createVast(seed, gen) {
     },
     /** Query. The nearest site of a kind to (x, z) within a few cells, or null. */
     nearest(name, x, z) { const k = kindOf(name); return nearestSite((ix, iz) => site(name, ix, iz), k.cell, x, z, NEAREST_RINGS); },
-    /** Query. Every site [kindName, site] whose box holds the world point (x, z) (and y when given). */
-    sitesAt(x, z, y) {
-      return sitesOfColumn(Math.floor(x / CS), Math.floor(z / CS)).filter(([, s]) => x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3] && (y === undefined || (y >= s.box[4] && y <= s.box[5]))).map(([k, s]) => [k.name, s]);
+    /** Query. Every site [kindName, site] whose box holds the world point (x, z) (and y when given); `extras` are the world's structure requests, whose sites count too (a demo's forced coaster). */
+    sitesAt(x, z, y, extras = []) {
+      return sitesOfColumn(Math.floor(x / CS), Math.floor(z / CS), extras).filter(([, s]) => x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3] && (y === undefined || (y >= s.box[4] && y <= s.box[5]))).map(([k, s]) => [k.name, s]);
     },
   };
 }

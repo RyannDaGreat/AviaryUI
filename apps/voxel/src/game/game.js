@@ -1060,7 +1060,7 @@ export class Game {
       case "glide_open": this.sound("glider_open"); break;
       case "glide_close": this.sound("glider_close"); break; // the wings fold
       case "hurt": this.sound(hurtSound(data)); this.hurtFlash = 0.4; break; // the cause picks the voice: a hit, a big hit, a fall, drowning, fire (sfx/bodykinds.js)
-      case "die": this.sound("die"); this.hurtFlash = 1; this.killedBy = causeName(this.hitBy ?? data?.cause); this.emit("die"); break; // a hit names its creature or projectile, else the death names a fall, drowning or burning
+      case "die": this.sound("die"); this.hurtFlash = 1; this.killedBy = causeName(this.hitBy ?? data?.cause); this.rails?.dismount(false); this.emit("die"); break; // a hit names its creature or projectile, else the death names a fall, drowning or burning
       case "splash": this.fx.splashes.playerEnters(data); break; // sound and picture scale with the speed of the entry (effects/splashes.js)
       case "leave_water": this.fx.splashes.playerLeaves(data); break; // the water pours off; the drips follow (player.dripTime)
       case "swim_stroke": strokeEffects(this, data); break; // a stroke of fast swimming: its sound, bubbles under water (swim.js)

@@ -673,7 +673,7 @@ export class Mobs {
       const lavaY = wetY === null && Math.random() < LAVA_TRY ? findLavaCell(this.world, x, Math.floor(ctx.player.y), z) : null;
       y = wetY ?? lavaY ?? this.findCaveFloor(x, Math.floor(ctx.player.y), z);
       if (y === null) return;
-      if (!this.world.terrain.age && this.world.terrain.vast.sitesAt(x, z, y).length) return; // no wild cave creatures inside the big structures (vast/): their halls are lived in (an Age has none)
+      if (!this.world.terrain.age && this.world.terrain.vast.sitesAt(x, z, y, this.world.extras).length) return; // no wild cave creatures inside the big structures (vast/), a forced one of the world's requests too: their halls are lived in (an Age has none)
       const pool = y < DEEP_Y ? CAVE_FALLBACK.deep : CAVE_FALLBACK.shallow;
       kind = lavaY !== null ? biomeSpawn(this.world.terrain, x, y, z, pick, "lava") : wetY === null ? caveEnemy(this.world, x, y, z, pick) ?? pick(pool) : biomeSpawn(this.world.terrain, x, y, z, pick, true) ?? "cavefin"; // a deep biome's own creatures first (deep/biomes/spawns.js)
     } else {

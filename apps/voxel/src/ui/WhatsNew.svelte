@@ -8,6 +8,9 @@
   onMount(() => modal.open());
   /** Each release: its number and [title, text] per new thing, newest first. */
   const RELEASES = [
+    {version: "2.3.37", news: [
+      ["Calm Hell stations","Creatures no longer spawn at the Hell stations of the demo coasters, and a ride ends cleanly if the rider dies."],
+    ]},
     {version: "2.3.36", news: [
       ["Coaster sound near surfaces","On a coaster the ride sound now swells when you pass close to walls, supports and tunnels (strongest in tunnels)."],
     ]},
