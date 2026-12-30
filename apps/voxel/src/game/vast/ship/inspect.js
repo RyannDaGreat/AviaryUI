@@ -11,7 +11,7 @@ import {stationRect, stationTop} from "./station.js";
  *
  * @param {object} game @param {{x: number, y: number, z: number}} t
  */
-const shipOf = (game, t) => game.world?.terrain?.vast?.sitesAt(t.x, t.z, t.y).find(([kind]) => kind === "ship")?.[1] ?? null;
+const shipOf = (game, t) => game.world?.terrain?.vast?.siteAt("ship", t.x, t.z, t.y) ?? null;
 
 /**
  * Query. What part of a Hesper site an aimed block belongs to: a room type, "hull" (the ship outside any room), "station", or null.

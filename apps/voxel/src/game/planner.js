@@ -22,6 +22,9 @@ export function startPlannerWorker(label) {
 /** Query. The key of one cell of one kind. */
 const cellKey = (kindName, ix, iz) => `${kindName}:${ix},${iz}`;
 
+/** Pure function. The key of one chunk column's calm data (it cannot equal a cell key: no kind is called "calm"). @example calmKey(1, -2) // "calm:1,-2" */
+const calmKey = (cx, cz) => `calm:${cx},${cz}`;
+
 /**
  * A world's reader of natural plans from the planner worker. `plans` answers from what the worker has sent and asks for the rest, so a runtime that scans every
  * second gets its answer a scan or two later and never stalls the page. The worker starts with the first question (a world that never asks never starts one).
@@ -39,7 +42,9 @@ export class PlanScout {
     this.idleMs = Infinity; this.idleTimer = 0;
     /** Cell key -> card or null (known) */
     this.cards = new Map();
-    /** Cell keys asked and not answered yet. */
+    /** Column key -> the data of enemies/calm.js `calmColumn` (known). Small and kept for the world's life: a column is asked once. */
+    this.calmColumns = new Map();
+    /** Cell and column keys asked and not answered yet. */
     this.asked = new Set();
   }
 
@@ -76,20 +81,40 @@ export class PlanScout {
     return this.plans(kindName, rect)?.filter(card => rectsOverlap(card.rect, rect)) ?? null;
   }
 
-  /** Command (starts the worker once). Sends a question and remembers it. */
+  /**
+   * Command (sends a question for a column not known yet). What decides whether a spot of one chunk column is calm (enemies/calm.js `calmColumn`: the calm structures that reach it
+   * and the big-structure boxes in it), so that a hostile creature's spawn never plans structures on the page's thread (a cold cell takes seconds).
+   *
+   * @param {number} cx @param {number} cz - chunk column @param {object[]} extras - the world's structure requests
+   * @returns {{calm: Array, vast: Array}|null} the data of `calmColumn`; null while the worker has not answered (ask again later)
+   */
+  calmColumn(cx, cz, extras) {
+    const key = calmKey(cx, cz);
+    if (this.calmColumns.has(key)) return this.calmColumns.get(key);
+    if (!this.asked.has(key)) this.send(key, {type: "calm", seed: this.seed, era: this.era, extras, cx, cz});
+    return null;
+  }
+
+  /** Command (starts the worker once). Sends a question for cells of a kind and remembers it. */
   ask(kindName, cells) {
+    this.send(cells.map(([ix, iz]) => cellKey(kindName, ix, iz)), {type: "cards", seed: this.seed, era: this.era, kind: kindName, cells});
+  }
+
+  /** Command (starts the worker once). Posts a message and remembers the keys it asks about (`take` forgets them when the answer comes). @param {string|string[]} keys @param {object} message */
+  send(keys, message) {
     if (!this.worker) {
       this.worker = this.makeWorker();
       this.worker.onmessage = ({data}) => this.take(data);
     }
     clearTimeout(this.idleTimer);
-    for (const [ix, iz] of cells) this.asked.add(cellKey(kindName, ix, iz));
-    this.worker.postMessage({type: "cards", seed: this.seed, era: this.era, kind: kindName, cells});
+    for (const key of [keys].flat()) this.asked.add(key);
+    this.worker.postMessage(message);
   }
 
-  /** Command. Keeps the worker's answer. */
-  take({kind, results}) {
-    for (const [ix, iz, card] of results) { this.cards.set(cellKey(kind, ix, iz), card); this.asked.delete(cellKey(kind, ix, iz)); }
+  /** Command. Keeps the worker's answer (cards of cells, or the data of a column: `type: "calm"`). */
+  take(data) {
+    if (data.type === "calm") { const key = calmKey(data.cx, data.cz); this.calmColumns.set(key, data.info); this.asked.delete(key); }
+    else for (const [ix, iz, card] of data.results) { this.cards.set(cellKey(data.kind, ix, iz), card); this.asked.delete(cellKey(data.kind, ix, iz)); }
     this.restIfIdle();
   }
 

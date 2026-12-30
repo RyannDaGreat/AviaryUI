@@ -8,7 +8,7 @@ import {DISTRICTS} from "./plan.js";
 import {zoneOf} from "./zones.js";
 
 /** Query. The Undermere site that holds an aimed block, or null. */
-const siteOf = (t, game) => { const hit = game.world.terrain.vast?.sitesAt(t.x, t.z, t.y).find(([k]) => k === "undermere"); return hit ? hit[1] : null; };
+const siteOf = (t, game) => game.world.terrain.vast?.siteAt("undermere", t.x, t.z, t.y) ?? null;
 
 /** Command. Registers a `where` rule for one zone of the city. */
 const zone = (name, lines) => where(`undermere:${name}`, (t, game) => { const s = siteOf(t, game); return !!s && zoneOf(s, t) === name; }, lines);

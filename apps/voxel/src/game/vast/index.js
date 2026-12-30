@@ -38,7 +38,7 @@ const NEAREST_RINGS = 3;
  *
  * @param {number} seed - integer world seed
  * @param {object} gen - the terrain's queries: profile(x, z), surfaceY(x, z), biomeAt(x, z), seed
- * @returns {{columnTop: Function, surface: Function, deep: Function, site: Function, nearest: Function, sitesAt: Function}}
+ * @returns {{columnTop: Function, surface: Function, deep: Function, site: Function, nearest: Function, sitesAt: Function, siteAt: Function, columnBoxes: Function}}
  */
 export function createVast(seed, gen) {
   const memo = new Map(KINDS.map(k => [k.name, new Map()])), forcedMemo = new Map();
@@ -108,6 +108,21 @@ export function createVast(seed, gen) {
     },
     /** Query. The nearest site of a kind to (x, z) within a few cells, or null. */
     nearest(name, x, z) { const k = kindOf(name); return nearestSite((ix, iz) => site(name, ix, iz), k.cell, x, z, NEAREST_RINGS); },
+    /**
+     * Query. The boxes of the sites that touch one column, as plain data (it can cross from a worker): [[kindName, [x0, z0, x1, z1, yLo, yHi]], ...]. `extras` are the world's structure requests.
+     * @example // vast.columnBoxes(0, 0) // [] where no site stands; [["silo", [-40, -40, 50, 60, -300, 40]]] in a column of Downhold
+     */
+    columnBoxes(cx, cz, extras = []) { return sitesOfColumn(cx, cz, extras).map(([k, s]) => [k.name, [...s.box]]); },
+    /**
+     * Query. The natural site of ONE kind whose box holds the world point (x, z) (and y when given), or null. Only that kind's cell is asked: `sitesAt` asks every kind, and a cold `pick`
+     * of one kind can plan for seconds (the hell coaster's plans a whole great coaster), so a caller that wants one kind (a runtime that runs for every column that loads) asks for it by name.
+     * The world's structure requests are not read (`sitesAt` reads them when it is given `extras`).
+     * @example // vast.siteAt("undermere", 120, -300, -90) // the city's site when the point is inside its box, else null
+     */
+    siteAt(name, x, z, y) {
+      const k = kindOf(name), s = site(name, Math.floor(x / k.cell), Math.floor(z / k.cell));
+      return s && x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3] && (y === undefined || (y >= s.box[4] && y <= s.box[5])) ? s : null;
+    },
     /** Query. Every site [kindName, site] whose box holds the world point (x, z) (and y when given); `extras` are the world's structure requests, whose sites count too (a demo's forced coaster). */
     sitesAt(x, z, y, extras = []) {
       return sitesOfColumn(Math.floor(x / CS), Math.floor(z / CS), extras).filter(([, s]) => x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3] && (y === undefined || (y >= s.box[4] && y <= s.box[5]))).map(([k, s]) => [k.name, s]);

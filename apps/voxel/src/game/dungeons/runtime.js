@@ -106,7 +106,8 @@ export class DungeonRuntime {
   /** Query (reads the world). The built dungeon sites whose box (grown by SITE_REACH) holds a point: natural ones and the world's requests. */
   sitesNear(x, z) {
     const gen = this.g.world.terrain, out = [];
-    for (const [k, s] of gen.vast?.sitesAt(x, z) ?? []) if (k === KIND_NAME) out.push(s);
+    const natural = gen.vast?.siteAt(KIND_NAME, x, z);
+    if (natural) out.push(natural);
     this.forcedSites ??= this.requests.map(r => DUNGEON.forced(gen, r)).filter(Boolean);
     for (const s of this.forcedSites) if (x >= s.box[0] - SITE_REACH && x <= s.box[2] + SITE_REACH && z >= s.box[1] - SITE_REACH && z <= s.box[3] + SITE_REACH) out.push(s);
     return out.filter(s => shrineStands(this.g.world, s)); // a site whose shrine would stand on a town is not built (plan.js clearOfStructures)

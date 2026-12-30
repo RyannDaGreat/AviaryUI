@@ -28,7 +28,7 @@ import {hazardStep, voidStep, safeSpeed, HURT_FLASH} from "./hazards.js"; // air
 import {PLAYER} from "./player.js";
 import {spawnDark} from "./enemies/night.js";
 import {nightPool, isMothy} from "./enemies/audit.js"; // the surface night pool of a biome, shared with the spawn audit
-import {calmPlace} from "./enemies/calm.js";
+import {calmColumn, calmByColumn, inVastBox} from "./enemies/calm.js";
 import {lifeless} from "./space/air.js";
 import {allows, worldIdOf} from "./universe/profiles.js"; // the World Profile: which creatures a world holds (universe/profiles.js)
 import {moonKind, moonSpawnKind} from "./space/creatures.js";
@@ -611,7 +611,7 @@ export class Mobs {
     if (hiveRound) this.hiveTimer = 0;
     for (const player of players) {
       ctx.player = player;
-      if (spawnRound) { this.spawnPointsNear(ctx); if (ctx.spawning) this.randomSpawn(ctx); }
+      if (spawnRound) { this.spawnPointsNear(ctx); if (ctx.spawning) { this.askSpawnRing(ctx.player); this.randomSpawn(ctx); } }
       if (hiveRound) this.checkHives(ctx);
     }
     ctx.player = local;
@@ -648,6 +648,32 @@ export class Mobs {
     }
   }
 
+  /**
+   * Command (may send a question to the planner worker). The data of one chunk column that decides whether its spots are calm (enemies/calm.js `calmColumn`), from the world's planner
+   * worker (planner.js), or null while the answer is on its way. A world without a planner worker (the stand-in worlds of node tests) works it out here, on the spot.
+   */
+  calmColumn(cx, cz) {
+    const scout = this.world.scout;
+    return scout ? scout.calmColumn(cx, cz, this.world.extras) : calmColumn(this.world.terrain, this.world.extras, cx, cz);
+  }
+
+  /**
+   * Command (as `calmColumn`). Whether hostile creatures may not appear by themselves at the cell (enemies/calm.js): true or false, or null while the planner worker's answer is on its
+   * way. (`calmPlace` asked the same on the page's thread: planning the structures of a cold cell there took seconds, in new country at the speed of a coaster.)
+   */
+  calmAt(x, y, z) {
+    if (this.world.terrain.age) return false; // an Age has no structures
+    const info = this.calmColumn(x >> 4, z >> 4);
+    return info && calmByColumn(info, x, y, z, this.world.terrain.surfaceY(x, z));
+  }
+
+  /** Command (sends questions to the planner worker for the columns it does not know yet). Asks for every column a random spawn around the player can pick (SPAWN_MAX out), so the answer is there before the pick. */
+  askSpawnRing(player) {
+    if (this.world.terrain.age || !this.world.scout) return;
+    const first = v => Math.floor((v - SPAWN_MAX) / CS), last = v => Math.floor((v + SPAWN_MAX) / CS);
+    for (let cz = first(player.z); cz <= last(player.z); cz++) for (let cx = first(player.x); cx <= last(player.x); cx++) this.calmColumn(cx, cz);
+  }
+
   /** Command. One random spawn attempt around the player: day animals on land, night animals, fish on water, cave creatures underground. */
   randomSpawn(ctx) {
     const a = Math.random() * Math.PI * 2, d = lerp(SPAWN_MIN, SPAWN_MAX, Math.random());
@@ -673,7 +699,7 @@ export class Mobs {
       const lavaY = wetY === null && Math.random() < LAVA_TRY ? findLavaCell(this.world, x, Math.floor(ctx.player.y), z) : null;
       y = wetY ?? lavaY ?? this.findCaveFloor(x, Math.floor(ctx.player.y), z);
       if (y === null) return;
-      if (!this.world.terrain.age && this.world.terrain.vast.sitesAt(x, z, y, this.world.extras).length) return; // no wild cave creatures inside the big structures (vast/), a forced one of the world's requests too: their halls are lived in (an Age has none)
+      if (!this.world.terrain.age) { const info = this.calmColumn(x >> 4, z >> 4); if (!info || inVastBox(info, x, y, z)) return; } // no wild cave creatures inside the big structures (vast/), a forced one of the world's requests too: their halls are lived in (an Age has none). No answer yet: no spawn this time
       const pool = y < DEEP_Y ? CAVE_FALLBACK.deep : CAVE_FALLBACK.shallow;
       kind = lavaY !== null ? biomeSpawn(this.world.terrain, x, y, z, pick, "lava") : wetY === null ? caveEnemy(this.world, x, y, z, pick) ?? pick(pool) : biomeSpawn(this.world.terrain, x, y, z, pick, true) ?? "cavefin"; // a deep biome's own creatures first (deep/biomes/spawns.js)
     } else {
@@ -704,7 +730,7 @@ export class Mobs {
     const shadowed = airless && this.world.terrain.shadowAt?.(x, z); // a permanently shadowed place of the Moon is dark at any hour (space/terrain.js)
     if ((KINDS[kind].hostile || KINDS[kind].dark) && !KINDS[kind].lit && !spawnDark(this.world.getLight(x, Math.floor(y), z), ctx.day) && !shadowed) return; // hostiles appear only in the dark (night outdoors, unlit caves and rooms), never in light: a torch keeps an area safe
     if (KINDS[kind].hostile && this.hooks.zoneAllows && !this.hooks.zoneAllows(x, Math.floor(y), z, KINDS[kind])) return; // the danger zones: none in the Safe home regions, tougher kinds only where the rating allows (bestiary/zones.js)
-    if (KINDS[kind].hostile && calmPlace(this.world, x, Math.floor(y), z)) return; // no hostiles in built places that are not about fighting: the test facility, villages, halls (enemies/calm.js)
+    if (KINDS[kind].hostile && this.calmAt(x, Math.floor(y), z) !== false) return; // no hostiles in built places that are not about fighting: the test facility, villages, halls (enemies/calm.js); null (no answer from the planner yet) spawns none this time
     if (ANIMAL_KINDS[kind]) { if (this.hooks.allowAnimals?.(kind, x, z) !== false) this.spawnAnimals(kind, x, z); } // not near a herd that will come back, fewer where hunted (alive/herds.js)
     else if (ENEMY_KINDS[kind]) spawnEnemy(this, kind, x + 0.5, y, z + 0.5);
     else if (this.countNear(kind, x, z) < densityOf(kind)) this.spawn(kind, x + 0.5, y, z + 0.5, {wild: surface && !KINDS[kind].hostile});

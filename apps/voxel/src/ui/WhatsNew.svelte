@@ -8,6 +8,9 @@
   onMount(() => modal.open());
   /** Each release: its number and [title, text] per new thing, newest first. */
   const RELEASES = [
+    {version: "2.3.39", news: [
+      ["No more freezes on rides","The game no longer stops for several seconds while you ride a coaster through new country, or when a world loads. The work that caused it now runs in the background."],
+    ]},
     {version: "2.3.38", news: [
       ["Louder whoosh","The whoosh when you pass close to things on a coaster, in flight or in a fall is now clearly audible. It was far too quiet before. The Whoosh slider in Settings still turns it down or off."],
     ]},

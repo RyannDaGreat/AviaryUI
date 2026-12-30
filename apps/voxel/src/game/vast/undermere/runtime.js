@@ -86,7 +86,7 @@ export class UndermereRuntime {
   stop() { this.waves = []; this.site = null; }
 
   /** Query. The Undermere site whose box holds a point, or null. */
-  siteAt(x, z, y) { const hit = this.g.world.terrain.vast?.sitesAt(x, z, y).find(([k]) => k === "undermere"); return hit ? hit[1] : null; }
+  siteAt(x, z, y) { return this.g.world.terrain.vast?.siteAt("undermere", x, z, y) ?? null; }
 
   /** Query. The world position of a point of the balcony's local frame (u, y, v). */
   balconyPoint(site, u, y, v) { const b = layoutFor(site).balcony, [dx, dz] = rotateOffset(u, v, b.rot); return [b.x + dx, y, b.z + dz]; }

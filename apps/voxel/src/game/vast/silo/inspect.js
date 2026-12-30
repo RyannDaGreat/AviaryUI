@@ -12,9 +12,9 @@ const HOUSE_REACH = 7;
 
 /** Query. The city and floor a block of the world is in: {site, n, zone} or null. */
 function siloAt(t, g) {
-  const hit = g.world?.terrain?.vast?.sitesAt(t.x, t.z, t.y).find(([name]) => name === "silo");
-  if (!hit) return null;
-  const site = hit[1], [n] = floorAt(site.t0, t.y);
+  const site = g.world?.terrain?.vast?.siteAt("silo", t.x, t.z, t.y);
+  if (!site) return null;
+  const [n] = floorAt(site.t0, t.y);
   return {site, n, zone: zoneOf(t.x - site.x, t.z - site.z)};
 }
 

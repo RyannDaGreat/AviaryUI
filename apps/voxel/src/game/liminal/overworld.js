@@ -79,7 +79,7 @@ export class LiminalOverworld {
   where() {
     const g = this.g, b = g.player.body, terrain = g.world.terrain, vast = terrain.vast;
     const deep = !!vast && b.y < terrain.surfaceY(Math.floor(b.x), Math.floor(b.z)) - UNDER;
-    const site = deep ? vast.sitesAt(b.x, b.z).find(([k]) => k === "fieldstair")?.[1] ?? null : null;
+    const site = deep ? vast.siteAt("fieldstair", b.x, b.z) : null;
     if (!site) { this.mall = null; return; }
     const {yL, yR} = floors(site.yU), u = Math.floor(b.x) - site.x0, v = site.zS - Math.floor(b.z);
     const inside = u >= 0 && u < M.W && v >= -VESTIBULE_REACH && v < M.D && b.y >= yL && b.y <= yR;
