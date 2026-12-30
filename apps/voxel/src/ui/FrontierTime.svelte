@@ -1,6 +1,7 @@
 <!-- The Frontier's time control, on the game's HUD (top right, under the app bar): the game date and speed always, and one-click pause, slower, faster, a jump of N years and the button of the sim panel (F8). Reads and drives the Frontier runtime (game/frontier/world/runtime.js timeView, setSpeed, jump). Hidden in every other world. -->
 <script>
-  import {stepSpeed} from "../game/frontier/world/calendar.js";
+  import {stepSpeed, hourText} from "../game/frontier/world/calendar.js";
+  import {skyLabel} from "./labels.js";
   let {game} = $props();
   /** Milliseconds between reads of the runtime's date and speed (the date changes slowly; one read builds a few strings). */
   const POLL_MS = 250;
@@ -50,13 +51,14 @@
       <button class="icon-button theme-control" class:on={godOpen} type="button" aria-label="Play god" aria-expanded={godOpen} title="Play god: throw obstacles in the people's way and watch what they do" onclick={e => { godOpen = !godOpen; release(e); }}><iconify-icon icon="mdi:lightning-bolt"></iconify-icon></button>
     </div>
     <div class="theme-toolbar framed time-row">
+      <span class="bar-text time-clock" role="status" aria-label="Time of day">{skyLabel(view.tod)}, {hourText(view.tod)}</span>
       <span class="bar-text time-year" role="status" aria-label="How long a year takes at this speed">{view.year}</span>
     </div>
     <div class="theme-toolbar framed time-row">
       <button class="icon-button theme-control" type="button" aria-label={view.paused ? "Play" : "Pause"} title={view.paused ? "Play: back to the speed before the pause" : "Pause the Frontier's time"} onclick={e => { togglePause(); release(e); }}><iconify-icon icon={view.paused ? "mdi:play" : "mdi:pause"}></iconify-icon></button>
       <button class="icon-button theme-control" type="button" aria-label="Slower" title="Slower time" disabled={stepSpeed(view.rate, -1) === view.rate} onclick={e => { setSpeed(stepSpeed(view.rate, -1)); release(e); }}><iconify-icon icon="mdi:rewind"></iconify-icon></button>
       <button class="icon-button theme-control" type="button" aria-label="Faster" title="Faster time" disabled={stepSpeed(view.rate, 1) === view.rate} onclick={e => { setSpeed(stepSpeed(view.rate, 1)); release(e); }}><iconify-icon icon="mdi:fast-forward"></iconify-icon></button>
-      <label class="bar-field joined-control sq-2" title="Years to jump ahead"><input type="number" min="1" step="1" inputmode="numeric" aria-label="Years to jump" bind:value={jumpYears} onkeydown={boxKey} onkeyup={e => e.stopPropagation()} /></label>
+      <label class="bar-field joined-control sq-3" title="Years to jump ahead"><input type="number" min="1" step="1" inputmode="numeric" aria-label="Years to jump" bind:value={jumpYears} onkeydown={boxKey} onkeyup={e => e.stopPropagation()} /><span class="field-unit">yr</span></label>
       <button class="theme-control sq-3" type="button" aria-label="Jump years ahead" title="Jump the typed number of years ahead" disabled={!jumpOk} onclick={e => { jump(); release(e); }}><iconify-icon icon="mdi:calendar-arrow-right"></iconify-icon>Jump</button>
     </div>
     {#if godOpen}
@@ -73,10 +75,12 @@
 {/if}
 
 <style>
+  .field-unit { flex: none; padding-right: var(--text-inset); color: var(--muted); } /* the number's unit: without it the field reads as a bare 10 */
   :global(:root) { --frontier-time-squares: 10; }  /* the time control is this many bar squares wide (hud.js keeps the town line left of it) */
   /* over the pause card's scrim too: the player can change the time while the game is paused for a menu */
   .frontier-time { --god-columns: 3; width: calc(var(--frontier-time-squares) * var(--toolbar-height)); max-width: calc(100vw - 2 * var(--hud-gap)); position: absolute; right: var(--hud-gap); top: var(--hud-gap); z-index: calc(var(--sticky-layer) + 2); display: flex; flex-direction: column; align-items: stretch; }
   .time-row { background: var(--panel); }
+  .time-clock { color: var(--text); margin-right: var(--space-large); }
   .time-date { flex: 1; gap: var(--space-medium); color: var(--text); }
   .god { display: flex; flex-direction: column; background: var(--panel); box-shadow: inset 0 0 0 var(--line-width) var(--line); }
   .god-grid { display: grid; grid-template-columns: repeat(var(--god-columns), 1fr); }

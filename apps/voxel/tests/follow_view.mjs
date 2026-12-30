@@ -1,6 +1,6 @@
 // Following a villager: the wheel zoom (zoomStep), the free cursor of the input, and the rule that keeps a dragged panel's title bar inside the window (panelpos.js).
 // Run: node tests/follow_view.mjs     Exit code 1 on a failure.
-import {zoomStep} from "../src/game/frontier/world/follow.js";
+import {zoomStep, pullIn} from "../src/game/frontier/world/follow.js";
 import {keepReachable, dragTo} from "../src/ui/panelpos.js";
 
 let failed = 0;
@@ -12,6 +12,9 @@ check(zoomStep("orbit", 4, -1).distance < 4, "a notch up zooms in");
 check(zoomStep("orbit", 1000, 1).mode === "orbit", "no farthest distance");
 check(zoomStep("orbit", 0.52, -1).mode === "eye", "zooming in through the head ends in the eyes");
 check(zoomStep("eye", 4, -1).mode === "eye" && zoomStep("eye", 4, 1).mode === "orbit", "in the eyes the wheel up stays, the wheel down leaves");
+check(pullIn(4, Infinity) === 4, "nothing in the way: the camera stands where it was wanted");
+check(Math.abs(pullIn(4, 2) - 1.7) < 1e-9, "a roof 2 blocks off pulls the camera in under it");
+check(pullIn(4, 0.1) === 0.5, "never nearer than the head");
 let s = {mode: "orbit", distance: 4};
 for (let i = 0; i < 40 && s.mode === "orbit"; i++) s = zoomStep(s.mode, s.distance, -1);
 check(s.mode === "eye", "enough notches in reach the eyes");

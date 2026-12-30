@@ -21,6 +21,16 @@ const STRIP_FROM = -5, STRIP_TO = 7;
 const STRIP_ROWS = 2;
 /** Cells kept clear round every cell a tree can fill. */
 const KEEP_OFF = 1;
+/** Cells a landing's strip keeps off the town's wall (the square ring of half-size `town.wall`, walls.js): room to walk round the rick and the people at the rack, never against the wall. Not approved by owner. */
+export const WALL_CLEAR = 4;
+
+/**
+ * Pure function. Whether a cell is at least WALL_CLEAR cells outside the square wall ring of a town (a town without a wall has no ring to keep off).
+ * @param {number[]} cell - [x, z] @param {{cx: number, cz: number, wall?: number}} town
+ * @example offWall([30, 0], {cx: 0, cz: 0, wall: 20}) // true (10 cells outside the ring)
+ * @example offWall([22, 0], {cx: 0, cz: 0, wall: 20}) // false (2 cells outside the ring)
+ */
+export const offWall = ([x, z], town) => !town.wall || Math.max(Math.abs(x - town.cx), Math.abs(z - town.cz)) >= town.wall + WALL_CLEAR;
 
 /**
  * Pure function. The side a frontage faces to look from a tree toward a point: the axis along which they are farthest apart.
@@ -30,6 +40,13 @@ const KEEP_OFF = 1;
  */
 export const sideToward = (from, to) => Math.abs(to[0] - from[0]) >= Math.abs(to[1] - from[1]) ? (to[0] > from[0] ? "e" : "w") : (to[1] > from[1] ? "s" : "n");
 
+/**
+ * Pure function. The sides a landing is tried on round a tree: the one toward the town first, then the two across it, then the one away (a tree close to the town wall has no room on the town side).
+ * @param {"n"|"s"|"e"|"w"} toward
+ * @example facesFrom("e") // ["e", "n", "s", "w"]
+ */
+const facesFrom = toward => [toward, ...(toward === "e" || toward === "w" ? ["n", "s"] : ["e", "w"]), {n: "s", s: "n", e: "w", w: "e"}[toward]];
+
 /** Pure function. The cells [x, z] of a strip on a frontage. @example stripCells({face: "s", door: [10, 20]}).length // 24 */
 export function stripCells(frontage) {
   const along = ALONG[frontage.face], out = FACING[frontage.face], cells = [];
@@ -38,7 +55,8 @@ export function stripCells(frontage) {
 }
 
 /**
- * Query. The landing of a grove: the first frontage, trying the trees nearest to the town first, whose strip is flat, dry, off the roads, outside every town and clear of the trees' cells.
+ * Query. The landing of a grove: the first frontage, trying the trees nearest to the town first (and round a tree the side toward the town first, facesFrom), whose strip is flat, dry, off the roads,
+ * outside every town and WALL_CLEAR cells off its wall, and clear of the trees' cells.
  * Throws when the grove has no such place (the caller must not guess a place for the axes).
  *
  * @param {{town: number, trees: Array<{p: number, x: number, z: number}>}} grove @param {{cx: number, cz: number}} town - the town's middle
@@ -48,10 +66,10 @@ export function stripCells(frontage) {
 export function landingOf(grove, town, ground) {
   const taken = new Set(grove.trees.flatMap(t => footprint(t, ground.heightAt).flatMap(([x, , z]) => { const cells = []; for (let dx = -KEEP_OFF; dx <= KEEP_OFF; dx++) for (let dz = -KEEP_OFF; dz <= KEEP_OFF; dz++) cells.push(`${x + dx},${z + dz}`); return cells; })));
   const near = [...grove.trees].sort((a, b) => Math.hypot(a.x - town.cx, a.z - town.cz) - Math.hypot(b.x - town.cx, b.z - town.cz));
-  const usable = ([x, z], y) => !taken.has(`${x},${z}`) && !ground.waterAt(x, z) && !ground.road(x, z) && ground.nearTown(x, z).out > 0 && ground.heightAt(x, z) === y;
+  const usable = ([x, z], y) => !taken.has(`${x},${z}`) && !ground.waterAt(x, z) && !ground.road(x, z) && ground.nearTown(x, z).out > 0 && offWall([x, z], town) && ground.heightAt(x, z) === y;
   for (const tree of near) {
-    const face = sideToward([tree.x, tree.z], [town.cx, town.cz]), out = FACING[face], along = ALONG[face];
-    for (let d = OUT_FROM; d <= OUT_TO; d++) for (const shift of SHIFTS) {
+    for (const face of facesFrom(sideToward([tree.x, tree.z], [town.cx, town.cz]))) for (let d = OUT_FROM; d <= OUT_TO; d++) for (const shift of SHIFTS) {
+      const out = FACING[face], along = ALONG[face];
       const door = [tree.x + out[0] * d + along[0] * shift, tree.z + out[1] * d + along[1] * shift], frontage = {face, door}, y = ground.heightAt(door[0], door[1]);
       if (stripCells(frontage).every(c => usable(c, y))) return {...frontage, tree: tree.p};
     }

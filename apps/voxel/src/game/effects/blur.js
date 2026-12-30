@@ -29,9 +29,7 @@ uniform float uStreakOn; // 0 turns every streak off (setting Motion blur)
 varying vec4 vStreak; // x: along the motion, pixels from the head (negative toward the tail); y: across, pixels; z: streak length; w: half the square
 varying vec2 vStreakDir; // screen direction of the motion (x right, y up)
 varying float vStreakShare; // square size / swept size: the opacity factor that keeps the light of a moving particle the same
-vec4 streakCorner(vec3 world, vec3 prevWorld, float sizePx, vec2 corner, float snap) {
-  vec4 cur = projectionMatrix * viewMatrix * vec4(world, 1.0);
-  vec4 prv = uPrevViewProj * vec4(prevWorld, 1.0);
+vec4 streakFrom(vec4 cur, vec4 prv, float sizePx, vec2 corner, float snap) {
   vec2 halfPx = 0.5 * uViewPx;
   vec2 head = cur.xy / max(cur.w, 1e-4) * halfPx;
   if (snap > 0.5) head = floor(head + 0.5);
@@ -49,6 +47,19 @@ vec4 streakCorner(vec3 world, vec3 prevWorld, float sizePx, vec2 corner, float s
   vStreakDir = dir;
   vStreakShare = 2.0 * e / (2.0 * e + len);
   return vec4(px / halfPx * cur.w, cur.z, cur.w);
+}
+vec4 streakCorner(vec3 world, vec3 prevWorld, float sizePx, vec2 corner, float snap) {
+  return streakFrom(projectionMatrix * viewMatrix * vec4(world, 1.0), uPrevViewProj * vec4(prevWorld, 1.0), sizePx, corner, snap);
+}`;
+
+/**
+ * GLSL: streakCorner for frame positions (the world position minus the render origin: small numbers). Goes after STREAK_VERT_GLSL and FRAME_GLSL
+ * (shaders/frame.js, for viewFromFrame) in a shader whose positions are kept relative to the renderer's origin (origin.js).
+ */
+export const STREAK_FRAME_GLSL = `
+uniform mat4 uPrevViewProjFrame; // the previous camera, for frame positions
+vec4 streakCornerFrame(vec3 framePos, vec3 prevFramePos, float sizePx, vec2 corner, float snap) {
+  return streakFrom(projectionMatrix * vec4(viewFromFrame(framePos), 1.0), uPrevViewProjFrame * vec4(prevFramePos, 1.0), sizePx, corner, snap);
 }`;
 
 /**
@@ -232,6 +243,8 @@ export class MotionFrame {
   /** @param {object} uniforms - the renderer's shared uniforms; uPrevViewProj and uViewPx are added */
   constructor(uniforms) {
     this.prev = uniforms.uPrevViewProj = {value: new THREE.Matrix4()};
+    this.prevFrame = uniforms.uPrevViewProjFrame = {value: new THREE.Matrix4()}; // `prev` times the translation by the render origin (begin)
+    this.shift = new THREE.Matrix4();
     this.view = uniforms.uViewPx = {value: new THREE.Vector2(1, 1)};
     this.on = uniforms.uStreakOn = {value: 1};
     /** For the sky (stars, sun, moon): the camera's turn since the last frame as a rotation of directions (uSkyTurn), and [samples, span] of the streak (uSkyStreak). */
@@ -246,7 +259,7 @@ export class MotionFrame {
   }
 
   /** The uniforms a particle material shares (the same objects, so they follow every frame). */
-  get uniforms() { return {uPrevViewProj: this.prev, uViewPx: this.view, uStreakOn: this.on}; }
+  get uniforms() { return {uPrevViewProj: this.prev, uPrevViewProjFrame: this.prevFrame, uViewPx: this.view, uStreakOn: this.on}; }
 
   /** Command. Turns every streak on or off at once (setting Motion blur); off draws every particle as its plain square. @param {boolean} on */
   setEnabled(on) { this.on.value = on ? 1 : 0; this.enabled = on; }
@@ -255,12 +268,14 @@ export class MotionFrame {
    * Command. Before drawing: the camera matrices are final. A first frame or a camera cut makes the previous view the current one (no streaks).
    * @param {THREE.Camera} camera - with matrixWorldInverse up to date
    * @param {number} width @param {number} height - drawing buffer size in pixels
+   * @param {number[]} origin - the render origin [x, y, z] (render.js): the previous camera is also given for frame positions
    */
-  begin(camera, width, height) {
+  begin(camera, width, height, origin) {
     this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.nowRot.setFromMatrix4(camera.matrixWorldInverse);
     if (!this.started || camera.position.distanceTo(this.lastPos) > CUT_DISTANCE) { this.prev.value.copy(this.now); this.prevRot.copy(this.nowRot); }
     this.view.value.set(width, height);
+    this.prevFrame.value.copy(this.prev.value).multiply(this.shift.makeTranslation(...origin));
     // a sky direction d seen now at view v = nowRot d was at prevRot^T v last frame: turn = prevRot^T nowRot
     this.turn.value.copy(this.prevRot).transpose().multiply(this.nowRot);
     const pxAngle = 2 / (camera.projectionMatrix.elements[5] * height);

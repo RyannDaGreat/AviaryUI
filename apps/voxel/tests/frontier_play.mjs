@@ -39,7 +39,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
 check(JSON.stringify(calendar(1205, 12)) === JSON.stringify({year: 100, dayOfYear: 6, season: "Summer"}), "calendar(1205) is year 100, day 6, Summer");
 check(JSON.stringify(calendar(0, 12)) === JSON.stringify({year: 0, dayOfYear: 1, season: "Spring"}), "calendar(0) is the first spring day");
 check(calendar(1199, 12).season === "Winter" && calendar(1200, 12).season === "Spring", "winter turns to spring at the year change");
-check(stepSpeed(10, 1) === 100 && stepSpeed(1, -1) === 0 && stepSpeed(0, 1) === 1 && stepSpeed(1000, 1) === 1000 && stepSpeed(0, -1) === 0, "the speed ladder steps one rung and stops at both ends");
+check(stepSpeed(1, 1) === 2 && stepSpeed(2, 1) === 5 && stepSpeed(5, 1) === 10 && stepSpeed(10, -1) === 5 && stepSpeed(5, -1) === 2 && stepSpeed(10, 1) === 100 && stepSpeed(1, -1) === 0 && stepSpeed(0, 1) === 1 && stepSpeed(1000, 1) === 1000 && stepSpeed(0, -1) === 0, "the speed ladder steps one rung and stops at both ends");
 check(yearText(1, 12, 720) === "a year takes 2 h 24 min" && yearText(100, 12, 720) === "a year takes 1 min 26 s" && yearText(0, 12, 720) === "time stands still" && durationText(1.44) === "1 s", "a year's length at a speed is told in plain words from the clock constants");
 check(JSON.stringify(dateText(calendar(1205, 12), 10)) === JSON.stringify({date: "Year 100, Summer day 6", speed: "x10"}) && dateText(calendar(0, 12), 0).speed === "paused", "the clock text shows the date and the speed or paused");
 check(near(timeOfDay(0), 0.1) && near(timeOfDay(0.95), 0.05) && near(timeOfDay(-0.2), 0.9), "timeOfDay wraps both ways");

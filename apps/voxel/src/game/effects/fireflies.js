@@ -8,7 +8,8 @@ import * as THREE from "three";
 import {blocks} from "../blocks.js";
 import {BIOMES} from "../biomes.js";
 import {skyState} from "../render.js";
-import {STREAK_VERT_GLSL, STREAK_FRAG_GLSL, particleQuads, cornerAttributes, uploadCorners} from "./blur.js";
+import {STREAK_VERT_GLSL, STREAK_FRAME_GLSL, STREAK_FRAG_GLSL, particleQuads, cornerAttributes, uploadCorners} from "./blur.js";
+import {FRAME_GLSL} from "../shaders/frame.js"; // the buffers hold positions relative to the renderer's origin (origin.js)
 
 /** Swarms alive at once, and flies a swarm holds at most (the GPU buffer holds `SWARMS * FLIES_MAX` quads, and the CPU steps every fly each frame). */
 const SWARMS = 14, FLIES_MIN = 5, FLIES_MAX = 14;
@@ -45,14 +46,16 @@ const VERT = `
 attribute vec3 ipos, iprev; attribute float glow; attribute vec3 tint;
 varying vec3 vTint; varying float vGlow;
 uniform float uCell, uUnder, uFogNear, uFogFar;
+${FRAME_GLSL}
 ${STREAK_VERT_GLSL}
+${STREAK_FRAME_GLSL}
 void main() {
   vTint = tint;
-  float d = max(-(viewMatrix * vec4(ipos, 1.0)).z, ${MIN_DEPTH.toFixed(2)});
+  float d = max(-viewFromFrame(ipos).z, ${MIN_DEPTH.toFixed(2)});
   float cells = uCell * ${REFERENCE_DISTANCE.toFixed(1)} / d; // pixels one cell would be at this distance (a fly is a fixed size in the world)
   float fade = smoothstep(${FADE_OUT_CELLS.toFixed(2)}, ${FADE_IN_CELLS.toFixed(2)}, cells); // under a pixel per cell the fly fades out instead of popping
   vGlow = glow * fade * (uUnder > 0.5 ? 0.0 : 1.0 - smoothstep(uFogNear, uFogFar, d));
-  gl_Position = streakCorner(ipos, iprev, 5.0 * max(1.0, floor(cells + 0.5)), position.xy, 1.0); // whole pixels per cell: the 5 x 5 grid stays sharp
+  gl_Position = streakCornerFrame(ipos, iprev, 5.0 * max(1.0, floor(cells + 0.5)), position.xy, 1.0); // whole pixels per cell: the 5 x 5 grid stays sharp
 }`;
 
 /** A 5 x 5 grid of cells: the middle cell is the core, the ring around it a faint glow, the outer ring fainter, corners dark. */
@@ -83,7 +86,7 @@ export class Fireflies {
    * @param {object} renderer - the Renderer
    */
   constructor(game, renderer) {
-    this.g = game;
+    this.g = game; this.renderer = renderer;
     this.swarms = []; this.tryTimer = 0; this.clock = 0; this.level = 0;
     const N = SWARMS * FLIES_MAX;
     this.pos = new Float32Array(N * 3); this.prev = new Float32Array(N * 3); this.glow = new Float32Array(N); this.tint = new Float32Array(N * 3);
@@ -92,7 +95,7 @@ export class Fireflies {
     const u = renderer.uniforms;
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: {uCell: {value: 2}, uUnder: u.uUnder, uFogNear: u.uFogNear, uFogFar: u.uFogFar, ...renderer.motion.uniforms},
+      uniforms: {uCell: {value: 2}, uUnder: u.uUnder, uFogNear: u.uFogNear, uFogFar: u.uFogFar, uCamLocal: u.uCamLocal, uOrigin: u.uOrigin, ...renderer.motion.uniforms},
     });
     // each fly keeps where it was drawn last (`f.drawn`): the buffer order changes as swarms come and go, so the start of a streak lives on the fly
     renderer.motion.onEnd(() => { for (const s of this.swarms) for (const f of s.flies) { const d = f.drawn ??= [0, 0, 0]; d[0] = f.p[0]; d[1] = f.p[1]; d[2] = f.p[2]; } });
@@ -168,6 +171,8 @@ export class Fireflies {
     }
     const w = g.world;
     let n = 0;
+    const [ox, , oz] = this.renderer.origin; // the buffers hold frame positions: the world position minus the render origin
+    this.points.position.set(...this.renderer.origin);
     this.lit = [];
     for (let i = this.swarms.length - 1; i >= 0; i--) {
       const s = this.swarms[i];
@@ -182,9 +187,9 @@ export class Fireflies {
         if (w.getBlock(Math.floor(f.p[0]), Math.floor(f.p[1]), Math.floor(f.p[2])) > 0) { f.p[1] += 1; f.v[1] = Math.abs(f.v[1]); }
         const b = blink((this.clock / f.period + f.phase) % 1, f.duty) * s.fade;
         if (n >= SWARMS * FLIES_MAX) continue;
-        this.pos[n * 3] = f.p[0]; this.pos[n * 3 + 1] = f.p[1]; this.pos[n * 3 + 2] = f.p[2];
+        this.pos[n * 3] = f.p[0] - ox; this.pos[n * 3 + 1] = f.p[1]; this.pos[n * 3 + 2] = f.p[2] - oz;
         const from = f.drawn ?? f.p;
-        this.prev[n * 3] = from[0]; this.prev[n * 3 + 1] = from[1]; this.prev[n * 3 + 2] = from[2];
+        this.prev[n * 3] = from[0] - ox; this.prev[n * 3 + 1] = from[1]; this.prev[n * 3 + 2] = from[2] - oz;
         this.glow[n] = b;
         this.tint[n * 3] = s.tint[0]; this.tint[n * 3 + 1] = s.tint[1]; this.tint[n * 3 + 2] = s.tint[2];
         n++;

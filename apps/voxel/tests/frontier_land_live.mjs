@@ -8,7 +8,7 @@ import {worldPlan} from "../src/game/frontier/world/layout.js";
 import {makeGround, paintLot} from "../src/game/frontier/world/paint.js";
 import {LAND_PLANS} from "../src/game/frontier/world/land/plan.js";
 import {LAND_DATA} from "../src/game/frontier/world/land/data.js";
-import {createLand, siteBlocked} from "../src/game/frontier/world/land/land.js";
+import {createLand, siteBlocked, siteSteep} from "../src/game/frontier/world/land/land.js";
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
@@ -44,7 +44,7 @@ function paintedClash(town, a, b, ground) {
   return n;
 }
 
-const siteLand = createLand({rivers: LAND_DATA.rivers}), site = {blocked: siteBlocked(siteLand.buildBlocked, LAND_DATA.sites), wet: siteBlocked(siteLand.wetAt, LAND_DATA.sites)}; // as land/terrain.js frontierSite
+const siteLand = createLand({rivers: LAND_DATA.rivers}), site = {blocked: siteBlocked(siteLand.buildBlocked, LAND_DATA.sites), wet: siteBlocked(siteLand.wetAt, LAND_DATA.sites), steep: siteSteep(siteLand.steepIn, LAND_DATA.sites)}; // as land/terrain.js frontierSite
 for (const [simId, BASE] of Object.entries(LAND_PLANS)) {
   const sim = iterations[simId].create(DEMO.seed, BASE.simOptions);
   sim.step(DEMO.years * sim.snapshot().daysPerYear);

@@ -12,6 +12,8 @@
  * shader draws a print's hole only when its whole rectangle lies in the window, the same test the mask uses, so a hole never shows without
  * its floor. Per block cell the mask holds 16 x 16 bits (one per pixel of the top face) and the height of the surface they cut.
  */
+import {FRAME_GLSL} from "../shaders/frame.js";
+import {splitPoint} from "../origin.js";
 import * as THREE from "three";
 import {FACE_TILE} from "../blocks.js";
 import {litMaterial} from "../shaders/mob.js";
@@ -193,14 +195,17 @@ export function printMaskTexture(cols, rows) {
 
 /**
  * GLSL for the chunk fragment shader: `inPrintHole(p, normal)` is true for a fragment of an upward face that lies in the hole of a print
- * (the shader discards it). Uniforms `uPrintMask` (the mask) and `uPrintWin` (x0, z0, cells, on).
+ * (the shader discards it). `p` is a frame position (shaders/frame.js). Uniforms `uPrintMask` (the mask), `uPrintWin` (x0, z0, cells, on) and `uPrintOrg` (x0, z0 as world hi/lo).
  */
 export const PRINT_MASK_GLSL = `
 uniform highp usampler2D uPrintMask;
 uniform vec4 uPrintWin;
-bool inPrintHole(vec3 p, vec3 n) {
+uniform vec4 uPrintOrg; // the window's first cell as world (hi, lo): hi x, hi z, lo x, lo z (origin.js splitPoint); needs FRAME_GLSL (uOrigin) above
+/** Where the window starts in the frame (the world position minus the render origin). */
+vec2 printWinFrame() { return (uPrintOrg.xy - uOrigin.xz) + uPrintOrg.zw; }
+bool inPrintHole(vec3 p, vec3 n) { // p: a frame position
   if (uPrintWin.w < 0.5 || n.y < 0.7) return false;
-  vec2 c = floor(p.xz - uPrintWin.xy);
+  vec2 c = floor(p.xz - printWinFrame());
   if (c.x < 0.0 || c.y < 0.0 || c.x >= uPrintWin.z || c.y >= uPrintWin.z) return false;
   ivec2 base = ivec2(int(c.x) * ${MASK_TEXELS}, int(c.y));
   uvec4 h = texelFetch(uPrintMask, base + ivec2(${HEIGHT_TEXEL}, 0), 0);
@@ -214,22 +219,25 @@ bool inPrintHole(vec3 p, vec3 n) {
 }`;
 
 const VERT = `
+${FRAME_GLSL}
 in vec3 aPos; in vec2 aHalf; in float aBirth; in float aDepth; in float aLayer; in vec4 aLight; // light: sky, red, green, blue 0..1
+// aPos: relative to the mesh's anchor (a multiple of the origin step), small
 in vec3 aCorner; in vec4 aNormal; // corner: sx, sz, level; normal: nx, ny, nz, face
 uniform float uNow, uLife;
-uniform vec4 uPrintWin;
+uniform float uPrintWinOn; uniform float uPrintCells;
+uniform vec2 uWinInAnchor; // the mask window's first cell relative to the anchor
 out vec3 vWorld; out vec3 vN; out float vFace; out vec3 vLocal; out vec2 vHalf; out float vDeep; out float vLayer; out vec4 vLight; out float vTop; out float vDist;
 void main() {
   float age = clamp((uNow - aBirth) / uLife, 0.0, 1.0);
   float depth = floor(aDepth * (1.0 - age) + 0.5) / ${PIXELS}.0;
   // the mask holds a print only when its whole rectangle is in the window (footprints.js rectInWindow): the same test here
-  vec2 lo = aPos.xz - aHalf - uPrintWin.xy, hi = aPos.xz + aHalf - uPrintWin.xy;
-  bool inside = uPrintWin.w > 0.5 && lo.x > -0.001 && lo.y > -0.001 && hi.x < uPrintWin.z + 0.001 && hi.y < uPrintWin.z + 0.001;
+  vec2 lo = aPos.xz - aHalf - uWinInAnchor, hi = aPos.xz + aHalf - uWinInAnchor;
+  bool inside = uPrintWinOn > 0.5 && lo.x > -0.001 && lo.y > -0.001 && hi.x < uPrintCells + 0.001 && hi.y < uPrintCells + 0.001;
   if (depth <= 0.0 || !inside) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 local = vec3(aCorner.x * aHalf.x, (aCorner.z - 1.0) * depth, aCorner.y * aHalf.y);
-  vec3 world = aPos + local;
+  vec4 mv = modelViewMatrix * vec4(aPos + local, 1.0);
+  vec3 world = frameFromView(mv.xyz); // the frame position: the mesh sits at the anchor, far from the origin its model matrix is a huge float
   vWorld = world; vN = aNormal.xyz; vFace = aNormal.w; vLocal = local; vHalf = aHalf; vDeep = depth; vLayer = aLayer; vLight = aLight; vTop = aPos.y;
-  vec4 mv = viewMatrix * vec4(world, 1.0);
   vDist = length(mv.xyz);
   gl_Position = projectionMatrix * mv;
 }`;
@@ -238,6 +246,7 @@ const FRAG = `
 precision highp float; precision highp sampler2DArray; precision highp sampler3D; precision highp sampler2DShadow;
 layout(location = 0) out highp vec4 outColor;
 #define gl_FragColor outColor
+${FRAME_GLSL}
 ${tileArrayGlsl(TILE_ARRAYS, "uTiles", "tileTexel")}
 uniform float uTime;
 in vec3 vWorld; in vec3 vN; in float vFace; in vec3 vLocal; in vec2 vHalf; in float vDeep; in float vLayer; in vec4 vLight; in float vTop; in float vDist;
@@ -255,7 +264,7 @@ float holeSun(vec3 local, float below) {
   return step(abs(out2.x), vHalf.x) * step(abs(out2.y), vHalf.y);
 }
 void main() {
-  vec3 N = vN, V = (cameraPosition - vWorld) / max(vDist, 0.0001);
+  vec3 N = vN, V = (uCamLocal - vWorld) / max(vDist, 0.0001);
   bool floorFace = vFace < 0.5;
   // the ground's own tile: the floor shows it in its own place, the walls run it along the wall (as the mesher maps side faces)
   vec2 uv = floorFace ? vWorld.xz : (abs(N.x) > 0.5 ? vec2(vWorld.z, -vWorld.y) : vec2(vWorld.x, -vWorld.y));
@@ -294,10 +303,12 @@ export class Footprints {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PRINTS * size).fill(fill), size);
       a.setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute(name, a); return a;
     };
+    this.world = new Float64Array(MAX_PRINTS * 3); // the prints' world positions (the GPU copy `pos` is relative to `anchor`: a float32 world position is coarse far out)
+    this.anchor = [0, 0, 0];
     this.pos = instanced("aPos", 3); this.half = instanced("aHalf", 2); this.birth = instanced("aBirth", 1, DEAD); this.depth = instanced("aDepth", 1);
     this.layer = instanced("aLayer", 1); this.light = instanced("aLight", 4);
     this.geo.instanceCount = 0;
-    this.material = litMaterial({vertexShader: VERT, fragmentShader: FRAG}, {uNow: {value: 0}, uLife: {value: PRINT_LIFE}});
+    this.material = litMaterial({vertexShader: VERT, fragmentShader: FRAG}, {uNow: {value: 0}, uLife: {value: PRINT_LIFE}, uWinInAnchor: {value: new THREE.Vector2()}, uPrintWinOn: {value: 0}, uPrintCells: {value: MASK_CELLS}});
     this.mesh = new THREE.Mesh(this.geo, this.material);
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
@@ -331,6 +342,7 @@ export class Footprints {
     if (!this.origin || Math.max(Math.abs(at[0] - mid[0]), Math.abs(at[2] - mid[1])) > MASK_RECENTRE) {
       this.origin = [Math.floor(at[0]) - MASK_CELLS / 2, Math.floor(at[2]) - MASK_CELLS / 2];
       this.maskAll = true;
+      this.reanchor();
     }
     if (this.maskAll || this.maskDirty.size) this.writeMask();
     if (this.dirty) {
@@ -338,6 +350,20 @@ export class Footprints {
       this.geo.instanceCount = this.used;
       this.dirty = false;
     }
+  }
+
+  /**
+   * Command. Puts the mesh's anchor (the origin-step multiple nearest the mask window's middle) in place and rewrites every instance position relative to it.
+   * Changes `anchor`, `mesh.position`, the `pos` buffer and the window uniform of the material.
+   */
+  reanchor() {
+    const [ox, oz] = this.origin;
+    this.anchor = splitPoint([ox + MASK_CELLS / 2, 0, oz + MASK_CELLS / 2]).hi;
+    this.mesh.position.set(...this.anchor);
+    for (let i = 0; i < this.used; i++) this.pos.setXYZ(i, this.world[i * 3] - this.anchor[0], this.world[i * 3 + 1], this.world[i * 3 + 2] - this.anchor[2]);
+    const u = this.material.uniforms;
+    u.uWinInAnchor.value.set(ox - this.anchor[0], oz - this.anchor[2]); u.uPrintWinOn.value = 1;
+    this.dirty = true;
   }
 
   /** Command. Kills the prints whose fade time is over and finds the next one due. */
@@ -380,7 +406,7 @@ export class Footprints {
     const i = this.next; this.next = (this.next + 1) % MAX_PRINTS; this.used = Math.max(this.used, i + 1);
     this.kill(i);
     const birth = this.clock - age;
-    this.pos.setXYZ(i, cx, y, cz); this.half.setXY(i, pw / PIXELS / 2, pl / PIXELS / 2); this.birth.setX(i, birth); this.depth.setX(i, depth);
+    this.world.set([cx, y, cz], i * 3); this.pos.setXYZ(i, cx - this.anchor[0], y, cz - this.anchor[2]); this.half.setXY(i, pw / PIXELS / 2, pl / PIXELS / 2); this.birth.setX(i, birth); this.depth.setX(i, depth);
     this.layer.setX(i, FACE_TILE[block * 6 + 2]); this.light.setXYZW(i, light[0], light[1], light[2], light[3]);
     this.block[i] = block; this.ends[i] = birth + PRINT_LIFE * lifeShare(depth); this.nextEnd = Math.min(this.nextEnd, this.ends[i]);
     const r = pixelRect(cx, cz, pw, pl);
@@ -433,9 +459,9 @@ export class Footprints {
       const list = [...(this.byCell.get(cell) ?? [])].filter(i => rectInWindow(this.rect.subarray(i * 4, i * 4 + 4), this.origin, MASK_CELLS));
       if (!list.length) continue;
       const newest = list.reduce((a, b) => (this.birth.array[b] > this.birth.array[a] ? b : a));
-      const top = Math.round(this.pos.array[newest * 3 + 1] * PIXELS);
+      const top = Math.round(this.world[newest * 3 + 1] * PIXELS);
       for (const i of list) {
-        if (Math.round(this.pos.array[i * 3 + 1] * PIXELS) !== top) continue;
+        if (Math.round(this.world[i * 3 + 1] * PIXELS) !== top) continue;
         const r = this.rect.subarray(i * 4, i * 4 + 4);
         for (let pz = Math.max(r[1], bz * PIXELS); pz <= Math.min(r[3], bz * PIXELS + PIXELS - 1); pz++) {
           for (let px = Math.max(r[0], bx * PIXELS); px <= Math.min(r[2], bx * PIXELS + PIXELS - 1); px++) {
@@ -448,6 +474,7 @@ export class Footprints {
       this.mask[h] = top % BYTE; this.mask[h + 1] = Math.floor(top / BYTE); this.mask[h + 2] = 1;
     }
     win.set(ox, oz, MASK_CELLS, 1);
+    const {hi, lo} = splitPoint([ox, 0, oz]); this.uniforms.uPrintOrg.value.set(hi[0], hi[2], lo[0], lo[2]);
     this.maskTexture.needsUpdate = true;
     this.maskDirty.clear(); this.maskAll = false;
   }
@@ -462,7 +489,7 @@ export class Footprints {
     const out = [], q = v => Math.round(v * PIXELS);
     for (let i = 0; i < this.used; i++) {
       if (this.ends[i] === DEAD || this.ends[i] <= this.clock) continue;
-      out.push([q(this.pos.array[i * 3]), q(this.pos.array[i * 3 + 1]), q(this.pos.array[i * 3 + 2]), Math.round(this.half.array[i * 2] * 2 * PIXELS), Math.round(this.half.array[i * 2 + 1] * 2 * PIXELS),
+      out.push([q(this.world[i * 3]), q(this.world[i * 3 + 1]), q(this.world[i * 3 + 2]), Math.round(this.half.array[i * 2] * 2 * PIXELS), Math.round(this.half.array[i * 2 + 1] * 2 * PIXELS),
         this.depth.array[i], this.block[i], Math.round(this.light.array[i * 4] * 100), Math.round(this.light.array[i * 4 + 1] * 100), Math.round(this.clock - this.birth.array[i]),
         Math.round(this.light.array[i * 4 + 2] * 100), Math.round(this.light.array[i * 4 + 3] * 100)]);
     }

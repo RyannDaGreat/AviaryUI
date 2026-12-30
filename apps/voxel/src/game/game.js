@@ -9,7 +9,7 @@ import {putBlob, solidTopOf} from "./shaders/blob.js";
 import {requireFinite} from "./finite.js";
 import "./summon/register.js"; // the spawn eggs: items made from the registries, registered after items.js and before anything reads the item list (summon/register.js)
 import {Summoner} from "./summon/runtime.js";
-import {pickDrop} from "./deep/biomes/brushing.js";
+import {dropsOfBlock, spillSlots, stationsNear, CONTAINER_SLOTS} from "./blockwork.js";
 import {World, worldWorkers} from "./world.js";
 import {beginSession, endSession, killedText} from "./crashguard.js";
 import {reportFault} from "./health.js";
@@ -38,6 +38,7 @@ import {AutoQuality} from "./autoquality.js";
 import {MemoryGovernor} from "./budget/governor.js"; // the memory ledger and the tiers it steps down through (budget/)
 import {takeAllFrom} from "./shortcuts.js";
 import {Particles, Drops} from "./effects.js";
+import {throwOf} from "./droplist.js";
 import {Mobs, causeName, angleDiff} from "./mobs.js";
 import {Projectiles, explodeAt, soundOf, BLAST_DROP_CHANCE} from "./combat.js";
 import {blastAssemblies, rayShot, VEHICLE_BLAST_SCALE} from "./assembly/damage.js";
@@ -106,6 +107,7 @@ import {Clockworks} from "./clockwork/runtime.js";
 import {SilkWatch} from "./deep/biomes/silk_watch.js";
 import {GeodeRing} from "./deep/biomes/geode_ring.js";
 import {GeodeCrack} from "./deep/biomes/geode_crack.js";
+import {Felling} from "./nature/fellrun.js";
 import {GlowWatch} from "./deep/biomes/glow_watch.js";
 import {SporeWatch} from "./deep/biomes/spore_watch.js";
 import {CapWatch} from "./deep/biomes/caps_watch.js";
@@ -228,8 +230,6 @@ export async function createGame(canvas, handlers) {
 
 /** Length of a full day in seconds. */
 export const DAY_SECONDS = 720;
-/** Chance a broken leaf block of a species that has a sapling drops it. */
-const LEAF_SAPLING_CHANCE = 0.06;
 /** Seconds between HUD snapshots sent to the UI. */
 const HUD_PERIOD = 0.1;
 /** Hunger points (of 20) the player has again after dying. */
@@ -273,8 +273,6 @@ const SLOT_MOVE_VOLUME = 0.5;
 const LAND_FULL_FALL = 8, LAND_GRUNT_VOLUME = 0.7;
 /** Seconds the HUD shows where the last hit came from (an arrow round the crosshair that fades out). */
 const HIT_DIR_SECONDS = 1.2;
-/** Stations are found within this many blocks of the player (a workbench four blocks away still counts). */
-const STATION_REACH = 4;
 /** Colour of block chips when a tile colour is missing. */
 const CHIP_GREY = [0.6, 0.6, 0.6];
 
@@ -295,7 +293,7 @@ export class Game {
     this.autoQuality = new AutoQuality(); // Settings "Auto resolution": the drawing buffer shrinks while frames run slow (autoquality.js)
     this.renderer = new Renderer(canvas, {pixelRatio: this.pixelRatio(), quality: this.settings.graphics, tiles});
     this.scope = new WorldScope(this.renderer.scene, {keep: () => this.renderer.keptTextures(), forget: o => this.renderer.forget(o)}); // what a world adds to the scene is freed when it stops (scope.js)
-    this.particles = new Particles(this.renderer.scene, this.renderer.motion);
+    this.particles = new Particles(this.renderer.scene, this.renderer.motion, this.renderer);
     this.renderer.late(this.particles.points);
     this.fx = new Effects(this);
     this.farTerrain = new FarTerrain(this); // far land beyond the loaded columns (lod/)
@@ -521,7 +519,7 @@ export class Game {
     this.world.on("unload", col => { this.renderer.removeColumn(col); this.finds.columnUnloaded(col); this.fx.onUnload(col); this.mobs.dropSpawnPoints(col); this.moon.onUnload(col); });
     this.sim = new Sim(this.world, {onBreak: (x, y, z, id) => this.dropBlock(x, y, z, id), sound: (n, x, y, z) => this.sound(n, x, y, z), quench: (x, y, z) => this.quench(x, y, z), landed: (x, y, z, id) => this.blockLanded(x, y, z, id)});
     this.sim.registerFromEdits(edits);
-    this.drops = new Drops(this.renderer.scene, this.world, this.renderer.tileData); // block drops are built from the tiles (itemmesh.js)
+    this.drops = new Drops(this.renderer.scene, this.world, this.renderer.tileData, this.renderer); // block drops are built from the tiles (itemmesh.js)
     const blobTop = solidTopOf(this.world);
     this.mobs = new Mobs(this.renderer.scene, this.world, {
       blob: (owner, feet, size, sky) => putBlob(owner, feet, size, blobTop, sky), unblob: owner => this.renderer.blobs.drop(owner), // the blob shadow under a creature (shaders/blob.js)
@@ -609,6 +607,7 @@ export class Game {
     this.updrafts = new Updrafts(this); // the three updrafts of every spire city lift the player to the deck (deep/biomes/updraft.js)
     this.geode = new GeodeRing(this); // the Crystal Geode Hall: crystals ring their notes, the heart sings, the song opens the vault (deep/biomes/geode_ring.js)
     this.cracks = new GeodeCrack(this); // the Geode Field: tap a geode and listen, crack it with a pick, rich ones hum (deep/biomes/geode_crack.js)
+    this.felling = new Felling(this); // a log cut with an axe severs its tree, which tips over and lands as items (nature/fellrun.js)
     this.clockwork = new Clockworks(this); // the Clockwork Ruins: turning gears, the pendulum, steam, the vault lock (clockwork/runtime.js)
     this.park = new ThemeParks(this); // the rides and games of the theme parks near the player (themepark/runtime.js)
     this.performers = new Performers(this); // after Alive (it lends gnomes through alive.jobs) and Music (it ducks the ambient music)
@@ -692,6 +691,7 @@ export class Game {
     this.eruption = null;
     this.vents = null; this.ashStorm = null; this.fissures = null; this.gushers = null; this.hotWater = null; this.heartbeat = null; this.updrafts = null;
     this.geode = null; this.cracks = null;
+    this.felling?.dispose(); this.felling = null; // lands the trees still tipping, while the world is still there
     this.lode?.clear();
     this.moon.clear();
     this.clockwork?.stop(); this.clockwork = null; // before the assemblies it built on
@@ -974,6 +974,7 @@ export class Game {
     this.heartbeat.update(dt); // the heart of the Rib Halls; nothing outside them
     this.updrafts.update(dt); // the updrafts of the Ember Spires; nothing outside them
     this.geode.update(dt); // the heart's hum and its song; nothing outside the hall (deep/biomes/geode_ring.js)
+    this.felling.update(dt); // trees tipping over after a cut (nature/fellrun.js)
     this.cracks.update(dt); // rich geodes hum near the player; nothing outside a Geode Field (deep/biomes/geode_crack.js)
     this.clockwork.update(dt); // gears, pendulum and steam of a Clockwork Ruin near the player (clockwork/runtime.js)
     this.sfxWire.update(dt);
@@ -1260,30 +1261,15 @@ export class Game {
   dropHeld(all = false) {
     const s = this.inventory.held;
     if (!s) return;
-    const n = all ? s.n : 1, p = this.player, e = p.eye, d = p.dir;
-    this.drops.spawn({...s, n}, [e[0], e[1] - 0.3, e[2]], [d[0] * 5, d[1] * 5 + 1.5, d[2] * 5]);
+    const n = all ? s.n : 1, {pos, vel} = throwOf(this.player.eye, this.player.dir); // droplist.js: the actor's drop is the same throw
+    this.drops.spawn({...s, n}, pos, vel);
     this.sound("drop_item");
     s.n -= n; if (s.n <= 0) this.inventory.slots[this.inventory.selected] = null;
   }
 
-  /** Command. Spawns what a broken block drops. */
+  /** Command. Spawns what a broken block drops (blockwork.js `dropsOfBlock` says what). */
   dropBlock(x, y, z, id, canHarvest = true) {
-    const def = blocks[id];
-    if (!canHarvest) return;
-    if (def.leaf) {
-      if (Math.random() < 0.08) this.drop("seedling", 1, x + 0.5, y + 0.5, z + 0.5);
-      if (Math.random() < 0.1) this.drop("stick", 1, x + 0.5, y + 0.5, z + 0.5);
-      if (def.sapling && Math.random() < LEAF_SAPLING_CHANCE) this.drop(def.sapling, 1, x + 0.5, y + 0.5, z + 0.5);
-      if (def.leafDrop && Math.random() < def.leafDrop[1]) this.drop(def.leafDrop[0], 1, x + 0.5, y + 0.5, z + 0.5);
-      return;
-    }
-    if (def.drop === null || (def.liquid && !def.pickable)) return;
-    if (def.dropTable) { const d = pickDrop(def.dropTable, Math.random(), Math.random()); this.drop(d.key, d.n, x + 0.5, y + 0.4, z + 0.5); return; } // a table of finds (a Buried Fossil: deep/biomes/brushing.js)
-    if (def.bonusDrop && Math.random() < def.bonusDrop[1]) this.drop(def.bonusDrop[0], 1, x + 0.5, y + 0.4, z + 0.5); // a second, rarer drop (gravel: flint)
-    const key = def.drop ?? def.item;
-    if (ITEM[key] === undefined || Math.random() > (def.dropChance ?? 1)) return;
-    const lo = def.dropMin ?? 1, hi = def.dropMax ?? lo;
-    this.drop(key, lo + Math.floor(Math.random() * (hi - lo + 1)), x + 0.5, y + 0.4, z + 0.5);
+    for (const d of dropsOfBlock(blocks[id], canHarvest, Math.random)) this.drop(d.key, d.n, x + 0.5, y + d.dy, z + 0.5);
   }
 
   /** Command. A shot dents a block: chips only. */
@@ -1327,8 +1313,8 @@ export class Game {
   spillCrate(x, y, z) {
     const key = `${x},${y},${z}`;
     const slots = this.containers.get(key) ?? this.lootSlots(x, y, z);
-    for (const s of slots) if (s) this.drops.spawn(s, [x + 0.5, y + 0.5, z + 0.5]);
-    this.containers.set(key, Array(27).fill(null));
+    spillSlots(this.drops, slots, x, y, z);
+    this.containers.set(key, Array(CONTAINER_SLOTS).fill(null));
   }
 
   /** Command. A pickup message. */
@@ -1454,11 +1440,7 @@ export class Game {
   /** Query. The crafting stations within reach of the player ("bench", "kiln", "forge"). */
   stations() {
     if (this.stationCache.t === this.playTime) return this.stationCache.set;
-    const set = new Set(), b = this.player.body, px = Math.floor(b.x), py = Math.floor(b.y), pz = Math.floor(b.z);
-    for (let y = py - 2; y <= py + 3; y++) for (let z = pz - STATION_REACH; z <= pz + STATION_REACH; z++) for (let x = px - STATION_REACH; x <= px + STATION_REACH; x++) {
-      const id = this.world.getBlock(x, y, z);
-      if (id > 0 && blocks[id].station) set.add(blocks[id].station);
-    }
+    const b = this.player.body, set = stationsNear((x, y, z) => this.world.getBlock(x, y, z), [b.x, b.y, b.z]);
     this.stationCache = {t: this.playTime, set};
     return set;
   }

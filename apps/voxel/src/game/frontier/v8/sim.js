@@ -32,6 +32,8 @@ import {wantedCost, mealCap, eaten} from "./taste.js";
 import {keeps, keepOf, keep, buildPools, heldMeals, heldOf, eatHeld, restock, shareOf, cheapestFirst, bequeath, householdView} from "./goods.js";
 import {rotated, fairShare, withdraw, lose, listFor, payTown, payBasket, buyCommon, gather, askMove, bookFlow, raiseLevy, repayDebts, forgiveDebts, endowShares, splitEqual, bookMeals} from "./market.js";
 import {storesOn, setCovers, spoilStores} from "./stores.js";
+import {pathsOn, walkCreditOn, buyPaths, applyWalkCredit} from "./paths.js";
+import {hireOn, hireOrSelf, mendOwn, diyProgress, hireDays, hireRestore} from "./hire.js";
 import {activities} from "./activity.js";
 import {travelMeals} from "./travelfood.js";
 import {trainBase} from "./skills.js";
@@ -55,13 +57,13 @@ const FOOD_COVER = 8, BREAD_SHARE = 0.3;
 /** v7 H1: fear and health lost per night outside without a bed (invented, not approved by owner; health heals 0.05 a fed day). */
 const OUTSIDE_FEAR = 0.005, OUTSIDE_HEALTH = 0.01;
 /** v7: share of each day the grown members of a household without beds spend raising their own cabin (not approved by owner). */
-const SELF_BUILD_SHARE = 0.5;
+export const SELF_BUILD_SHARE = 0.5;
 /** v7: a bread meal is worth this many plain meals to an eater (a baked meal; invented, not approved by owner). */
 const BREAD_TASTE = 1.5;
 /** EMA weight per day for use, trade flows and wages. */
 const EMA = 0.2;
 /** Service jobs (builder, guard, musician) earn this share of the town's producer wage. */
-const SERVICE_WAGE = 0.9;
+export const SERVICE_WAGE = 0.9;
 /** Reward per destroyed building of a hazard's repair bounty (coin). */
 const REPAIR_REWARD = 8;
 /** Guard bounty reward (coin), paid to the town's guards when the camp on its road is cleared. */
@@ -310,7 +312,7 @@ function outputPay(t, n, amount) {
 }
 
 /** Command. The town takes q centi-units of good g for its common use (project materials, tools worn, paper, fireworks, works upkeep): the treasury pays the stall's owners for them with the market on (market.js buyCommon: only what it can pay for); with it off they come out of the store free, as before. Returns what it got. */
-function takeCommon(w, t, g, q) { return ID.market.on ? buyCommon(w, t, g, q, take) : take(w, t, g, q); }
+export function takeCommon(w, t, g, q) { return ID.market.on ? buyCommon(w, t, g, q, take) : take(w, t, g, q); }
 
 /** Command (market on only). Person n takes everything they have on any town's stall back into their own store (a trader's cargo may lie in a town that is not their home; it goes to them wherever they are). */
 function withdrawAll(w, n) { for (const o of w.towns) withdraw(o, n); }
@@ -423,7 +425,10 @@ export function* dayOf(w) {
   if (ID.fix.travelFood) travelMeals(w, (t, n) => eat(w, t, n, 1, mealCosts(t))); // a trader on a leg eats at the nearest town (travelfood.js)
   yield* trade(w, res); // v5: before work, so buyers pay for cargo out of yesterday's takings (after work the producers' pay has emptied the treasury and v4 trade died)
   if (ID.act.on) for (const t of w.towns) if (t.alive) activities(w, t, res[t.id]); // v8 step A: how each adult spends the month's blocks (sets timeShare, which work reads)
+  if (walkCreditOn()) for (const t of w.towns) if (t.alive) applyWalkCredit(w, t, res[t.id]); // paths.js: walking time is time not worked (timeShare scaled by what the month's walk leaves of the work month)
+  if (hireOn()) hireDays(w); // hire.js: the days people hired for work on a house project, instead of at their own job (their time share is 0 until work is done)
   for (const t of w.towns) if (t.alive) work(w, t, res[t.id]);
+  if (hireOn()) hireRestore();
   for (const t of w.towns) if (t.alive) consume(w, t, res[t.id]);
   for (const t of w.towns) if (t.alive) yield* culture(w, t, res[t.id], res);
   for (const t of w.towns) if (t.alive) talk(w, t, res[t.id]); // v6: evening talk spreads beliefs
@@ -1022,7 +1027,7 @@ export function addProject(t, p, spec) {
 }
 
 /** Command. Finishes a project: a house, workplace, venue, library, wall ring, road segment or repair. */
-function finish(w, t, p) {
+export function finish(w, t, p) {
   t.projects.splice(t.projects.indexOf(p), 1);
   const k = p.kind === "repair" ? p.what : p.kind;
   const crew = liveIds(w, Object.keys(p.crew).map(Number)); // v7 N1: everyone who worked on it (and is still alive), named in the event
@@ -1952,10 +1957,13 @@ function* plan(w, t, list) {
   if (t.library && t.shelf.length < pop / BOOK_PER_RESIDENTS && !t.bounties.some(b => b.kind === "book" && !b.filled)) {
     postBounty(w, t, "book", BOOK_REWARD, "The library of " + t.name + " wants a new book", -1, {});
   }
-  selfBuild(w, t, homes(w, t, people));
+  const fams = homes(w, t, people);
+  if (hireOn()) yield* mendOwn(w, t, fams); // hire.js: a household mends damage to its own house itself or pays someone to
+  yield* selfBuild(w, t, fams);
   reserve(w, t);
   chooseProjects(w, t, pop);
   if (ID.market.on) levyProjects(w, t); // stage (b): what the town just decided is paid by a levy
+  if (pathsOn()) buyPaths(w, t, people.filter(n => n.away < 0)); // paths.js: the households that walk a cell the most pay the builders for a path on it
   if (d % 6 === t.id % 6) { found(w, t, people); yield* migrate(w, t, people); }
 }
 
@@ -2026,7 +2034,7 @@ function homes(w, t, people) {
  * BASE_PLOTS plots, as in a couple start) clears land by hand. Its grown members give SELF_BUILD_SHARE of their day
  * (effort() is lower by that share) and join the crew; the house is finished as any other.
  */
-function selfBuild(w, t, fams) {
+function* selfBuild(w, t, fams) {
   const builders = fams.some(f => f.some(n => n.job === J.builder));
   const full = fams.reduce((k, f) => k + f.length, 0) >= t.houses * HOUSE_BEDS; // no free bed in town
   for (const fam of fams) {
@@ -2038,11 +2046,12 @@ function selfBuild(w, t, fams) {
     if (!p && t.plotCap - plotsUsed(t) >= 1) p = addProject(t, {kind: "house", cabin: true, selfBuilt: true}, BUILD.cabin);
     if (!p && !builders && t.plotCap < BASE_PLOTS) p = t.projects.find(p => p.kind === "clearing") || addProject(t, {kind: "clearing", selfBuilt: true}, {plots: 0, cost: {}, labor: Math.ceil(RING_COST.labor / 2)}); // the first fields: no plot, no builder, less land than a town site
     if (!p) continue;
+    if (hireOn() && p.ready && (yield* hireOrSelf(w, t, fams, fam, hands, p))) continue; // hire.js: this household pays someone to do the work (or has already hired them), its hands keep to their own jobs
     for (const n of hands) {
       n.selfShare = SELF_BUILD_SHARE; p.crew[n.id] = 1;
       if (!p.ready && p.cabin) { p.need.wood = Math.max(0, p.need.wood - SELF_BUILD_SHARE * JOB.woodcutter.base * Q); p.ready = Object.values(p.need).every(q => q <= 0); continue; }
       p.ready = true; // a clearing needs no materials
-      p.done += SELF_BUILD_SHARE * skillF(n.skill[J.builder]);
+      p.done += hireOn() ? diyProgress(n) : SELF_BUILD_SHARE * skillF(n.skill[J.builder]); // hire.js: with it on a tool counts for a day of their work too
       if (p.done >= p.labor) { finish(w, t, p); break; }
     }
   }

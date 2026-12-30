@@ -6,6 +6,9 @@ import {cpus} from "node:os";
 import {pathToFileURL} from "node:url";
 import {isAbsolute, resolve} from "node:path";
 import {performance} from "node:perf_hooks";
+import {synthWalks} from "./walks.js";
+import {hireScalars} from "./hirestats.js";
+import {ID} from "../v8/data.js";
 import {
   populationStats, deathStats, priceStats, wealthStats, wealthSplit, moneyDrift, specialization, goodsTrades, monopoly, trade, eventStats, nonStationarity,
   seedDivergence, median, mean, percentile,
@@ -14,7 +17,7 @@ import {
 /** Default worker count ceiling: the machine is shared with many other agents, so 16 busy workers is the polite CPU share (override with `workers`). */
 const DEFAULT_MAX_WORKERS = 16;
 /** Fields that may legitimately be negative (world coordinates). Every other number in a snapshot must be finite and >= 0. */
-const SIGNED_FIELDS = new Set(["x", "z"]);
+const SIGNED_FIELDS = new Set(["x", "z", "crossings"]); // crossings: [x, z, total] rows of a town (paths switch), the cell coordinates can be negative
 /** The throughput criterion is quoted for a 10-town world. */
 const THROUGHPUT_TOWNS = 10;
 const MS_PER_SECOND = 1000;
@@ -31,12 +34,62 @@ const MS_PER_SECOND = 1000;
  * @example runSeed(iterations.v1, "s1", {years: 100, options: {towns: 5}}) // -> {seed: "s1", series: [101 snapshots], events: [...], hash: 123456, ms: 840}
  */
 export function runSeed(iteration, seed, {years = 100, options = {}} = {}) {
-  const t0 = performance.now(), sim = iteration.create(seed, options), series = [sim.snapshot()];
+  const {walk, ...createOptions} = options; // walk: "synthetic" sends the sim a synthetic world layer's crossings every month (walks.js; v8 with the paths switch on), "day" the same with crossings that follow the stand-in day (walks.js); it is not an option of the iteration
+  if (walk !== undefined && walk !== "synthetic" && walk !== "day") throw new Error("runSeed: walk must be \"synthetic\" or \"day\", got " + JSON.stringify(walk));
+  const t0 = performance.now(), sim = iteration.create(seed, createOptions), series = [sim.snapshot()], perYear = series[0].daysPerYear, jobs = Object.keys(series[0].jobKinds), walked = {seconds: 0, blocks: 0, personMonths: 0}; // walked: what the world layer says people walked, whatever the sim does with it
   for (let y = 0; y < years; y++) {
-    sim.step(series[0].daysPerYear);
-    series.push(sim.snapshot());
+    if (walk) for (let m = 0; m < perYear; m++) { // a month at a time, so the world layer can say where people walked
+      sim.step(1);
+      for (const {town, crossings, persons} of synthWalks(sim, jobs, {day: walk === "day"})) {
+        for (const id in persons) { walked.seconds += persons[id].seconds; walked.blocks += persons[id].blocks; walked.personMonths++; }
+        sim.command({kind: "walked", town, crossings, persons});
+      }
+    } else sim.step(perYear);
+    const snap = sim.snapshot();
+    if (walk && y < years - 1) for (const t of snap.towns) if (t.paths) { t.paths = {cells: t.paths.cells.length}; t.crossings = t.crossings.length; } // the lists are long and only the last year's are kept
+    series.push(snap);
   }
-  return {seed, series, events: sim.events(0), hash: sim.hash(), ms: performance.now() - t0};
+  return {seed, series, events: sim.events(0), hash: sim.hash(), ms: performance.now() - t0, walked: walk ? walked : null};
+}
+
+/**
+ * Pure function. Path measures of a v8 run with the paths switch on (null when the snapshots carry no paths): paths bought per town-year, cells made, coin paid, households per purchase, the biggest payer's share of a
+ * purchase, hours saved a month per living person (the hours the bought cells save at the rates they had when bought, over the people alive at the end), the share of the crossings that fall on a made path in the last year's snapshot.
+ * @example pathScalars(series, events) // {pathDealsPerTownYear: 0.8, pathCellsPerTownYear: 21, pathCoinPerTownYear: 9, pathPayersPerDeal: 3.1, pathTopPayerShare: 0.55, pathHoursPerPersonMonth: 0.004, pathCoveredShare: 0.3}
+ */
+export function pathScalars(series, events) {
+  const last = series[series.length - 1];
+  if (!last.towns.some(t => t.paths)) return null;
+  const townYears = series.slice(1).reduce((s, snap) => s + snap.towns.filter(t => t.alive !== false).length, 0), deals = events.filter(e => e.kind === "path_made");
+  const sum = f => deals.reduce((s, e) => s + f(e), 0), alive = last.people.alive;
+  const covered = last.towns.reduce((s, t) => s + (t.crossings.length ? t.paths.cells.length : 0), 0), seen = last.towns.reduce((s, t) => s + t.crossings.length, 0);
+  return {
+    pathDealsPerTownYear: deals.length / townYears, pathCellsPerTownYear: sum(e => e.data.numbers.cells) / townYears, pathCoinPerTownYear: sum(e => e.data.numbers.paid) / townYears,
+    pathPayersPerDeal: deals.length ? sum(e => e.data.payers.length) / deals.length : 0, pathTopPayerShare: deals.length ? sum(e => Math.max(...e.data.payers.map(p => p.pay)) / e.data.numbers.paid) / deals.length : 0,
+    pathHoursPerPersonMonth: alive ? sum(e => e.data.numbers.hoursSavedPerMonth) / alive : 0, pathCoveredShare: seen ? covered / seen : 0,
+  };
+}
+
+/**
+ * Pure function. What the towns made per person-year over the run, per good ({producedPerPersonYear_grain: ...}): the towns' produced totals in the last snapshot over the people alive at the end of each year (null when the snapshots have no `produced`).
+ * @example producedScalars([{towns: [{produced: {grain: 0}}], people: {alive: 10}}, {towns: [{produced: {grain: 50}}], people: {alive: 10}}]) // {populationEnd: 10, producedPerPersonYear_grain: 5}
+ */
+export function producedScalars(series) {
+  const last = series[series.length - 1], personYears = series.slice(1).reduce((s, snap) => s + (snap.people?.alive ?? 0), 0);
+  if (!last.towns.length || !last.towns[0].produced || !personYears) return null;
+  const goods = Object.keys(last.towns[0].produced);
+  return {populationEnd: last.people.alive, ...Object.fromEntries(goods.map(g => ["producedPerPersonYear_" + g, last.towns.reduce((s, t) => s + t.produced[g], 0) / personYears]))};
+}
+
+/**
+ * Pure function. Walking measures of a run with a world layer (null without one): hours the world layer says each named person walked a month (walkHoursPerPersonMonth), blocks (walkBlocksPerPersonMonth), and with the walkCredit
+ * switch on the work hours the sim lost to it (walkWorkHoursLostPerPersonMonth: the hours of the work month taken by walking, over the same person-months).
+ * @example walkScalars([{towns: [{walked: {hoursLost: 6, personMonths: 12}}]}], {seconds: 7200, blocks: 8000, personMonths: 12}) // {walkHoursPerPersonMonth: 0.1667, walkBlocksPerPersonMonth: 666.7, walkWorkHoursLostPerPersonMonth: 0.5}
+ */
+export function walkScalars(series, walked) {
+  if (!walked || !walked.personMonths) return null;
+  const lost = series[series.length - 1].towns.reduce((s, t) => (t.walked ? {hours: s.hours + t.walked.hoursLost, months: s.months + t.walked.personMonths} : s), {hours: 0, months: 0});
+  return {walkHoursPerPersonMonth: walked.seconds / 3600 / walked.personMonths, walkBlocksPerPersonMonth: walked.blocks / walked.personMonths, ...(lost.months ? {walkWorkHoursLostPerPersonMonth: lost.hours / lost.months} : {})};
 }
 
 // ---------------------------------------------------------------- hard fails
@@ -259,7 +312,9 @@ export function runAndSummarize(iteration, seed, opt) {
   const t0 = performance.now();
   try {
     const r = runSeed(iteration, seed, opt), failures = hardFails(r.series), {metrics, scalars} = summarizeSeed(r.series, r.events);
+    Object.assign(scalars, producedScalars(r.series), walkScalars(r.series, r.walked));
     const towns = r.series[0].towns.length;
+    Object.assign(scalars, pathScalars(r.series, r.events), hireScalars(r.series, r.events, ID.hire.on === 1)); // hirestats.js: house repair waits always, the hire switch's counts when it is on
     scalars.failed = failures.length ? 1 : 0;
     scalars.simYearsPerSecPer10Towns = r.ms > 0 ? (opt.years / (r.ms / MS_PER_SECOND)) * (towns / THROUGHPUT_TOWNS) : null;
     return {seed, hash: r.hash, ms: r.ms, towns, failures, scalars, metrics, final: r.series[r.series.length - 1]};

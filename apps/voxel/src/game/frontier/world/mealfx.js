@@ -85,7 +85,7 @@ export class MealFx {
    */
   show(e, w, light, unpose) {
     const m = e.mob, P = m.model.parts, {frame} = w, key = e.person.id;
-    if (frame.pack) this.packs.draw(key, {kind: w.meal.packKind, dish: w.meal.dish}, {...frame.pack, at: [frame.pack.at[0], frame.pack.at[1] + frame.floorY, frame.pack.at[2]]}, light, m.yaw);
+    if (frame.pack) this.packs.draw(key, {kind: w.meal.packKind, dish: w.meal.dish}, {...frame.pack, floor: frame.floorY, at: [frame.pack.at[0], frame.pack.at[1] + frame.floorY, frame.pack.at[2]]}, light, m.yaw);
     else this.dish(key, w.meal.dish, frame.dish, light, m.yaw);
     this.sound(e, w);
     if (!frame.fig) return false;

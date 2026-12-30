@@ -11,7 +11,7 @@ import {poseFigure} from "../../people/handwork.js";
 /** Blocks between two rungs of the shaft ladder (a gnome's step: the thigh and the shin of the rig are about 0.2 each). Not approved by owner. */
 export const RUNG_PITCH = 0.3;
 /** Blocks ahead of the person (root frame, -z) that the hands hold the rungs, and the feet stand on them (a rung is 0.1 thick, the ladder stands a hand's breadth off the wall). Not approved by owner. */
-const HANDS_AHEAD = 0.22, FEET_AHEAD = 0.16;
+export const HANDS_AHEAD = 0.22, FEET_AHEAD = 0.16;
 /** Blocks left and right of the middle that the hands and the feet are on the rails' rungs (the rungs are wider than a person's hips). Not approved by owner. */
 const HANDS_APART = 0.15, FEET_APART = 0.1;
 /** Blocks the hands move above and below the shoulder's height over a double rung, and how far the feet range above the soles. */

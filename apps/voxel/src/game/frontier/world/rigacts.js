@@ -25,8 +25,16 @@ Object.assign(TOOLS, {
   seedbag: {boxes: [{size: [0.03, 0.16, 0.03], at: [0, -0.08, 0], hex: "#6a4a2a"}, {size: [0.3, 0.3, 0.2], at: [0, -0.31, 0], hex: "#c8a86a"}, {size: [0.12, 0.05, 0.1], at: [0, -0.48, 0], hex: "#e8c84a", head: true}]},
 });
 
-/** Pure function. The THINGS key a tool is carried as (people/handwork.js): the scythe and the hoe are carried pole up. @example thingOf("axe") // "tool" @example thingOf("hoe") // "scythe" */
-export const thingOf = tool => tool === "scythe" || tool === "hoe" ? "scythe" : "tool";
+/** The miners' pick, the game's pickaxe prop (activities.js pickaxe: a long handle, a bar across its end with a spike at each tip); the bar and the spikes are the `head`. */
+Object.assign(TOOLS, {
+  pick: {boxes: [{size: [0.045, 0.9, 0.045], at: [0, -0.4, 0], hex: "#7a5a34"}, {size: [0.7, 0.08, 0.08], at: [0, -0.85, 0], hex: "#8a8f98", head: true}, {size: [0.08, 0.14, 0.08], at: [0.38, -0.8, 0], hex: "#b8bcc4", head: true}, {size: [0.08, 0.14, 0.08], at: [-0.38, -0.8, 0], hex: "#b8bcc4", head: true}]},
+});
+
+/** The THINGS key (people/handwork.js) of each tool that is not carried as a plain "tool": the scythe and the hoe are carried pole up. A trade module adds its own (fishstyles.js: the rod). */
+export const TOOL_THINGS = {scythe: "scythe", hoe: "scythe"};
+
+/** Pure function. The THINGS key a tool is carried as (people/handwork.js). @example thingOf("axe") // "tool" @example thingOf("hoe") // "scythe" */
+export const thingOf = tool => TOOL_THINGS[tool] ?? "tool";
 
 /** Pure function. The corners of a tool's head boxes in the root frame, for a tool frame. @example headPoints("hammer", {pos: [0, 1, 0], rot: [0, 0, 0]}).length // 8 */
 export function headPoints(tool, frame) {

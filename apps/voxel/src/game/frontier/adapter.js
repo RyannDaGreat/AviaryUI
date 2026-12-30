@@ -32,6 +32,7 @@ export const EVENT_KINDS = [
   "hazard", "building_destroyed", "building_done", "road_segment", "road_done",
   "performance", "hired", "book_written", "book_read_gain", "festival", "trip_start", "trip_end",
   "town_founded", "town_abandoned", "stage_change", "upgrade", "wall_done", "shortage",
+  "paid", "subscribed", "iou", "iou_repaid", "iou_default", // v9: coin between two named people; a household's first pledge to a common thing; credit
 ];
 
 const SIM_METHODS = ["step", "snapshot", "events", "eventCount", "hash"];

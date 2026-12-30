@@ -7,7 +7,7 @@
  * Every number here is invented, not approved by owner.
  */
 import {nearSupportFirst} from "./underway.js";
-import {workShare} from "./roadwork.js";
+import {builderShare} from "./roadwork.js";
 
 /** Ops one builder does in a working day on a change of a house (a new house of about four hundred blocks takes the sim about eight labour days: fifty a day; a change is fiddlier). Not approved by owner. */
 export const OPS_PER_BUILDER_DAY = 40;
@@ -76,7 +76,7 @@ export function shownAfter(from, ops, n) {
 export const alreadyDone = (op, cellId) => cellId !== -1 && (op[4] ? cellId === 0 : cellId === op[3]);
 
 /**
- * Pure function. Builder days that have gone by between two clocks, per builder: whole days plus the working share of the partial ones (roadwork.js workShare: the work legs of the day).
+ * Pure function. Builder days that have gone by between two clocks, per builder: whole days plus the working share of the partial ones (roadwork.js builderShare: the work and market legs of the day).
  * A jump of any length gives the same number as the same time watched.
  * @param {number} from @param {number} to - clocks in days (the whole numbers are the sim's day changes)
  * @returns {number}
@@ -84,7 +84,7 @@ export const alreadyDone = (op, cellId) => cellId !== -1 && (op[4] ? cellId === 
  * @example builderDays(3.5, 3.5) // 0
  */
 export function builderDays(from, to) {
-  const cum = c => Math.floor(c) + workShare(c - Math.floor(c));
+  const cum = c => Math.floor(c) + builderShare(c - Math.floor(c));
   return cum(to) - cum(from);
 }
 

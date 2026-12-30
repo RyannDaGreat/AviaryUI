@@ -33,7 +33,7 @@
   {#snippet start()}
     {#each TABS as [id, label]}<button class="theme-control" class:active={tab === id} aria-pressed={tab === id} type="button" use:squares={{min: 3}} onclick={() => { tab = id; }}>{label}{id === "board" && view?.mine.length ? ` (${view.mine.length})` : ""}</button>{/each}
   {/snippet}
-  <div class="plain-body">
+  <div class="plain-body town-body">
     {#if view}
       <p><strong>{view.name}</strong>: you carry {view.coins} coin. <strong>{view.standing.level}</strong>{#if view.standing.next} ({view.standing.toNext} to {view.standing.next}){/if}</p>
       {#if said}<p><strong>{said}</strong></p>{/if}
@@ -55,6 +55,11 @@
       {:else}
         <p class="note">Nothing is posted.</p>
       {/each}
+
+      {#if view.works.length}
+        <p><strong>Building here</strong></p>
+        {#each view.works as w}<p class="note">{w.words} {w.builders} {w.builders === 1 ? "builder is" : "builders are"} on it.</p>{/each}
+      {/if}
 
       {#if view.mine.length}
         <p><strong>Your jobs here</strong></p>
@@ -83,6 +88,7 @@
             <button class="theme-control" type="button" use:squares={{min: 2}} disabled={row.have < 1} title="Sell all {row.have} {row.good} you carry" onclick={() => act(player.sell(townId, row.good, row.have))}>All {row.have}</button>
           </span>
         </div>
+        {#if row.why}<p class="note price-why">{row.why}</p>{/if}
       {/each}
       {/if}
     {:else}
@@ -92,6 +98,7 @@
 </Modal>
 
 <style>
+  :global(:root body .modal[open]:has(.town-body)) { height: calc(var(--modal-viewport-height, 100vh) - 2 * var(--bar-clearance)); } /* as tall as the space allows on every tab: the tab buttons stay where they are */
   /* one line per good or job (the buttons beside the text), wrapping only when the text is long */
   .frontier-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-medium); }
 </style>

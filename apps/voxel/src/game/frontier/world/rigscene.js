@@ -15,6 +15,7 @@ import {strikeAt, TAKE_SECONDS, footTargets, toRoot, surfaceInRoot} from "./riga
 import {takeAt, putAt, holdFrame, stanceFigure, poseFigure, mixFrame, mix, ease01} from "../../people/handwork.js";
 import {climbFigure} from "./rigclimb.js";
 import {eulerMatrix, eulerOf, mul, transpose} from "../../people/limbs.js";
+import {swingAt} from "./rigswing.js";
 
 /** Radians the free arms swing front and back at the most while walking, and how far (blocks) a walked distance of one stride moves the swing round once (rigacts.js STRIDE is 0.5 a step). Not approved by owner. */
 const ARM_SWING = 0.5, ARM_SWING_PERIOD = 1.0;
@@ -113,6 +114,10 @@ export function beatAt(rig, beat, t) {
   if (kind === "strike") {
     const r = strikeAt(rig, {...beat.spec, tool: beat.tool, strikes: beat.strikes, surface: surfaceInRoot(st, beat.spec.surface)}, t);
     return {fig: r.fig, held: {frame: r.frame}, attached: true, hit: r.hit, clear: r.clear, ok: r.ok};
+  }
+  if (kind === "swing") {
+    const r = swingAt(rig, {style: beat.style, tool: beat.tool}, t);
+    return {fig: r.fig, held: {frame: r.frame}, attached: true, hit: r.hit, clear: null, ok: r.ok};
   }
   throw new Error(`rigscene: unknown beat kind "${kind}"`);
 }

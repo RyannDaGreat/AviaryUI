@@ -3,23 +3,21 @@
  */
 import * as THREE from "three";
 import {moveBody} from "./physics.js";
-import {items} from "./items.js";
-import {STREAK_VERT_GLSL, STREAK_FRAG_GLSL, particleQuads, cornerAttributes, uploadCorners} from "./effects/blur.js";
+import {DropList, canMerge, pickable, PICKUP_DELAY} from "./droplist.js";
+export {canMerge}; // (moved to droplist.js; kept here for its old importers)
+import {STREAK_VERT_GLSL, STREAK_FRAME_GLSL, STREAK_FRAG_GLSL, particleQuads, cornerAttributes, uploadCorners} from "./effects/blur.js";
 import {itemModel, itemMaterial} from "./itemmesh.js";
 import {withSceneFog} from "./shaders/fog.js";
+import {FRAME_GLSL} from "./shaders/frame.js"; // RENDER ORIGIN: particle positions are frame positions (origin.js)
 
 /** Most particles alive at once: the pool is a fixed GPU buffer (one draw call of this many quads). */
 export const MAX_PARTICLES = 4000;
-/** A new drop joins a drop of the same item lying this close (blocks) instead of becoming a second mesh, as long as the stack limit allows. There is no cap on the drops: they merge, and each lives DROP_LIFETIME. */
-const MERGE_RADIUS = 1;
 /** Seconds a dropped item lives before it vanishes. */
 const DROP_LIFETIME = 300;
 /** A drop that falls this far under the world floor is gone. */
 const DROP_VOID_DEPTH = 20;
-/** Seconds before a fresh drop can be picked up (so a dropped item is not instantly re-collected). */
-const PICKUP_DELAY = 0.6;
-/** Radius in blocks within which the player collects a drop, and within which it is drawn toward the player. */
-const PICKUP_RADIUS = 1.35, MAGNET_RADIUS = 2.6;
+/** Radius in blocks within which a drop is drawn toward the player (the radius it is collected within is droplist.js PICKUP_RADIUS). */
+const MAGNET_RADIUS = 2.6;
 /** Width in blocks of a dropped block (a small copy of the block) and of any other dropped item (its icon pushed out into voxels). */
 const DROP_BLOCK_SIZE = 0.25, DROP_ITEM_SIZE = 0.42;
 /** A resting drop bobs this high (blocks) at this rate (radians per second) and turns at SPIN_RATE (radians per second). */
@@ -29,14 +27,16 @@ const KIND_START_CAPACITY = 8;
 
 // one quad per particle, swept from last frame's screen position to this one (motion blur, effects/blur.js)
 const PARTICLE_VERT = `
-attribute vec3 ipos, iprev; attribute float size; attribute vec4 pcolor;
+attribute vec3 ipos, iprev; attribute float size; attribute vec4 pcolor; // ipos, iprev: frame positions (the world position minus the render origin, shaders/frame.js)
 varying vec4 vColor;
 uniform float uScale;
+${FRAME_GLSL}
 ${STREAK_VERT_GLSL}
+${STREAK_FRAME_GLSL}
 void main() {
   vColor = pcolor;
-  float d = -(viewMatrix * vec4(ipos, 1.0)).z;
-  gl_Position = streakCorner(ipos, iprev, max(1.0, size * uScale / max(d, 0.05)), position.xy, 0.0);
+  float d = -viewFromFrame(ipos).z;
+  gl_Position = streakCornerFrame(ipos, iprev, max(1.0, size * uScale / max(d, 0.05)), position.xy, 0.0);
 }`;
 /** Particle colours are given as screen values (what a painter sees); the shader turns them into linear light and tone maps like everything else. */
 const PARTICLE_FRAG = `
@@ -54,8 +54,10 @@ export class Particles {
   /**
    * @param {THREE.Scene} scene
    * @param {import("./effects/blur.js").MotionFrame} motion - the renderer's last-frame camera: particles streak with their screen motion
+   * @param {import("./render.js").Renderer} renderer - for its render origin: positions are kept relative to it (origin.js), so a step stays exact at any distance
    */
-  constructor(scene, motion) {
+  constructor(scene, motion, renderer) {
+    this.renderer = renderer;
     this.n = 0;
     this.pos = new Float32Array(MAX_PARTICLES * 3);
     this.prev = new Float32Array(MAX_PARTICLES * 3); // positions in the last drawn frame
@@ -67,12 +69,20 @@ export class Particles {
     this.grav = new Float32Array(MAX_PARTICLES);
     this.geo = particleQuads(MAX_PARTICLES);
     this.attrs = cornerAttributes(this.geo, {ipos: [this.pos, 3], iprev: [this.prev, 3], pcolor: [this.col, 4], size: [this.size, 1]});
-    this.material = withSceneFog(new THREE.ShaderMaterial({vertexShader: PARTICLE_VERT, fragmentShader: PARTICLE_FRAG, transparent: true, depthWrite: false, uniforms: {uScale: {value: 600}, ...motion.uniforms}}));
+    this.material = withSceneFog(new THREE.ShaderMaterial({vertexShader: PARTICLE_VERT, fragmentShader: PARTICLE_FRAG, transparent: true, depthWrite: false, uniforms: {uScale: {value: 600}, uCamLocal: renderer.uniforms.uCamLocal, uOrigin: renderer.uniforms.uOrigin, ...motion.uniforms}}));
     motion.onEnd(() => this.prev.set(this.pos.subarray(0, this.n * 3)));
     this.points = new THREE.Mesh(this.geo, this.material);
     this.points.frustumCulled = false;
     this.points.renderOrder = 3;
     scene.add(this.points);
+    this.points.position.set(...renderer.origin);
+    renderer.originListeners.push(shift => this.shiftOrigin(shift, renderer.origin));
+  }
+
+  /** Command. The render origin moved by `shift`: the particles keep their place in the world, so their frame positions move by the opposite, and so does the mesh. */
+  shiftOrigin(shift, origin) {
+    for (let i = 0; i < this.n; i++) for (let a = 0; a < 3; a++) { this.pos[i * 3 + a] -= shift[a]; this.prev[i * 3 + a] -= shift[a]; }
+    this.points.position.set(...origin);
   }
 
   /** Command. Sets how big a particle looks per world unit at distance 1 (pixels); call on resize with the canvas height. */
@@ -80,7 +90,7 @@ export class Particles {
 
   /**
    * Command. Adds one particle (dropped silently when the pool is full: particles are decoration).
-   * @param {number[]} p - [x, y, z]
+   * @param {number[]} p - [x, y, z] in world blocks (kept relative to the render origin)
    * @param {number[]} v - [vx, vy, vz]
    * @param {number[]} rgb - 0..1 each
    * @param {number} size - world size of the square
@@ -89,8 +99,8 @@ export class Particles {
    */
   add(p, v, rgb, size, life, gravity = 12) {
     if (this.n >= MAX_PARTICLES) return;
-    const i = this.n++;
-    this.pos.set(p, i * 3); this.prev.set(p, i * 3); this.vel.set(v, i * 3);
+    const i = this.n++, o = this.renderer.origin;
+    this.pos.set([p[0] - o[0], p[1] - o[1], p[2] - o[2]], i * 3); this.prev.set(this.pos.subarray(i * 3, i * 3 + 3), i * 3); this.vel.set(v, i * 3);
     this.col[i * 4] = rgb[0]; this.col[i * 4 + 1] = rgb[1]; this.col[i * 4 + 2] = rgb[2]; this.col[i * 4 + 3] = 1;
     this.size[i] = size; this.life[i] = life; this.maxLife[i] = life; this.grav[i] = gravity;
   }
@@ -138,37 +148,21 @@ export class Particles {
 }
 
 /**
- * Pure function. Whether two item stacks can be one drop: the same item with the same extra fields (durability) and room for both counts.
- *
- * @param {{id: number, n: number, dur?: number}} a
- * @param {{id: number, n: number, dur?: number}} b
- * @returns {boolean}
- *
- * @example canMerge({id: 1, n: 10}, {id: 1, n: 5}) // true when item 1 stacks to 16 or more
- * @example canMerge({id: 1, n: 10}, {id: 2, n: 5}) // false: different items
- * @example canMerge({id: 1, n: 60}, {id: 1, n: 5}) // false for a 64 stack: 65 would not fit
- */
-export function canMerge(a, b) {
-  const {n: an, ...restA} = a, {n: bn, ...restB} = b;
-  return a.id === b.id && JSON.stringify(restA) === JSON.stringify(restB) && an + bn <= items[a.id].stack;
-}
-
-/**
  * Dropped items lying in the world: small spinning models that fall, rest on the ground and are picked up by walking close. A block
  * is a small copy of the block, any other item its icon pushed out into voxels (itemmesh.js, the same models as the held item).
  * All drops of one item are one instanced mesh, so the draw calls grow with the number of different items, not with the drops.
  */
-export class Drops {
+export class Drops extends DropList {
   /**
    * @param {THREE.Scene} scene
    * @param {object} world
    * @param {Uint8Array} tileData - RGBA of every tile layer (the renderer's), for the block models
+   * @param {import("./render.js").Renderer} renderer - for its render origin: the instances are written relative to it, and the group sits there (origin.js)
    */
-  constructor(scene, world, tileData) {
-    this.scene = scene; this.world = world; this.tileData = tileData;
-    this.list = [];
-    /** Online sharing (net/sync.js DropSync) or null: told of every spawn, count change and removal. */
-    this.net = null;
+  constructor(scene, world, tileData, renderer) {
+    super();
+    this.scene = scene; this.world = world; this.tileData = tileData; this.renderer = renderer;
+    renderer.originListeners.push(() => this.draw());
     /** @type {Map<number, {mesh: THREE.InstancedMesh, size: number, lift: number, list: object[]}>} by item id */
     this.kinds = new Map();
     this.group = new THREE.Group();
@@ -206,35 +200,19 @@ export class Drops {
     old.dispose(); // frees the old instance buffers; geometry and material live on in the new mesh
   }
 
-  /**
-   * Command. Spawns a drop. A drop of the same item (same durability, room in the stack) within MERGE_RADIUS blocks takes it in instead,
-   * so a heap of the same block is one entity with a count and no drop ever vanishes to make room.
-   * @param {{id:number,n:number,dur?:number}} stack
-   * @param {number[]} p - position
-   * @param {number[]} [v] - initial velocity
-   */
-  spawn(stack, p, v = [(Math.random() - 0.5) * 2, 2.5 + Math.random(), (Math.random() - 0.5) * 2]) {
-    const near = this.list.find(d => canMerge(d.stack, stack) && Math.hypot(d.body.x - p[0], d.body.y - p[1], d.body.z - p[2]) <= MERGE_RADIUS);
-    if (near) { near.stack.n += stack.n; near.age = 0; this.net?.changed(near); return; } // age 0: a fresh pickup delay, so the stack just dropped is not taken straight back
-    const d = this.add(stack, p, v);
-    this.net?.spawned(d);
-  }
-
-  /** Command. Makes a drop and lists it (no merge, nothing sent). @returns {object} the drop */
+  /** Command. Makes a drop (DropList.add) and the instance that draws it. */
   add(stack, p, v) {
     const kind = this.kindFor(stack.id);
     this.makeRoom(kind);
-    const d = {stack: {...stack}, body: {x: p[0], y: p[1], z: p[2], w: 0.25, h: 0.25, vx: v[0], vy: v[1], vz: v[2], onGround: false}, age: 0, kind};
-    kind.list.push(d); this.list.push(d);
+    const d = super.add(stack, p, v);
+    d.kind = kind; kind.list.push(d);
     return d;
   }
 
-  /** Command. Removes a drop. Online, the others are told (net/sync.js `DropSync`). */
+  /** Command. Removes a drop from the list and from its drawing. Online, the others are told (net/sync.js `DropSync`). */
   remove(d) {
     d.kind.list.splice(d.kind.list.indexOf(d), 1);
-    this.list.splice(this.list.indexOf(d), 1);
-    d.removed = true;
-    this.net?.removed(d);
+    super.remove(d);
   }
 
   /**
@@ -258,7 +236,7 @@ export class Drops {
       if (b.hitWall) { b.vx = 0; b.vz = 0; }
       if (b.onGround) b.vy = 0;
       d.light = lightAt(b.x, b.y, b.z);
-      if (d.age > PICKUP_DELAY && dist < PICKUP_RADIUS) {
+      if (pickable(d, playerPos)) {
         const left = collect(d.stack);
         if (left < d.stack.n) onCollect({...d.stack, n: d.stack.n - left});
         if (left === 0) { this.remove(d); continue; }
@@ -272,11 +250,13 @@ export class Drops {
 
   /** Command. Writes every drop's place, turn and light into its kind's instances. */
   draw() {
+    const o = this.renderer.origin;
+    this.group.position.set(...o);
     for (const kind of this.kinds.values()) {
       const {mesh, size, lift, list} = kind;
       list.forEach((d, i) => {
         const b = d.body, c = d.light ?? [1, 1, 1];
-        this.place.set(b.x, b.y + lift + Math.sin(d.age * BOB_RATE) * BOB_HEIGHT, b.z);
+        this.place.set(b.x - o[0], b.y + lift + Math.sin(d.age * BOB_RATE) * BOB_HEIGHT - o[1], b.z - o[2]);
         this.spin.setFromAxisAngle(this.up, d.age * SPIN_RATE);
         mesh.setMatrixAt(i, this.matrix.compose(this.place, this.spin, this.scale.setScalar(size)));
         mesh.setColorAt(i, this.color.setRGB(c[0], c[1], c[2]));

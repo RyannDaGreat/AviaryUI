@@ -3,7 +3,8 @@
  * using gadgets (reel hook, zip line, bridge roll, glimmer wand, pails, fuse lighter, glow sticks, lantern).
  */
 import * as THREE from "three";
-import {blocks, ID, TILE_COLOR, placedId, facingOfYaw, FACING_NAMES} from "./blocks.js";
+import {blocks, ID, TILE_COLOR, facingOfYaw} from "./blocks.js";
+import {REACH, NO_ROOM, breakTime, fellsOnBreak, leftBehind, canPlace, resolvePlacement, commitPlacement, pourPail, scoopPail, doorFlips, CONTAINER_SLOTS} from "./blockwork.js";
 import {items, ITEM, GUNS} from "./items.js";
 import {cureSelf} from "./plague/infection.js";
 import {SHOPS} from "./trades.js";
@@ -25,7 +26,6 @@ import {useStory} from "./landmarks/story.js";
 import {useMusicBox} from "./music/use.js";
 import {useCabinet} from "./arcade/use.js";
 import {KINDS} from "./multiblock/define.js";
-import {MAX_Y} from "./constants.js";
 import {armoryUnlocks} from "./front/armory.js";
 import {lookCloser, vehicleEntryId} from "./look.js";
 
@@ -36,12 +36,7 @@ const TORCH_KEY = /^(frost_)?torch|^flare/;
 const PAIL_SPLASH = 0.3;
 /** Volume of the sound of a refused action. */
 const REFUSE_VOLUME = 0.5;
-const REACH = {survival: 5, creative: 7.5};
 const FIST_REACH = 3, FIST_DAMAGE = 1.5, TOOL_DAMAGE = 2.5, CRIT_MULTIPLIER = 1.5;
-/** Break time = hardness * BREAK_BASE / tool speed; without the right tier the block takes this many times longer and drops nothing. */
-const BREAK_BASE = 1.5, WEAK_TOOL_SLOWDOWN = 3.3, MIN_BREAK = 0.05;
-/** A block with `cutBy` (silk: "weapon") is cut this many times faster by an item of that kind: a sword slices a web. */
-const CUT_SPEED = 5;
 /** Creative mode breaks and places at this repeat interval while the button is held. */
 const CREATIVE_REPEAT = 0.2, PLACE_REPEAT = 0.25;
 /** Reel hook: range, pull speed, give-up time, distance at which it lets go. */
@@ -62,8 +57,6 @@ const SIGHT_ZOOM = 0.88;
 const SWING_COOLDOWN = 0.4;
 /** Level of the swing whoosh of a weapon or tool (the hit that follows is louder). */
 const SWING_SOUND_VOLUME = 0.6;
-/** What is said when a block of a placing kind (the `place` field of its definition) is aimed at a face it cannot go on. */
-const ATTACH_REASON = {torch: "goes on the floor or a wall, not under things", ladder: "goes on the side of a wall", door: "cannot go there", hang: "hangs from the underside of a block"};
 
 export class Interact {
   constructor(game) {
@@ -142,6 +135,7 @@ export class Interact {
     // attack: guns fire, weapons and tools hit or mine
     if (g.testlab.attack(held)) this.mining = null; // a carried test cube takes the left button (testlab/runtime.js)
     else if (g.portalGun.attack(held)) this.mining = null; // the Portal Gun fires its red portal (portalgun/gun.js)
+    else if (input.wasPressed("attack") && g.ages.run?.pickAimed?.(this.mobTarget?.mob)) { this.mining = null; g.hand.swingNow(); } // a click on a resident of the Frontier meets them, however short the click or slow the frame (a press shorter than a frame never shows as "held"; wasPressed always does)
     else if (input.wasPressed("attack") && g.sleds?.attack(g.player.eye, g.player.dir)) { this.mining = null; g.hand.swingNow(); } // a hit on an empty sled takes it back (sleds/index.js)
     else if (input.wasPressed("attack") && g.boats?.attack(g.player.eye, g.player.dir)) { this.mining = null; g.hand.swingNow(); } // a hit on an empty boat takes it back (boats/index.js)
     else if (held?.kind === "gun") { // guns of the military module (held.mil) run in military/guns.js; the old ones fire here
@@ -211,7 +205,7 @@ export class Interact {
     const def = blocks[t.id];
     if (def.hardness < 0) { this.mining = null; return; }
     if (creative) {
-      if (this.repeat <= 0 || g.input.wasPressed("attack")) { this.breakAt(t.x, t.y, t.z, true); this.repeat = CREATIVE_REPEAT; g.hand.swingNow(); }
+      if (this.repeat <= 0 || g.input.wasPressed("attack")) { this.breakAt(t.x, t.y, t.z, true); this.fellAfter(t.x, t.y, t.z, t.id, held); this.repeat = CREATIVE_REPEAT; g.hand.swingNow(); }
       this.repeat -= dt;
       return;
     }
@@ -227,6 +221,7 @@ export class Interact {
     if (this.mining.progress >= 1) {
       this.mining = null;
       this.breakAt(t.x, t.y, t.z, harvest);
+      this.fellAfter(t.x, t.y, t.z, t.id, held);
       if (held?.area && held.kind === "tool") this.breakArea(t, held);
       if (held?.kind === "tool" && this.wearHeld(1)) g.say("Your tool broke");
       g.player.exhaust(EXHAUSTION.mine);
@@ -234,12 +229,7 @@ export class Interact {
   }
 
   /** Pure function. Seconds to break a block with an item and whether it drops. */
-  breakTime(def, held) {
-    const effective = held && held.kind === "tool" && (held.tool === def.tool || def.tool === "any");
-    const strong = def.toolOnly ? !!effective : !def.tier || (held && held.kind === "tool" && held.tool === "pick" && held.tier >= def.tier); // `toolOnly`: only its own tool lifts it whole (a Buried Fossil and the Dig Brush)
-    const speed = effective ? held.speed : def.cutBy && held?.kind === def.cutBy ? CUT_SPEED : 1;
-    return {time: Math.max(MIN_BREAK, def.hardness * BREAK_BASE / speed * (strong ? 1 : WEAK_TOOL_SLOWDOWN)), harvest: strong};
-  }
+  breakTime(def, held) { return breakTime(def, held); }
 
   /** Query. Colour for chips of a block. */
   chipColor(def) { const name = def.tileNames[2] ?? def.tileNames[0]; return hexRgb(TILE_COLOR[name] ?? def.color); }
@@ -265,6 +255,23 @@ export class Interact {
     return broke;
   }
 
+  /**
+   * Command. A block was cut with the held item: a log cut with an axe may sever a tree, which then falls away from the player (nature/fellrun.js, rules in nature/felling.js).
+   * Without an axe a log is only a block that breaks. A villager's layer (actor1) calls this too, after its own breakAt, with its own position and `{drops: true}`.
+   *
+   * @param {number} x @param {number} y @param {number} z - the cell that was cut
+   * @param {number} id - the block it was
+   * @param {object|null} held - the held stack
+   * @param {number[]} [from] - [x, z] of whoever cut (default the player)
+   * @param {{drops?: boolean}} [options] - see Felling.cut
+   * @returns {object|null} what Felling.cut says, or null when this cut cannot fell
+   */
+  fellAfter(x, y, z, id, held, from = [this.g.player.body.x, this.g.player.body.z], options) {
+    const g = this.g;
+    if (!fellsOnBreak(blocks[id], held)) return null;
+    return g.felling.cut(x, y, z, from, options);
+  }
+
   /** Command. Breaks a block: sound, chips, drops, neighbour updates. */
   breakAt(x, y, z, harvest) {
     const g = this.g, id = g.mb.trueId(x, y, z); // a door in mid-swing is still its own block (multiblock/manager.js)
@@ -277,7 +284,7 @@ export class Interact {
     g.cracks.onBreak(def, x, y, z, harvest); // a Geode cracks open with a pick and gives its loot (deep/biomes/geode_crack.js)
     if (def.toolOnly && !harvest && g.player.mode === "survival") g.say("It crumbles. A Dig Brush lifts it whole.");
     if (g.player.mode === "survival") g.dropBlock(x, y, z, id, harvest);
-    g.sim.set(x, y, z, def.regrows ? ID[def.regrows] : def.wet ? ID.water_8 : def.leaves && harvest ? ID[def.leaves] : 0); // a waterlogged block leaves its water behind; a cracked Geode leaves its open half; a fruit leaves its bud (`regrows`: the Ember Orchard)
+    g.sim.set(x, y, z, leftBehind(def, harvest)); // a waterlogged block leaves its water behind; a cracked Geode leaves its open half; a fruit leaves its bud (`regrows`: the Ember Orchard)
     this.zipCheck();
   }
 
@@ -347,6 +354,8 @@ export class Interact {
     if (g.testlab.use(this.target, held)) { g.hand.swingNow(); return; } // the Portal Gun's case and the test cubes (testlab/runtime.js)
     if (g.portalGun.use(this.target, held)) return; // the Portal Gun fires its blue portal, or closes both while sneaking (portalgun/gun.js)
     if (g.space?.yard?.show?.crew?.use(this, held)) { g.hand.swingNow(); return; } // an astronaut of the landed ship opens its trade card; the hull says where the ship goes (space/crew/index.js)
+    const far = !this.mobTarget ? g.ages.run?.aimedResident?.(g.player.eye, g.player.dir) : null; // a resident far off in the crosshair: right click meets them as left click does (frontier/world/runtime.js)
+    if (far && g.ages.run.pick(far)) { g.hand.swingNow(); return; }
     if (this.mobTarget && g.ages.run?.talk?.(this.mobTarget.mob)) { g.hand.swingNow(); return; } // a resident of the Frontier demo says what its town's numbers say (frontier/world/runtime.js)
     if (this.mobTarget && g.vast.talk(this.mobTarget.mob)) { g.hand.swingNow(); return; } // residents of the silo city and the starship's crew (vast/residents.js)
     if (g.vast.use(this.target, held)) { g.hand.swingNow(); return; } // wells, winch, lecterns and books of Undermere; the silo's and the starship's machines (vast/)
@@ -463,22 +472,18 @@ export class Interact {
     const merged = slabMergeId(def, blocks[t.id], t); // a slab on the open side of the same slab makes the full block
     if (merged) { this.mergeSlab(def, t, merged); return; }
     const kindKey = def.mbItem ?? (def.place === "door" ? "door_oak" : null); // the old single-cell door item places the oak door
-    if (kindKey) { if (!g.mb.place(KINDS.get(kindKey), t)) this.refuse("No room there"); return; }
-    const into = blocks[t.id].replaceable && !blocks[t.id].liquid;
-    const x = into ? t.x : t.x + t.nx, y = into ? t.y : t.y + t.ny, z = into ? t.z : t.z + t.nz;
-    let id = placedId(def, into ? {nx: 0, ny: 1, nz: 0, fy: 0} : t, facingOfYaw(g.player.yaw));
-    const here = g.world.getBlock(x, y, z);
-    if (id && blocks[id].wetId && here > 0 && blocks[here].liquid === "water" && blocks[here].level === 8) id = blocks[id].wetId; // placed into a water source: waterlogged
-    if (id === null || id === undefined) { g.say(`${def.name} ${ATTACH_REASON[def.place] ?? "cannot go on that face"}`); return; }
-    if (!this.canPlace(id, x, y, z)) { this.refuse("No room there"); return; }
-    if (blocks[id].rail) id = g.rails.autoconnect(x, y, z, id, facingOfYaw(g.player.yaw)); // a rail takes its shape from its neighbours (rails/autoconnect.js)
-    g.sim.set(x, y, z, id);
-    if (blocks[id].shipKit && g.space.placeKit(x, y, z, g.player.yaw)) { if (g.player.mode === "survival") g.inventory.takeOne(g.inventory.selected); return; } // a keel becomes a shuttle (space/index.js)
-    if (!g.sim.supported(x, y, z, blocks[id]) && blocks[id].attached) { g.sim.set(x, y, z, 0); g.say(`${def.name} needs something to ${blocks[id].attached === "wall" ? "stand against" : "rest on"}`); return; }
+    if (kindKey) { if (!g.mb.place(KINDS.get(kindKey), t)) this.refuse(NO_ROOM); return; }
+    const p = resolvePlacement(held, t, g.player.yaw, g.world, box => this.occupied(box));
+    if (p.problem) { if (p.problem === NO_ROOM) this.refuse(p.problem); else g.say(p.problem); return; }
+    if (blocks[p.id].rail) p.id = g.rails.autoconnect(p.x, p.y, p.z, p.id, facingOfYaw(g.player.yaw)); // a rail takes its shape from its neighbours (rails/autoconnect.js)
+    const done = commitPlacement(g.sim, p, () => blocks[p.id].shipKit && g.space.placeKit(p.x, p.y, p.z, g.player.yaw)); // a keel becomes a shuttle (space/index.js)
+    if (done.handled) { if (g.player.mode === "survival") g.inventory.takeOne(g.inventory.selected); return; }
+    if (done.problem) { g.say(done.problem); return; }
+    const {x, y, z, id} = p;
     g.sound(TORCH_KEY.test(blocks[id].key) ? "torch_place" : `place_${soundOf(id)}`, x + 0.5, y + 0.5, z + 0.5);
     throwChips(g.particles, x, y, z, this.chipColor(blocks[id]), soundOf(id), 3, 1.4); // a few chips and a small puff where the block lands
     g.hand.swingNow();
-    if (blocks[id].container) g.containers.set(`${x},${y},${z}`, Array(27).fill(null));
+    if (blocks[id].container) g.containers.set(`${x},${y},${z}`, Array(CONTAINER_SLOTS).fill(null));
     if (g.player.mode === "survival") g.inventory.takeOne(g.inventory.selected);
   }
 
@@ -512,18 +517,11 @@ export class Interact {
     this.wearHeld(1);
   }
 
-  /** Query. Whether a block may go in a cell: cell is free and the player or a creature is not standing in it. */
-  canPlace(id, x, y, z) {
-    const g = this.g, here = g.world.getBlock(x, y, z);
-    if (here < 0 || y < g.world.minY || y >= MAX_Y) return false;
-    if (here !== 0 && !blocks[here].replaceable) return false;
-    if (blocks[id].solid) {
-      const box = [x, y, z, x + 1, y + 1, z + 1];
-      if (overlaps(g.player.body, box)) return false;
-      if (g.mobs.list.some(m => overlaps(m.body, box))) return false;
-    }
-    return true;
-  }
+  /** Query. Whether a block may go in a cell: cell is free and the player or a creature is not standing in it (blockwork.js). */
+  canPlace(id, x, y, z) { return canPlace(id, x, y, z, this.g.world, box => this.occupied(box)); }
+
+  /** Query. Whether the player or a creature overlaps a box [x0, y0, z0, x1, y1, z1]. */
+  occupied(box) { const g = this.g; return overlaps(g.player.body, box) || g.mobs.list.some(m => overlaps(m.body, box)); }
 
   /** Command. Plants a seedling (or a seed item with `plants`, which names its sapling block) on soil; it grows into a tree. */
   plantSeedling(held) {
@@ -541,11 +539,8 @@ export class Interact {
 
   /** Command. Opens or closes an old single-cell door, together with the old doors stacked above and below it that match (both halves move). */
   toggleDoor(t) {
-    const g = this.g, def = blocks[t.id];
-    const open = def.open, name = FACING_NAMES[def.facing];
-    const same = y => { const d = blocks[g.world.getBlock(t.x, y, t.z)]; return d && d.shape === "door" && d.facing === def.facing && d.open === open; };
-    for (const step of [1, -1]) for (let y = t.y + step; same(y); y += step) g.sim.set(t.x, y, t.z, ID[open ? `door_${name}` : `door_open_${name}`]);
-    g.sim.set(t.x, t.y, t.z, ID[open ? `door_${name}` : `door_open_${name}`]);
+    const g = this.g, open = blocks[t.id].open;
+    for (const [x, y, z, id] of doorFlips((x, y, z) => g.world.getBlock(x, y, z), t)) g.sim.set(x, y, z, id); // blockwork.js: every block of the door flips together
     g.sound(open ? "door_close" : "door_open", t.x + 0.5, t.y + 0.5, t.z + 0.5);
   }
 
@@ -629,28 +624,21 @@ export class Interact {
     if (held.fluid) {
       const t = this.target;
       if (!t) return;
-      if (held.fluid === "water" && blocks[t.id].wetId) { // pouring water on a slab, stair, fence or pane waterlogs it
-        g.sim.set(t.x, t.y, t.z, blocks[t.id].wetId); g.sim.schedule(t.x, t.y, t.z, 0.1);
-        g.sound("bucket_pour", t.x + 0.5, t.y + 0.5, t.z + 0.5);
-        if (p.mode === "survival") g.inventory.slots[g.inventory.selected] = {id: ITEM.pail, n: 1};
-        return;
-      }
-      const into = blocks[t.id].replaceable && !blocks[t.id].liquid;
-      const x = into ? t.x : t.x + t.nx, y = into ? t.y : t.y + t.ny, z = into ? t.z : t.z + t.nz;
-      if (!this.canPlace(ID.water_8, x, y, z)) return;
-      g.sim.set(x, y, z, ID[`${held.fluid}_8`]); g.sim.schedule(x, y, z, 0.1);
-      g.sound(held.fluid === "lava" ? "lava_bubble" : "bucket_pour", x + 0.5, y + 0.5, z + 0.5);
-      this.pailSplash(held.fluid, x, y, z);
+      const at = pourPail(held.fluid, t, (id, x, y, z) => this.canPlace(id, x, y, z)); // blockwork.js: waterlogs a slab, stair, fence or pane; else fills the cell
+      if (!at) return;
+      g.sim.set(at.x, at.y, at.z, at.id); g.sim.schedule(at.x, at.y, at.z, 0.1);
+      if (at.id === blocks[t.id].wetId) g.sound("bucket_pour", at.x + 0.5, at.y + 0.5, at.z + 0.5);
+      else { g.sound(held.fluid === "lava" ? "lava_bubble" : "bucket_pour", at.x + 0.5, at.y + 0.5, at.z + 0.5); this.pailSplash(held.fluid, at.x, at.y, at.z); }
       if (p.mode === "survival") g.inventory.slots[g.inventory.selected] = {id: ITEM.pail, n: 1};
       return;
     }
     const hit = g.world.raycast(p.eye, p.dir, REACH[p.mode], true);
-    if (!hit || !blocks[hit.id].liquid || blocks[hit.id].level < 8) { this.refuse("Aim at a full block of water or lava"); return; }
-    const kind = blocks[hit.id].liquid;
-    g.sim.set(hit.x, hit.y, hit.z, blocks[hit.id].wet ? blocks[hit.id].dryId : 0); // scooping a waterlogged block leaves the block
-    g.sound("bucket_fill", hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
-    this.pailSplash(kind, hit.x, hit.y, hit.z);
-    g.inventory.slots[g.inventory.selected] = {id: ITEM[`${kind}_pail`], n: 1};
+    const scoop = hit && scoopPail(hit);
+    if (!scoop) { this.refuse("Aim at a full block of water or lava"); return; }
+    g.sim.set(scoop.x, scoop.y, scoop.z, scoop.leaves); // scooping a waterlogged block leaves the block
+    g.sound("bucket_fill", scoop.x + 0.5, scoop.y + 0.5, scoop.z + 0.5);
+    this.pailSplash(scoop.fluid, scoop.x, scoop.y, scoop.z);
+    g.inventory.slots[g.inventory.selected] = {id: ITEM[`${scoop.fluid}_pail`], n: 1};
   }
 
   /** Command. Fires the reel hook at the aimed point. */

@@ -37,6 +37,8 @@ const WOBBLE_SALT = 7;
 export const TREE_CLEAR_OUT = 6;
 /** Ground steeper than this (blocks per block over GROUND_SPAN, 1 = 45 degrees) is too steep for a building: the town plan's streets bend round it. Not approved by owner. */
 export const BUILD_SLOPE = 1;
+/** A parcel whose ground rises and falls more than this (blocks, highest minus lowest over the parcel) is not given to a building: the lot would be cut and filled into a terrace with earth walls round the house (the town plan's site.steep hook). Not approved by owner. */
+export const BUILD_RELIEF = 5;
 /** River: depth of the channel under the water surface, blocks the bank takes to rise to the natural ground, and the half width of the water at the mouth. */
 export const RIVER = {depth: 2, bank: 5};
 /** Sim biome labels in the order the sim knows them. */
@@ -83,6 +85,16 @@ export const BLOCK_RANGE = 160;
  * @example siteBlocked(() => true, [{x: 0, z: 0}])(500, 0) // false
  */
 export const siteBlocked = (blocked, sites) => (x, z) => sites.some(s => Math.hypot(s.x - x, s.z - z) < BLOCK_RANGE) && blocked(x, z);
+
+/**
+ * Pure function. The town plan's `site.steep` hook from a land's relief test: a rectangle is steep only within BLOCK_RANGE of a town site (its middle decides).
+ *
+ * @param {(x0: number, z0: number, x1: number, z1: number) => boolean} steep - land.steepIn @param {Array<{x: number, z: number}>} sites - town sites, blocks
+ * @returns {(rect: number[]) => boolean} rect = [x0, z0, x1, z1]
+ * @example siteSteep(() => true, [{x: 0, z: 0}])([5, 5, 9, 9]) // true
+ * @example siteSteep(() => true, [{x: 0, z: 0}])([500, 5, 509, 9]) // false
+ */
+export const siteSteep = (steep, sites) => ([x0, z0, x1, z1]) => sites.some(s => Math.hypot(s.x - (x0 + x1) / 2, s.z - (z0 + z1) / 2) < BLOCK_RANGE) && steep(x0, z0, x1, z1);
 
 /**
  * Pure function. The height of a column next to a river and how strongly the river reshaped it.
@@ -139,6 +151,8 @@ export function createLand({rivers = [], towns = [], pads = true} = {}) {
   const buildBlocked = (x, z) => blocked(x, z) || heightAt(x, z) < SEA;
   /** Query. Whether this cell is under water as paint.js waterAt judges it (water, or the shore blocks the generator fills with sea): where no lane may run. */
   const wetAt = (x, z) => isWater(x, z) || heightAt(x, z) < SEA;
+  /** Query. Whether the ground over the rectangle [x0..x1] x [z0..z1] rises and falls more than BUILD_RELIEF blocks (highest minus lowest): the site.steep hook of layout.js. */
+  const steepIn = (x0, z0, x1, z1) => { let lo = Infinity, hi = -Infinity; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const h = heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); } return hi - lo > BUILD_RELIEF; };
   const rawBiomeAt = (x, z) => profileAt(x, z).biome;
   /** Query. Mean of fn over the grid points of a disc. */
   const discMean = (x, z, r, step, fn) => { let sum = 0, n = 0; for (let dz = -r; dz <= r; dz += step) for (let dx = -r; dx <= r; dx += step) if (dx * dx + dz * dz <= r * r) { sum += fn(Math.round(x + dx), Math.round(z + dz)); n++; } return n ? sum / n : 0; };
@@ -177,7 +191,7 @@ export function createLand({rivers = [], towns = [], pads = true} = {}) {
   };
   return {
     terrain, TOWN_Y, PAD_FADE, PAD_REACH, rivers, towns, padsOn: pads,
-    heightAt, waterAt, slopeAt, groundSlope, blocked, buildBlocked, wetAt, rawBiomeAt, treeCover, stoneAt, oreAt, fertileAt, fishAt, walkable, roadCost, resourcesAround, simBiomeOver,
+    heightAt, waterAt, slopeAt, groundSlope, blocked, buildBlocked, wetAt, steepIn, rawBiomeAt, treeCover, stoneAt, oreAt, fertileAt, fishAt, walkable, roadCost, resourcesAround, simBiomeOver,
     biomeAt: (x, z) => simBiomeOfColumn(rawBiomeAt(x, z), isWater(x, z)),
     riverAt, padOut,
     profile: profileAt, isWater, up,

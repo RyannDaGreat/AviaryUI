@@ -8,8 +8,8 @@ export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 export const START_TIME = 0.1;
 /** Time of day sleeping wakes at (just after sunrise, ui/App.svelte TIMES). */
 const DAWN = 0.01;
-/** Speeds the panel offers (times real time); 1 is the default. */
-export const SPEEDS = [1, 10, 100, 1000];
+/** Speeds the panel offers (times real time); 1 is the default. The owner asked for 2 and 5 between 1 and 10 (finer steps); 100 and 1000 stay. */
+export const SPEEDS = [1, 2, 5, 10, 100, 1000];
 
 /**
  * Pure function. Calendar of a sim day number.
@@ -54,6 +54,7 @@ export function nextDawn(days) {
  * @param {-1|1} direction - -1 slower, 1 faster
  * @returns {number}
  * @example stepSpeed(10, 1) // 100
+ * @example stepSpeed(2, 1) // 5
  * @example stepSpeed(1, -1) // 0 (paused)
  * @example stepSpeed(1000, 1) // 1000 (the top of the ladder)
  */
@@ -73,6 +74,23 @@ export function stepSpeed(speed, direction) {
  * @example dateText({year: 0, dayOfYear: 1, season: "Spring"}, 0) // {date: "Year 0, Spring day 1", speed: "paused"}
  */
 export const dateText = (cal, speed) => ({date: `Year ${cal.year}, ${cal.season} day ${cal.dayOfYear}`, speed: speed === 0 ? "paused" : `x${speed}`});
+
+/** The game's day starts at sunrise, which the clock face calls this hour (the sun is at noon a quarter of the day later, 12:00); hours in a day, minutes in an hour. */
+const SUNRISE_HOUR = 6, HOURS_PER_DAY = 24, MINUTES_PER_HOUR = 60;
+
+/**
+ * Pure function. The clock face (24 hours) of a time of day.
+ *
+ * @param {number} t - time of day, 0..1 (0 sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight)
+ * @returns {string} "HH:MM"
+ * @example hourText(0) // "06:00"
+ * @example hourText(0.25) // "12:00"
+ * @example hourText(0.8) // "01:12"
+ */
+export function hourText(t) {
+  const minutes = Math.floor(((t * HOURS_PER_DAY + SUNRISE_HOUR) % HOURS_PER_DAY) * MINUTES_PER_HOUR + 1e-6), pad = n => String(n).padStart(2, "0");
+  return `${pad(Math.floor(minutes / MINUTES_PER_HOUR))}:${pad(minutes % MINUTES_PER_HOUR)}`;
+}
 
 /** Seconds in a minute and in an hour, for durationText. */
 const MINUTE = 60, HOUR = 3600;

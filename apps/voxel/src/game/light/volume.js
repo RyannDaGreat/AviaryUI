@@ -83,7 +83,7 @@ export const needsRecentre = (p, origin, size) => {
 export const flashPool = (far, radius) => Math.ceil(Math.max(0, 1 - far / radius) * FLASH_POOL_STEPS) / FLASH_POOL_STEPS;
 
 export class LightVolume {
-  /** @param {object} uniforms - the renderer's shared uniform objects (uBeamVol, uVolOrigin, uVolSize, uBeamGain are written) */
+  /** @param {object} uniforms - the renderer's shared uniform objects (uBeamVol, uVolOriginWorld, uVolSize, uBeamGain are written) */
   constructor(uniforms) {
     this.uniforms = uniforms;
     const [w, h, d] = VOL_SIZE;
@@ -217,7 +217,7 @@ export class LightVolume {
     if (frozenChanged) dirty = unionBox(dirty, this.rebuildLayer("frozen", this.frozen, net.sourcesWhere(true).flatMap(s => s.polylines)));
     if (liveChanged) dirty = unionBox(dirty, this.rebuildLayer("live", this.live, net.sourcesWhere(false).flatMap(s => s.polylines)));
     if (liveChanged || frozenChanged || flashesChanged) { this.seen.live = net.liveVersion; this.seen.frozen = net.frozenVersion; if (dirty) this.compose(dirty); }
-    this.uniforms.uVolOrigin.value.set(...this.origin);
+    this.uniforms.uVolOriginWorld.value.set(...this.origin); // world blocks; the renderer writes uVolOrigin from it, relative to its origin (render.js)
     this.uniforms.uBeamGain.value = this.empty ? 0 : gain;
   }
 

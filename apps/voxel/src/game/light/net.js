@@ -7,6 +7,7 @@
  * Moving a mirror changes a part record, never a chunk: no block id changes, so nothing is remeshed.
  */
 import {blocks} from "../blocks.js";
+import {columnKey} from "../world/columnkey.js"; // the key of the tracer's `unknown` set and of `onColumnReady`
 import {MAX_Y} from "../constants.js";
 import {
   BIN_COUNT, FREEZE_TICKS, POWER_MIN, TICK_HZ,
@@ -26,8 +27,6 @@ const CALM = {x: 1, z: 0, strength: 0};
 /** Most ticks one frame may run (a long stall must not make the game spend seconds catching up). */
 const MAX_TICKS_PER_FRAME = 4;
 const TICK_SECONDS = 1 / TICK_HZ;
-/** Column key used by the tracer's `unknown` set and by `onColumnReady`. */
-const columnKey = (cx, cz) => cx * 65536 + cz;
 
 /** Pure function. The same axle as a compass facing, folded onto the facings shafts take (2 for x, 0 for z). @example axleFold(6) // 2 */
 const axleFold = facing => (facing === 4 ? 0 : facing === 6 ? 2 : facing);

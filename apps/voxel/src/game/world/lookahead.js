@@ -2,6 +2,7 @@
  * Look-ahead streaming (coaster271 R272): a ride follows a known route, so the world loads the land along it before the cart gets there.
  * The functions here are the arithmetic of it; World.update (world.js) streams the columns, rails/runtime.js feeds it the route and slows the cart.
  */
+import {columnKey} from "./columnkey.js";
 import {CS} from "../constants.js";
 
 /** Columns generated round a route point: its 3 x 3 columns are meshed (a mesh job needs the surface band of all eight neighbours), so one more ring is generated. */
@@ -97,7 +98,7 @@ export function corridorOf(points, reach, slabsOf, margin) {
   for (const f of aheadFoci(points, reach)) {
     const focus = {...f, tier: CORRIDOR_TIER, data: true};
     for (let dz = -AHEAD_GEN_RING; dz <= AHEAD_GEN_RING; dz++) for (let dx = -AHEAD_GEN_RING; dx <= AHEAD_GEN_RING; dx++) {
-      const cx = f.cx + dx, cz = f.cz + dz, key = columnKeyOf(cx, cz), entry = byKey.get(key) ?? {key, cx, cz, along: Infinity, foci: [], slabs: new Set()};
+      const cx = f.cx + dx, cz = f.cz + dz, key = columnKey(cx, cz), entry = byKey.get(key) ?? {key, cx, cz, along: Infinity, foci: [], slabs: new Set()};
       entry.along = Math.min(entry.along, f.along); entry.foci.push(focus);
       for (const k of slabsOf(f.y - reach - margin, f.y + reach + margin)) entry.slabs.add(k);
       byKey.set(key, entry);
@@ -106,8 +107,6 @@ export function corridorOf(points, reach, slabsOf, margin) {
   return [...byKey.values()].map(e => ({...e, slabs: [...e.slabs]})).sort((a, b) => a.along - b.along);
 }
 
-/** Pure function. The key of a column: the same number as world.js columnKey (not imported: world.js imports this file). @example columnKeyOf(1, 2) // 65538 */
-const columnKeyOf = (cx, cz) => cx * 65536 + cz;
 
 /**
  * Pure function. Whether the corridor can be ready in time for a cart that leaves now: the work left (milliseconds of one worker) done by `workers` takes `etaSeconds`, and the cart

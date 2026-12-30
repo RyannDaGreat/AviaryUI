@@ -3,6 +3,7 @@
  * by the size of the wind field's sway at the banner (wind/index.js windSway: the lean, the gusts rolling over and the slow flutter). It only
  * ever moves outward, away from the board, so the board never shows through and the cloth never cuts into a wall.
  */
+import {FRAME_GLSL} from "../shaders/frame.js";
 import {WIND_GLSL} from "./index.js";
 import {bindFog} from "../shaders/fog.js";
 
@@ -19,13 +20,13 @@ export const BANNER_ROWS = 6;
  * @param {Record<string, {value: any}>} shared - the renderer's uniforms (uTime, uWindDir and the wind field's), read live
  */
 export function billowInWind(mat, shared) {
-  const names = ["uTime", "uWindDir", "uWindStrength", "uGustDrift"];
+  const names = ["uTime", "uWindDir", "uWindStrength", "uGustDrift", "uCamLocal", "uOrigin"];
   for (const n of names) if (!shared[n]) throw new Error(`banner: renderer uniform ${n} is missing (the wind field makes the wind ones, wind/index.js)`);
   mat.onBeforeCompile = shader => {
     bindFog(shader);
     for (const n of names) shader.uniforms[n] = shared[n];
-    shader.vertexShader = `uniform float uTime;\nuniform vec2 uWindDir;\n${WIND_GLSL}\n` + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-  vec3 bannerAt = (modelMatrix * vec4(position, 1.0)).xyz;
+    shader.vertexShader = `${FRAME_GLSL}\nuniform float uTime;\nuniform vec2 uWindDir;\n${WIND_GLSL}\n` + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+  vec3 bannerAt = frameFromView((modelViewMatrix * vec4(position, 1.0)).xyz); // the frame position (shaders/frame.js), not a float32 world position
   transformed.z += pow(1.0 - uv.y, ${BILLOW_POWER.toFixed(2)}) * ${BILLOW.toFixed(3)} * length(windSway(bannerAt).xz);`);
   };
   mat.customProgramCacheKey = () => "banner-billow";

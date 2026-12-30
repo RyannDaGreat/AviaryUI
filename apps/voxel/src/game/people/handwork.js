@@ -93,7 +93,7 @@ export const THINGS = {
   plank: {grips: {two_hands: {L: [-0.22, 0, 0], R: [0.22, 0, 0]}, shoulder: {R: [0.3, -0.05, 0]}}, half: [0.5, 0.03, 0.1]},
   block: {grips: {two_hands: {L: [-0.2, 0, 0], R: [0.2, 0, 0]}}, half: [0.25, 0.25, 0.25]},
   sack: {grips: {two_hands: {L: [-0.2, 0, 0], R: [0.2, 0, 0]}, shoulder: {R: [0.1, -0.1, 0]}}, half: [0.2, 0.25, 0.15]},
-  tool: {grips: {one_hand: {R: [0, 0, 0]}}, half: [0.05, 0.3, 0.05], holdRot: {one_hand: [TOOL_CARRY_TILT, 0, 0]}}, // carried with the head forward and down (hanging straight, an axe head is at the ground)
+  tool: {grips: {one_hand: {R: [0, 0, 0]}, back: {}}, half: [0.05, 0.3, 0.05], holdRot: {one_hand: [TOOL_CARRY_TILT, 0, 0]}}, // carried with the head forward and down (hanging straight, an axe head is at the ground)
   basket: {grips: {two_hands: {L: [-0.2, 0, 0], R: [0.2, 0, 0]}, back: {}}, half: [0.2, 0.25, 0.15]}, // the miner's rubble basket: in both arms, or on the back on its strap with the hands free
   get basket_full() { return this.basket; }, // the same basket with rubble in it (rigthings.js BASKET_FULL_BOXES)
   scythe: {grips: {one_hand: {R: [0, 0, 0]}}, half: [0.4, 0.5, 0.05], holdRot: {one_hand: [Math.PI, 0, 0]}}, // carried pole up (the blade is 1 block below the hand otherwise: it would be in the ground)

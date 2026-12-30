@@ -7,6 +7,7 @@
  * Glossary: contract = a job the player took (contracts.js); standing = points per town; quote = what the snapshot says a trade costs now (the
  * sim's answer decides the real figure).
  */
+import {priceWhy} from "./pricewhy.js";
 import {ITEM} from "../../items.js";
 import {GOOD_ITEM, GOOD_SPEC, COIN_ITEM} from "./goods.js";
 import {offersOf, contractState, buyCost, sellGain, levelOf, nextLevel, pointsFor} from "./contracts.js";
@@ -58,7 +59,8 @@ export class Player {
       standing: {points: Math.floor(points), level: level.name, bonus: level.bonus, next: next?.name ?? null, toNext: next ? next.from - Math.floor(points) : 0},
       offers: offersOf(t, snap, points).filter(o => !takenIds.has(o.id)),
       mine: this.taken.filter(c => c.town === townId).map(c => ({...c, ...contractState(c, snap, this.have)})),
-      store: this.rt.goods.map(good => ({good, item: GOOD_ITEM[good], stock: Math.floor(t.stock[good]), price: t.price[good], ratio: ratio[good], have: this.have(good)})),
+      works: this.rt.sitecrews.siteLines(townId),
+      store: this.rt.goods.map(good => ({good, item: GOOD_ITEM[good], stock: Math.floor(t.stock[good]), price: t.price[good], ratio: ratio[good], have: this.have(good), why: priceWhy(good, {price: t.price[good], stock: t.stock[good], want: t.want?.[good], level: t.level})})),
     };
   }
 

@@ -44,12 +44,12 @@ export function pileSlots(good, units) {
  * Pure function. The yard piles of a town: each built workplace of a job that makes a good (not a field: it has no yard) shows that good on its yard plinth, and the town's
  * stock of the good is shared out evenly between the workplaces making it.
  *
- * @param {{lots: Array<{kind: string, face: string, x0: number, z0: number, x1: number, z1: number}>, stock: Object<string, number>}} town
+ * @param {{lots: Array<{kind: string, face: string, x0: number, z0: number, x1: number, z1: number}>, stock: Object<string, number>}} town @param {(job: string) => boolean} [onRig] - a job that draws its own heap on the rig (fishcrew.js: the fish landing), so no pile at its yard
  * @returns {Array<{id: string, good: string, at: number[], level: number, units: number}>} at = [x, z] of the plinth; level = the lot's ground y
  * @example yardPiles({lots: [], stock: {}}) // []
  */
-export function yardPiles(town) {
-  const lots = town.lots.filter(l => l.kind.startsWith("workplace:") && !TRADES.has(l.kind.slice("workplace:".length)) && JOB_GOOD[l.kind.slice("workplace:".length)] && WORKSHOP[l.kind.slice("workplace:".length)]?.kind !== "field");
+export function yardPiles(town, onRig = () => false) {
+  const lots = town.lots.filter(l => l.kind.startsWith("workplace:") && !TRADES.has(l.kind.slice("workplace:".length)) && !onRig(l.kind.slice("workplace:".length)) && JOB_GOOD[l.kind.slice("workplace:".length)] && WORKSHOP[l.kind.slice("workplace:".length)]?.kind !== "field");
   const makers = {};
   for (const l of lots) { const good = JOB_GOOD[l.kind.slice("workplace:".length)]; makers[good] = (makers[good] ?? 0) + 1; }
   return lots.map(l => { const good = JOB_GOOD[l.kind.slice("workplace:".length)]; return {id: `yard:${l.x0},${l.z0}`, good, at: yardCell(l), level: levelOf(l), units: (town.stock[good] ?? 0) / makers[good]}; });
@@ -78,7 +78,7 @@ export class GoodsShow {
         wanted.add(key);
         this.show(key, {...p, level: levelOf(town)}, units);
       }
-      for (const y of yardPiles(town)) { const key = `${town.id}:${y.id}`; wanted.add(key); this.show(key, {good: y.good, at: y.at, level: y.level}, y.units); }
+      for (const y of yardPiles(town, job => job === "fisher" && this.rt.sitesOf(town).fisher.view.has(town.id))) { const key = `${town.id}:${y.id}`; wanted.add(key); this.show(key, {good: y.good, at: y.at, level: y.level}, y.units); }
     }
     for (const [key, pile] of this.piles) if (!wanted.has(key)) { this.group.remove(pile.node); this.piles.delete(key); }
     const light = Math.min(1, Math.max(MIN_LIGHT, this.rt.avatars.acts.lightAt(b.x, b.y, b.z)));

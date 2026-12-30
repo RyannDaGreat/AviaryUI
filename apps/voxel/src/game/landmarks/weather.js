@@ -6,6 +6,9 @@
 import * as THREE from "three";
 import {skyState} from "../render.js";
 import {Haunt} from "./haunt.js";
+import {FRAME_GLSL} from "../shaders/frame.js";
+import {splitPoint} from "../origin.js";
+import {wrap} from "../weather/dropfield.js";
 
 /** Streaks in the box (one fixed buffer, two vertices each), the box size around the camera (width/depth, height) in blocks. */
 export const DROPS = 3200, BOX_XZ = 34, BOX_Y = 26;
@@ -19,18 +22,21 @@ const OVERCAST_GREY = [0.46, 0.52, 0.58];
 const OVERCAST_DIM = 0.4;
 
 const VERT = `
+${FRAME_GLSL}
 attribute vec4 seed; attribute float tip;
-uniform float uTime; uniform vec3 uCentre; uniform float uStrength;
+uniform float uTime, uStrength;
+uniform vec3 uCentreMod; // the box centre modulo the box size: the streaks wrap in the box, so only this matters for where they are in it
+uniform vec3 uCentreHi, uCentreLo; // the box centre as world (hi, lo), shaders/frame.js frameFromSplit
 varying float vAlpha;
 void main() {
   float fall = ${FALL_MIN.toFixed(1)} + seed.w * ${FALL_SPAN.toFixed(1)};
   vec3 box = vec3(${BOX_XZ.toFixed(1)}, ${BOX_Y.toFixed(1)}, ${BOX_XZ.toFixed(1)});
   vec3 p = seed.xyz * box;
   p.y -= uTime * fall;
-  vec3 rel = mod(p - (uCentre - box * 0.5), box);
-  vec3 world = uCentre - box * 0.5 + rel;
+  vec3 rel = mod(p - (uCentreMod - box * 0.5), box);
+  vec3 world = frameFromSplit(uCentreHi, uCentreLo) - box * 0.5 + rel;
   world += vec3(${LEAN.toFixed(2)}, 1.0, ${LEAN.toFixed(2)}) * tip * ${STREAK.toFixed(2)};
-  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+  gl_Position = projectionMatrix * vec4(viewFromFrame(world), 1.0);
   float edge = min(min(rel.x, box.x - rel.x) / 5.0, min(rel.z, box.z - rel.z) / 5.0);
   float vert = min(rel.y, box.y - rel.y) / 4.0;
   vAlpha = clamp(min(edge, vert), 0.0, 1.0) * uStrength * (0.5 + 0.5 * seed.w) * (1.0 - 0.55 * tip);
@@ -47,8 +53,8 @@ void main() {
 
 /** Command. The rain streaks of one scene. */
 export class RainStreaks {
-  /** @param {THREE.Scene} scene */
-  constructor(scene) {
+  /** @param {THREE.Scene} scene @param {{uniforms: object}} renderer - the Renderer (the frame's uniforms) */
+  constructor(scene, renderer) {
     this.geo = new THREE.BufferGeometry();
     const seed = new Float32Array(DROPS * 2 * 4), tip = new Float32Array(DROPS * 2);
     for (let i = 0; i < DROPS; i++) {
@@ -58,7 +64,7 @@ export class RainStreaks {
     this.geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(DROPS * 2 * 3), 3));
     this.geo.setAttribute("seed", new THREE.BufferAttribute(seed, 4));
     this.geo.setAttribute("tip", new THREE.BufferAttribute(tip, 1));
-    this.material = new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, uniforms: {uTime: {value: 0}, uCentre: {value: new THREE.Vector3()}, uStrength: {value: 0}}});
+    this.material = new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, uniforms: {uTime: {value: 0}, uCentreMod: {value: new THREE.Vector3()}, uCentreHi: {value: new THREE.Vector3()}, uCentreLo: {value: new THREE.Vector3()}, uStrength: {value: 0}, uCamLocal: renderer.uniforms.uCamLocal, uOrigin: renderer.uniforms.uOrigin}});
     this.lines = new THREE.LineSegments(this.geo, this.material);
     this.lines.frustumCulled = false;
     this.lines.visible = false;
@@ -69,7 +75,8 @@ export class RainStreaks {
   set(strength, time, centre) {
     this.lines.visible = strength > 0.001;
     const u = this.material.uniforms;
-    u.uStrength.value = strength; u.uTime.value = time; u.uCentre.value.set(centre[0], centre[1], centre[2]);
+    u.uStrength.value = strength; u.uTime.value = time; u.uCentreMod.value.set(wrap(centre[0], BOX_XZ), wrap(centre[1], BOX_Y), wrap(centre[2], BOX_XZ));
+    const {hi, lo} = splitPoint(centre); u.uCentreHi.value.set(...hi); u.uCentreLo.value.set(...lo);
   }
 
   /** Command. Removes the streaks and frees the GPU buffers. */
@@ -108,7 +115,7 @@ export function weatherAt(terrain, x, z) {
 export class LandmarkWeather {
   /** @param {object} game */
   constructor(game) {
-    this.g = game; this.streaks = new RainStreaks(game.renderer.scene); this.haunt = new Haunt(game);
+    this.g = game; this.streaks = new RainStreaks(game.renderer.scene, game.renderer); this.haunt = new Haunt(game);
     this.level = 0; this.gloom = 0; this.clock = 0; this.soundSent = 0;
   }
 

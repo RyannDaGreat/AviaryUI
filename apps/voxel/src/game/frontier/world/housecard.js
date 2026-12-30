@@ -4,6 +4,36 @@
  * a right click on a wall of the building with an empty hand brings it up (storydesk.js pickBuilding).
  */
 import {paletteOf} from "./palette.js";
+import {calendar} from "./calendar.js";
+
+/** Pure function. A sim day as "Year 100, day 6". @example dayText(1205, 12) // "Year 100, day 6" */
+const dayText = (day, daysPerYear) => { const c = calendar(day, daysPerYear); return `Year ${c.year}, day ${c.dayOfYear}`; };
+/** Pure function. A list of names in words. @example namesText(["Ann", "Bo", "Cy"]) // "Ann, Bo and Cy" */
+const namesText = names => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "someone");
+
+/**
+ * Pure function. What the sim holds of one standing building, in plain lines: who lives in it (a house), what damaged it and when (the sim's own words of the damage event), how far its
+ * mend is and what holds it up, and who mended it last. Nothing is guessed: a line appears only when the sim has the data.
+ *
+ * @param {{residents: string[], building: {id: number, damage?: number}|null, progress: Array<{kind: string, mend: number|null, daysDone: number, daysTotal: number, stage: string, stalled: string|null}>, events: object[], townId: number, daysPerYear: number, nameOf: function(number): string}} q
+ * @returns {string[]}
+ * @example lotNotes({residents: ["Ann Fry", "Bo Fry"], building: null, progress: [], events: [], townId: 0, daysPerYear: 12, nameOf: () => "x"}) // ["Lives here: Ann Fry and Bo Fry."]
+ * @example lotNotes({residents: [], building: {id: 3, damage: 0.25}, progress: [{kind: "repair", mend: 3, daysDone: 1, daysTotal: 4, stage: "building", stalled: "no planks"}], events: [{kind: "hazard", day: 1205, town: 0, text: "A house lost a quarter", data: {hazard: "damage", building: 3}}], townId: 0, daysPerYear: 12, nameOf: () => "x"})
+ *   // ["Damaged: 25% of it is gone.", "Year 100, day 6: A house lost a quarter.", "Mend: building, 25% done, held up: no planks."]
+ */
+export function lotNotes({residents, building, progress, events, townId, daysPerYear, nameOf}) {
+  const out = [];
+  if (residents.length) out.push(`Lives here: ${namesText(residents)}.`);
+  if (!building) return out;
+  const mine = events.filter(e => e.town === townId && e.data && (e.data.building === building.id && e.data.hazard === "damage" || e.kind === "building_repaired" && e.data.mend === building.id));
+  const damaged = mine.filter(e => e.kind === "hazard").at(-1), repaired = mine.filter(e => e.kind === "building_repaired").at(-1);
+  if (building.damage > 0) out.push(`Damaged: ${Math.round(building.damage * 100)}% of it is gone.`);
+  if (damaged) out.push(`${dayText(damaged.day, daysPerYear)}: ${damaged.text}.`);
+  const p = progress.find(q => q.kind === "repair" && q.mend === building.id);
+  if (p) out.push(`Mend: ${p.stage}, ${p.daysTotal ? Math.round(100 * p.daysDone / p.daysTotal) : 0}% done${p.stalled ? `, held up: ${p.stalled}` : ""}.`);
+  if (repaired && !(building.damage > 0)) out.push(`Mended ${dayText(repaired.day, daysPerYear)} by ${namesText(repaired.actors.map(nameOf))}.`);
+  return out;
+}
 
 /**
  * Pure function. The card of a lot.

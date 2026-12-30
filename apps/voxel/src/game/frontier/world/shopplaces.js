@@ -68,8 +68,8 @@ export function slotOf(heap, n, piece) {
  * @example stationFor({x0: 0, z0: 0, x1: 10, z1: 6, face: "s"}, "smith", 0, 0.7).face // [1.5, 1.5]
  */
 export function stationFor(lot, job, turn, reach) {
-  const {spots} = stationsOf(lot, job), s = spots[turn % spots.length]; // KNOWN FLAW: a worker beyond the last station shares the station of turn % stations (two bodies at one bench)
-  if (!s) return null; // a lot with no stations
+  const s = stationsOf(lot, job).spots[turn];
+  if (!s) return null; // no free station for this worker: one body per station (two bodies in one spot would overlap)
   const centre = c => [c[0] + 0.5, c[1] + 0.5], target = centre(s.target), from = centre(s.stand), len = Math.hypot(target[0] - from[0], target[1] - from[1]), dir = [(target[0] - from[0]) / len, (target[1] - from[1]) / len];
   const stand = [target[0] - dir[0] * reach, target[1] - dir[1] * reach];
   return {stand, face: target, dir, cell: s.target, st: stationAt(stand, target)};
@@ -87,3 +87,6 @@ export const heapShown = units => Math.max(0, Math.floor(units));
 
 /** Pure function. The unit vector out of a lot's door wall into the lane. @example outOf({face: "s"}) // [0, 1] */
 export const outOf = lot => OUT[lot.face];
+
+/** Pure function. A person's station at a heap slot. @param {{stand: number[], yaw: number}} slot @returns {{x: number, z: number, yaw: number}} @example slotStation({stand: [1, 2], yaw: 0}) // {x: 1, z: 2, yaw: 0} */
+export const slotStation = slot => ({x: slot.stand[0], z: slot.stand[1], yaw: slot.yaw});

@@ -5,7 +5,8 @@
  * Each sprite is a quad swept from its screen position in the last drawn frame (motion blur, effects/blur.js).
  */
 import * as THREE from "three";
-import {STREAK_VERT_GLSL, STREAK_FRAG_GLSL, particleQuads, cornerAttributes, uploadCorners} from "./blur.js";
+import {STREAK_VERT_GLSL, STREAK_FRAME_GLSL, STREAK_FRAG_GLSL, particleQuads, cornerAttributes, uploadCorners} from "./blur.js";
+import {FRAME_GLSL} from "../shaders/frame.js"; // RENDER ORIGIN: x and z are kept relative to the renderer's origin (origin.js)
 
 /** Looks (the `shape` of a sprite). */
 export const SHAPE = {PIXEL: 0, PUFF: 1, BUBBLE: 2};
@@ -21,15 +22,17 @@ const SWAY_RATE = 4.5;
 const PUFF_STEPS = 8;
 
 const VERT = `
-attribute vec3 ipos, iprev; attribute float size; attribute vec4 pcolor; attribute float shape;
+attribute vec3 ipos, iprev; attribute float size; attribute vec4 pcolor; attribute float shape; // ipos, iprev: frame positions (shaders/frame.js)
 varying vec4 vColor; varying float vShape; varying float vFog;
 uniform float uScale, uUnder, uFogDensity, uFogNear, uFogFar;
+${FRAME_GLSL}
 ${STREAK_VERT_GLSL}
+${STREAK_FRAME_GLSL}
 void main() {
   vColor = pcolor; vShape = shape;
-  float d = -(viewMatrix * vec4(ipos, 1.0)).z;
+  float d = -viewFromFrame(ipos).z;
   vFog = uUnder > 0.5 ? exp(-d * uFogDensity) : 1.0 - smoothstep(uFogNear, uFogFar, d);
-  gl_Position = streakCorner(ipos, iprev, max(size * uScale / max(d, 0.05), ${MIN_PIXELS.toFixed(1)}), position.xy, 0.0);
+  gl_Position = streakCornerFrame(ipos, iprev, max(size * uScale / max(d, 0.05), ${MIN_PIXELS.toFixed(1)}), position.xy, 0.0);
 }`;
 
 /** Particle colours are given as screen values (what a painter sees); the shader turns them into linear light and tone maps like everything else. */
@@ -78,7 +81,7 @@ export class Sprites {
    * @param {(x: number, y: number, z: number, size: number) => void} onPop - called where a bubble pops
    */
   constructor(renderer, onPop) {
-    this.onPop = onPop;
+    this.onPop = onPop; this.renderer = renderer;
     this.n = 0;
     const N = MAX_SPRITES;
     this.pos = new Float32Array(N * 3); this.prev = new Float32Array(N * 3); this.vel = new Float32Array(N * 3); this.col = new Float32Array(N * 4);
@@ -92,13 +95,18 @@ export class Sprites {
     const u = renderer.uniforms;
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
-      uniforms: {uScale: {value: 600}, uUnder: u.uUnder, uFogDensity: u.uFogDensity, uFogNear: u.uFogNear, uFogFar: u.uFogFar, ...renderer.motion.uniforms},
+      uniforms: {uScale: {value: 600}, uUnder: u.uUnder, uFogDensity: u.uFogDensity, uFogNear: u.uFogNear, uFogFar: u.uFogFar, uCamLocal: u.uCamLocal, uOrigin: u.uOrigin, ...renderer.motion.uniforms},
     });
     renderer.motion.onEnd(() => this.prev.set(this.pos.subarray(0, this.n * 3))); // this frame's positions are the next frame's starting points
     this.points = new THREE.Mesh(this.geo, this.material);
     this.points.frustumCulled = false;
     this.points.renderOrder = 4;
     renderer.scene.add(this.points);
+    this.points.position.set(...renderer.origin);
+    renderer.originListeners.push((shift, origin) => { // the origin moved: the sprites keep their place in the world
+      for (let i = 0; i < this.n; i++) for (const a of [0, 2]) { this.pos[i * 3 + a] -= shift[a]; this.prev[i * 3 + a] -= shift[a]; }
+      this.points.position.set(...origin);
+    });
   }
 
   /** Command. Sets how many pixels a block spans at distance 1 (call on resize with the canvas height in pixels). */
@@ -108,7 +116,7 @@ export class Sprites {
    * Command. Adds one sprite. When the pool is full the sprite is dropped: these are decoration.
    *
    * @param {object} o
-   * @param {number[]} o.p - [x, y, z]
+   * @param {number[]} o.p - [x, y, z] in world blocks (x and z are kept relative to the render origin)
    * @param {number[]} [o.v] - velocity [x, y, z], blocks per second
    * @param {number[]} o.rgb - 0..1 each, screen values
    * @param {number} [o.alpha] - peak opacity 0..1
@@ -128,8 +136,9 @@ export class Sprites {
   add({p, v = [0, 0, 0], rgb, alpha = 1, size, life, shape = SHAPE.PIXEL, grav = 0, drag = 0, grow = 0, wind = 0, sway = 0, react = 0, ceil = Infinity, floor = -Infinity, land = null}) {
     if (this.n >= MAX_SPRITES) return;
     const i = this.n++;
-    this.pos[i * 3] = p[0]; this.pos[i * 3 + 1] = p[1]; this.pos[i * 3 + 2] = p[2];
-    this.prev[i * 3] = p[0]; this.prev[i * 3 + 1] = p[1]; this.prev[i * 3 + 2] = p[2];
+    const o = this.renderer.origin;
+    this.pos[i * 3] = p[0] - o[0]; this.pos[i * 3 + 1] = p[1]; this.pos[i * 3 + 2] = p[2] - o[2];
+    this.prev[i * 3] = this.pos[i * 3]; this.prev[i * 3 + 1] = p[1]; this.prev[i * 3 + 2] = this.pos[i * 3 + 2];
     this.vel[i * 3] = v[0]; this.vel[i * 3 + 1] = v[1]; this.vel[i * 3 + 2] = v[2];
     this.col[i * 4] = rgb[0]; this.col[i * 4 + 1] = rgb[1]; this.col[i * 4 + 2] = rgb[2]; this.col[i * 4 + 3] = 0;
     this.size[i] = size; this.shape[i] = shape; this.life[i] = life; this.maxLife[i] = life; this.alpha[i] = alpha;
@@ -144,7 +153,7 @@ export class Sprites {
    * @param {import("./disturb.js").Disturbances} [disturb] - bodies and blasts that push the sprites with `react` (null: nothing does)
    */
   update(dt, windVelocity, disturb = null) {
-    const push = [0, 0, 0], reacting = !!disturb?.active || !!disturb?.blasts.length;
+    const push = [0, 0, 0], reacting = !!disturb?.active || !!disturb?.blasts.length, [ox, , oz] = this.renderer.origin; // positions are relative to the origin: the world's callbacks get world blocks
     let i = 0;
     while (i < this.n) {
       this.life[i] -= dt;
@@ -154,8 +163,8 @@ export class Sprites {
       this.vel[k] = this.vel[k] * damp + (windVelocity[0] - this.vel[k]) * follow;
       this.vel[k + 1] = (this.vel[k + 1] - this.grav[i] * dt) * damp;
       this.vel[k + 2] = this.vel[k + 2] * damp + (windVelocity[1] - this.vel[k + 2]) * follow;
-      if (reacting && this.react[i] > 0 && disturb.covers(this.pos[k], this.pos[k + 1], this.pos[k + 2])) {
-        disturb.pushAt(this.pos[k], this.pos[k + 1], this.pos[k + 2], push);
+      if (reacting && this.react[i] > 0 && disturb.covers(this.pos[k] + ox, this.pos[k + 1], this.pos[k + 2] + oz)) {
+        disturb.pushAt(this.pos[k] + ox, this.pos[k + 1], this.pos[k + 2] + oz, push);
         const r = this.react[i] * dt;
         this.vel[k] += push[0] * r; this.vel[k + 1] += push[1] * r; this.vel[k + 2] += push[2] * r;
       }
@@ -166,7 +175,7 @@ export class Sprites {
       this.size[i] += this.grow[i] * dt;
       if (this.pos[k + 1] >= this.ceil[i]) { this.life[i] = 0; this.finish(i); continue; }
       if (this.land[i]) {
-        if (this.pos[k + 1] <= this.floor[i]) { const land = this.land[i], x = this.pos[k], y = this.floor[i], z = this.pos[k + 2]; this.removeAt(i); land(x, y, z); continue; }
+        if (this.pos[k + 1] <= this.floor[i]) { const land = this.land[i], x = this.pos[k] + ox, y = this.floor[i], z = this.pos[k + 2] + oz; this.removeAt(i); land(x, y, z); continue; }
         this.col[i * 4 + 3] = this.alpha[i]; i++; continue;
       }
       const t = this.life[i] / this.maxLife[i];
@@ -178,7 +187,7 @@ export class Sprites {
 
   /** Command. Ends sprite i (a bubble pops first, if it reached its ceiling or its time) and removes it. */
   finish(i) {
-    if (this.shape[i] === SHAPE.BUBBLE) this.onPop(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2], this.size[i]);
+    if (this.shape[i] === SHAPE.BUBBLE) this.onPop(this.pos[i * 3] + this.renderer.origin[0], this.pos[i * 3 + 1], this.pos[i * 3 + 2] + this.renderer.origin[2], this.size[i]);
     this.removeAt(i);
   }
 

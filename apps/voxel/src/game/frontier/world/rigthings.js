@@ -28,7 +28,10 @@ export const BASKET_BOXES = [{size: [0.4, 0.04, 0.3], at: [0, -0.23, 0], hex: "#
 export const BASKET_FULL_BOXES = [...BASKET_BOXES, {size: [0.34, 0.14, 0.24], at: [0, 0.2, 0], hex: "#8a8a8a"}, {size: [0.2, 0.1, 0.14], at: [0.03, 0.3, 0], hex: "#9a9a9a"}];
 
 /** The boxes of each thing the live acts handle, by name. Tools come from rigacts.js TOOLS (so the head that touches the work is the head that is drawn). */
-export const MODELS = {log: LOG_BOXES, sheaf: SHEAF_BOXES, basket: BASKET_BOXES, basket_full: BASKET_FULL_BOXES,...Object.fromEntries(Object.entries(TOOLS).map(([name, t]) => [name, t.boxes]))};
+/** One piece of the yard's heap of broken rock (mineplans.js heapSlot): a quarter-block stone, grey for stone and rusty for ore. */
+export const HEAP_PIECE_BOXES = {stone: [{size: [0.25, 0.25, 0.25], at: [0, 0, 0], hex: "#8a8a8a"}], ore: [{size: [0.25, 0.25, 0.25], at: [0, 0, 0], hex: "#a8705a"}]};
+
+export const MODELS = {log: LOG_BOXES, sheaf: SHEAF_BOXES, basket: BASKET_BOXES, basket_full: BASKET_FULL_BOXES, heap_stone: HEAP_PIECE_BOXES.stone, heap_ore: HEAP_PIECE_BOXES.ore,...Object.fromEntries(Object.entries(TOOLS).map(([name, t]) => [name, t.boxes]))};
 
 /** Pure function. The 8 corners of every box of a model after the thing's rotation (a box may be turned itself: `rot`), in the thing's frame turned by `rot`. */
 function cornersOf(boxes, rot) {
@@ -98,6 +101,20 @@ export function rackOf(frontage, slot, ground) {
   const yaw = Math.atan2(out[0], out[1]), right = [Math.cos(yaw), -Math.sin(yaw)]; // the person's right: the tool is taken with the right hand, so the right shoulder is over the peg
   const stand = [peg[0] + out[0] * STAND_OFF - right[0] * SHOULDER_X, peg[2] + out[1] * STAND_OFF - right[1] * SHOULDER_X];
   return {peg, stand, yaw, cell, rail: {pos: [wall[0], ground, wall[1]], yaw}};
+}
+
+/**
+ * Pure function. The rack (its first peg) that a person standing at a given place and facing a given way takes from: for a place where the frontage is not along a grid axis (a shore). The peg is where `rackOf`
+ * would put it for that stand: a little ahead of the person and over the right shoulder, the rail behind it.
+ *
+ * @param {number[]} stand - [x, z] @param {number} yaw - the way the person faces (0 faces -z) @param {number} ground - y of the surface the rack stands on
+ * @returns {{peg: number[], stand: number[], yaw: number, rail: {pos: number[], yaw: number}}} as rackOf (without `cell`)
+ * @example rackFrom([10.5, 20.5], 0, 41).peg // [10.82, 41.8, 20.25] (facing -z: 0.25 ahead, 0.32 to the right)
+ */
+export function rackFrom(stand, yaw, ground) {
+  const ahead = [-Math.sin(yaw), -Math.cos(yaw)], right = [Math.cos(yaw), -Math.sin(yaw)], along = PEGS[0][0];
+  const peg = [stand[0] + ahead[0] * STAND_OFF + right[0] * SHOULDER_X, ground + PEG_HEIGHT, stand[1] + ahead[1] * STAND_OFF + right[1] * SHOULDER_X];
+  return {peg, stand, yaw, rail: {pos: [peg[0] - right[0] * along, ground, peg[2] - right[1] * along], yaw}};
 }
 
 /**

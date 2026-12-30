@@ -86,15 +86,25 @@ export class Labels {
     return {left: px - w / 2, top: py - h, right: px + w / 2, bottom: py};
   }
 
-  /** Command. Draws the label of each resident near the player (or hides them all when the toggle is off). */
+  /** Query. Whether nothing solid lies between the player's eyes and a point (a name tag must not show through a wall). @param {number[]} at - [x, y, z] */
+  seen(at) {
+    const eye = this.g.player.eye, d = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]], len = Math.hypot(...d);
+    return len < 1e-6 || this.g.world.firstSolidT(eye, d.map(v => v / len), len) === Infinity;
+  }
+
+  /** Command. Draws the label of each resident near the player (or hides them all when the toggle is off): nearest first, a tag behind a wall is left out, and one that would land on a nearer tag (or on the corner panel) is left out too. */
   updatePeople() {
     const av = this.rt.avatars, b = this.g.player.body, tod = this.rt.timeOfDay(); let used = 0;
     if (this.on) {
-      for (const e of av.entries.values()) {
-        if (!e.mob || Math.hypot(e.mob.body.x - b.x, e.mob.body.z - b.z) > PEOPLE_RADIUS) continue;
+      const near = [...av.entries.values()].filter(e => e.mob).map(e => ({e, dist: Math.hypot(e.mob.body.x - b.x, e.mob.body.z - b.z)})).filter(({dist}) => dist <= PEOPLE_RADIUS).sort((x, y) => x.dist - y.dist), taken = [this.wherePanelRect()];
+      for (const {e} of near) {
         const l = labelOf(e.person, e.chat ? `is talking with ${e.chat.with.person.name}` : e.mob.doing ?? av.placeAt(e, tod).doing);
         const label = (this.people[used] ??= makeLabel(this.host)); used++;
-        this.place(label, e.mob.body.x, e.mob.body.y + PEOPLE_HEIGHT, e.mob.body.z, JOB_TUNIC[l.job] ?? "#8a8f98", l.job === "idle" ? IDLE_CHIP : l.job[0].toUpperCase(), `${e.person.name.split(" ")[0]}: ${l.text}`);
+        const at = [e.mob.body.x, e.mob.body.y + PEOPLE_HEIGHT, e.mob.body.z];
+        const rect = this.seen(at) ? this.place(label, at[0], at[1], at[2], JOB_TUNIC[l.job] ?? "#8a8f98", l.job === "idle" ? IDLE_CHIP : l.job[0].toUpperCase(), `${e.person.name.split(" ")[0]}: ${l.text}`) : null;
+        if (rect && taken.some(r => rectsOverlap(r, rect))) label.box.style.display = "none";
+        else if (rect) taken.push(rect);
+        else label.box.style.display = "none";
       }
     }
     for (let i = used; i < this.people.length; i++) this.people[i].box.style.display = "none";
@@ -145,8 +155,10 @@ export class Labels {
     for (let i = used; i < this.towns.length; i++) this.towns[i].box.style.display = "none";
   }
 
-  /** Command. One frame. */
+  /** Command. One frame. Tags are drawn only while the player has the game (the pointer is locked or free): over the Ready card or a menu they would print over it. */
   update() {
+    const input = this.g.input;
+    if (!input.locked && !input.free) { for (const l of [...this.people, ...this.towns]) l.box.style.display = "none"; return; }
     this.updatePeople();
     if (this.rt.story.notes) this.updateTowns();
     else for (const l of this.towns) l.box.style.display = "none";

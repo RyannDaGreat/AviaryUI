@@ -412,7 +412,7 @@ export class PortalViews {
     this.renderer.useChunkGroups("portal");
     gl.setRenderTarget(target);
     gl.clear();
-    gl.render(this.renderer.scene, v);
+    this.renderer.drawFrom(v);
   }
 
   /**

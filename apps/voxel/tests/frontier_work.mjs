@@ -6,7 +6,8 @@ import {PLANS} from "../src/game/frontier/world/plan.js";
 import {makeGround, GROUND_Y} from "../src/game/frontier/world/paint.js";
 import {fishSite, rayShore, fishAngles, FISH_SPACING} from "../src/game/frontier/world/sites.js";
 import {roundTimeline, roundAt} from "../src/game/frontier/world/rounds.js";
-import {fisherRound, roundOf} from "../src/game/frontier/world/workrounds.js";
+import {roundOf} from "../src/game/frontier/world/workrounds.js";
+import {fishRound} from "../src/game/frontier/world/fishround.js";
 import {castPhase, fishAt} from "../src/game/frontier/world/catchfx.js";
 import {bedDue} from "../src/game/frontier/world/cookfx.js";
 import {dishFor} from "../src/game/frontier/world/dishfx.js";
@@ -49,9 +50,9 @@ check(fishAngles(0, 10).length === Math.floor(2 * Math.PI * 10 / FISH_SPACING) &
 const tl = roundTimeline({pre: [{at: [3, 0], face: [3, 1], act: "dig", dur: 10}], loop: [{at: [10, 0], face: [20, 0], act: "cast", dur: 20}]}, [0, 0], (a, b) => [b], 1);
 check(roundAt(tl, 5).act === "dig" && roundAt(tl, 14).moving && roundAt(tl, 25).act === "cast" && roundAt(tl, 25).laps === 0 && roundAt(tl, 3 + 10 + 7 + 20 + 1).laps === 1, "a round digs first, walks, then casts lap after lap");
 check(JSON.stringify(roundAt(tl, 1234.5)) === JSON.stringify(roundAt(tl, 1234.5)) && roundAt(tl, 3 + 10 + 7 + 20 * 50 + 3).laps === 50 && roundAt(tl, 3 + 10 + 7 + 20 * 50 + 3).x === 10, "a round at a far clock time is the same picture (no replay): lap 50 stands at the same spot");
-const site = fishSite(PLANS.v7.towns[1], makeGround(PLANS.v7)), r0 = fisherRound(site, 0), r1 = fisherRound(site, 1);
-check(r0.morning.pre[0].act === "dig_bait" && r0.afternoon.pre.length === 0 && r0.morning.loop[0].act === "cast" && JSON.stringify(r0.morning.loop[0].at) !== JSON.stringify(r1.morning.loop[0].at), "each fisher has their own shore spot; bait is dug in the morning only");
-check(roundOf({job: "smith"}, 0, {fish: site}) === null && roundOf({job: "fisher"}, 0, {fish: null}) === null, "other jobs and towns without water have no fishing round");
+const site = fishSite(PLANS.v7.towns[1], makeGround(PLANS.v7)), fishView = {startOf: (t, slot) => ({stand: site.spots[slot].stand, face: site.spots[slot].target}), fishAt: () => null}, r0 = fishRound({id: 1}, 0, {town: 1, view: fishView}), r1 = fishRound({id: 2}, 1, {town: 1, view: fishView});
+check(r0.morning.pre.length === 0 && r0.afternoon.pre.length === 0 && r0.morning.loop[0].act === "fisher_rig" && JSON.stringify(r0.morning.loop[0].at) !== JSON.stringify(r1.morning.loop[0].at), "each fisher begins their stretch at their own shore spot (the rig plan does the rest)");
+check(roundOf({job: "smith"}, 0, {fish: site}) === null && roundOf({job: "fisher"}, 0, {fish: null, fisher: {}}) === null, "other jobs and towns without water have no fishing round");
 
 // the cast: fish swim in, bite, are hauled up, dropped into the basket
 const phases = [0.5, 2, 9, 14, 20, 21.6].map(t => castPhase(t, 22).phase).join();

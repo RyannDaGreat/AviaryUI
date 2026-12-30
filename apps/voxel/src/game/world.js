@@ -6,6 +6,7 @@
  * comes in slabs of DEEP_SLAB blocks, only within the vertical view around the eye. Mesh jobs cover runs of up to MESH_RUN
  * dirty sections with one section of margin above and below; the renderer gets every current section of a column at once.
  */
+import {columnKey, columnFromKey} from "./world/columnkey.js";
 import {CS, MAX_Y, SY_MIN, DEEP_SLAB, colIndex, sectionOf} from "./constants.js";
 import {blocks, ID, OPAQUE, LIGHT_RGB, LIGHT_BLOCK, collisionBoxes} from "./blocks.js";
 import {createTerrain} from "./terrain.js";
@@ -175,10 +176,7 @@ export const poolShrinkText = ({from, to, pageMiB, reportedMiB, cap}) => {
 /** The pool is looked at again every this many updates of the world. */
 const ADAPT_EVERY_UPDATES = 60;
 
-/** Pure function. Numeric key for a column; unique for |cx|, |cz| < 32768. @example columnKey(1, 2) // 65538 */
-export const columnKey = (cx, cz) => cx * 65536 + cz;
-/** Pure function. Inverse of columnKey. @example columnFromKey(columnKey(-3, 5)) // [-3, 5] */
-export const columnFromKey = key => { const cz = ((((key + 32768) % 65536) + 65536) % 65536) - 32768; return [(key - cz) / 65536, cz]; };
+export {columnKey, columnFromKey}; // world/columnkey.js: the column's number, with its reach and its limit
 
 /**
  * Pure function. Plain words for the jobs a worker holds, for the watchdog's message: the oldest job, how long it has run, how many are in flight,

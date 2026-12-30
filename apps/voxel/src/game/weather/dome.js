@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import {NOISE_GLSL, SKY_GLSL} from "../shaders/common.js";
 import {SIZE, CELL} from "./map.js";
+import {wrap} from "./dropfield.js";
 import {CLOUD_BASE_Y} from "../clouds/cells.js";
 export {CLOUD_BASE_Y};
 
@@ -37,7 +38,7 @@ precision highp float;
 layout(location = 0) out highp vec4 outColor;
 #define gl_FragColor outColor
 uniform sampler2D uMap;
-uniform vec3 uCam;
+uniform vec3 uCam; // x, z: the camera's place on the weather map's torus (SIZE * CELL blocks, wrap()), y: its height
 uniform float uMapInv, uTime, uFlash, uPrecipAny, uRainbow, uDay, uUnder, uCloudFog;
 in vec3 vDir;
 ${NOISE_GLSL}
@@ -142,7 +143,7 @@ export class WeatherDome {
   update(f) {
     const u = this.uniforms;
     this.mesh.position.set(f.camera[0], f.camera[1], f.camera[2]);
-    u.uCam.value.set(f.camera[0], f.camera[1], f.camera[2]);
+    u.uCam.value.set(wrap(f.camera[0], SIZE * CELL), f.camera[1], wrap(f.camera[2], SIZE * CELL)); // the map is a torus of that period: the camera's place on it, small and exact however far out
     u.uFlash.value = f.flash;
     u.uPrecipAny.value = f.precipAny; u.uRainbow.value = f.rainbow;
   }

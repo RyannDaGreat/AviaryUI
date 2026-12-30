@@ -81,7 +81,7 @@ export class Preview {
     gl.setRenderTarget(null);
     gl.setViewport(0, 0, PANEL_W / ratio, PANEL_H / ratio); gl.setScissor(0, 0, PANEL_W / ratio, PANEL_H / ratio); gl.setScissorTest(true);
     gl.clear();
-    gl.render(r.scene, this.camera);
+    r.drawFrom(this.camera);
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.drawImage(gl.domElement, 0, gl.domElement.height - PANEL_H, PANEL_W, PANEL_H, 0, 0, PANEL_W, PANEL_H);
     gl.setScissorTest(false); gl.setViewport(view); gl.setRenderTarget(target);

@@ -10,9 +10,10 @@
  * Glossary: roadwork = one stretch under construction, as the sim lists it; front = the first cell not yet laid; crew = the builders of the
  * town at work on it (the sim's own crew list when it has one, else the town's builders shared out over its projects).
  */
-import {GROUND_Y} from "./paint.js";
-import {workerAppearance} from "./life.js";
+import {workerAppearance, paceOf, WALK_SPEED, SHOW_RADIUS, HIDE_RADIUS} from "./life.js";
+import {LEGS} from "./schedule.js";
 import {classOf} from "./ages.js";
+import {standLevels} from "./walk.js";
 import {atWork, laidFraction} from "./roadwork.js";
 import {CYCLE, soundsBetween} from "./activities.js";
 
@@ -20,10 +21,12 @@ import {CYCLE, soundsBetween} from "./activities.js";
 const POUND_REACH = 0.9, STAND_OFF = 1.0 + POUND_REACH, STAND_GAP = 1.2;
 /** Steps the laid share is counted in when deciding to repaint (a stretch has about thirty cells: finer than a cell). */
 const LAID_STEPS = 60;
-/** Draw distance of a crew: the game's view distance in columns times a column's width; hidden a tenth further out. */
-const COLUMN = 16, HIDE_FACTOR = 1.1;
 /** Seconds into a hammer stroke cycle the crew members are offset from one another (so they do not strike together). */
 const STROKE_OFFSET = 0.37;
+/** Blocks from the front's standing place within which a crew member is at it (hammers), and from their resting place within which they are back (the town's own avatar shows them from there on). */
+const AT_WORK = 0.3, BACK_REACHED = 1.5;
+/** Blocks above and below the terrain's surface in which the real floor under a crew member's start is looked for (a lot's floor, a step, a bank): a few, for the surface is where the ground says. Not approved by owner. */
+const STAND_SEARCH = 2;
 
 /**
  * Pure function. The crew of one road project: the sim's own crew list when it has one (living residents of the town), else the town's builders shared out over its underway projects.
@@ -40,6 +43,17 @@ export function crewOf(w, people, others, index, stretches) {
   if (named.length) return named;
   const builders = people.filter(p => p.job === "builder" && !p.away && classOf(p.age).look === "adult").map(p => p.id).sort((a, b) => a - b), n = others + stretches;
   return n ? builders.filter((_, i) => i % n === others + index) : [];
+}
+
+/**
+ * Pure function. Where the crew member with place `i` stands at the front: alternating sides of the road, facing it, and spaced along it.
+ * @param {number} fx @param {number} fz - the front @param {number} ux @param {number} uz - unit direction the road is laid in @param {number} i - place in the crew @returns {number[]} [x, z]
+ * @example standOf(10, 20, 1, 0, 0) // [9.4, 18.1] (beside the road, 1.9 to the side of its middle line, 0.6 behind the front)
+ * @example standOf(10, 20, 1, 0, 1) // [9.4, 21.9] (the second member on the other side)
+ */
+export function standOf(fx, fz, ux, uz, i) {
+  const side = i % 2 ? 1 : -1, along = (Math.floor(i / 2) - 0.5) * STAND_GAP;
+  return [fx + ux * along - uz * side * STAND_OFF, fz + uz * along + ux * side * STAND_OFF];
 }
 
 export class RoadCrews {
@@ -77,15 +91,37 @@ export class RoadCrews {
   /** Query. Whether a resident is shown at the road by a crew now (the town's own avatars must not draw them too). @param {number} id */
   hides(id) { for (const m of this.shown.values()) if (m.some(mob => mob.frontierCrew.id === id)) return true; return false; }
 
-  /** Command. Gives the crew of a stretch its creatures at the front. */
-  show(x) {
-    const mobs = this.g.mobs, list = [];
-    x.people.forEach((p, i) => {
-      const m = mobs.spawn("gnome", this.rt.base.roads[x.ri].segs[x.si].x0, GROUND_Y + 1, this.rt.base.roads[x.ri].segs[x.si].z0, {home: [0, 0], spawnKey: `frontier:crew:${x.key}:${p.id}`, ages: ["adult"], appearance: workerAppearance("builder", String(p.id), ["adult"])});
-      m.puppet = true; m.job = null; m.health = 1e9; m.gnomeName = p.name; m.frontierCrew = {id: p.id, key: x.key, town: x.w.town};
-      list.push(m);
-    });
-    this.shown.set(x.key, list);
+  /**
+   * Query. Where a crew member starts: where the resident's own creature stands; with no creature (the resident is not near the player), the point their walk from where the town's plan had them as the work leg began
+   * has reached by now, in a straight line at their pace toward the front (so nobody is made up at the road: the crew comes from where it lives, and a member beyond the draw distance simply is not drawn).
+   * @param {object} e - the Avatars entry @param {number} tod @param {number[]} goal - [x, z] their place at the front @returns {{x: number, y: number, z: number}}
+   */
+  startOf(e, tod, goal) {
+    const own = e.mob?.body;
+    if (own) return {x: own.x, y: own.y, z: own.z};
+    const leg = LEGS.find(l => l.name === "work" && tod >= l.from && tod < l.to), from = this.restOf(e, leg.from), len = Math.hypot(goal[0] - from.x, goal[1] - from.z);
+    const k = len ? Math.min(1, (tod - leg.from) * this.g.ages.daySeconds * WALK_SPEED * paceOf(e.person) / len) : 1;
+    const x = from.x + (goal[0] - from.x) * k, z = from.z + (goal[1] - from.z) * k, top = this.rt.ground.heightAt(Math.floor(x), Math.floor(z)) + 1; // the plan's own floor (standY) is the town's: out on the road the real ground is what is under the spot
+    return {x, y: standLevels(this.g.world, Math.floor(x), Math.floor(z), top - STAND_SEARCH, top + STAND_SEARCH)[0] ?? top, z};
+  }
+
+  /**
+   * Command. Gives one member of a stretch's crew a creature at their start (startOf), when that place is near enough to the player to be drawn (life.js SHOW_RADIUS: the world is loaded there). They walk to the front from there.
+   * @param {object} x - the work @param {object} p - the person @param {number} i - their place in the crew @param {number} tod @param {number[]} goal - [x, z] their place at the front
+   */
+  show(x, p, i, tod, goal) {
+    const rt = this.rt, e = rt.avatars.entryOf(p, rt.plan.towns.find(t => t.id === x.w.town)), at = this.startOf(e, tod, goal), pl = this.g.player.body;
+    if (Math.hypot(pl.x - at.x, pl.z - at.z) >= SHOW_RADIUS) return;
+    const m = this.g.mobs.spawn("gnome", at.x, at.y, at.z, {home: [0, 0], spawnKey: `frontier:crew:${x.key}:${p.id}`, ages: ["adult"], appearance: workerAppearance("builder", String(p.id), ["adult"])});
+    m.puppet = true; m.job = null; m.health = 1e9; m.gnomeName = p.name; m.frontierCrew = {id: p.id, i, key: x.key, town: x.w.town, ent: {mob: m, person: p, town: {id: x.w.town}}, back: false}; // ent: what bodies.js needs of a villager
+    this.shown.set(x.key, [...(this.shown.get(x.key) ?? []), m]);
+  }
+
+  /** Command. Takes one crew member out of the world (a hand-over to the town's own avatar, or out of sight); the key goes with the last. @param {string} key @param {object} m */
+  release(key, m) {
+    this.g.mobs.remove(m);
+    const rest = (this.shown.get(key) ?? []).filter(o => o !== m);
+    if (rest.length) this.shown.set(key, rest); else this.shown.delete(key);
   }
 
   /** Command. Takes a crew's creatures out of the world. */
@@ -98,33 +134,63 @@ export class RoadCrews {
   update(dt) {
     const rt = this.rt, fr = this.fractions(), sig = [...fr].map(([k, v]) => `${k}:${Math.round(v.f * LAID_STEPS)}:${v.from}`).sort().join();
     if (sig !== this.sig) { this.sig = sig; rt.live.setRoadWork(fr); }
-    const p = this.g.player.body, tod = rt.timeOfDay(), show = this.g.world.viewDistance * COLUMN, step = rt.animStep(dt), live = new Set();
+    const tod = rt.timeOfDay(), step = rt.animStep(dt), full = dt * rt.speed;
+    const live = new Set();
     for (const x of this.works) {
       const seg = rt.base.roads[x.ri].segs[x.si], f = fr.get(x.key).f, [sx, sz, ex, ez] = x.from === "a" ? [seg.x0, seg.z0, seg.x1, seg.z1] : [seg.x1, seg.z1, seg.x0, seg.z0];
-      const fx = sx + (ex - sx) * f, fz = sz + (ez - sz) * f, d = Math.hypot(p.x - fx, p.z - fz);
-      const here = this.shown.has(x.key);
-      if (here && (!atWork(tod) || d > show * HIDE_FACTOR)) { this.drop(x.key); continue; }
-      if (!here && atWork(tod) && d < show && x.people.length && x.w.ready) this.show(x);
-      if (!this.shown.has(x.key)) continue;
+      const fx = sx + (ex - sx) * f, fz = sz + (ez - sz) * f;
       live.add(x.key);
       const len = Math.hypot(ex - sx, ez - sz) || 1, ux = (ex - sx) / len, uz = (ez - sz) / len;
-      this.shown.get(x.key).forEach((m, i) => this.place(m, x, i, fx, fz, ux, uz, step));
+      if (atWork(tod) && x.w.ready) x.people.forEach((person, i) => { if (!this.hides(person.id)) this.show(x, person, i, tod, standOf(fx, fz, ux, uz, i)); });
+      for (const m of [...(this.shown.get(x.key) ?? [])]) if (!this.outOfSight(m)) this.place(m, x, m.frontierCrew.i, fx, fz, ux, uz, step, full, !atWork(tod));
     }
-    for (const key of [...this.shown.keys()]) if (!live.has(key)) this.drop(key);
+    for (const key of [...this.shown.keys()]) { // a stretch that is no longer under way (finished): the crew walks home, it is not dropped
+      if (live.has(key)) continue;
+      for (const m of [...this.shown.get(key)]) if (!this.outOfSight(m)) this.place(m, null, m.frontierCrew.i, 0, 0, 0, 0, step, full, true);
+    }
+  }
+
+  /**
+   * Command. Takes a crew member out of the world when they are beyond the draw distance of the player (life.js HIDE_RADIUS, the same as every villager's creature: nobody sees them go). Returns whether it did.
+   * @param {object} m @returns {boolean}
+   */
+  outOfSight(m) {
+    const p = this.g.player.body;
+    if (Math.hypot(p.x - m.body.x, p.z - m.body.z) <= HIDE_RADIUS) return false;
+    this.release(m.frontierCrew.key, m);
+    return true;
   }
 
   /** Command. Puts one crew member beside the front (alternating sides, facing the road) and has them hammer. */
-  place(m, x, i, fx, fz, ux, uz, step) {
-    const rt = this.rt, side = i % 2 ? 1 : -1, along = (Math.floor(i / 2) - 0.5) * STAND_GAP, px = fx + ux * along - uz * side * STAND_OFF, pz = fz + uz * along + ux * side * STAND_OFF;
-    const cx = Math.floor(px), cz = Math.floor(pz);
-    m.body.x = px; m.body.z = pz; m.body.y = rt.ground.heightAt(cx, cz) + 1;
-    m.yaw = Math.atan2(px - fx, pz - fz); // faces the front of the work (the direction from the front out to the member, as the walkers' yaw convention is atan2(-dx, -dz))
-    m.state = "idle"; m.doing = this.doingOf(x);
-    m.body.vx = m.body.vy = m.body.vz = 0;
+  place(m, x, i, fx, fz, ux, uz, step, full, back) {
+    const rt = this.rt, c = m.frontierCrew, e = rt.avatars.entries.get(c.id), tod = rt.timeOfDay();
+    if (back) c.back = true;
+    if (!x && !e) { this.release(c.key, m); return; } // the resident is gone from the town: nobody to walk home
+    const rest = c.back && e ? this.restOf(e, tod) : null; // where the town's own avatar would be now: the crew member walks there and hands over
+    const [px, pz] = rest ? [rest.x, rest.z] : standOf(fx, fz, ux, uz, i), cx = Math.floor(px), cz = Math.floor(pz);
+    const to = {x: px, z: pz, dx: rest ? 0 : fx - px, dz: rest ? 1 : fz - pz, moving: false, lift: 0, doing: rest ? "is walking home from the road" : this.doingOf(x)};
+    const r = rt.avatars.bodies.step(c.ent, to, full, paceOf(c.ent.person), WALK_SPEED, false, rt.ground.heightAt(cx, cz) + 1); // a real body: it walks to its place by a route on the blocks, it never passes a block
+    if (rest && Math.hypot(r.x - px, r.z - pz) < BACK_REACHED) { this.release(c.key, m); return; } // back at its place (or at the door of its house): the town's avatar takes over where they stand
+    const working = !rest && !r.moving && (Math.hypot(r.x - px, r.z - pz) < AT_WORK || !!c.ent.bd?.blocked?.near); // at the spot, or as near as the blocks allow (the front lies in a fence, a pile or a wall)
+    m.yaw = r.moving ? Math.atan2(-r.dx, -r.dz) : Math.atan2(px - fx, pz - fz); // standing at the front it faces the front of the work (as the walkers' yaw convention is atan2(-dx, -dz))
+    m.state = r.moving ? "wander" : "idle"; m.doing = rest ? to.doing : this.doingOf(x);
     this.g.mobs.animate(m, step);
+    if (!working) return;
     const t = (rt.avatars.acts.now + i * STROKE_OFFSET) % CYCLE.pound, prev = m.poundT ?? t;
-    m.poundT = t; rt.avatars.acts.pose(m, "pound", t);
+    const lift = m.model.group.position.y - m.body.y; // the figure's own offset over its body
+    m.poundT = t; rt.avatars.acts.pose(m, "pound", t); Object.assign(m.body, {x: r.x, y: r.y, z: r.z}); m.model.group.position.set(r.x, r.y + lift, r.z); // the rig poses the limbs; the place stays the body's
     for (const [name, volume] of soundsBetween("pound", prev, t < prev ? t + CYCLE.pound : t)) this.g.sound(name, m.body.x, m.body.y + 1, m.body.z, {volume}); // the blow lands: its sound, on this frame
+  }
+
+  /**
+   * Query. Where a crew member goes when the work is done: where the town's own avatar of them stands now, or (they are indoors by the day) the door of their house.
+   * @param {object} e - the Avatars entry @param {number} tod @returns {{x: number, z: number}}
+   */
+  restOf(e, tod) {
+    const av = this.rt.avatars, w = av.placeAt(e, tod);
+    if (!w.hidden) return {x: w.x, z: w.z};
+    const door = av.canEnter(e, w) ? av.indoorCell(e) : null; // the cell just inside the front door: the avatar walks in from there
+    return door ? {x: door[0], z: door[1]} : {x: w.x, z: w.z};
   }
 
   /** Query. What a crew is doing, in words (the click card and the creature's "doing"). */

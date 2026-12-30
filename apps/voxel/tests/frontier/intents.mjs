@@ -32,7 +32,11 @@ export const VERBS = [
   {id: "burglary", kind: "new", primitive: "entering a home or store to take goods (needs ownership of goods and houses, locks, watch)", re: /burgl|break(ing)? in|sneak into/i},
   {id: "rally", kind: "new", primitive: "rallying a crowd: calling people together for a purpose (protest, defence, a vote), with a result that depends on who comes", re: /rally|gather (the|all) (town|people|neighbo)|call (a|the) (meeting|crowd)|stand together|speak to the (town|crowd)/i},
   {id: "improve_workplace", kind: "new", primitive: "upgrade a workplace (a second hearth, a bigger workshop) as a project of the worker, with materials and a cost", re: /second hearth|forge running|workshop built up|build (up )?(the|my) (forge|workshop|oven)/i},
+  {id: "ask_for_house", kind: "new", primitive: "a request to the town for a house: a place in a queue or an empty house given to a named household (the answer depends on need, who has put labour or coin in, and the town's say), instead of homes() handing the lowest free house to whoever has none", re: /waiting list|front of the line|assign us|(ask|go to) .*(council|town hall|treasury).*(house|plot|planks)|empty houses?|given to my/i},
+  {id: "claim_by_labour", kind: "new", primitive: "a claim on the thing you helped build: the household that put its labour or coin into a house gets it (a named owner of the house, not the next free number)", re: /in exchange for the key|for a share of the wages|offer to (work|put) .*(build|walls)|house go to the ones who built/i},
+  {id: "temporary_shelter", kind: "new", primitive: "a temporary shelter (a barn, a shed, a lean-to) a household can sleep in, with the cost of the materials, while its house is built", re: /\bbarn\b|empty shed|\bshed\b|\btent\b|lean-?to/i},
   {id: "stop_work_and_rest", kind: "known", sim: "rest option", re: /stop work and rest|to rest\b|rest from work|sit down somewhere/i},
+  {id: "build_own_shelter", kind: "known", sim: "selfBuild: a household with no bed raises its own cabin from wood it cuts (sim.js selfBuild); the villager did not know of it", re: /fell and saw|raise a (small )?shelter|build (my|a) (own )?(shelter|hut|cabin)/i},
   {id: "learn_trade", kind: "known", sim: "work / apprentice options", re: /learn (the |a )?(trade|craft|baking|fishing)|take up (work|a trade)|trade that pays|sawyer work|quarry or the smithy|baker.s (trade|craft)|learn (to )?\w+/i},
   {id: "trade_run", kind: "known", sim: "trade / scout options", re: /carry (a )?(bigger )?(load|goods)|real profit|market in|see (its|what) .*(fetch|sold for)|sold for|true prices|fresh prices|prices (there|in)|guesses about prices|see (its|the) market/i},
   {id: "move_house", kind: "known", sim: "move option", re: /move (house|the household)|find work in|new town/i},
@@ -82,7 +86,7 @@ export function addIntent(ledger, intent, run) {
 /** Query. Plain-words summary of a ledger: one line per verb, new verbs first, most villagers first. */
 export function summary(ledger) {
   return Object.values(ledger.entries).sort((a, b) => (a.kind === "new" ? 0 : 1) - (b.kind === "new" ? 0 : 1) || b.villagers.length - a.villagers.length)
-    .map(e => e.kind.toUpperCase().padEnd(5) + e.verb.padEnd(26) + " villagers " + String(e.villagers.length).padEnd(3) + " runs " + e.runs.length + " " + (e.status || "") + "  \"" + e.quote.slice(0, 80) + "\"").join("\n");
+    .map(e => e.kind.toUpperCase().padEnd(5) + e.verb.padEnd(26) + " villagers " + String(e.villagers.length).padEnd(3) + " runs " + e.runs.length + " " + (e.status || "") + "  \"" + (e.quote || "").slice(0, 80) + "\"").join("\n");
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

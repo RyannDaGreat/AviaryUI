@@ -13,8 +13,8 @@ export const CS = 16;
 /**
  * Engine limit on |y|. Technical reason: chunk meshes keep vertex y as an absolute float32 (mesher.js), and the smallest
  * model detail is one texel, 1/16 block. A float32 holds every multiple of 1/16 exactly only while |y| < 2^19 (24-bit
- * mantissa, 4 bits spent on the sixteenths); higher up, model edges start to round and z-fight. 2^19 is also the
- * horizontal reach of World.columnKey (|cx| < 32768 columns of 16), so the engine is as tall as it is wide.
+ * mantissa, 4 bits spent on the sixteenths); higher up, model edges start to round and z-fight. Horizontally there is no such
+ * limit: x and z meshes are local to the render origin (origin.js) and the column key reaches 2^25 columns (world/columnkey.js).
  */
 export const Y_LIMIT = 2 ** 19;
 /**

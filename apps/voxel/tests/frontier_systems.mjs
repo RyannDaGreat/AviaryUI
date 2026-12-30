@@ -1,6 +1,6 @@
 // Frontier runtime: one system throwing does not stop the ones after it, and the failure is reported once per cause (world/systems.js runSteps).
 // Run: node tests/frontier_systems.mjs
-import {runSteps} from "../src/game/frontier/world/systems.js";
+import {runSteps, guarded} from "../src/game/frontier/world/systems.js";
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
@@ -27,6 +27,18 @@ console.error = realError; globalThis.setTimeout = realTimeout;
 let rethrown = null;
 try { timers[0](); } catch (e) { rethrown = e; }
 check(logged.length === 1 && logged[0].includes("wayfarers") && rethrown?.message === "frontier pathfind: no open cell", "the default report logs the system's name and throws the error again from a timer (uncaught, never silent)");
+
+// guarded: one part of a system (one villager, one town) fails inside it; the caller gets the fallback, the cause is reported once
+{
+  const told = [], gSeen = new Set(), tell = (name, error) => told.push(`${name}: ${error.message}`);
+  const results = [1, 2, 3].map(n => guarded("avatar fisher", () => { if (n === 2) throw new Error("no landing"); return n; }, gSeen, () => "stays", tell));
+  check(results.join() === "1,stays,3", "guarded: the part that throws gets the fallback, the others return their own result");
+  check(told.join("|") === "avatar fisher: no landing", "guarded: the failure is reported, with the part's name");
+  guarded("avatar fisher", boom("no landing"), gSeen, () => null, tell); guarded("avatar fisher", boom("no landing"), gSeen, () => null, tell);
+  check(told.length === 1, "guarded: the same cause again is not reported again");
+  guarded("avatar fisher", boom("another"), gSeen, () => null, tell);
+  check(told.length === 2, "guarded: a new cause is reported");
+}
 
 if (failed) { console.log(`${failed} checks FAILED`); process.exit(1); }
 console.log("all frontier systems checks pass");

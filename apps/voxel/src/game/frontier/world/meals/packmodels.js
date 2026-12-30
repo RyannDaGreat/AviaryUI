@@ -10,7 +10,8 @@
 /** Pure function. A box record for packfx.js boxGroup: size [w, h, d] and centre `at` in blocks, hex colour. @example b(0.2, 0.1, 0.2, 0, 0.05, 0, "#fff").at // [0, 0.05, 0] */
 const b = (w, h, d, x, y, z, hex) => ({size: [w, h, d], at: [x, y, z], hex});
 
-const LINEN = "#d8c8a0", STRIPE = "#b8453a", WICKER = "#9a6b3a", WICKER_DARK = "#7a5228", COVER = "#e8e0c8";
+/** Colours picked to stand out against the grass, the ground and the browns and olives of the clothes (a cream bundle read as a cake, a brown basket vanished against a brown coat). Invented, not approved by owner. */
+const LINEN = "#3f6fb5", STRIPE = "#f2ecd8", WICKER = "#e0a82e", WICKER_DARK = "#8a5a1e", COVER = "#f2ecd8";
 
 export const PACK_MODELS = {
   cloth: {
@@ -27,3 +28,9 @@ export const PACK_MODELS = {
     foodRest: 0.15, foodScale: 0.5,
   },
 };
+
+/** The cloth a pack is eaten on, spread on the ground under the sitter (packfx.js): size [w, h, d] in blocks, wide enough for the sitter and the food. Invented, not approved by owner. */
+export const MAT = {size: [0.95, 0.02, 0.95]};
+const mat = (body, edge) => [{size: MAT.size, at: [0, MAT.size[1] / 2, 0], hex: body}, {size: [MAT.size[0], MAT.size[1] + 0.001, 0.07], at: [0, MAT.size[1] / 2, MAT.size[2] / 2 - 0.035], hex: edge}, {size: [MAT.size[0], MAT.size[1] + 0.001, 0.07], at: [0, MAT.size[1] / 2, -MAT.size[2] / 2 + 0.035], hex: edge}];
+/** The mat of each pack kind: the cloth itself, or the basket's linen cover. Boxes centred on the mat's middle with y from 0 at the ground. */
+export const MAT_MODELS = {cloth: mat(LINEN, STRIPE), basket: mat(COVER, STRIPE)};

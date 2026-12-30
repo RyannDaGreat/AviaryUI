@@ -9,6 +9,7 @@
  */
 import {GROUND_Y, doorOf, yardCell} from "./paint.js";
 import {PICK_REACH} from "./workacts.js";
+import {HANDS_AHEAD} from "./rigclimb.js";
 
 /** Units of the sim's stone (or ore) one block dug stands for: one unit, so a day's output (about two units in the sim's smallest quarry town) shows. */
 export const UNITS_PER_BLOCK = 1;
@@ -214,7 +215,7 @@ export const isLampColumn = (dx, dz) => ((dx % PILLAR_EVERY) + PILLAR_EVERY) % P
  * floor and the roof) and the origin column's two blocks.
  *
  * @param {number[]} origin - [x, z] @param {number} blocks - broken in all @param {number[]} rubbleCols - column indexes with rubble (from rubbleColumns)
- * @returns {Array<{r: number, dug: number[][], rubble: number[][], lamps: number[][]}>} dug/rubble/lamps: [x, y, z] cells (a lamp is a roof block over the middle of a dug room)
+ * @returns {Array<{r: number, dug: number[][], rubble: number[][], lamps: number[][], ladder: number[][]}>} dug/rubble/lamps/ladder: [x, y, z] cells (a lamp is a roof block over the middle of a dug room; the ladder is in ring 0 only)
  * @example galleryRings([10, 10], 0, [])[0].dug.length // 5 (the shaft through the floor and roof, y 40 to 38, and the origin column's two blocks)
  * @example galleryRings([10, 10], 1, []).length // 3 (rings 0 and 1 are the chamber; the first block broken is in ring 2)
  * @example galleryRings([10, 10], 1, [9])[2].rubble // [[11, 36, 8]]
@@ -230,9 +231,31 @@ export function galleryRings(origin, blocks, rubbleCols) {
       if (rubble.has(c)) rub.push([origin[0] + dx, LOWER_Y, origin[1] + dz]);
       if (isLampColumn(dx, dz) && (c < FIRST_COLUMN || 2 * (c - FIRST_COLUMN) + 1 < blocks)) lamps.push([origin[0] + dx, UPPER_Y + 1, origin[1] + dz]);
     });
-    rings.push({r, dug, rubble: rub, lamps});
+    rings.push({r, dug, rubble: rub, lamps, ladder: r === 0 ? ladderCells(origin) : []});
   }
   return rings;
+}
+
+/** The ladder block of the shaft: it stands against the shaft cell's east wall (blocks.js ladder_w: the plate on the east side, pointing west), so the climber is in the cell, facing east. */
+export const LADDER_KEY = "ladder_w";
+/** Blocks thick the ladder plate is (blocks.js ladder box: 3 of 16). */
+const LADDER_THICK = 3 / 16;
+
+/**
+ * Pure function. The ladder blocks of a pit's shaft: the cell from the gallery floor to one block above the lot's floor (the top rungs stand above it, to hold when stepping off).
+ * @param {number[]} origin - [x, z] @returns {number[][]} [x, y, z] cells, lowest first
+ * @example ladderCells([10, 10]).length // 6 (y 36 to 41: the shaft's five blocks and one above the floor)
+ */
+export const ladderCells = origin => Array.from({length: GROUND_Y + 1 - LOWER_Y + 1}, (_, i) => [origin[0], LOWER_Y + i, origin[1]]);
+
+/**
+ * Pure function. Where a climber stands on the ladder and what they face: facing east (+x), their hands one HANDS_AHEAD from the rungs' plane (the middle of the ladder plate).
+ * @param {number[]} origin - [x, z] of the shaft @returns {{stand: number[], face: number[]}} [x, z]
+ * @example ladderStand([10, 10]).stand // [10.6865, 10.5]
+ */
+export function ladderStand(origin) {
+  const plate = origin[0] + 1 - LADDER_THICK / 2;
+  return {stand: [plate - HANDS_AHEAD, origin[1] + 0.5], face: [plate, origin[1] + 0.5]};
 }
 
 /**

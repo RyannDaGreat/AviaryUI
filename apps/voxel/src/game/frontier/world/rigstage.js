@@ -14,7 +14,11 @@ import {setFigure} from "../../people/handwork.js";
 import {settleJoints} from "../../people/joints.js";
 import {planAt, eventsBetween, runOf} from "./rigplan.js";
 import {scaledRig} from "./rigscene.js";
-import {MODELS} from "./rigthings.js";
+import {classOf} from "./ages.js";
+import {MODELS, lyingAt} from "./rigthings.js";
+import {spanFrame} from "./rigswing.js";
+/** Blocks in front of the feet a held thing is put down when an act is cut off, and the gap between several (the hands are open: each lies on its own spot). Not approved by owner. */
+const HALT_AHEAD = 0.4, HALT_PITCH = 0.35;
 
 /** Brightness (0..1) of the things when the world is dark: never black (as occupations/runtime.js). */
 const MIN_LIGHT = 0.15;
@@ -22,6 +26,8 @@ const MIN_LIGHT = 0.15;
 const JOINT_PARTS = ["foreL", "foreR", "shinL", "shinR"];
 /** Pieces an instanced pile has room for when first made, and the factor its room grows by when it is full (technical: an instanced mesh has a fixed capacity). */
 const PILE_MIN_CAPACITY = 64, PILE_GROWTH = 2;
+/** The long axis of a span model (a thin box one block long on z, as gear.js's string). */
+const SPAN_AXIS = new THREE.Vector3(0, 0, 1);
 
 /** The merged geometry of each model's boxes (a model's boxes in one geometry: one draw call for a tool instead of one for each of its boxes); shared by every thing of the model, never disposed (as gear.js's geometries). */
 const MERGED = new WeakMap();
@@ -107,6 +113,30 @@ export class RigStage {
     t.node.position.set(...frame.pos); t.node.rotation.set(...frame.rot); t.node.scale.setScalar(scale); t.node.visible = true; t.seen = this.frame;
   }
 
+  /** Query. Whether a thing has been shown this frame (so its node is posed: `pointOf` is true to the picture). @param {string} id */
+  isShown(id) { return this.things.get(id)?.seen === this.frame; }
+
+  /**
+   * Query. A point of a drawn thing in the world, through the thing's node and the figure it hangs on (the tip of a rod in a hand, a rod on its peg). The thing must have been shown this frame, after the figure was posed.
+   * @param {string} id @param {number[]} local - a point in the thing's own frame @returns {number[]} world [x, y, z]
+   */
+  pointOf(id, local) {
+    const t = this.things.get(id);
+    if (!t) throw new Error(`rigstage: pointOf: no thing ${id}`);
+    t.node.updateWorldMatrix(true, false);
+    return t.node.localToWorld(new THREE.Vector3(...local)).toArray();
+  }
+
+  /**
+   * Command. Shows a thin straight thing between two world points (a fishing line, a rope): the model is a box one block long on its z axis (rigthings.js MODELS.line), turned to the direction and stretched to the length.
+   * @param {string} id @param {string} model - MODELS key @param {number[]} a @param {number[]} b
+   */
+  span(id, model, a, b) {
+    const t = this.thing(id, model), f = spanFrame(a, b);
+    if (t.node.parent !== this.group) this.group.add(t.node);
+    t.node.position.set(...f.pos); t.node.quaternion.setFromUnitVectors(SPAN_AXIS, new THREE.Vector3(...f.dir)); t.node.scale.set(1, 1, f.length); t.node.visible = f.length > 0; t.seen = this.frame;
+  }
+
   /**
    * Command. Poses one villager from a plan: every limb, and the things the plan moves (held: on the figure; lying: in the world). Reads the events that fell between the last call and now and returns them.
    * Call after the walk animation (the plan owns the limbs).
@@ -117,20 +147,41 @@ export class RigStage {
   apply(e, rigw) {
     const m = e.mob, {parts, group, rig} = m.model;
     if (!rig) throw new Error(`rigstage: the creature of ${e.person.name} has no rig (only designer people can play a plan)`);
-    const scale = group.scale.y, state = planAt(scale === 1 ? rig : scaledRig(rig, scale), rigw.plan, rigw.t, this.groundAt); // a scaled figure (a youth) reaches what its own size reaches
+    const scale = classOf(e.person.age).scale, state = planAt(scale === 1 ? rig : scaledRig(rig, scale), rigw.plan, rigw.t, () => m.body.y); // the soles are where the real body stands (a step, a slab, a slope: bodies.js), not where the ground map says; a scaled figure (a youth) reaches what its own size reaches
     if (scale !== 1) { state.fig = {...state.fig, drop: state.fig.drop / scale}; for (const o of Object.values(state.objects)) if (o.held && o.frame) o.frame = {...o.frame, pos: o.frame.pos.map(v => v / scale)}; }
     group.position.set(state.x, group.position.y - m.body.y + state.ground, state.z); group.rotation.y = state.yaw; // the plan owns the place and the facing (the hands are on grips worked out for them)
     Object.assign(m.body, {x: state.x, y: state.ground, z: state.z}); m.yaw = state.yaw;
     setFigure(parts, state.fig, sinkTo);
     for (const [id, o] of Object.entries(state.objects)) {
       if (!o.visible) continue;
-      const model = rigw.plan.objects[id].model;
+      const model = o.model ?? rigw.plan.objects[id].model;
       if (o.held) this.hold(id, model, group, o.frame, 1 / scale); else this.lay(id, model, o.place);
     }
     const prev = e.rigSeen?.run === runOf(rigw.plan) ? e.rigSeen.t : 0, events = eventsBetween(rigw.plan, prev, rigw.t);
     e.rigSeen = {run: runOf(rigw.plan), t: rigw.t};
     m.posedAct = "rig";
     return {state, events};
+  }
+
+  /**
+   * Command. A person whose act was cut off (the body layer's `e.bd.interrupt`: the ladder or the ground the act works at is gone): the plan stops, the limbs go slack, what was held is put down
+   * at the feet (lying on the body's soles, in front), the things the plan keeps in the world stay drawn. `e.rigSeen` moves to now, so the plan's sounds and events do not pile up and fire
+   * when the act resumes. Mutates the stage's things and `e.rigSeen`.
+   * @param {object} e - Avatars entry @param {{plan: object, t: number}} rigw
+   */
+  halt(e, rigw) {
+    const m = e.mob, {rig} = m.model, b = m.body, yaw = m.yaw ?? 0;
+    this.release(m);
+    const scale = classOf(e.person.age).scale, state = planAt(scale === 1 ? rig : scaledRig(rig, scale), rigw.plan, rigw.t, () => b.y), ahead = [-Math.sin(yaw), -Math.cos(yaw)];
+    let n = 0;
+    for (const [id, o] of Object.entries(state.objects)) {
+      if (!o.visible) continue;
+      const model = o.model ?? rigw.plan.objects[id].model;
+      if (!o.held) { this.lay(id, model, o.place); continue; }
+      const at = [b.x + ahead[0] * (HALT_AHEAD + HALT_PITCH * n), b.z + ahead[1] * (HALT_AHEAD + HALT_PITCH * n)]; n++;
+      this.lay(id, model, lyingAt(model, at, b.y, yaw));
+    }
+    e.rigSeen = {run: runOf(rigw.plan), t: rigw.t};
   }
 
   /** Command. Takes a person out of a rig pose: elbows and knees straight, nothing held (the things it held are lying or hidden: the next frame's `lay` or `sweep` says which). @param {{model: {parts: object}}} mob */

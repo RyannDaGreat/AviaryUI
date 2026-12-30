@@ -36,9 +36,10 @@
 </aside>
 
 <style>
-  .float { position: absolute; z-index: calc(var(--sticky-layer) + 3); right: var(--space-large); top: calc(5 * var(--toolbar-height)); width: calc(16 * var(--toolbar-height)); max-width: 40%; display: flex; flex-direction: column; background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); font-size: var(--font-size-small); }
+  .float { position: absolute; z-index: calc(var(--sticky-layer) + 3); right: calc(2 * var(--space-large) + var(--frontier-strip-squares, 0) * var(--toolbar-height)); top: calc(5 * var(--toolbar-height)); width: calc(16 * var(--toolbar-height)); max-width: 40%; display: flex; flex-direction: column; background: var(--panel); box-shadow: var(--frame-notch), var(--frame-bevel); font-size: var(--font-size-small); }
   .bar { display: flex; align-items: center; height: var(--toolbar-height); cursor: grab; touch-action: none; user-select: none; }
   .title { flex: 1; padding-inline: var(--space-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bar button { flex: none; width: var(--toolbar-height); height: var(--toolbar-height); }
+  .bar button + button { margin-left: calc(-1 * var(--line-width)); } /* single stroke: the two squares share one line */
   .body { max-height: calc(55vh); overflow-y: auto; padding: var(--space-medium); }
 </style>

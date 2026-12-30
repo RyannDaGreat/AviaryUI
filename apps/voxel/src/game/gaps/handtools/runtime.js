@@ -2,8 +2,9 @@
  * Hand tools at play time: the Hoe tills soil, Flint and Steel lights wood and TNT, the Clock and the Depth Meter read out on the HUD while
  * held, the Spyglass zooms while the use button is held, and the Magic Mirror takes you to your spawn after a moment's stillness.
  */
-import {blocks, ID} from "../../blocks.js";
-import {tillsTo, clockText, depthLine, spyFov, spyStep, recallHolds, RECALL_SECONDS} from "./rules.js";
+import {blocks} from "../../blocks.js";
+import {clockText, depthLine, spyFov, spyStep, recallHolds, RECALL_SECONDS} from "./rules.js";
+import {tillCell} from "../../blockwork.js";
 
 /** Where the Magic Mirror's sparkles rise from, relative to the feet, and how many per second. */
 const GLOW = {height: 0.9, perSecond: 40, rgb: [0.7, 0.9, 1], speed: 1.4, size: 0.07, life: 0.7, gravity: -1.5};
@@ -42,8 +43,7 @@ export class HandTools {
     const g = this.g;
     g.hand.swingNow();
     if (!t) return true;
-    if (!tillsTo(blocks[t.id].key, g.world.getBlock(t.x, t.y + 1, t.z) === 0)) return true;
-    g.sim.set(t.x, t.y, t.z, ID.tilled);
+    if (!tillCell(g.sim, (x, y, z) => g.world.getBlock(x, y, z), t)) return true;
     g.sound("hoe_till", t.x + 0.5, t.y + 0.5, t.z + 0.5);
     g.particles.chips(t.x, t.y, t.z, [0.35, 0.26, 0.18], 8, 2);
     if (g.interact.wearHeld(1)) g.say(`Your ${held.name} broke`);

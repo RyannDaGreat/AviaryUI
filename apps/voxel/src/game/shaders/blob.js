@@ -27,7 +27,7 @@ attribute float aAlpha;
 varying vec2 vUv; varying float vAlpha;
 void main() {
   vUv = uv; vAlpha = aAlpha;
-  gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); // the mesh sits at the render origin and the instances are relative to it: modelViewMatrix (float64, camera-relative) stays exact
 }`;
 /** A soft disc: full strength to a quarter of the radius, then a smooth fall to clear at the rim. */
 const FRAG = `
@@ -92,10 +92,11 @@ export class BlobShadows {
    * Command. Writes the instance buffers for this frame: strength by distance to the eye, position slid away from the light.
    *
    * @param {number[]} eye - [x, y, z]
+   * @param {number[]} origin - the render origin [x, y, z] (render.js): the discs are written relative to it, and the mesh is put there
    * @param {number[]} lightDir - [x, y, z] unit vector toward the light
    * @param {number} strength - strength of that light 0..1 (the renderer's lightStrength: the sun, or the moon at night)
    */
-  flush(eye, lightDir, strength) {
+  flush(eye, lightDir, strength, origin) {
     if (this.entries.size > this.capacity) this.grow(Math.max(this.capacity * 2, this.entries.size));
     const matrix = new THREE.Matrix4(), array = this.mesh.instanceMatrix.array;
     let n = 0;
@@ -105,11 +106,12 @@ export class BlobShadows {
       const alpha = blobAlpha({height: e.height, distance, direct});
       if (alpha <= 0) continue;
       const [dx, dz] = blobSlide(lightDir, e.radius, direct);
-      matrix.makeScale(e.radius * 2, 1, e.radius * 2).setPosition(e.x + dx, e.y + LIFT, e.z + dz);
+      matrix.makeScale(e.radius * 2, 1, e.radius * 2).setPosition(e.x + dx - origin[0], e.y + LIFT - origin[1], e.z + dz - origin[2]);
       matrix.toArray(array, n * 16);
       this.alphas.array[n] = alpha;
       n++;
     }
+    this.mesh.position.set(...origin);
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.alphas.needsUpdate = true;

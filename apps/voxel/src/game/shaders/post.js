@@ -315,7 +315,7 @@ export class PostPass {
     gl.setClearColor(0xffffff, 1);
     for (const t of this.visTargets) { gl.setRenderTarget(t); gl.clear(true, false, false); }
     gl.setClearColor(clearWas, alphaWas); gl.setRenderTarget(null);
-    this.invViewProj = new THREE.Matrix4();
+    this.invViewProj = new THREE.Matrix4(); this.frameCamera = new THREE.Matrix4();
   }
 
   /** Query. Whether this GPU can render into half-float targets (needed for HDR). */
@@ -358,15 +358,21 @@ export class PostPass {
   /** Query. The water copy texture: scene colour in rgb, linear view depth in alpha (valid after `copyScene`). */
   get sceneCopy() { return this.copyTarget.texture; }
 
-  /** Command. Camera matrices for the depth based steps. */
-  setCamera(camera) {
+  /**
+   * Command. Camera matrices for the depth based steps. The steps read positions as frame positions (origin.js): the camera is put at `local` (its world position minus the render
+   * origin), so the positions they rebuild from depth are small numbers and match the shadow matrices (render.js `uShadowMat`).
+   * @param {THREE.Camera} camera
+   * @param {THREE.Vector3} local - the camera's frame position (render.js `uCamLocal`)
+   */
+  setCamera(camera, local) {
     const u = this.depthUniforms;
     u.uProj.value.copy(camera.projectionMatrix); u.uInvProj.value.copy(camera.projectionMatrixInverse);
     u.uNear.value = camera.near; u.uFar.value = camera.far;
-    this.invViewProj.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    this.frameCamera.copy(camera.matrixWorld).setPosition(local);
+    this.invViewProj.multiplyMatrices(this.frameCamera, camera.projectionMatrixInverse);
     this.shafts.uniforms.uInvViewProj.value.copy(this.invViewProj);
-    this.shafts.uniforms.uCamPos.value.copy(camera.position);
-    this.heat.uniforms.uCamRot.value.setFromMatrix4(camera.matrixWorld); this.heat.uniforms.uCamPos.value.copy(camera.position);
+    this.shafts.uniforms.uCamPos.value.copy(local);
+    this.heat.uniforms.uCamRot.value.setFromMatrix4(camera.matrixWorld); this.heat.uniforms.uCamPos.value.copy(local);
   }
 
   /** Command. Draws a full-screen material into a target (null = the screen). */

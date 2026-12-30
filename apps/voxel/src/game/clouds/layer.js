@@ -15,6 +15,7 @@ import {SKY_GLSL} from "../shaders/common.js";
 import {CLOUD_BASE_Y} from "../weather/dome.js";
 import {CELL, STEP, LEVELS, GRID, FADE_FROM, FADE_TO, HIGH_FROM, HIGH_TO, RAIN_GREY, BYTE, FAIR_COVER, CLOUD_FOG_DENSITY, cellDensity, coverThreshold, cellLevel, cellThickness, cloudDepth, hash2} from "./cells.js";
 import {VolumeClouds} from "./volume.js";
+import {FRAME_GLSL} from "../shaders/frame.js"; // RENDER ORIGIN: the faces are placed as frame positions (origin.js)
 
 /** Texels refreshed per frame for weather changes (a lap in 32 frames). */
 const REFRESH = 128;
@@ -30,11 +31,12 @@ const FOG_RAMP = 1.5;
 const VERT = `
 in vec3 aFace; // the visible face this vertex belongs to: window offset of its cell (x, y) and which face (z): +x, -x, +y, -y, +z, -z
 uniform highp sampler2D uCells;
-uniform vec2 uBase, uDrift;
+uniform vec2 uBase, uDrift, uBaseFrame; // uBase: the window's first cell (texel lookup); uBaseFrame: the same place as a frame position (render origin)
 uniform float uBaseY, uDay;
 out vec3 vWorld;
 out vec3 vCol;
 ${SKY_GLSL}
+${FRAME_GLSL}
 void main() {
   vec2 c = uBase + aFace.xy;
   vec4 t = texelFetch(uCells, ivec2(mod(c, ${GRID}.0)), 0);
@@ -46,7 +48,7 @@ void main() {
   vec2 uv = vec2(front > 0.5 ? position.x : 1.0 - position.x, position.y);
   vec3 l = a == 0 ? vec3(s, uv.x, uv.y) : a == 1 ? vec3(uv.x, s, uv.y) : vec3(uv.x, uv.y, s);
   vec3 nrm = vec3(0.0); nrm[a] = 2.0 * s - 1.0;
-  vWorld = vec3((c.x + l.x) * ${CELL.toFixed(1)} + uDrift.x, uBaseY + l.y * level * ${STEP.toFixed(1)}, (c.y + l.z) * ${CELL.toFixed(1)} + uDrift.y);
+  vWorld = vec3(uBaseFrame.x + (aFace.x + l.x) * ${CELL.toFixed(1)} + uDrift.x, uBaseY + l.y * level * ${STEP.toFixed(1)}, uBaseFrame.y + (aFace.y + l.z) * ${CELL.toFixed(1)} + uDrift.y); // a frame position (shaders/frame.js)
   // the colour of the face, worked out here and interpolated: it is linear in the height up a wall
   vec3 lit = mix(vec3(1.0), uHorizon * 1.4 + 0.1, uDusk * 0.6);
   vec3 shade = mix(lit * vec3(0.72, 0.78, 0.92), uZenith * 2.0, 0.15);
@@ -56,7 +58,7 @@ void main() {
   vec3 col = mix(shade, lit, face) * (0.97 + 0.06 * t.b);
   col = mix(col, vec3(${RAIN_GREY.join(", ")}), t.g);
   vCol = col * mix(1.0, 0.04, uNight) * (0.55 + 0.45 * uDay + 0.3 * uDusk);
-  vec4 p = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+  vec4 p = projectionMatrix * vec4(viewFromFrame(vWorld), 1.0);
   if (p.w > 0.0) p.z = min(p.z, p.w * 0.99999); // held inside the far plane (the layer reaches past a short view distance)
   gl_Position = p;
 }`;
@@ -69,10 +71,11 @@ uniform float uReach, uCloudFog, uFlash, uBaseY, uShare;
 uniform vec3 uCloudFogColor, uFlashDir;
 in vec3 vWorld;
 in vec3 vCol;
+${FRAME_GLSL}
 void main() {
-  vec3 toEye = cameraPosition - vWorld;
+  vec3 toEye = uCamLocal - vWorld;
   // see-through toward the edge of the grid and from far above, so what is behind (sky or land) shows
-  float above = cameraPosition.y - uBaseY - ${(LEVELS * STEP).toFixed(1)};
+  float above = uCamLocal.y - uBaseY - ${(LEVELS * STEP).toFixed(1)};
   float alpha = (1.0 - smoothstep(uReach * ${FADE_FROM}, uReach * ${FADE_TO}, length(toEye.xz))) * (1.0 - smoothstep(${HIGH_FROM.toFixed(1)}, ${HIGH_TO.toFixed(1)}, above));
   alpha *= uShare; // how much of the clouds is seen (they fade out as a ship climbs into space)
   if (alpha < 0.004) discard;
@@ -138,7 +141,7 @@ export class CloudLayer {
     sharedUniforms.uCloudFog ??= {value: 0};
     sharedUniforms.uCloudFogColor ??= {value: new THREE.Vector3(1, 1, 1)};
     this.fog = sharedUniforms.uCloudFog; this.fogColour = sharedUniforms.uCloudFogColor;
-    this.uniforms = {...sharedUniforms, uCells: {value: this.texture}, uBase: {value: new THREE.Vector2()}, uDrift: sharedUniforms.uCloudDrift,
+    this.uniforms = {...sharedUniforms, uCells: {value: this.texture}, uBase: {value: new THREE.Vector2()}, uBaseFrame: {value: new THREE.Vector2()}, uDrift: sharedUniforms.uCloudDrift,
       uBaseY: {value: CLOUD_BASE_Y}, uReach: {value: (GRID / 2 - 1) * CELL}, uFlash: {value: 0}, uFlashDir: {value: new THREE.Vector3(0, 1, 0)}, uShare: {value: 1}};
     const geo = new THREE.BufferGeometry(), corners = new Float32Array(MAX_FACES * 4 * 3), index = new Uint32Array(MAX_FACES * 6);
     for (let f = 0; f < MAX_FACES; f++) { corners.set(QUAD_CORNERS, f * 12); QUAD_INDEX.forEach((v, k) => { index[f * 6 + k] = f * 4 + v; }); }
@@ -247,6 +250,8 @@ export class CloudLayer {
     }
     if (changed) this.texture.needsUpdate = true;
     this.uniforms.uBase.value.set(bx, bz);
+    const origin = this.uniforms.uOrigin.value;
+    this.uniforms.uBaseFrame.value.set(bx * CELL - origin.x, bz * CELL - origin.z); // float64 here, small numbers for the GPU
     if (changed || bx !== this.base[0] || bz !== this.base[1]) { this.packFaces(bx, bz, (eye[0] - this.drift.x) / CELL, (eye[2] - this.drift.y) / CELL); this.base = [bx, bz]; }
     this.uniforms.uFlash.value = w?.flash ?? 0;
     if (w) this.uniforms.uFlashDir.value.set(w.flashDir[0], w.flashDir[1], w.flashDir[2]);

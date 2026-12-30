@@ -2,10 +2,55 @@
  * The arithmetic of the builders' crews (crew.js), with no world and no three.js in it: which sim good a block is made of, how much of a job the labour has paid for, how many trips to start,
  * where a builder can stand. Every number here is invented, not approved by owner.
  */
-import {workShare} from "./roadwork.js";
+import {builderShare} from "./roadwork.js";
 
-/** A builder is given this many blocks of backlog; more than this is laid at once (no animated builder carries a hundred blocks in a few seconds). */
-export const BACKLOG_PER_BUILDER = 2;
+/**
+ * Pure function. How long a lift and a set take so that a crew keeps the sim's pace: the crew owes `owed` blocks for the day (what the day's labour pays for, less what is laid) and has `secondsLeft` of working
+ * time left, so it has secondsLeft / owed seconds for each block. Blocks are set one at a time (the ops of a job are laid in order), so a set takes at most that long; and each builder, who lays one block in `crew`,
+ * has crew * that long for their own round of each block: the walk to the pile and back and the lift (`overhead`, a share of them for each block of the armful) and the set. Never longer than the natural times
+ * (a builder does not dawdle to make the day last). A crew that is behind (a late start, a day skipped in view) works faster until it has caught up.
+ *
+ * @param {{owed: number, secondsLeft: number, crew: number, overhead: number, lift: number, set: number}} a - lift, set: the natural seconds; overhead: seconds of walking and lifting for each block, for a builder
+ * @returns {{lift: number, set: number}} seconds
+ * @example paceTiming({owed: 31, secondsLeft: 230, crew: 1, overhead: 1.4, lift: 1.6, set: 2.4}) // {lift: 1.6, set: 2.4} (7 s a block: the natural times fit)
+ * @example paceTiming({owed: 31, secondsLeft: 87, crew: 1, overhead: 1.4, lift: 1.6, set: 2.4}).set // 1.4 (2.8 s a block, 1.4 of it walking: a quick hammer)
+ * @example paceTiming({owed: 94, secondsLeft: 100, crew: 3, overhead: 1.4, lift: 1.6, set: 2.4}).set // 1.06 (three builders: a block every 1.06 s)
+ */
+export function paceTiming({owed, secondsLeft, crew, overhead, lift, set}) {
+  const each = secondsLeft / Math.max(1, owed), own = each * Math.max(1, crew);
+  return {lift: Math.min(lift, Math.max(MIN_SWING, own)), set: Math.min(set, Math.max(MIN_SWING, Math.min(each, own - overhead)))};
+}
+
+/** Seconds of the shortest swing: one frame at 60 per second (a shorter one is never drawn, and the poses divide by it). */
+export const MIN_SWING = 1 / 60;
+
+/**
+ * Pure function. The blocks one trip carries: the first block of the queue, and while they are blocks to set (not to take out) and of the same good, the blocks after it, up to `most`. A block to take out
+ * is a trip of its own.
+ * @param {number[][]} queue - [x, y, z, id, take] in the order they are laid @param {number} most - the arms' hold @param {(op: number[]) => string} goodOf
+ * @returns {number[][]}
+ * @example chunkOps([[0, 4, 0, 1], [1, 4, 0, 1], [2, 4, 0, 9]], 4, op => (op[3] === 9 ? "stone" : "plank")).length // 2 (the third is another good)
+ * @example chunkOps([[0, 4, 0, 1, 1], [1, 4, 0, 1]], 4, () => "plank").length // 1 (a block to take out goes alone)
+ * @example chunkOps([], 4, () => "plank") // []
+ */
+export function chunkOps(queue, most, goodOf) {
+  if (!queue.length) return [];
+  if (queue[0][4]) return [queue[0]];
+  const good = goodOf(queue[0]), out = [];
+  for (const op of queue) { if (op[4] || out.length >= most || goodOf(op) !== good) break; out.push(op); }
+  return out;
+}
+
+/**
+ * Pure function. How many blocks a trip takes now: a full armful when the labour has paid for that many, fewer only when the day's labour will pay for no more than that (the last blocks of the day).
+ * @param {number} available - blocks the labour has paid for and nobody has taken up @param {number} most - the arms' hold @param {boolean} lastOfDay - the day's labour pays for no more than `available`
+ * @returns {number} 0..most
+ * @example tripSize(6, 4, false) // 4
+ * @example tripSize(3, 4, false) // 0 (wait for a full armful)
+ * @example tripSize(3, 4, true) // 3
+ */
+export const tripSize = (available, most, lastOfDay) => (available >= most ? most : lastOfDay ? Math.max(0, available) : 0);
+
 
 /**
  * Pure function. The sim good a block is made of: stone-like blocks (stone, brick, cobble, slabs and stairs of them) are stone; wood, doors, ladders, glass and the rest are planks (the sim has no other
@@ -34,7 +79,7 @@ export const goodForName = name => (/stone|brick|cobble|rubble|slate|granite|mar
 export function labourShare(project, pct, crew, dayFrac) {
   if (!project) return pct >= 100 ? 1 : pct / 100;
   if (!project.daysTotal) return 0;
-  return Math.min(1, (project.daysDone + (project.stalled ? 0 : workShare(dayFrac) * crew)) / project.daysTotal);
+  return Math.min(1, (project.daysDone + (project.stalled ? 0 : builderShare(dayFrac) * crew)) / project.daysTotal);
 }
 
 /**

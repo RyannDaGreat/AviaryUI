@@ -10,13 +10,16 @@
 import {strokesOf, STROKES_PER_TREE, groveItems, standAt, stageOf, haulTarget} from "./woods.js";
 import {findPath} from "./pathfind.js";
 import {PitView} from "./pitview.js";
+import {PIT_GOOD} from "./pits.js";
 import {workShare, shownAmount, settleDone, WATCH_GRACE} from "./worksync.js";
 import {WorkFx, FALL_SECONDS} from "./workfx.js";
 import {idOf} from "./paint.js";
 import {WoodCrew} from "./woodcrew.js";
 import {Shops} from "./shops.js";
 import {FarmCrew} from "./farmcrew.js";
+import {FishCrew} from "./fishcrew.js";
 import {CRACK_STAGES} from "../../textures/cracks.js";
+import {ARRIVED_GAP} from "./bodies.js";
 
 /** Blocks from the player beyond which no crack is drawn on the tree being cut (the worker is not posed there either: activities.js ANIM_RANGE). */
 const CRACK_RANGE = 40;
@@ -29,6 +32,19 @@ const FALL_SHADE = 0.88;
 /** Brightness (0..1) of the falling tree when the world is dark: never black. */
 const MIN_LIGHT = 0.12;
 
+/**
+ * Pure function. Whether a body did the work of a plan step: it stands at the step's place (within ARRIVED_GAP, bodies.js) and its act was not cut off. A step with no place (a walk) is not work at a place: true.
+ * @param {{x: number, z: number}|undefined} st - the step's standing place @param {{x: number, z: number}} body @param {object|null|undefined} interrupt - `e.bd.interrupt`
+ * @returns {boolean}
+ * @example workDone({x: 10.5, z: 4.5}, {x: 10.6, z: 4.4}, null) // true
+ * @example workDone({x: 10.5, z: 4.5}, {x: 14, z: 4.4}, null) // false (the body is not there)
+ * @example workDone({x: 10.5, z: 4.5}, {x: 10.5, z: 4.5}, {act: "pick"}) // false (cut off)
+ */
+export function workDone(st, body, interrupt) {
+  if (interrupt) return false;
+  return !st || Math.hypot(body.x - st.x, body.z - st.z) <= ARRIVED_GAP;
+}
+
 export class WorkView {
   /** @param {object} rt - the FrontierRuntime */
   constructor(rt) {
@@ -37,6 +53,7 @@ export class WorkView {
     this.crew = new WoodCrew(this); // the woodcutters on the rig (woodcrew.js)
     this.shops = new Shops(this); // the workshop trades on the rig (shops.js)
     this.farmers = new FarmCrew(this); // the farmers' racks, tools and stacks (farmcrew.js)
+    this.fishers = new FishCrew(this); // the fishers' racks, baskets, heap and line (fishcrew.js)
     this.dirty = false;
   }
 
@@ -56,6 +73,7 @@ export class WorkView {
   take(snap) {
     this.pits.take(snap);
     this.shops.take(snap);
+    this.fishers.take(snap);
     for (const t of snap.towns) {
       const s = this.town(t.id);
       if (!s.grove) continue;
@@ -84,6 +102,7 @@ export class WorkView {
     }
     this.pits.update(dt);
     this.shops.update();
+    this.fishers.update();
     if (this.dirty || this.pits.dirty) this.pushItems();
   }
 
@@ -141,13 +160,21 @@ export class WorkView {
   }
 
   /** Command. A figure was posed for an act in sight: its town's wood is watched. @param {{person: {job: string}, town: {id: number}}} e @param {string} act */
-  seen(e, act) { this.pits.seen(e, act); this.shops.seen(e, act); if (act === "fell" || act === "fell_wait") { const s = this.towns.get(e.town.id); if (s) s.watched = this.now; } }
+  seen(e, act) { this.pits.seen(e, act); this.shops.seen(e, act); this.fishers.seen(e, act); if (act === "fell" || act === "fell_wait") { const s = this.towns.get(e.town.id); if (s) s.watched = this.now; } }
 
-  /** Command. An event of a plan on the rig (woodcrew.js event). @param {object} e @param {object} ev @param {object} mob */
-rigEvent(e, ev, mob) { if (e.person.job === "woodcutter") this.crew.event(e, ev, mob); else if (e.person.job === "farmer") this.farmers.event(e, ev, mob); else this.shops.event(e, ev, mob); }
+  /**
+   * Command. An event of a plan on the rig (woodcrew.js event): a blow, a hand closing or opening. It counts as work only when the body did it: at the plan's standing place (within the body layer's
+   * arrived gap) and not cut off (`e.bd.interrupt`). The plan runs on the clock; a body that has not got there yet has not worked (the sim's strokes owed stay owed). Mutates the crews' records.
+   * @param {object} e @param {object} ev @param {object} mob
+   */
+  rigEvent(e, ev, mob) {
+    if (!workDone(ev.step.st, mob.body, e.bd?.interrupt)) return;
+    this.crewEvent(e, ev, mob);
+  }
 
-  /** Command. A blow landed (the contact frame of the act) of a pit worker (the woodcutters' blows come from the rig plan: woodcrew.js event). @param {{person: {id: number, job: string}, town: {id: number}}} e @param {string} act */
-  impact(e, act) { if (act.startsWith("pick")) this.pits.impact(e, act); }
+  /** Command. Hands an event to the crew of the person's trade. @param {object} e @param {object} ev @param {object} mob */
+  crewEvent(e, ev, mob) { if (e.person.job === "woodcutter") this.crew.event(e, ev, mob); else if (e.person.job === "farmer") this.farmers.event(e, ev, mob); else if (e.person.job === "fisher") this.fishers.event(e, ev); else if (e.person.job in PIT_GOOD) this.pits.crew.event(e, ev, mob); else this.shops.event(e, ev, mob); }
+
 
   /**
    * Query. Where a woodcutter of a town works: three stand about the tree being cut (SPOTS_PER_TREE, behind it and on either side); when the crew is bigger a second group waits at the next tree, standing

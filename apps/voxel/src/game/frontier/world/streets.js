@@ -25,6 +25,8 @@ const STREET_SEARCH = 400;
  * (the main streets, which carry the roads' traffic) is 2 wide, a footpath 1 wide.
  */
 export const LANE_HALF = 3;
+/** Blocks of margin round a building lot that paintLot grades with it (paint.js: x0 - 1 .. x1 + 1): a parcel is judged steep over its rectangle plus this. */
+const PAD_MARGIN = 1;
 /**
  * How far a street swings from its straight line (blocks) and over what distance it completes one swing. A STAND-IN: on flat ground the swing has no reason, it only
  * keeps streets from being ruler-straight. When the terrain query (layoutParcels `blocked`, a slope) is wired, a street must bend because of the ground and these go.
@@ -157,15 +159,19 @@ export function laneCells(st, from, to) {
  * @param {Array} streets - streetsOf result @param {number[]} square - [x0, z0, x1, z1] of the market square relative to the centre (cleared 2 blocks around it)
  * @param {(x: number, z: number) => boolean} [blocked] - relative cells a parcel may not cover (water, a cliff); default none
  * @param {(x: number, z: number) => boolean} [wet] - relative cells under water: a street ends before its lane would run into one (default none)
+ * @param {(rect: number[]) => boolean} [steep] - whether the ground over a relative rectangle [x0, z0, x1, z1] rises and falls too much for a building (a cliff or hillside): a parcel there is passed over (default never)
  * @param {Array<{w: number, d: number}>} [sizes] - the building of each parcel in build order (w along the frontage, d inward): the parcel is that size plus its band's spare room; missing entries are BASE_LOT square
  * @returns {{parcels: Array<{rect: number[], face: string, street: number, side: number, band: object}>, lanes: object[]}} parcels (lanes: the streets, for laneCells); a parcel has rect [x0, z0, x1, z1] relative to the centre; face = the side of the parcel the street lies on, where the door looks
  * @example layoutParcels(2, streetsOf([{x: 1, z: 0}]), [-9, -9, 6, 6]).parcels.length // 2
  */
-export function layoutParcels(count, streets, square, blocked = () => false, sizes = [], wet = () => false) {
+export function layoutParcels(count, streets, square, blocked = () => false, sizes = [], wet = () => false, steep = () => false) {
   const padded = [square[0] - 2, square[1] - 2, square[2] + 2, square[3] + 2], placed = [], out = [];
   const all = streets.map(s => ({...s, origin: [0, 0], start: STREET_START, branchAt: STREET_START + BRANCH_EVERY}));
   const ends = []; // open ends: {street index, side, u, slot}
-  const free = (slot, k, side) => !overlaps(slot.rect, padded, 0) && !placed.some(r => overlaps(slot.rect, r.rect, r.k === k && r.side === side ? PARCEL_GAP : ROW_GAP)) && !cellsBlocked(slot.rect.map((v, i) => v + (i < 2 ? -LANE_HALF : LANE_HALF)), blocked); // the lane the door opens on is in the check: a lane cell under water pulled a lot 26 blocks into the ground (paint.js levelLots)
+  let skippedSteep = false; // set when a slot was passed over only for its hillside: a street whose every slot is that steep ends there (like a street at water), it is not an error
+  const tooSteep = rect => { const yes = steep(rect.map((v, i) => v + (i < 2 ? -PAD_MARGIN : PAD_MARGIN))); // the ground round the building is cut and filled out to its margin (paint.js paintLot)
+    skippedSteep ||= yes; return yes; };
+  const free = (slot, k, side) => !overlaps(slot.rect, padded, 0) && !placed.some(r => overlaps(slot.rect, r.rect, r.k === k && r.side === side ? PARCEL_GAP : ROW_GAP)) && !cellsBlocked(slot.rect.map((v, i) => v + (i < 2 ? -LANE_HALF : LANE_HALF)), blocked) && !tooSteep(slot.rect); // the lane the door opens on is in the check: a lane cell under water pulled a lot 26 blocks into the ground (paint.js levelLots)
   const sizeAt = i => ({...(sizes[i] ?? {w: BASE_LOT, d: BASE_LOT}), ...spareOf(i)}); // the building the i-th parcel is for, with the spare room of that parcel
   /** Query. The distance along a street where its lane first runs into blocked ground (water): the street ends before it, so no lane is under water. Infinity when the lane stays clear. */
   let crossing = false; // set when every street has ended at water with parcels still to place: the streets then run on over it (a town hemmed in by water still gives every building a parcel)
@@ -178,10 +184,10 @@ export function layoutParcels(count, streets, square, blocked = () => false, siz
     }
     return st.limit;
   };
-  const search = (e, size) => { // the free slot for a building of this size at or past the end's position (the end itself moves only when a parcel is placed on it); none when the street ends at water
+  const search = (e, size) => { skippedSteep = false; // the free slot for a building of this size at or past the end's position (the end itself moves only when a parcel is placed on it); none when the street ends at water
     const st = all[e.k], limit = limitOf(st);
     for (let u = e.u; u < e.u + STREET_SEARCH && u + size.w + size.extra < limit; u++) { const slot = parcelAt(st, e.side, u, size); if (free(slot, e.k, e.side)) { e.at = u; e.slot = slot; return; } }
-    if (limit < Infinity) { e.slot = null; return; }
+    if (limit < Infinity || skippedSteep) { e.slot = null; return; }
     throw new Error("layoutParcels: no room found along a street");
   };
   const open = k => { for (const side of [-1, 1]) { const e = {k, side, u: all[k].start}; search(e, sizeAt(out.length)); ends.push(e); } };
@@ -191,6 +197,7 @@ export function layoutParcels(count, streets, square, blocked = () => false, siz
     const offers = () => { for (const x of ends) search(x, sizeAt(i)); return ends.filter(x => x.slot); }; // every open end offers its slot for this parcel's size
     let live = offers();
     if (!live.length) { crossing = true; live = offers(); }
+    if (!live.length) throw new Error(`layoutParcels: no street has room for parcel ${i} of ${count} (water and hillsides end every street)`);
     const e = live.reduce((a, b) => (dist(b) < dist(a) ? b : a)), st = all[e.k], {slot} = e;
     placed.push({rect: slot.rect, k: e.k, side: e.side});
     out.push({rect: slot.rect, face: st.axis === 0 ? (e.side > 0 ? "n" : "s") : (e.side > 0 ? "w" : "e"), street: e.k, side: e.side, band: slot.band, frontage: slot.frontage, depth: slot.depth, lead: slot.lead});

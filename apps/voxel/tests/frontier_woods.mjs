@@ -18,7 +18,7 @@ import {woodcutterRound} from "../src/game/frontier/world/woodround.js";
 import {roundTimeline, roundAt} from "../src/game/frontier/world/rounds.js";
 import {eventsBetween, runOf} from "../src/game/frontier/world/rigplan.js";
 import {REST_DOING} from "../src/game/frontier/world/woodcrew.js";
-import {landingOf, stripCells} from "../src/game/frontier/world/landing.js";
+import {landingOf, stripCells, offWall} from "../src/game/frontier/world/landing.js";
 import {rickCount, rickOf, slotOf, RICK_STACKS, RICK_COURSES} from "../src/game/frontier/world/rigpile.js";
 /** Seconds of one frame of the played plans, and the most frames a played plan may run before the test calls it stuck (technical: a plan that never ends would hang the test). */
 const PLAY_STEP = 0.05, PLAY_LIMIT = 40000, REST_LIMIT = 300;
@@ -89,7 +89,7 @@ for (const id of SIM_CHOICES) {
   check(onRing.length === 0, `sim ${id}: no felled tree lies where a woodcutter stands at another (${onRing.length} bad)`);
 
   // every grove has a landing for the axes and the rick: flat, dry, off the roads, outside the towns
-  const badLanding = G.filter(g => { const l = landingOf(g, plan.towns.find(t => t.id === g.town), ground), ys = new Set(stripCells(l).map(([x, z]) => ground.heightAt(x, z))); return ys.size !== 1 || stripCells(l).some(([x, z]) => ground.waterAt(x, z) || ground.road(x, z) || ground.nearTown(x, z).out <= 0); });
+  const badLanding = G.filter(g => { const l = landingOf(g, plan.towns.find(t => t.id === g.town), ground), ys = new Set(stripCells(l).map(([x, z]) => ground.heightAt(x, z))); return ys.size !== 1 || stripCells(l).some(([x, z]) => ground.waterAt(x, z) || ground.road(x, z) || ground.nearTown(x, z).out <= 0 || !offWall([x, z], plan.towns.find(t => t.id === g.town))); });
   check(badLanding.length === 0, `sim ${id}: every grove has a flat, dry landing off the roads and outside the towns (${badLanding.length} bad)`);
 
   // the falling tree ends exactly where the lying one is drawn: every lying log and leaf block has a falling block at its middle when the fall is complete (no pop at the landing)
@@ -134,9 +134,9 @@ for (const id of SIM_CHOICES) {
   const plan = PLANS.v7, ground = makeGround(plan), town = plan.towns[4], grove = ground.groves.find(g => g.town === town.id), n = grove.trees.length;
   const sounds = [], bursts = []; let items = [], clock = 0, tod = 0.15;
   const rt = {g: {renderer: {scene: {add() {}, remove() {}}, crackTextures: [], tileData: new Uint8Array(TILE_LAYERS_STAND_IN * TILE_SIZE * TILE_SIZE * 4)}, player: {body: {x: 0, z: 0}}, particles: {burst: (...a) => bursts.push(a)}, sound: (...a) => sounds.push(a)},
-    ground, live: {setWorks: i => { items = i; }}, plan, avatars: {acts: {get now() { return clock; }, lightAt: () => 1}, openOf: () => () => true}, state: {people: {[town.id]: Array.from({length: 7}, () => ({job: "woodcutter"}))}}, timeOfDay: () => tod};
+    ground, sitesOf: () => ({}), live: {setWorks: i => { items = i; }}, plan, avatars: {acts: {get now() { return clock; }, lightAt: () => 1}, openOf: () => () => true}, state: {people: {[town.id]: Array.from({length: 7}, () => ({job: "woodcutter"}))}}, timeOfDay: () => tod};
   const view = new WorkView(rt), stage = () => new Map(items.filter(i => i.id.startsWith(`tree:${town.id}:`)).map(i => [i.id, i.sig]));
-  const STOCK = 40, snap = (day, wood, stock = STOCK) => ({day, towns: plan.towns.map(t => ({id: t.id, stock: {wood: t.id === town.id ? stock : 0}, produced: {wood: t.id === town.id ? wood : 0, stone: 0, ore: 0, tools: 0}}))}); // the town holds STOCK logs
+  const STOCK = 40, snap = (day, wood, stock = STOCK) => ({day, towns: plan.towns.map(t => ({id: t.id, stock: {wood: t.id === town.id ? stock : 0, stone: 0, ore: 0}, produced: {wood: t.id === town.id ? wood : 0, stone: 0, ore: 0, tools: 0, plank: 0, bread: 0, paper: 0, fireworks: 0}}))}); // the town holds STOCK logs
   const direct = (q, hauled = 0) => new Map(groveItems(grove, q, null, ground.heightAt, idOf, hauled).map(i => [i.id, i.sig]));
   const hauledOf = done => { const q = Math.floor(done / STROKES_PER_TREE), tr = q > 0 ? grove.trees[(q - 1) % n] : null; return tr && stageOf(tr.p, n, q) === "logs" ? haulTarget(done % STROKES_PER_TREE, tr.trunk - 1) : 0; }; // out of sight, the logs gone are the sim's strokes into the next tree
   view.take(snap(1200, 10078)); view.update(0.1);
@@ -168,7 +168,7 @@ for (const id of SIM_CHOICES) {
     for (let i = 0; i < Math.round(seconds / PLAY_STEP); i++) {
       clock += PLAY_STEP; view.seen(who, "fell"); r = view.woodcutterAt(id, town.id, slot(), clock, Infinity);
       const prev = seen.get(id), t0 = prev?.run === runOf(r.rig.plan) ? prev.t : 0;
-      for (const ev of eventsBetween(r.rig.plan, t0, r.rig.t)) { played.push(ev); view.rigEvent(who, ev, {body: {y: 0}}); }
+      for (const ev of eventsBetween(r.rig.plan, t0, r.rig.t)) { played.push(ev); view.rigEvent(who, ev, {body: {x: ev.step.st?.x, y: 0, z: ev.step.st?.z}}); }
       seen.set(id, {run: runOf(r.rig.plan), t: r.rig.t}); view.update(PLAY_STEP);
     }
     return r;
@@ -221,7 +221,7 @@ for (const id of SIM_CHOICES) {
     for (let i = 0; i < PLAY_LIMIT && (t.delivered < want || t.hauler !== null); i++) {
       clock += PLAY_STEP; v.seen(e2, "fell"); const r = v.woodcutterAt(8, town.id, 0, clock, Infinity); mode = r.rig.mode;
       const prev = seenAt, t0 = prev?.run === runOf(r.rig.plan) ? prev.t : 0;
-      for (const ev of eventsBetween(r.rig.plan, t0, r.rig.t)) v.rigEvent(e2, ev, {body: {y: 0}});
+      for (const ev of eventsBetween(r.rig.plan, t0, r.rig.t)) v.rigEvent(e2, ev, {body: {x: ev.step.st?.x, y: 0, z: ev.step.st?.z}});
       seenAt = {run: runOf(r.rig.plan), t: r.rig.t}; v.update(PLAY_STEP);
       if (t.hauled < last || t.delivered > t.hauled) ordered = false; last = t.hauled;
       const now = v.crew.pileOf(t); if (now !== pile && now !== pile + 1) pilesRight = false; pile = now; // the pile grows by the log laid, never otherwise

@@ -149,7 +149,7 @@ vec3 dynamicLight(vec3 p, vec3 Nb) {
 vec3 ambientLight(vec3 p, vec3 n, vec3 Nb, float sky, vec3 blk, float ao) {
   vec3 hemi = mix(uGroundAmb, uSkyAmb, Nb.y * 0.5 + 0.5);
   vec3 light = hemi * sky * ao * ao;
-  float flick = 1.0 + 0.06 * sin(uTime * 8.0 + hash21(floor(p.xz * 0.5)) * 40.0);
+  float flick = 1.0 + 0.06 * sin(uTime * 8.0 + hashCell2(ivec2(floor(p.xz * 0.5)) + originCells(0.5).xz) * 40.0); // each 2 x 2 block cell flickers in its own phase: an integer hash of the world's cell (shaders/frame.js)
   float dayGain = blockDayGain(sky);
   const vec3 W = vec3(0.2126, 0.7152, 0.0722);
   vec3 bl = blk * flick * uBlockGain;

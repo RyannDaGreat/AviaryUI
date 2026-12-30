@@ -35,6 +35,8 @@ const BORDER_WOBBLE = 30, BORDER_SCALE = 90;
 /** A road is 2 * ROAD_HALF + 1 blocks wide; it stops ROAD_STOP blocks short of a town's reach (the lanes lead in from there). */
 const ROAD_HALF = 1;
 export const ROAD_STOP = 2;
+/** The worn edge of a town lane: the four sides a lane cell is edged on, the block, the share (0 to 1) of edge cells that get it and the hash seed. Invented, not approved by owner. */
+const VERGE_SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]], VERGE_BLOCK = "gravel", VERGE_SHARE = 0.55, VERGE_SEED = 7331;
 /** A staked (planned, not yet built) road stretch has a fence post every STAKE_EVERY blocks along its middle. */
 const STAKE_EVERY = 6;
 /** Soil blocks under the top block before stone. */
@@ -74,7 +76,7 @@ const GROUND = {plains: ["grass", "dirt"], forest: ["grass", "dirt"], hills: ["g
  */
 export const WORKSHOP = {
   farmer: {kind: "field", yard: "hay_bale"}, fisher: {kind: "shed", yard: "barrel", props: [{u: 1, v: 3, key: "barrel"}, {u: 2, v: 3, key: "barrel"}, {u: 4, v: 3, key: "crate"}, {u: 5, v: 3, key: "crate"}]}, baker: {wall: "stone_brick", roof: "shingle_red", yard: "crate", chimney: "campfire", station: {key: "kiln"}},
-  woodcutter: {kind: "shed", yard: "oak_log", station: {key: "oak_log", h: 2}}, sawyer: {kind: "shed", yard: "oak_planks", station: {key: "workbench"}},
+  woodcutter: {kind: "shed", yard: "oak_log", station: {key: "oak_log", h: 2}}, sawyer: {kind: "shed", yard: "oak_planks", station: {key: "oak_planks_slab"}},
   quarrier: {kind: "pit", yard: "cobble", station: {key: "stone", h: 3}}, miner: {kind: "pit", yard: "iron_ore", station: {key: "iron_ore", h: 3}},
   smith: {wall: "stone_brick", roof: "basalt_brick", yard: "anvil", chimney: "smokestack", station: {key: "stone_brick_slab"}}, papermaker: {roof: "thatch", yard: "crate", station: {key: "cauldron"}},
   scribe: {yard: "bookshelf", station: {key: "desk_oak"}}, pyrotechnist: {wall: "sandstone_brick", yard: "lantern_paper_red", station: {key: "cauldron"}}, builder: {yard: "scaffold", station: {key: "fletch_bench"}},
@@ -618,13 +620,25 @@ export function paintLot(put, town, lot, ground = null, laid) {
   throw new Error(`frontier paint: unknown lot kind "${lot.kind}"`);
 }
 
+/** The half-block step at a plinth's side that whoever brings a piece sets it down on (its top is half a block above the soles: any body reaches it; the plinth's top is a whole block). Not approved by owner. */
+const STEP_BLOCK = "oak_planks_slab";
+
+/**
+ * Pure function. The cell of the receiving step of a pile: the cell beside its plinth along the row (the next one on, in the gap before the next plinth).
+ * @param {{at: number[], face: string}} spot - a pile (squareSpots) @returns {number[]} [x, z]
+ * @example stepOf({at: [92, 192], face: "s"}) // [93, 192]
+ * @example stepOf({at: [92, 194], face: "e"}) // [92, 195]
+ */
+export const stepOf = spot => (spot.face === "s" || spot.face === "n" ? [spot.at[0] + 1, spot.at[1]] : [spot.at[0], spot.at[1] + 1]);
+
 /**
  * Command. Paints the plinth of one stock pile (the models on it follow the stock: goodsshow.js), clearing blocks above it up to `clearTo` high (old block piles).
  * @param {Function} put @param {{good: string, at: number[]}} spot @param {number} units - unused here: the amount is shown by goodsshow.js @param {number} [clearTo]
  */
 export function paintPile(put, spot, units, clearTo = 0) {
-  const [x, z] = spot.at;
+  const [x, z] = spot.at, [sx, sz] = stepOf(spot);
   put(x, GROUND_Y + 1, z, idOf(PLINTH_BLOCK));
+  put(sx, GROUND_Y + 1, sz, idOf(STEP_BLOCK));
   for (let y = 2; y <= clearTo; y++) put(x, GROUND_Y + y, z, 0); // the old tall piles of blocks (before the plinth) are cleared
 }
 
@@ -705,18 +719,28 @@ export function paintTown(put, sign, town, ground, hits) {
       flat(...spotY(p.sign, G + 1), idOf("sign_post_" + p.face)); flatSign(...spotY(p.sign, G + 1), pileLines(p.good, town.stock[p.good], town.price[p.good]));
     }
   }
+  const laneSet = laneSetOf(town);
   // the footpaths first: lots and the square paint over their margins. On the varied land a lane follows the ground (the square's own level inside the square).
   for (const lane of town.lanes ?? []) for (const [x, z] of laneCells(lane, lane.from, lane.to)) {
-    if (!hits(x, z, x, z)) continue;
-    if (leveled && ground.waterAt(x, z)) { // a lane the layout had to run over water (a town hemmed in by it) is a plank walk at the water's level, on log piles every other cell, as a road crosses water (line 406)
+    const onLane = hits(x, z, x, z); // the verge beside a lane cell can fall in a chunk the lane cell itself does not
+    if (!onLane && !VERGE_SIDES.some(([dx, dz]) => hits(x + dx, z + dz, x + dx, z + dz))) continue;
+    if (onLane && leveled && ground.waterAt(x, z)) { // a lane the layout had to run over water (a town hemmed in by it) is a plank walk at the water's level, on log piles every other cell, as a road crosses water (line 406)
       const wy = ground.waterY(x, z), bed = ground.heightAt(x, z);
       put(x, wy, z, idOf("oak_planks")); put(x, wy + 1, z, 0);
       if ((x + z) % 2 === 0) for (let py = bed + 1; py < wy; py++) put(x, py, z, idOf("oak_log"));
       continue;
     }
     const y = !leveled ? G : inSquare(x, z) ? S : ground.heightAt(x, z);
-    if (leveled) for (let up = 1; up <= TREE_ROOM; up++) put(x, y + up, z, 0); // the trees of the natural ground do not grow in a lane
-    put(x, y, z, idOf("path"));
+    if (onLane && leveled) for (let up = 1; up <= TREE_ROOM; up++) put(x, y + up, z, 0); // the trees of the natural ground do not grow in a lane
+    if (onLane) put(x, y, z, idOf("path"));
+    for (const [dx, dz] of VERGE_SIDES) { // the worn edge of the lane: gravel on the bare ground beside it, here and there (a ragged verge, not a kerb)
+      const nx = x + dx, nz = z + dz;
+      if (laneSet.has(nx + "," + nz) || inSquare(nx, nz) || !hits(nx, nz, nx, nz) || rand01(hash3(VERGE_SEED, nx, 0, nz)) >= VERGE_SHARE) continue;
+      if (town.lots.some(l => nx >= l.x0 - 1 && nx <= l.x1 + 1 && nz >= l.z0 - 1 && nz <= l.z1 + 1)) continue; // a lot paints its own margin
+      if (!leveled) { put(nx, G, nz, idOf(VERGE_BLOCK)); continue; }
+      const ny = ground.heightAt(nx, nz);
+      if (!ground.waterAt(nx, nz) && Math.abs(ny - y) <= 1) put(nx, ny, nz, idOf(VERGE_BLOCK)); // not over a cliff edge or into water
+    }
   }
   for (const b of benchesOf(town.cx, town.cz)) if (hits(b.at[0], b.at[1], b.at[0], b.at[1])) flat(...spotY(b.at, G + 1), idOf("bench_oak"));
   for (const lot of town.lots) if (hits(lot.x0 - 1, lot.z0 - 1, lot.x1 + 1, lot.z1 + 1)) paintLot(put, town, lot, ground);

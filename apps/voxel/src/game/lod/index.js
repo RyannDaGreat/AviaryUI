@@ -205,7 +205,7 @@ export class FarTerrain {
     for (const lv of this.levels) {
       if (!lv) continue;
       const u = lv.mesh.material.uniforms, ox = lv.spec.x0 * lv.spec.cell, oz = lv.spec.z0 * lv.spec.cell;
-      u.uCamLocal.value.set(x - ox, y, z - oz);
+      u.uCamLevel.value.set(x - ox, y, z - oz);
       lv.mesh.visible = !levelCovered(lv.spec, ccx, ccz, this.solid);
     }
     this.last.updateMs = performance.now() - t0;
@@ -299,7 +299,7 @@ export class FarTerrain {
   levelMaterial() {
     const material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: LOD_VERT, fragmentShader: LOD_FRAG, side: THREE.FrontSide,
-      uniforms: {...this.renderer.uniforms, ...this.shared, uOriginCol: {value: new THREE.Vector2()}, uOriginRem: {value: new THREE.Vector2()}, uCamLocal: {value: new THREE.Vector3()}, uMorph: {value: new THREE.Vector2()}, uCell: {value: 0}},
+      uniforms: {...this.renderer.uniforms, ...this.shared, uOriginCol: {value: new THREE.Vector2()}, uOriginRem: {value: new THREE.Vector2()}, uCamLevel: {value: new THREE.Vector3()}, uMorph: {value: new THREE.Vector2()}, uCell: {value: 0}},
     });
     material.defines = this.renderer.opaqueMaterial.defines;
     return material;

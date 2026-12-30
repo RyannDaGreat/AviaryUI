@@ -43,6 +43,16 @@ export function roundTimeline(round, from, pathOf, speed = ROUND_WALK_SPEED) {
 export const lengthOf = (from, path) => { let at = from, len = 0; for (const p of path) { len += Math.hypot(p[0] - at[0], p[1] - at[1]); at = p; } return len; };
 
 /**
+ * Pure function. How many laps of the loop are finished `seconds` into the stretch: the timeline alone says (a live step is not asked: asking it for a time that is not now would move the crew's record of the worker).
+ * @param {object} timeline - roundTimeline result @param {number} seconds - since the stretch began @returns {number}
+ * @example const tl = roundTimeline({pre: [], loop: [{at: [10, 0], face: [20, 0], act: "cast", dur: 20}]}, [0, 0], (a, b) => [b], 2); lapsAt(tl, 25 + 20) // 2
+ * @example lapsAt(tl, 3) // 0
+ */
+export function lapsAt({preSeconds, loopSeconds}, seconds) {
+  return seconds >= preSeconds && loopSeconds > 0 ? Math.floor((seconds - preSeconds) / loopSeconds) : 0;
+}
+
+/**
  * Pure function. Where the worker is `seconds` into the stretch, and what they do: the segment they are in, the position, the way they face, whether they walk, the act and the
  * seconds into it, what they hold, and how many laps of the loop they have finished.
  *

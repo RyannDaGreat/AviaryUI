@@ -8,7 +8,7 @@ import {FRONTIER_AGE, simOfSeed} from "../age.js";
 import {makeGround, paintTown, paintRoadCell, paintFishing, levelLots, idOf} from "../paint.js";
 import {fishSite} from "../sites.js";
 import {landLakes} from "./fishing.js";
-import {createLand, siteBlocked, TREE_CLEAR_OUT} from "./land.js";
+import {createLand, siteBlocked, siteSteep, TREE_CLEAR_OUT} from "./land.js";
 import {LAND_DATA} from "./data.js";
 import {LAND_PLANS} from "./plan.js";
 
@@ -92,7 +92,7 @@ export function createVariedFrontierTerrain(seedString) {
   return {
     ...base,
     seed: seedString, age: FRONTIER_AGE, frontierPlan: PLAN, frontierGround: ground, frontierLand: land,
-    frontierSite: {blocked: siteBlocked(siteLand.buildBlocked, LAND_DATA.sites), wet: siteBlocked(siteLand.wetAt, LAND_DATA.sites)}, // layout.js worldPlan's site: the live plan bends its streets round water and cliffs of the natural ground
+    frontierSite: {blocked: siteBlocked(siteLand.buildBlocked, LAND_DATA.sites), wet: siteBlocked(siteLand.wetAt, LAND_DATA.sites), steep: siteSteep(siteLand.steepIn, LAND_DATA.sites)}, // layout.js worldPlan's site: the live plan bends its streets round water and cliffs of the natural ground
     generateColumn(cx, cz) {
       const col = base.generateColumn(cx, cz), c = editColumn(col, cx, cz);
       layRivers(c);

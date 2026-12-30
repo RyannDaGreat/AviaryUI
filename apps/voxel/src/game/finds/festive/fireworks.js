@@ -51,7 +51,7 @@ export class Fireworks {
   }
 
   /** Command. Starts for a world: builds the spark field in the scene. */
-  start() { this.stop(); this.field = new SparkField(this.g.renderer.scene, this.g.renderer.motion); }
+  start() { this.stop(); this.field = new SparkField(this.g.renderer.scene, this.g.renderer.motion, this.g.renderer.uniforms); }
 
   /** Command. Stops: frees the spark field and the crowds. */
   stop() {

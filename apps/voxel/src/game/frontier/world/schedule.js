@@ -355,8 +355,10 @@ export function placesOf(town, person, people = [person], born = new Map(), site
   const stall = stallOf(town, person, people);
   const crew = people.filter(p => p.job === person.job && hasWork(town, p));
   const slot = works ? rankSlot(crew, person, shops.length) : null; // which of the trade's workshops, and the turn in it
-  const workLot = works ? shops[slot.at] : null; // the workshop lot they really work at (the midday pack is set down at its tool post, meals/pack.js)
-  const workRound = works && sites ? roundOf(person, crew.findIndex(p => p.id === person.id), {...sites, field: {lot: shops[slot.at], turn: slot.turn, farmers: farmersPerField(shops.length, crew.length)[slot.at]}}) : null; // sites.field = their field, for the farmer round registered in farmround.js // out in the landscape: a round of walking and doing
+  const builds = !works && sites?.build && person.job === "builder" && person.age >= CHILD_AGE && person.age < RETIRED_AGE ? roundOf(person, 0, sites) : null; // a builder has no workshop: when the town has work for them, they work at the muster place by the square (buildround.js)
+  const venueLot = town.lots.find(l => l.kind.startsWith("venue:")) ?? null;
+  const workLot = works ? shops[slot.at] : builds ? venueLot : null; // the workshop lot they really work at (the midday pack is set down at its tool post, meals/pack.js); a builder's is the hall
+  const workRound = works && sites ? roundOf(person, crew.findIndex(p => p.id === person.id), {...sites, field: {lot: shops[slot.at], turn: slot.turn, farmers: farmersPerField(shops.length, crew.length)[slot.at]}}) : builds; // sites.field = their field, for the farmer round registered in farmround.js // out in the landscape: a round of walking and doing
   const field = works ? (({at, turn}) => workSpot(shops[at], person.job, turn))(rankSlot(crew, person, shops.length)) : null; // the workers of a trade fill its workshops in turn, a place each (a furrow, a bench, a spot on the bank)
   const libraries = town.lots.filter(l => l.kind === "library" && l.face !== "w"), readers = people.filter(p => !hasWork(town, p) && (p.age < CHILD_AGE ? p.age >= SCHOOL_AGE : hash01(p.id, 64) < READER_SHARE));
   const reads = !works && libraries.length && readers.some(p => p.id === person.id) ? (({at, turn}) => readSpot(libraries[at], turn))(rankSlot(readers, person, libraries.length)) : null; // readers fill the libraries in turn, a place each

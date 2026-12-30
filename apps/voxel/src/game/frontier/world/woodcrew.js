@@ -9,6 +9,7 @@
  * haul (cutting, carrying and laying one log), walk (to another tree), return (axe back to the rack), done (back at the rack, nothing to do till the next stretch).
  * Every number below not taken from the game is invented and not approved by the owner.
  */
+import {planStats, sumStats, ZERO_STATS} from "./planstats.js";
 import {lineOf, stateAt, runOf, TURN_SECONDS} from "./rigplan.js";
 import {strokesDone} from "./rigacts.js";
 import {rackOf} from "./rigthings.js";
@@ -44,7 +45,7 @@ export const crewOf = (people, town) => town.lots.some(l => l.kind === "workplac
 
 export class WoodCrew {
   /** @param {import("./workview.js").WorkView} view */
-  constructor(view) { this.view = view; this.workers = new Map(); this.landings = new Map(); }
+  constructor(view) { this.view = view; this.workers = new Map(); this.landings = new Map(); this.past = new Map(); }
 
   /** Query. The world's y of the soles of a person at a point (the ground block's top). @param {number} x @param {number} z */
   groundAt(x, z) { return this.view.rt.ground.heightAt(Math.floor(x), Math.floor(z)) + 1; }
@@ -161,7 +162,14 @@ export class WoodCrew {
   }
 
   /** Command. Begins a plan now. */
-  startPlan(w, now, mode, plan) { w.mode = mode; w.plan = plan; w.t0 = now; }
+  startPlan(w, now, mode, plan) { if (w.plan) w.tally = sumStats([w.tally ?? ZERO_STATS, planStats(w.plan, now - w.t0)]); w.mode = mode; w.plan = plan; w.t0 = now; }
+
+  /**
+   * Query. The counters of a worker's finished plans (planstats.js: made, carried, fetchSeconds, walkSeconds, seconds), over every stretch this crew has played them, for headless measuring.
+   * @param {number} personId @returns {{made: number, carried: number, fetchSeconds: number, walkSeconds: number, seconds: number}}
+   */
+  statsOf(personId) { const w = this.workers.get(personId); return sumStats([this.past.get(personId) ?? ZERO_STATS, w?.tally ?? ZERO_STATS, w?.plan ? planStats(w.plan, this.view.now - w.t0) : ZERO_STATS]); }
+
 
   /**
    * Command. A worker with nothing to cut takes the next lying log of the last felled tree, when the sim's strokes call for one (workview.js settleHaul) and nobody else is carrying one, and the stretch
@@ -188,7 +196,7 @@ export class WoodCrew {
   endHaul(s, w, personId) { if (s.hauler === personId) s.hauler = null; w.claimedLog = null; }
 
   /** Command. Ends a worker's record: a log claimed is given back, nothing is carried (the sim's `settleHaul` brings the logs of the lying tree to what the strokes say). */
-  release(s, w, personId) { if (s.hauler === personId) s.hauler = null; this.workers.delete(personId); }
+  release(s, w, personId) { if (s.hauler === personId) s.hauler = null; this.past.set(personId, this.statsOf(personId)); this.workers.delete(personId); }
 
   /**
    * Command. An event of a posed woodcutter's plan fell on this frame (rigstage.js apply): a blow of the axe (the cut deepens, the tree falls on the last stroke; a log is cut from the trunk), a log

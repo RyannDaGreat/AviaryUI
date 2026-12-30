@@ -7,6 +7,8 @@
  */
 /** Goods that feed people (v3 and later data.js). A dear one is hunger. */
 export const FOOD = ["grain", "fish", "bread"];
+import {buildingName} from "./buildingnames.js";
+
 /** A price this many times the average of the living towns counts as dear (a shortage); this fraction or less counts as cheap (a glut). */
 export const DEAR = 1.5, CHEAP = 0.5;
 /** Sentences a diagnosis holds at most (the sign has room for about this many). */
@@ -14,7 +16,7 @@ export const DIAGNOSIS_LINES = 3;
 
 /** Words for a building under way: a project kind of its own (a house, a wall) or a workshop of a job. */
 const KIND_WORDS = {house: "a house", ring: "a town wall", hall: "a hall", library: "a library", tavern: "a tavern", clearing: "new fields", mill: "a mill", granary: "a granary", irrigation: "irrigation", "plough teams": "plough teams"};
-const workWords = kind => KIND_WORDS[kind] ?? `a ${kind}'s workshop`;
+const workWords = kind => KIND_WORDS[kind] ?? buildingName(kind);
 /** Pure function. Mean of a list (0 for none). @example mean([1, 2, 3]) // 2 */
 const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 /** Pure function. A coin amount for words. @example coins(1.5) // "1.50 coin"; coins(12) // "12 coin" */

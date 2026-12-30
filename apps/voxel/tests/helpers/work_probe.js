@@ -3,7 +3,7 @@
 (() => {
   const g = () => __voxel.game, rt = () => g().ages.run, av = () => rt().avatars;
   const M = {}, raf = () => new Promise(r => requestAnimationFrame(r));
-  const LOCAL_WINDOW = 0.15, CAM_ROOM = 0.45, SWEEP_STEP = 0.04, AWAY = 14, FRAME_WAIT = 4, PLAYER_EYE = 1.62, STEP_SECONDS = 0.25, NEAR_CELLS = 2.5, HEAD_SAMPLES = [[-1, -1, -1], [1, -1, -1], [-1, 1, -1], [1, 1, -1], [-1, -1, 1], [1, -1, 1], [-1, 1, 1], [1, 1, 1], [0, 0, 0]];
+  const LOCAL_WINDOW = 0.15, CAM_ROOM = 0.45, SWEEP_STEP = 0.04, AWAY = 14, VISIT_SPEED = 4, VISIT_TRIES = 300, FRAME_WAIT = 4, PLAYER_EYE = 1.62, STEP_SECONDS = 0.25, NEAR_CELLS = 2.5, HEAD_SAMPLES = [[-1, -1, -1], [1, -1, -1], [-1, 1, -1], [1, 1, -1], [-1, -1, 1], [1, -1, 1], [-1, 1, 1], [1, 1, 1], [0, 0, 0]];
   /** Tool head boxes (PROPS box indexes) by act: the parts that should meet the work. */
   const HEAD = {chop: ["axe", [1, 2]], fell: ["axe", [1, 2]], fell_wait: ["axe", [1, 2]], mine: ["pickaxe", [1, 2, 3]], pick_wait: ["pickaxe", [1, 2, 3]], hammer: ["bighammer", [1]], pound: ["bighammer", [1]], saw: ["saw", [1]], reap: ["reaper", [1, 2]], plough: ["hoe", [1]], dig_bait: ["trowel", [1]], bake: ["peel2", [1, 2, 3]], stir: ["paddle", [1]], write: ["quill", [2]], cast: ["rod", [0]], repair: ["wrench", [1, 2]], sow: ["seedpinch", [0]], stack: ["sheaf", [0, 2]], bind: ["sheaf", [0, 2]]};
   /** 4x4 column-major matrix times a point. */
@@ -18,6 +18,10 @@
   };
   /** The review camera (QA.playerCam): the worker's height in blocks (a villager is about 1.25), the share of the frame height it fills, the distance from it and the angle off its front (the coordinator's gate; not approved by owner). */
   const WORKER_HEIGHT = 1.25, WORKER_FRAME_FRACTION = 0.55, PLAYER_VIEW_DISTANCE = 2.75, PLAYER_VIEW_AZIMUTH = 45;
+  /** Where the review camera tries, in order, at the eye height: [azimuth degrees off the worker's front, positive = the tool-hand side] (the tool-hand front quarter, the other front quarter, then angles round the front, a side, and last a view from behind) at each of the distances (blocks; the ones nearer than the first are inside a shed). Not approved by owner. */
+  const PLAYER_VIEWS = [[45], [-45], [20], [-20], [70], [-70], [0], [95], [-95], [120], [-120], [150], [-150], [180]], PLAYER_VIEW_DISTANCES = [2.75, 2.25, 1.8, 1.4], PLAYER_BEHIND_FROM = 110;
+  /** Blocks from the worker a passer-by stands (QA.streetCam): about the width of a lane. Not approved by owner. */
+  const STREET_DISTANCE = 6;
   const QA = window.QA = {M};
   QA.init = async () => {
     M.A = await import("/src/game/frontier/world/activities.js"); M.P = await import("/src/game/occupations/poses.js"); M.B = await import("/src/game/blocks.js");
@@ -71,11 +75,14 @@
     const p = g().player, {person, town} = QA.personOf(id);
     rt().clock = QA.clockFor(tod); av().selectT = 0;
     const w = QA.placeAt(id, tod); p.teleport(w.x + AWAY, rt().ground.heightAt(Math.floor(w.x), Math.floor(w.z)) + 6, w.z); // not on top of them: a creature within PLAYER_ROOM of its place is left where it is (life.js update)
-    for (let i = 0; i < 60; i++) { await QA.frames(2); const e = av().entries.get(id); if (e?.mob && Math.hypot(e.mob.body.x - w.x, e.mob.body.z - w.z) < 2.5) { await QA.frames(4); await QA.settle(); return {x: e.mob.body.x, z: e.mob.body.z, yaw: e.mob.yaw, posed: e.mob.posedAct, doing: e.mob.doing}; } }
-    throw new Error("no creature for " + person.name);
+    rt().setSpeed(VISIT_SPEED); // a body lives in game time (bodies.js): it walks to its place only while the clock runs
+    for (let i = 0; i < VISIT_TRIES; i++) { await QA.frames(2); const e = av().entries.get(id); if (e?.mob && Math.hypot(e.mob.body.x - w.x, e.mob.body.z - w.z) < 2.5) { rt().setSpeed(0); await QA.frames(4); await QA.settle(); return {x: e.mob.body.x, z: e.mob.body.z, yaw: e.mob.yaw, posed: e.mob.posedAct, doing: e.mob.doing}; } }
+    rt().setSpeed(0);
+    const e = av().entries.get(id);
+    throw new Error(`no creature for ${person.name} within 2.5 blocks of its place (${w.x.toFixed(1)}, ${w.z.toFixed(1)}): ${e?.mob ? `it is at (${e.mob.body.x.toFixed(1)}, ${e.mob.body.z.toFixed(1)})` : e ? "the entry has no body" : "there is no entry"}`);
   };
   /** Command. Camera at azimuth az (degrees: 0 in front of the figure, 90 its right side, 180 behind), distance, height above its feet, looking at a point `look` high. */
-  QA.cam = (id, az, dist, camH = 1.0, lookH = 0.9) => {
+  QA.cam = (id, az, dist, camH = 1.0, lookH = 0.9, tries = null) => {
     const m = av().entries.get(id).mob, b = m.body, f = [-Math.sin(m.yaw), -Math.cos(m.yaw)], r = [Math.cos(m.yaw), -Math.sin(m.yaw)], w = g().world, p = g().player;
     const solid = (x, y, z) => { const i = w.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)); const blk = M.B.blocks[i]; return i > 0 && blk.solid && blk.shape === "cube"; }; // what hides a figure: whole solid blocks, leaves too (a fence does not)
     const at = (a, d) => [b.x + d * (f[0] * Math.cos(a) + r[0] * Math.sin(a)), b.z + d * (f[1] * Math.cos(a) + r[1] * Math.sin(a))];
@@ -86,9 +93,10 @@
       return true;
     };
     let used = null;
-    search: for (const [d, h] of [[dist, camH], [dist, 1.7], [dist * 0.85, 1.9], [dist * 0.75, 2.3], [dist * 0.65, 2.8]]) for (const dA of [0, 20, -20, 40, -40, 60, -60, 80, -80, 100, -100, 130, -130, 180]) {
-      const a = (az + dA) * Math.PI / 180, [cx, cz] = at(a, d);
-      if (clear(cx, cz, b.y + h)) { used = {az: az + dA, d, h, cx, cz}; break search; }
+    const candidates = tries ?? [[dist, camH], [dist, 1.7], [dist * 0.85, 1.9], [dist * 0.75, 2.3], [dist * 0.65, 2.8]].flatMap(([d, h]) => [0, 20, -20, 40, -40, 60, -60, 80, -80, 100, -100, 130, -130, 180].map(dA => [az + dA, d, h]));
+    for (const [a_, d, h] of candidates) {
+      const a = a_ * Math.PI / 180, [cx, cz] = at(a, d);
+      if (clear(cx, cz, b.y + h)) { used = {az: a_, d, h, cx, cz}; break; }
     }
     if (!used) { const a = az * Math.PI / 180, d = dist * 0.65, [cx, cz] = at(a, d); used = {az, d, h: 2.8, cx, cz, blocked: true}; } // nowhere clear: the highest close spot, marked
     p.teleport(used.cx, b.y + used.h - PLAYER_EYE, used.cz);
@@ -101,9 +109,23 @@
    * @returns {{asked: number, az: number, d: number, h: number, blocked: boolean, fov: number}} where the camera ended up (QA.cam moves it off walls: az, d and h tell how far) and the field of view
    */
   QA.playerCam = id => {
-    const info = QA.cam(id, PLAYER_VIEW_AZIMUTH, PLAYER_VIEW_DISTANCE, PLAYER_EYE, WORKER_HEIGHT * 0.5), fov = 2 * Math.atan(WORKER_HEIGHT / WORKER_FRAME_FRACTION / (2 * info.d)) * 180 / Math.PI;
+    const tries = PLAYER_VIEWS.flatMap(([az]) => PLAYER_VIEW_DISTANCES.map(d => [az, d, PLAYER_EYE])), info = QA.cam(id, PLAYER_VIEW_AZIMUTH, PLAYER_VIEW_DISTANCE, PLAYER_EYE, WORKER_HEIGHT * 0.5, tries);
+    const fov = 2 * Math.atan(WORKER_HEIGHT / WORKER_FRAME_FRACTION / (2 * info.d)) * 180 / Math.PI, view = info.blocked ? "blocked" : Math.abs(info.az) > PLAYER_BEHIND_FROM ? "behind" : info.az === PLAYER_VIEW_AZIMUTH ? "front, tool-hand side" : info.az === -PLAYER_VIEW_AZIMUTH ? "front, other side (tool hand may be hidden)" : info.d < PLAYER_VIEW_DISTANCE ? "closer in" : "other angle";
     g().settings.fov = fov;
-    return {...info, fov: +fov.toFixed(1)};
+    return {...info, fov: +fov.toFixed(1), view};
+  };
+  /**
+   * Command. A passer-by's view: the player stands STREET_DISTANCE blocks behind the worker's back (a worker at a bench faces the work, so the back is the way out of the shed: the street) at eye height and looks at them.
+   * Nothing is moved off a wall: what stands in the way is what a passer-by gets. The field of view is the player's own (not changed).
+   * @returns {{d: number, hidden: boolean}} hidden: a solid whole block is on the line from the camera to the worker's chest
+   */
+  QA.streetCam = (id, dist = STREET_DISTANCE) => {
+    const m = av().entries.get(id).mob, b = m.body, f = [-Math.sin(m.yaw), -Math.cos(m.yaw)], p = g().player, w = g().world;
+    const cx = b.x - f[0] * dist, cz = b.z - f[1] * dist, cy = b.y + PLAYER_EYE;
+    let hidden = false;
+    for (let s = 0; s <= 0.97; s += 0.04) { const x = cx + (b.x - cx) * s, y = cy + (b.y + WORKER_HEIGHT * 0.6 - cy) * s, z = cz + (b.z - cz) * s, i = w.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)), blk = M.B.blocks[i]; if (i > 0 && blk.solid && blk.shape === "cube") hidden = true; }
+    p.teleport(cx, b.y, cz); p.yaw = Math.atan2(cx - b.x, cz - b.z); p.pitch = Math.atan2(WORKER_HEIGHT * 0.6 - PLAYER_EYE, dist);
+    return {d: dist, hidden};
   };
   /** Command. Sets the act clock so that a non-round act (w.act undefined) is `t` seconds into its cycle. */
   QA.setActT = async (id, act, t) => {

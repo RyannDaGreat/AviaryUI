@@ -10,8 +10,7 @@ import {registerRound} from "./roundregistry.js";
 import {cellsOf, dayTasks, tasksOf, headlandX} from "./farming.js";
 import {ROUND_WALK_SPEED} from "./rounds.js";
 import {LIVE_STEP_SECONDS} from "./woodround.js";
-import {rickCount} from "./rigpile.js";
-import {OP_TOOL, toolId, soilY, pegOf, rackStation, toolObjects, fetchStep, stowStep, strikeStep, gatherStep, stackStep, stackSlot, restStep, sheafOnCell, seconds, lastHit} from "./farmplans.js";
+import {OP_TOOL, toolId, soilY, pegOf, rackStation, toolObjects, fetchStep, stowStep, strikeStep, gatherStep, stackStep, stackSlot, stacked, unstackStep, deliverStep, carriedId, restStep, sheafOnCell, seconds, lastHit} from "./farmplans.js";
 
 /** The ops in the order of the crop cycle (farming.js STAGES): a cell that has two ops in a day gets them in this order, so each pass over the tasks takes the ops of one rank. */
 const OPS = ["reap", "plough", "sow"];
@@ -81,11 +80,12 @@ const sheafId = (lot, turn, k) => `sheaf:${lot.x0},${lot.z0}:${turn}:${k}`;
  * Pure function. The steps of one working stretch: the ops of the given tasks, each op with its tool (fetched, used on every cell of the op, hung back), the reaped sheaves lifted and laid on the stack, in order.
  *
  * @param {object} lot @param {Array<{k: number, ops: string[]}>} tasks
- * @param {{turn: number, base: number, farmers: number}} who - turn: the farmer's turn among the field's farmers (their pegs, their share of the stack places); base: the pieces the farmer's stack already holds (the first sheaf goes after them); farmers: how many farmers the field has
+ * @param {{turn: number, base: number, farmers: number, carry?: number, spot?: object}} who - turn: the farmer's turn among the field's farmers (their pegs, their share of the stack places); base: the sheaves the farmer's stack holds when the stretch begins (the first sheaf goes after them); farmers: how many farmers the field has;
+ *   carry: how many sheaves, after the work, are lifted off the top of the stack and laid on the town's grain pile one by one (marketcarry.js pileSpot, `spot`)
  * @returns {object[]} timeline steps (rounds.js): {at, face, dur, act, cell, op, hitAt, via, rig}
  * @example stretchSteps({x0: 0, z0: 0, x1: 6, z1: 6, face: "s", y: 40}, [{k: 0, ops: ["reap"]}], {turn: 0, base: 0, farmers: 1}).map(s => s.act).join() // "fetch,reap,stow,gather,stack"
  */
-export function stretchSteps(lot, tasks, {turn, base, farmers}) {
+export function stretchSteps(lot, tasks, {turn, base, farmers, carry = 0, spot = null}) {
   const cells = cellsOf(lot), ground = soilY(lot), steps = [], passes = Math.max(0, ...tasks.map(t => t.ops.length));
   let here = rackStation(pegOf(lot, turn, OP_TOOL.reap).rack), sheaves = 0;
   here = [here.x, here.z];
@@ -107,6 +107,12 @@ export function stretchSteps(lot, tasks, {turn, base, farmers}) {
       push(stack, {act: "stack"});
     }
   }
+  const held = stacked(lot, turn, farmers, base + sheaves); // the sheaves on the stack once the work is done (those past the clear ground have no place)
+  for (let i = 0; i < Math.min(carry, held); i++) {
+    const n = held - 1 - i, id = carriedId(lot, turn, n), at = stackSlot(lot, turn, farmers, n).place;
+    push(unstackStep(lot, turn, farmers, n, id), {act: "unstack", objects: {[id]: {thing: "sheaf", model: "sheaf", place: at, hold: "two_hands"}}});
+    push(deliverStep(spot, id), {act: "deliver"});
+  }
   return steps;
 }
 
@@ -123,44 +129,56 @@ export function secondsOf(steps, rackAt, from = rackAt) {
 
 /**
  * Pure function. The most tasks, from the first, whose stretch fits the seconds the stretch has (so nothing is left in a hand when it ends).
- * @param {object} lot @param {Array<{k: number, ops: string[]}>} tasks @param {number} turn @param {number} budget - seconds @param {number[]} [from] - where the stretch begins @returns {Array<{k: number, ops: string[]}>}
+ * @param {object} lot @param {Array<{k: number, ops: string[]}>} tasks @param {number} turn @param {number} budget - seconds @param {number[]} [from] - where the stretch begins @param {number} [farmers] @param {number} [base] - the sheaves on the stack when it begins @returns {Array<{k: number, ops: string[]}>}
  * @example fitTasks({x0: 0, z0: 0, x1: 6, z1: 6, face: "s", y: 40}, [{k: 0, ops: ["reap"]}], 0, 1) // [] (one second is not enough)
  */
-export function fitTasks(lot, tasks, turn, budget, from, farmers = 1) {
+export function fitTasks(lot, tasks, turn, budget, from, farmers = 1, base = 0) {
   const rack = rackStation(pegOf(lot, turn, OP_TOOL.reap).rack), rackAt = [rack.x, rack.z];
-  for (let n = tasks.length; n > 0; n--) if (secondsOf(stretchSteps(lot, tasks.slice(0, n), {turn, base: 0, farmers}), rackAt, from) <= budget) return tasks.slice(0, n);
+  for (let n = tasks.length; n > 0; n--) if (secondsOf(stretchSteps(lot, tasks.slice(0, n), {turn, base, farmers}), rackAt, from) <= budget) return tasks.slice(0, n);
   return [];
 }
 
 /**
- * Pure function. The share of the town's grain that one farmer of a field keeps in their stack: the grain dealt out evenly, the first farmers getting the odd units.
- * @param {number} grain - the town's stock of grain @param {number} turn @param {number} farmers @returns {number}
- * @example shareOf(10, 0, 3) // 4
- * @example shareOf(10, 2, 3) // 3
+ * Pure function. The most sheaves, from the top of the stack, that the stretch has the seconds to carry to the town's pile after its work (the walk back to the rack included), so nothing is half-carried when it ends.
+ * @param {object} lot @param {Array<{k: number, ops: string[]}>} tasks - the stretch's work @param {{turn: number, base: number, farmers: number, spot: object|null}} who @param {number} budget - seconds @param {number[]} [from] - where the stretch begins
+ * @returns {number} 0 when the town has no pile to carry to
+ * @example fitCarry({x0: 0, z0: 0, x1: 6, z1: 6, face: "s", y: 40}, [], {turn: 0, base: 0, farmers: 1, spot: null}, 100) // 0
  */
-export const shareOf = (grain, turn, farmers) => Math.floor(grain / farmers) + (turn < Math.floor(grain) % farmers ? 1 : 0);
+export function fitCarry(lot, tasks, {turn, base, farmers, spot}, budget, from) {
+  if (!spot) return 0;
+  const rack = rackStation(pegOf(lot, turn, OP_TOOL.reap).rack), rackAt = [rack.x, rack.z], held = stacked(lot, turn, farmers, base + tasks.filter(t => t.ops.includes("reap")).length);
+  for (let n = held; n > 0; n--) if (secondsOf(stretchSteps(lot, tasks, {turn, base, farmers, carry: n, spot}), rackAt, from) <= budget) return n;
+  return 0;
+}
 
 /**
- * Pure function. The round of a farmer of a field: a function of the sim day (tasks differ by day), of the seconds a stretch has and of the town's grain (the stack's height), with the rest round (rest at the rack) as its plain form.
- * A stretch also says who it is for (`who`: the field and the farmer's turn, whose stack it lays on) and how many sheaves the day's later stretch will still lay (`after`), for the stack's count.
+ * Pure function. The round of a farmer of a field: a function of the sim day (tasks differ by day) and of the seconds a stretch has, with the rest round (rest at the rack) as its plain form.
+ * A stretch also says who it is for (`who`: the field and the farmer's turn, whose stack it lays on) and how many sheaves the stack holds when it begins (`base`). The stack shows only what is cut and not yet
+ * carried: the market leg lifts sheaves off it one by one and lays them on the town's grain pile (`spot`, marketcarry.js; the pile is drawn from the stock), and the afternoon does the same with the time its work leaves.
+ * The day's sheaves that are still on the stack when the day ends are taken in overnight (invented, not approved by owner): the stack begins every day empty.
  *
- * @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot - their field @param {number} turn - 0, 1, 2... among the farmers of this field @param {number} farmers - farmers of this field
- * byDay(day, {budgets, froms, grain}) gives the three stretches of the day (STRETCHES): the day's tasks dealt out in order, each stretch taking what fits its seconds (budgets[i]) from where it begins (froms[i]).
- * @returns {{carryOut: null, morning: object, afternoon: object, byDay: (day: number, ctx: {budgets: number[], froms: Array<number[]|undefined>, grain: number}) => {morning: object, market: object, afternoon: object}}}
+ * @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot - their field @param {number} turn - 0, 1, 2... among the farmers of this field @param {number} farmers - farmers of this field @param {object|null} [spot] - the town's grain pile (marketcarry.js pileSpot)
+ * byDay(day, {budgets, froms}) gives the three stretches of the day (STRETCHES): the day's tasks dealt out in order, each stretch taking what fits its seconds (budgets[i]) from where it begins (froms[i]).
+ * @returns {{carryOut: null, morning: object, afternoon: object, byDay: (day: number, ctx: {budgets: number[], froms: Array<number[]|undefined>}) => {morning: object, market: object, afternoon: object}}}
  * @example farmerRound({x0: 0, z0: 0, x1: 6, z1: 6, face: "s", y: 40}, 0, 1).morning.loop[0].act // "rest"
  */
-export function farmerRound(lot, turn, farmers) {
+export function farmerRound(lot, turn, farmers, spot = null) {
   const rack = rackStation(pegOf(lot, turn, OP_TOOL.reap).rack), who = {lot, turn};
   const loop = () => [stepOf(lot, restStep(rack, LIVE_STEP_SECONDS), {act: "rest", doing: REST_DOING})];
-  const stretch = (pre, after) => ({pre, loop: loop(), who, after});
+  const stretch = (pre, base) => ({pre, loop: loop(), who, base});
   const reaps = ts => ts.filter(t => t.ops.includes("reap")).length;
-  const byDay = (day, {budgets, froms, grain}) => {
-    let rest = tasksOf(dayTasks(lot, day, farmers), turn, farmers);
-    const parts = budgets.map((budget, i) => { const part = fitTasks(lot, rest, turn, budget, froms[i], farmers); rest = rest.slice(part.length); return part; }), share = rickCount(shareOf(grain, turn, farmers));
-    const after = parts.map((_, i) => reaps(parts.slice(i + 1).flat())); // the stack holds this farmer's share of the town's grain once the day's sheaves are on it: a stretch's first sheaf goes after what was there before the day's later ones
-    return Object.fromEntries(parts.map((part, i) => [STRETCHES[i], stretch(stretchSteps(lot, part, {turn, base: Math.max(0, share - reaps(part) - after[i]), farmers}), after[i])]));
+  const byDay = (day, {budgets, froms}) => {
+    let rest = tasksOf(dayTasks(lot, day, farmers), turn, farmers), base = 0;
+    return Object.fromEntries(STRETCHES.map((name, i) => {
+      const ctx = {turn, base, farmers, spot}, carriesFirst = name === "market" ? fitCarry(lot, [], ctx, budgets[i], froms[i]) : 0; // the market leg is for carrying; with nothing on the stack it does the work the morning had no time for
+      const part = carriesFirst ? [] : fitTasks(lot, rest, turn, budgets[i], froms[i], farmers, base), carry = fitCarry(lot, part, ctx, budgets[i], froms[i]);
+      rest = rest.slice(part.length);
+      const before = base;
+      base = stacked(lot, turn, farmers, base + reaps(part)) - carry;
+      return [name, stretch(stretchSteps(lot, part, {turn, base: before, farmers, carry, spot}), before)];
+    }));
   };
   return {carryOut: null, morning: stretch([], 0), afternoon: stretch([], 0), byDay};
 }
 
-registerRound("farmer", (person, slot, sites) => (sites.field?.lot ? farmerRound(sites.field.lot, sites.field.turn, sites.field.farmers) : null));
+registerRound("farmer", (person, slot, sites) => (sites.field?.lot ? farmerRound(sites.field.lot, sites.field.turn, sites.field.farmers, sites.grain ?? null) : null));

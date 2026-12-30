@@ -3,6 +3,7 @@
  * the rhythm of a real flash (a leader stroke, a gap, a brighter return stroke, a fade). `flash` and `flashDir` tell the sky and the light how
  * bright the strike is right now, and from where.
  */
+import {splitPoint} from "../origin.js";
 import * as THREE from "three";
 import {withSceneFog} from "../shaders/fog.js";
 
@@ -22,7 +23,7 @@ const MAX_BOLTS = 4;
 const VERT = `
 attribute float side;
 varying float vSide;
-void main() { vSide = side; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
+void main() { vSide = side; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); } // the mesh sits at the bolt's anchor, the vertices are small offsets from it (exact far from the origin)`;
 const FRAG = `
 uniform float uAlpha;
 varying float vSide;
@@ -104,11 +105,13 @@ export function boltBrightness(age) {
  *
  * @param {number[][][]} paths - the main path first, then the branches
  * @param {number[]} camera - [x, y, z]
+ * @param {number[]} [anchor] - [x, y, z] subtracted from every vertex: the mesh is placed there, so far out the vertices stay small
  * @returns {{position: Float32Array, side: Float32Array, index: Uint32Array}}
  *
  * @example ribbon([[[0, 10, 0], [0, 0, 0]]], [10, 5, 0]).index.length // 6 (one segment, two triangles)
+ * @example ribbon([[[1e7, 10, 0], [1e7, 0, 0]]], [1e7 + 10, 5, 0], [1e7, 0, 0]).position.every(v => Math.abs(v) < 100) // true (the offsets from the anchor, not 1e7)
  */
-export function ribbon(paths, camera) {
+export function ribbon(paths, camera, anchor = [0, 0, 0]) {
   const segments = paths.reduce((n, p) => n + p.length - 1, 0);
   const position = new Float32Array(segments * 12), side = new Float32Array(segments * 4), index = new Uint32Array(segments * 6);
   let s = 0;
@@ -120,7 +123,8 @@ export function ribbon(paths, camera) {
       // across = dir x toCamera, normalised
       let cx = dir[1] * mid[2] - dir[2] * mid[1], cy = dir[2] * mid[0] - dir[0] * mid[2], cz = dir[0] * mid[1] - dir[1] * mid[0];
       const cl = Math.hypot(cx, cy, cz) || 1; cx = cx / cl * width; cy = cy / cl * width; cz = cz / cl * width;
-      position.set([a[0] - cx, a[1] - cy, a[2] - cz, a[0] + cx, a[1] + cy, a[2] + cz, b[0] - cx, b[1] - cy, b[2] - cz, b[0] + cx, b[1] + cy, b[2] + cz], s * 12);
+      const [ax, ay, az] = [a[0] - anchor[0], a[1] - anchor[1], a[2] - anchor[2]], [bx, by, bz] = [b[0] - anchor[0], b[1] - anchor[1], b[2] - anchor[2]];
+      position.set([ax - cx, ay - cy, az - cz, ax + cx, ay + cy, az + cz, bx - cx, by - cy, bz - cz, bx + cx, by + cy, bz + cz], s * 12);
       side.set([-1, 1, -1, 1], s * 4);
       index.set([s * 4, s * 4 + 1, s * 4 + 2, s * 4 + 1, s * 4 + 3, s * 4 + 2], s * 6);
     }
@@ -147,12 +151,13 @@ export class Lightning {
    */
   strike(ground, cloudY, camera, strength, rand = Math.random, branches = BRANCHES) {
     const from = [ground[0] + (rand() - 0.5) * 30, cloudY, ground[2] + (rand() - 0.5) * 30], path = boltPath(rand, from, ground);
-    const {position, side, index} = ribbon([path, ...boltBranches(rand, path, branches)], camera);
+    const anchor = splitPoint(ground).hi; // a multiple of the origin step near the strike: the mesh sits there, its vertices are offsets
+    const {position, side, index} = ribbon([path, ...boltBranches(rand, path, branches)], camera, anchor);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(position, 3)); geo.setAttribute("side", new THREE.BufferAttribute(side, 1)); geo.setIndex(new THREE.BufferAttribute(index, 1));
     const material = withSceneFog(new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: {uAlpha: {value: 1}}}));
     const mesh = new THREE.Mesh(geo, material);
-    mesh.frustumCulled = false; mesh.renderOrder = 5;
+    mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.position.set(...anchor);
     this.scene.add(mesh);
     if (this.bolts.length >= MAX_BOLTS) this.remove(this.bolts[0]);
     const d = [ground[0] - camera[0], ground[1] - camera[1], ground[2] - camera[2]], len = Math.hypot(...d) || 1;

@@ -202,5 +202,14 @@ let importFailed = false;
 try { await runSweep("toy", {seeds: 2, years: 3, workers: 2, iterationModule: TOY_MODULE, iterationExport: "nope"}); } catch { importFailed = true; }
 check(importFailed, "a worker that cannot load the iteration rejects the sweep loudly");
 
+// walking and output measures (v8 walkCredit runs)
+{
+  const {producedScalars, walkScalars} = await import("../src/game/frontier/harness/sweep.js");
+  const series = [{towns: [{produced: {grain: 0}}], people: {alive: 10}}, {towns: [{produced: {grain: 50}}, {produced: {grain: 10}}], people: {alive: 10}}];
+  check(JSON.stringify(producedScalars(series)) === '{"populationEnd":10,"producedPerPersonYear_grain":6}' && producedScalars([{towns: [{}], people: {alive: 1}}, {towns: [{}], people: {alive: 1}}]) === null, "producedScalars: what the towns made per person-year, null without produced");
+  const walked = walkScalars([{towns: [{walked: {hoursLost: 6, personMonths: 12}}, {}]}], {seconds: 7200, blocks: 8000, personMonths: 12});
+  check(Math.abs(walked.walkHoursPerPersonMonth - 1 / 6) < 1e-12 && Math.abs(walked.walkBlocksPerPersonMonth - 8000 / 12) < 1e-9 && walked.walkWorkHoursLostPerPersonMonth === 0.5 && walkScalars([{towns: []}], null) === null, "walkScalars: hours walked a person-month from the world layer, hours of work lost from the sim, null without a world layer");
+}
+
 console.log(failed ? "\n" + failed + " FAILED" : "\nall passed");
 process.exit(failed ? 1 : 0);

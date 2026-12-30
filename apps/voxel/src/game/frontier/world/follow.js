@@ -18,6 +18,8 @@ const ORBIT_DISTANCE = 4, MIDDLE_HEIGHT = 0.9;
 const ZOOM_RATE = 0.15;
 /** Blocks from the middle of the head: nearer than this the camera would sit inside the head model and show its insides, so the zoom ends in the eye view there (the one hard limit). */
 const HEAD_CLEARANCE = 0.5;
+/** Blocks kept between the third-person camera and a wall or roof it was pulled in from (so the near plane does not cut into the block). Invented, not approved by owner. */
+const WALL_MARGIN = 0.3;
 /** The eye camera's pitch may not reach straight up or down: past that the view flips over (the same bound the game puts on the mouse look, game.js). */
 const PITCH_BOUND = Math.PI / 2 - 0.01;
 /** Per second, how fast the eye camera turns toward the way the resident faces (1 / seconds; a snap would make a walker's turns sickening). */
@@ -46,6 +48,17 @@ export function zoomStep(mode, distance, notches) {
   if (mode === "orbit") return distance * scale < HEAD_CLEARANCE ? {mode: "eye", distance} : {mode, distance: distance * scale};
   return notches > 0 ? {mode: "orbit", distance: HEAD_CLEARANCE * scale} : {mode, distance};
 }
+
+/**
+ * Pure function. How far from the resident the third-person camera may stand: the wanted distance, or less when a wall or roof is in the way (a camera behind a block would show the block's inside, not the resident).
+ * It never comes nearer than HEAD_CLEARANCE (that is the eye view's business).
+ * @param {number} distance - wanted blocks @param {number} hitT - blocks from the resident to the first solid block toward the camera (Infinity: none)
+ * @returns {number}
+ * @example pullIn(4, Infinity) // 4
+ * @example pullIn(4, 2) // 1.7 (a roof 2 blocks off: the camera stands under it)
+ * @example pullIn(4, 0.2) // 0.5
+ */
+export const pullIn = (distance, hitT) => Math.max(HEAD_CLEARANCE, Math.min(distance, hitT - WALL_MARGIN));
 
 /**
  * Pure function. The angle a step closer to a target angle along the short way round.
@@ -128,18 +141,20 @@ export class Follow {
     if (this.g.player.mode !== SPECTATOR) { this.leave("You left spectator mode, so the camera returns to you."); return; } // N (spectator key) pressed meanwhile
     const s = this.subject();
     if (!s) { this.leave(this.deathText() ?? "The person you were following is gone."); return; }
-    const p = this.g.player, w = s.place, ground = this.rt.ground.heightAt(Math.floor(w.x), Math.floor(w.z)) + 1 + (w.lift ?? 0);
+    const p = this.g.player, mob = s.entry.mob, body = mob?.body, w = body ? {...s.place, x: body.x, z: body.z} : s.place; // the camera rides the real body (bodies.js) when the resident has one: it never goes where the body cannot
+    const ground = body ? body.y : this.rt.ground.heightAt(Math.floor(w.x), Math.floor(w.z)) + 1 + (w.lift ?? 0);
     let x, y, z;
     if (this.mode === "eye") {
-      const heading = Math.atan2(-w.dx, -w.dz);
+      const heading = mob ? mob.yaw : Math.atan2(-w.dx, -w.dz);
       this.eyeYaw = turnToward(this.eyeYaw, heading, Math.min(1, TURN_RATE * dt));
       const t = this.turn; // a drag since the last frame (the game added it to the angles we wrote) is kept as an offset from the way they face
       if (t.set) { t.yaw += p.yaw - t.set.yaw; t.pitch = Math.max(-PITCH_BOUND - EYE_PITCH, Math.min(PITCH_BOUND - EYE_PITCH, t.pitch + p.pitch - t.set.pitch)); }
       p.yaw = this.eyeYaw + t.yaw; p.pitch = EYE_PITCH + t.pitch; t.set = {yaw: p.yaw, pitch: p.pitch};
       x = w.x; z = w.z; y = ground + GNOME_EYE_HEIGHT - (p.eye[1] - p.body.y);
     } else {
-      const off = orbitOffset(p.yaw, p.pitch, this.distance);
-      x = w.x - off[0]; y = ground + MIDDLE_HEIGHT - off[1] - (p.eye[1] - p.body.y); z = w.z - off[2];
+      const target = [w.x, ground + MIDDLE_HEIGHT, w.z], back = orbitOffset(p.yaw, p.pitch, -1); // back: the unit vector from the resident to the camera
+      const dist = pullIn(this.distance, this.g.world.firstSolidT(target, back, this.distance)); // a roof or wall between them pulls the camera in: the resident stays in view indoors and never hides behind a roof
+      x = target[0] + back[0] * dist; y = target[1] + back[1] * dist - (p.eye[1] - p.body.y); z = target[2] + back[2] * dist;
     }
     p.locked = {x, y, z}; Object.assign(p.body, {x, y, z, vx: 0, vy: 0, vz: 0});
   }

@@ -11,6 +11,7 @@ const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAI
 
 const SEED = "frontier-commands", TOWNS = 3, WARMUP_YEARS = 8, EXTRA_YEARS = 3, QUARTER = 0.25, MEND_DAYS = 480, MISSING_ID = 999999, WORLD_DIR = new URL("../src/game/frontier/world/", import.meta.url);
 /** Every command kind the demo sends (found in world/*.js, see the source scan below): what each sim must do with it is tested in `sendAll`. */
+const SIM_COMMANDS = ["walked"]; // commands the sim takes that the demo may or may not send yet (paths: the world layer sends "walked" once a month): covered below, and the source scan lets the demo send them
 const DEMO_COMMANDS = ["player_trade", "player_pay", "player_fill_bounty", "player_clear_camp", "hazard", "damage_road", "damage_building", "sicken"];
 const HAZARD_KINDS = ["tornado", "storm"];
 
@@ -50,6 +51,13 @@ function sendAll(id, sim) {
     check(/unknown command/.test(refusal(sim, {kind: "damage_building", town: town.id, id: 1, lost: QUARTER})), name("damage_building: not listed in capabilities, refused as an unknown command"));
     check(snap.towns.every(t => !t.buildings?.list), name("damage_building: this sim lists no standing buildings, so the demo's mender never sends it"));
   }
+
+  if (caps.includes("walked")) { // paths (v8 paths.js): the month's crossings of a town's cells; with the paths switch off it is accepted and ignored (false)
+    check(sim.command({kind: "walked", town: town.id, crossings: [[1, 1, 5], [1, 2, 3, sim.people(town.id)[0].id, "workplace"]]}) === false, name("walked is accepted and ignored with the paths switch off (false)"));
+    check(/does not exist/.test(refusal(sim, {kind: "walked", town: MISSING_ID, crossings: []})), name("walked in a missing town throws"));
+    check(/count of 0 or more/.test(refusal(sim, {kind: "walked", town: town.id, crossings: [[1, 1, -1]]})), name("walked with a negative count throws"));
+    check(/list of \[x, z, count\]/.test(refusal(sim, {kind: "walked", town: town.id})), name("walked with no crossings list throws"));
+  } else check(/unknown command/.test(refusal(sim, {kind: "walked", town: town.id, crossings: []})), name("walked: not listed in capabilities, refused as an unknown command"));
 
   if (caps.includes("sicken")) {
     const person = sim.people(town.id)[0];
@@ -123,7 +131,7 @@ function demoCommandsInSource() {
 {
   const found = demoCommandsInSource();
   check(DEMO_COMMANDS.every(k => found.has(k)), "source scan: the demo sends every command this test knows (" + DEMO_COMMANDS.filter(k => !found.has(k)).join(", ") + " missing)");
-  check([...found].every(k => DEMO_COMMANDS.includes(k)), "source scan: the demo sends no command this test does not cover (" + [...found].filter(k => !DEMO_COMMANDS.includes(k)).join(", ") + ")");
+  check([...found].every(k => DEMO_COMMANDS.includes(k) || SIM_COMMANDS.includes(k)), "source scan: the demo sends no command this test does not cover (" + [...found].filter(k => !DEMO_COMMANDS.includes(k) && !SIM_COMMANDS.includes(k)).join(", ") + ")");
 }
 
 for (const id of SIM_CHOICES) {

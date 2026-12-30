@@ -320,6 +320,9 @@ input[type=range]:focus { outline: none; }
 :root body .dd-selected .demo-day, :root body .dd-active .demo-day { color: inherit; }
 :root body .modal[open] { display: flex; flex-direction: column; max-height: calc(var(--modal-viewport-height, 100vh) - 2 * var(--bar-clearance)); }  /* between the top bar and the shortcut bar, never over them (the browser's own limit is only 2 em short of the window) */
 :root body .modal[open] .body { flex: 1 1 auto; min-height: var(--zero); overflow-y: auto; }
+/* a scroll cue on every window that scrolls: a soft shadow on the edge that has more beyond it (the cover gradients ride with the text and hide the shadow once that end is reached) */
+:root { --scroll-cue-cover: var(--toolbar-height); --scroll-cue-shadow: var(--space-medium); }
+:root body .modal[open] .body { background: linear-gradient(var(--panel) 30%, transparent) top / 100% var(--scroll-cue-cover) no-repeat local, linear-gradient(transparent, var(--panel) 70%) bottom / 100% var(--scroll-cue-cover) no-repeat local, radial-gradient(farthest-side at 50% 0, var(--modal-scrim), transparent) top / 100% var(--scroll-cue-shadow) no-repeat scroll, radial-gradient(farthest-side at 50% 100%, var(--modal-scrim), transparent) bottom / 100% var(--scroll-cue-shadow) no-repeat scroll; }
 :root body .modal[open] footer { flex: none; padding-top: var(--space-large); }
 .plain-body { display: flex; flex-direction: column; gap: var(--space-medium); }
 .plain-body > p { margin: var(--zero); }  /* the gap spaces it; the browser's own paragraph margin made the trade dialog's head tall */

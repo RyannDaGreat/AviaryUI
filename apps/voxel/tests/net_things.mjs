@@ -29,7 +29,7 @@ const manager = () => ({list: [], keys: new Set(), riding: null, light: {sky: 1,
 
 /** One player's game: real drops and assemblies, fake boats and sleds. */
 function player(name) {
-  const g = {drops: new Drops(new THREE.Scene(), {terrain: {}, getBlock: () => 0}, new Uint8Array(4)), boats: manager(), sleds: manager(), player: {body: {}}, settings: {friendlyFire: false}, hurt: [], hurtPlayer(...a) { this.hurt.push(a); }};
+  const g = {drops: new Drops(new THREE.Scene(), {terrain: {}, getBlock: () => 0}, new Uint8Array(4), {origin: [0, 0, 0], originListeners: []}), boats: manager(), sleds: manager(), player: {body: {}}, settings: {friendlyFire: false}, hurt: [], hurtPlayer(...a) { this.hurt.push(a); }};
   g.mobs = {list: [], rayHit: () => null, near: () => [], hurt: () => false}; g.tankArena = {};
   g.fired = []; g.tracers = []; g.bursts = 0; g.shake = null;
   Object.assign(g, {vast: {front: {announce() {}, onRemote() {}}}, projectiles: {fire: s => g.fired.push(s)}, military: {fx: {tracer: (a, b, c) => g.tracers.push([a, b, c])}, arena: {peerReady() {}, peerLeft() {}, onMessage() {}, vetoes: () => false, noteHit() {}}}, particles: {burst: () => g.bursts++}, shakeView: v => { g.shake = v; }});

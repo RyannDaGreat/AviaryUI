@@ -15,8 +15,10 @@ import {diagnose, priceRatios, DEAR, CHEAP} from "./diagnose.js";
 import {clausesOf, groundOf} from "./thoughts.js";
 import {MEAL_KINDS} from "./meals/choice.js";
 
-/** Seconds a line stays up (about 60 characters at a readable pace), and lines per convo. */
+/** Game seconds a line stays up (about 60 characters at a readable pace), and lines per convo. */
 const LINE_SECONDS = 5, LINES = 3;
+/** Real seconds a line stays up at least: the talk runs on the game clock, and at a fast clock (x10, x100) a 5 game second line would flash by too fast to read. Invented, not approved by owner. */
+const LINE_REAL_SECONDS = 3;
 /** The meal phases in which a diner sits at the table with the dish in front (meals/mealpose.js): they talk then. */
 const TABLE_PHASES = ["eat", "linger", "open", "wrap"]; // at the table or on the ground at a picnic: sitting with the dish or pack
 /** Blocks within which two standing residents may talk, and within which of the player a convo is started (a crowd of bubbles far away is wasted work). */
@@ -32,8 +34,13 @@ const NEWS_DAYS = 36;
 /** Event kinds worth gossip (sim events: v3 log kinds). */
 const NEWS_KINDS = ["married", "born", "died", "festival", "building_done", "wall_done", "road_done", "camp_formed", "raid", "camp_cleared", "book_written"];
 /** Height above a resident's feet where the bubble sits (blocks), and the bubble's layer over the canvas. */
-const HEAD_HEIGHT = 2.6, LAYER = 4;
+const HEAD_HEIGHT = 2.2, LAYER = 4; // 2.2: just above a standing figure's head (invented, not approved by owner)
 export const BUBBLE_CSS = "position:absolute;left:0;top:0;max-width:30ch;padding:2px 8px;background:var(--surface, rgba(16,18,24,0.88));color:var(--text, #e8e8e8);border:1px solid var(--line, #5a6070);font-size:var(--font-size-small, 13px);line-height:1.3;pointer-events:none;z-index:" + LAYER + ";display:none;";
+/** The topic line over a bubble's words: small and muted. */
+const TAIL_SIZE = 6, EDGE_GAP = 4; // px: the tail's half width and height; the least gap kept between a bubble and the edge of the view (invented, not approved by owner)
+const TAIL_CSS = `position:absolute;top:100%;width:0;height:0;border:${TAIL_SIZE}px solid transparent;border-top-color:var(--line, #5a6070);border-bottom:0;pointer-events:none;`; // points down at the speaker's head
+const WHO_CSS = "font-weight:bold;margin-bottom:2px"; // the speaker's name: whose line it is
+const TOPIC_CSS = "font-size:0.8em;opacity:0.7;margin-bottom:2px";
 /** Words that close a talk, and that join one's answer to the other's line. */
 /** Sim days a raid or a new camp is fresh enough to warn about (one year). */
 const WARN_DAYS = 12;
@@ -149,6 +156,36 @@ export function reasonLines(a, b, ctx, seed) {
   return null;
 }
 
+/** What a talk is about, in plain words, per reason of reasonLines (wording invented, not approved by owner). */
+const REASON_TOPIC = {warning: "a warning about the road", haggle: "haggling over a price", meal: "what is on their minds, at the table", work: "talking shop"};
+/** What a talk of the sim's own speech event is about, per topic of its payload (wording invented, not approved by owner). */
+const SPEECH_TOPIC = {pay: "what the work pays", town: "work in other towns", goal: "a plan or a wish", road: "a warning about the road", loan: "asking for a loan", repay: "thanks for a repaid loan"};
+
+/**
+ * Pure function. The plain-words topic of a talk.
+ * @param {{reason: string, topic?: string}} talk @returns {string}
+ * @example topicWords({reason: "haggle"}) // "haggling over a price"
+ * @example topicWords({reason: "inform: x", topic: "what the work pays"}) // "what the work pays"
+ * @example topicWords({reason: "other"}) // "something on their minds"
+ */
+export const topicWords = talk => talk.topic ?? REASON_TOPIC[talk.reason] ?? "something on their minds";
+
+/**
+ * Pure function. The topic words of one of the sim's speech events.
+ * @param {{data: {payload: {topic: string}}}} e @returns {string|undefined} undefined for a topic with no words here
+ * @example speechTopic({data: {payload: {topic: "loan"}}}) // "asking for a loan"
+ */
+export const speechTopic = e => SPEECH_TOPIC[e.data.payload.topic];
+
+/**
+ * Pure function. Which line of a talk is up: the game clock decides, except that no line goes by faster than LINE_REAL_SECONDS of real time (a fast clock must not make a bubble unreadable).
+ * @param {number} gameElapsed - game seconds since the talk began @param {number} realElapsed - real seconds since it began @returns {number} line index (below 0: the clock went back)
+ * @example lineIndex(7, 7) // 1  (at x1 game and real time agree: the second line starts after 5 seconds)
+ * @example lineIndex(70, 7) // 2  (at x10 seven real seconds are 70 game seconds, but lines hold 3 real seconds each)
+ * @example lineIndex(0, 100) // 0  (paused: the game clock stands still, the line stays)
+ */
+export const lineIndex = (gameElapsed, realElapsed) => Math.floor(Math.min(gameElapsed / LINE_SECONDS, realElapsed / LINE_REAL_SECONDS));
+
 export class Chat {
   /** @param {object} rt - the FrontierRuntime (g, state, events, avatars, speed, timeOfDay) */
   constructor(rt) {
@@ -162,6 +199,8 @@ export class Chat {
 
   /** Command. One game step: ends talks that are over or broken, starts new ones now and then, shows the current lines. @param {number} dt */
   update(dt) {
+    const ms = performance.now(), realDt = this.lastMs === undefined ? 0 : (ms - this.lastMs) / 1000; this.lastMs = ms;
+    if (this.rt.speed !== 0) for (const c of this.convos) c.real += realDt; // a paused game keeps the line on screen: real time counts only while the clock runs
     for (const c of [...this.convos]) this.step(c);
     this.lookT -= dt;
     if (this.lookT <= 0) { this.lookT = LOOK_EVERY; this.look(); }
@@ -190,7 +229,7 @@ export class Chat {
       const a = free.find(f => f.e.person.id === q.e.actors[0] && !taken.has(f.e)), b = free.find(f => f.e.person.id === q.e.actors[1] && !taken.has(f.e));
       if (!a || !b || Math.hypot(a.w.x - b.w.x, a.w.z - b.w.z) > SPEECH_APART) continue;
       taken.add(a.e); taken.add(b.e); this.pending.splice(this.pending.indexOf(q), 1);
-      this.start(a, b, {reason: `${q.e.data.motive.kind}: ${q.e.data.motive.ref}`, lines: speechLines(q.e)});
+      this.start(a, b, {reason: `${q.e.data.motive.kind}: ${q.e.data.motive.ref}`, topic: speechTopic(q.e), lines: speechLines(q.e)});
     }
     const tableOnly = this.sawSpeech; // the sim talks for itself (v6 and later): only the household at its table, which the sim does not script, is given lines here
     const ctx = {snap: this.rt.state.snap, events: this.rt.events, jobGood: JOB_GOOD, lives: this.rt.lives, folkOf: id => this.rt.state.people[id]}, snapTown = e => ctx.snap.towns[e.town.id];
@@ -214,24 +253,31 @@ export class Chat {
     if (talk.reason !== "meal") { a.e.chat = {...face(a, b), with: b.e}; b.e.chat = {...face(b, a), with: a.e}; } // diners stay in their seats (meals/), so they are not frozen standing
     const lines = talk.lines;
     const bubble = Object.assign(document.createElement("div"), {style: BUBBLE_CSS});
+    bubble.append(Object.assign(document.createElement("div")), Object.assign(document.createElement("div"), {style: TAIL_CSS})); // [0] the words, [1] the tail
     this.host.appendChild(bubble);
-    this.convos.push({pair: [a.e, b.e], reason: talk.reason, lines, t0: this.now, said: -1, bubble});
+    this.convos.push({pair: [a.e, b.e], reason: talk.reason, topic: topicWords(talk), lines, t0: this.now, real: 0, said: -1, bubble});
   }
 
   /** Command. Advances one talk: shows the line due, remembers what each heard, ends it when done or when a resident left the world. */
   step(c) {
-    const i = Math.floor((this.now - c.t0) / LINE_SECONDS), [a, b] = c.pair;
+    const i = lineIndex(this.now - c.t0, c.real), [a, b] = c.pair;
     if (i < 0 || i >= c.lines.length || !a.mob || !b.mob) { this.end(c); return; } // i < 0: the clock went back (a test, or a loaded state)
     const line = c.lines[i], speaker = c.pair[line.who], hearer = c.pair[1 - line.who];
     if (speaker.chat) { speaker.chat.speaking = true; hearer.chat.speaking = false; } // the figure's gestures follow who is talking (activities.js)
     if (i !== c.said) {
-      c.said = i; c.bubble.textContent = line.text;
+      c.said = i; c.bubble.firstChild.replaceChildren(Object.assign(document.createElement("div"), {textContent: speaker.person.name, style: WHO_CSS}), Object.assign(document.createElement("div"), {textContent: c.topic, style: TOPIC_CSS}), line.text);
+      speaker.lastTalk = {with: hearer.person.name, topic: c.topic, line: line.text}; hearer.lastTalk = {with: speaker.person.name, topic: c.topic, line: null}; // the card keeps what was said (a talk flashes by at a fast clock)
       if (i < c.lines.length - 1) hearer.heard = {from: speaker.person.name, text: line.text}; // the closing line is no news
     }
     const m = speaker.mob, p = this.v.set(m.body.x, m.body.y + HEAD_HEIGHT, m.body.z).project(this.g.renderer.camera);
     const box = this.g.canvas.getBoundingClientRect();
-    c.bubble.style.display = p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && this.inSight(m) ? "block" : "none";
-    c.bubble.style.transform = `translate(calc(${(p.x + 1) / 2 * box.width}px - 50%), calc(${(1 - p.y) / 2 * box.height}px - 100%))`;
+    const bubble = c.bubble, onScreen = p.z < 1 && this.inSight(m); // behind the camera or behind a wall: hidden; off the edge of the view: pinned to the edge, its tail still points at the head
+    bubble.style.display = onScreen ? "block" : "none";
+    if (!onScreen) return;
+    const headX = (p.x + 1) / 2 * box.width, headY = (1 - p.y) / 2 * box.height, w = bubble.offsetWidth, h = bubble.offsetHeight;
+    const left = Math.min(Math.max(headX - w / 2, EDGE_GAP), box.width - w - EDGE_GAP), top = Math.min(Math.max(headY - h - TAIL_SIZE, EDGE_GAP), box.height - h - TAIL_SIZE - EDGE_GAP);
+    bubble.style.transform = `translate(${left}px, ${top}px)`;
+    bubble.lastChild.style.left = `${Math.min(Math.max(headX - left - TAIL_SIZE, TAIL_SIZE), w - 3 * TAIL_SIZE)}px`;
   }
 
   /** Query. Whether nothing solid lies between the player's eyes and a speaker's head (a bubble must not show through a wall). */

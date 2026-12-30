@@ -4,9 +4,9 @@
  * `planAt` then gives the position, the whole figure (rigscene.js beatAt) and where every thing is, and `eventsBetween` gives the moments things happen on (a blow lands, a hand closes, a hand opens),
  * so that sounds, chips, the change of a block and the pile all happen on the frame the picture shows them.
  *
- * Glossary: step = {kind, ...}: "walk" {path, speed}, "take" {id, thing, hold, place, st}, "put" {id, thing, hold, place, st}, "strike" {id, tool, spec, strikes, st}, "hold" {st, dur} (stand, holding what is held);
+ * Glossary: step = {kind, ...}: "walk" {path, speed}, "take" {id, thing, hold, place, st}, "put" {id, thing, hold, place, st}, "strike" {id, tool, spec, strikes, st}, "hold" {st, dur} (stand, holding what is held), "wear" {id, thing, from, to, st} (a thing goes from one hold to another, e.g. a basket from the arms to the back), "climb" {st, y0, y1} (up or down a ladder: the soles go from y0 to y1; a thing held is worn on the back); any step may name `y`, the height of the soles (underground; default the ground of the world); a put may name `becomes`, the model the thing has once the hand opens, or `consumed`, the thing lies where it is put until the next take of the plan, then it is gone into what it was put on (a sheaf on the receiving step of the town's grain pile, which is drawn from the stock);
  * st = {x, z, yaw} the place a person stands to do a step (the plan's walks end at it); place = {pos, rot} of a thing in the WORLD (y is the real world height); objects = the things the plan moves:
- * {thing, place?, hold?, held?, hidden?, appearsAtHit?}: place = where it lies before its take, held = in a hand when the plan starts, hidden = it does not exist yet until the last blow of the strike
+ * {thing, model, place?, hold?, held?, hidden?, appearsAtHit?}: place = where it lies before its take, held = in a hand when the plan starts, hidden = it does not exist yet until the last blow of the strike
  * step with index `appearsAtHit` lands (a log is cut from its trunk).
  * Every number below not taken from the game is invented and not approved by the owner.
  */
@@ -15,6 +15,7 @@ import {strikeSeconds, hitTimes, facing, TAKE_SECONDS} from "./rigacts.js";
 import {ease01} from "../../people/handwork.js";
 import {specOf} from "./strikes.js";
 import {RUNG_PITCH} from "./rigclimb.js";
+import {swingTimes} from "./rigswing.js";
 
 /** Seconds a person takes to turn on the spot to a station's facing before the step's own beat starts. Not approved by owner. */
 export const TURN_SECONDS = 0.4;
@@ -42,6 +43,7 @@ export const stepSeconds = step => {
   if (step.kind === "hold") return TURN_SECONDS + (step.dur ?? Infinity);
   if (step.kind === "strike") return TURN_SECONDS + strikeSeconds(step.strikes);
   if (step.kind === "climb") return TURN_SECONDS + Math.abs(step.y1 - step.y0) / CLIMB_SPEED;
+  if (step.kind === "swing") return TURN_SECONDS + swingTimes(step.style).dur; // rigswing.js: a cast, a lift, a throw (no surface)
   return TURN_SECONDS + beatSeconds(step);
 };
 
@@ -82,8 +84,8 @@ const holding = (held, walked = 0) => (held ? {kind: "hold", thing: held.thing, 
 export function stateAt(plan, t) {
   const line = lineOf(plan), end = line.at(-1), done = !!end && t >= end.start + end.dur, tt = done ? end.start + end.dur - 1e-9 : Math.max(0, t);
   const index = Math.max(0, line.findIndex(e => tt >= e.start && tt < e.start + e.dur)), cur = line[index], u = tt - cur.start, s = cur.step;
-  const cutAt = o => { const e = line[o.appearsAtHit]; return e.start + TURN_SECONDS + hitTimes(e.step.strikes).at(-1); }; // the moment the last blow of the strike lands
-  const objects = Object.fromEntries(Object.entries(plan.objects).map(([id, o]) => [id, {thing: o.thing, hold: o.hold ?? null, held: !!o.held, frame: null, place: o.place ?? null, visible: !o.hidden || (o.appearsAtHit !== undefined && tt >= cutAt(o))}]));
+  const cutAt = o => { const e = line[o.appearsAtHit]; return e.start + TURN_SECONDS + (e.step.kind === "swing" ? swingTimes(e.step.style).hits[0] : hitTimes(e.step.strikes).at(-1)) + (o.appearsDelay ?? 0); }; // the moment the last blow of the strike lands (a swing: its first hit), and `appearsDelay` seconds later for a thing that flies there
+  const objects = Object.fromEntries(Object.entries(plan.objects).map(([id, o]) => [id, {thing: o.thing, model: o.model, hold: o.hold ?? null, held: !!o.held, frame: null, place: o.place ?? null, visible: !o.hidden || (o.appearsAtHit !== undefined && tt >= cutAt(o))}]));
   for (const e of line.slice(0, index)) settle(objects, e.step);
   const heldId = Object.keys(objects).find(id => objects[id].held);
   if (s.kind === "walk") {
@@ -92,8 +94,8 @@ export function stateAt(plan, t) {
   }
   const turning = u < TURN_SECONDS;
   const b = u - TURN_SECONDS;
-  if (s.kind === "take") { const has = b >= TAKE_SECONDS.close; Object.assign(objects[s.id], {thing: s.thing, hold: s.hold, held: has, place: has ? null : s.place}); }
-  if (s.kind === "put") { const has = b < TAKE_SECONDS.open; Object.assign(objects[s.id], {held: has, place: has ? null : s.place}); }
+  if (s.kind === "take") { const has = b >= TAKE_SECONDS.close; tipAway(objects); Object.assign(objects[s.id], {thing: s.thing, hold: s.hold, held: has, place: has ? null : s.place}); }
+  if (s.kind === "put") { const has = b < TAKE_SECONDS.open; Object.assign(objects[s.id], {held: has, place: has ? null : s.place}, has || !s.becomes ? {} : {model: s.becomes}, !has && s.consumed ? {tip: true} : {}); }
   return {line, index, cur, u, s, done, objects, heldId, x: s.st.x, z: s.st.z, yaw: turnTo(cur.from.yaw, s.st.yaw, ease01(u / TURN_SECONDS)), walking: false};
 }
 
@@ -121,6 +123,7 @@ export function planAt(rig, plan, t, groundAt) {
     else if (s.kind === "climb") { const total = Math.abs(s.y1 - s.y0) / RUNG_PITCH, done = (ground - s.y0) / (s.y1 - s.y0 || 1); beat = {kind: "climb", rungs: s.y1 > s.y0 ? total * done : total * (1 - done), held: held && {thing: held.thing, hold: held.hold}}; }
     else if (s.kind === "wear") { beat = {kind: "wear", thing: s.thing, from: s.from, to: s.to}; handId = s.id; }
     else if (s.kind === "strike") beat = {kind: "strike", tool: s.tool, spec: specOf(rig, s.style, {n: s.surface.n, d: s.surface.d - s.surface.n[1] * ground}), strikes: s.strikes};
+    else if (s.kind === "swing") beat = {kind: "swing", tool: s.tool, style: s.style};
     else throw new Error(`rigplan: unknown step kind "${s.kind}"`);
   }
   out.ground = soles; Object.assign(out, {x: st.x, z: st.z, yaw: st.yaw});
@@ -143,10 +146,13 @@ export const runOf = plan => plan.run ?? plan;
 /** Pure function. The height of the soles at `u` seconds into a step (the ground of the world, or the step's own `y` where the ground is not the world's: the floor of the gallery; a climb goes from y0 to y1). @param {object} step @param {number} u @param {number} x @param {number} z @param {(x: number, z: number) => number} groundAt */
 const solesOf = (step, u, x, z, groundAt) => step.kind === "climb" ? step.y0 + (step.y1 - step.y0) * Math.min(1, Math.max(0, (u - TURN_SECONDS) / (stepSeconds(step) - TURN_SECONDS))) : step.y ?? groundAt(x, z);
 
+/** Command. A piece put down with `consumed` lies where it was put until the next take, then the pile has it: it is not shown any more. @param {Record<string, object>} objects */
+function tipAway(objects) { for (const o of Object.values(objects)) if (o.tip) Object.assign(o, {visible: false, tip: false}); }
+
 /** Command. Applies a finished step to the objects: a take leaves the object in the hand, a put leaves it at its place, a wear changes how it is held. @param {Record<string, object>} objects @param {object} step */
 function settle(objects, step) {
-  if (step.kind === "take") Object.assign(objects[step.id], {thing: step.thing, hold: step.hold, held: true, place: null});
-  else if (step.kind === "put") Object.assign(objects[step.id], {held: false, place: step.place});
+  if (step.kind === "take") { tipAway(objects); Object.assign(objects[step.id], {thing: step.thing, hold: step.hold, held: true, place: null}); }
+  else if (step.kind === "put") Object.assign(objects[step.id], {held: false, place: step.place}, step.becomes ? {model: step.becomes} : {}, step.consumed ? {tip: true} : {});
   else if (step.kind === "wear") objects[step.id].hold = step.to;
 }
 
@@ -163,6 +169,7 @@ export function eventsBetween(plan, t0, t1) {
   lineOf(plan).forEach((e, index) => {
     const s = e.step, base = e.start + TURN_SECONDS;
     if (s.kind === "strike") hitTimes(Number.isFinite(s.strikes) ? s.strikes : Math.max(0, Math.ceil((t1 - base) / 0.5))).forEach((h, n) => { if (base + h > t0 && base + h <= t1) out.push({type: "hit", at: base + h, index, step: s, n}); });
+    else if (s.kind === "swing") swingTimes(s.style).hits.forEach((h, n) => { if (base + h > t0 && base + h <= t1) out.push({type: "hit", at: base + h, index, step: s, n}); });
     else if (s.kind === "take") { const at = base + TAKE_SECONDS.close; if (at > t0 && at <= t1) out.push({type: "close", at, index, step: s, n: 0}); }
     else if (s.kind === "put") { const at = base + TAKE_SECONDS.open; if (at > t0 && at <= t1) out.push({type: "open", at, index, step: s, n: 0}); }
   });

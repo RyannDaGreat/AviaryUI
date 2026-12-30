@@ -7,10 +7,15 @@
  *   ghost   the dashed preview of a part you are about to place
  * Segment endpoints that lie beyond the camera's far plane are scaled toward the camera, which keeps their screen position, so
  * a beam a kilometre away is drawn like any other.
+ *
+ * Far from the origin: a group's mesh sits at an anchor (a multiple of the origin step, origin.js) and its segments are offsets from it.
+ * Hard limit: beam points are Int32 fixed point (FIXED per block, light/constants.js), so beams reach 2^31 / FIXED = 2 097 152 blocks from the origin.
  */
 import * as THREE from "three";
 import {FIXED, BIN_COUNT} from "./constants.js";
 import {binsToRgb, binsTotal} from "./beam.js";
+import {FRAME_GLSL} from "../shaders/frame.js";
+import {splitPoint} from "../origin.js";
 
 /** Beam width in blocks, and the narrowest and widest it is drawn in screen pixels (wider fills the screen when the camera sits in a beam). */
 const WIDTH_BLOCKS = 0.14, MIN_PX = 2, MAX_PX = 26;
@@ -20,25 +25,29 @@ const FULL_MLM = 18000, DIM_FLOOR = 0.18;
 const MAX_DIST_FRACTION = 0.92;
 /** A dot (a bend or an end of a beam) is this many times as wide as the beam. */
 const DOT_SCALE = 2.4;
-/** Floats per segment instance: p0 (3), p1 (3), colour 0 (4), colour 1 (4), size (1). */
-const FLOATS = 15;
+/** Floats per segment instance: p0 (3), p1 (3), colour 0 (4), colour 1 (4), size (1), along0 (1). */
+const FLOATS = 16;
+/** The stripes along a beam repeat every this many blocks at most (the dash patterns of the shader are 4 and 2 blocks long). */
+const STRIPE_PERIOD = 4;
 /** Daylight visibility of a beam (1 at dusk and night). */
 const DAY_VISIBILITY = 0.5;
 /** Instances a group starts with; groups double when full. */
 const START_CAPACITY = 256;
 
 const RIBBON_VERT = `
-in vec3 aP0; in vec3 aP1; in vec4 aC0; in vec4 aC1; in float aSize;
+${FRAME_GLSL}
+in vec3 aP0; in vec3 aP1; in vec4 aC0; in vec4 aC1; in float aSize; // aP0, aP1: offsets from the mesh's anchor (a multiple of the origin step)
+in float aAlong0; // how far along the beam's direction p0 is in the world, modulo STRIPE_PERIOD (JS float64: the stripes do not depend on the anchor)
 uniform vec2 uViewport; uniform float uFocalPx, uMaxDist, uNear, uFarMode, uFadeLo, uFadeHi;
 out vec4 vCol; out vec2 vUv; out vec3 vWorld; out float vAlong; out float vFade;
 void main() {
   float t = position.x, side = position.y;
-  vec3 a = (viewMatrix * vec4(aP0, 1.0)).xyz, b = (viewMatrix * vec4(aP1, 1.0)).xyz;
-  vec3 world = mix(aP0, aP1, t);
+  vec3 a = (modelViewMatrix * vec4(aP0, 1.0)).xyz, b = (modelViewMatrix * vec4(aP1, 1.0)).xyz;
+  vec3 world = frameFromView(mix(a, b, t)); // the frame position (shaders/frame.js)
   vWorld = world;
-  vAlong = dot(world, normalize(aP1 - aP0 + vec3(1e-5)));
+  vAlong = aAlong0 + t * length(aP1 - aP0);
   vCol = mix(aC0, aC1, t); vUv = vec2(side, t * 2.0 - 1.0);
-  float dH = distance(world.xz, cameraPosition.xz);
+  float dH = distance(world.xz, uCamLocal.xz);
   vFade = uFarMode > 0.5 ? smoothstep(uFadeLo, uFadeHi, dH) : 1.0;
   if (a.z > -uNear && b.z > -uNear) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   if (a.z > -uNear) a = mix(a, b, (-uNear - a.z) / (b.z - a.z));
@@ -98,22 +107,26 @@ export const beamBrightness = mlm => Math.min(1, Math.max(DIM_FLOOR, Math.sqrt(m
  * Pure function. Instance data of polylines: one record per segment, plus a dot at each bend and end.
  *
  * @param {Array<{n: number, pts: Int32Array, bi: Int32Array, bo: Int32Array}>} polylines
- * @returns {Float32Array} FLOATS per instance: p0 xyz, p1 xyz, colour0 rgb + brightness, colour1 rgb + brightness, size
+ * @param {number[]} [anchor] - [x, y, z] subtracted from every point: the mesh is placed there, so far out the numbers stay small (float32)
+ * @returns {Float32Array} FLOATS per instance: p0 xyz, p1 xyz, colour0 rgb + brightness, colour1 rgb + brightness, size, along0
  *
- * @example ribbonData([{n: 2, pts: Int32Array.from([0, 0, 0, 1024, 0, 0]), bi: new Int32Array(12).fill(1000), bo: new Int32Array(12).fill(1000)}]).length // 45 (a segment and two dots)
+ * @example ribbonData([{n: 2, pts: Int32Array.from([0, 0, 0, 1024, 0, 0]), bi: new Int32Array(12).fill(1000), bo: new Int32Array(12).fill(1000)}]).length // 48 (a segment and two dots)
+ * @example ribbonData([{n: 2, pts: Int32Array.from([4096 * 1024, 0, 0, 4096 * 1024 + 1024, 0, 0]), bi: new Int32Array(12).fill(1000), bo: new Int32Array(12).fill(1000)}], [4096, 0, 0])[3] // 1 (p1 x, an offset from the anchor)
  */
-export function ribbonData(polylines) {
+export function ribbonData(polylines, anchor = [0, 0, 0]) {
   let count = 0;
   for (const l of polylines) count += l.n - 1 + l.n;
   const out = new Float32Array(count * FLOATS);
   let o = 0;
   const colour = (bins, at) => { const b = bins.subarray(at * BIN_COUNT, at * BIN_COUNT + BIN_COUNT), c = binsToRgb(b); return [c[0] / 255, c[1] / 255, c[2] / 255, beamBrightness(binsTotal(b))]; };
   for (const l of polylines) {
-    const p = i => [l.pts[i * 3] / FIXED, l.pts[i * 3 + 1] / FIXED, l.pts[i * 3 + 2] / FIXED];
+    const world = i => [l.pts[i * 3] / FIXED, l.pts[i * 3 + 1] / FIXED, l.pts[i * 3 + 2] / FIXED], p = i => world(i).map((v, k) => v - anchor[k]);
+    /** How far along the segment's direction the point i is in the world, modulo the stripe period (the direction is the shader's old one: the segment's, nudged so a dot has one). */
+    const along = (i, j) => { const a = world(i), d = world(j).map((v, k) => v - a[k] + 1e-5), len = Math.hypot(...d); return (((a[0] * d[0] + a[1] * d[1] + a[2] * d[2]) / len) % STRIPE_PERIOD + STRIPE_PERIOD) % STRIPE_PERIOD; };
     for (let i = 0; i < l.n; i++) {
       const c = colour(l.bo, i), q = p(i);
-      if (i < l.n - 1) { out.set([...q, ...p(i + 1), ...c, ...colour(l.bi, i + 1), 1], o); o += FLOATS; }
-      out.set([...q, ...q, ...colour(l.bi, i), ...c, DOT_SCALE], o); o += FLOATS;
+      if (i < l.n - 1) { out.set([...q, ...p(i + 1), ...c, ...colour(l.bi, i + 1), 1, along(i, i + 1)], o); o += FLOATS; }
+      out.set([...q, ...q, ...colour(l.bi, i), ...c, DOT_SCALE, along(i, i)], o); o += FLOATS;
     }
   }
   return out;
@@ -139,11 +152,12 @@ class Group {
     this.buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(this.capacity * FLOATS), FLOATS, 1);
     this.buffer.setUsage(THREE.DynamicDrawUsage);
     const attr = (name, size, offset) => this.geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, size, offset));
-    attr("aP0", 3, 0); attr("aP1", 3, 3); attr("aC0", 4, 6); attr("aC1", 4, 10); attr("aSize", 1, 14);
+    attr("aP0", 3, 0); attr("aP1", 3, 3); attr("aC0", 4, 6); attr("aC1", 4, 10); attr("aSize", 1, 14); attr("aAlong0", 1, 15);
   }
 
-  /** Command. Replaces the segments. */
-  set(data) {
+  /** Command. Replaces the segments (`data` is relative to `anchor`, which is where the mesh is placed). */
+  set(data, anchor) {
+    this.mesh.position.set(...anchor);
     const n = data.length / FLOATS;
     if (n > this.capacity) { while (this.capacity < n) this.capacity *= 2; this.allocate(); }
     this.buffer.array.set(data);
@@ -151,6 +165,12 @@ class Group {
     this.count = n;
     this.geometry.instanceCount = n;
     this.mesh.visible = n > 0;
+  }
+
+  /** Command. Replaces the segments with those of polylines, placed relative to an anchor near their first point. */
+  setLines(polylines) {
+    const first = polylines.find(l => l.n > 0), anchor = first ? splitPoint([first.pts[0] / FIXED, 0, first.pts[2] / FIXED]).hi : [0, 0, 0];
+    this.set(ribbonData(polylines, anchor), anchor);
   }
 
   dispose() { this.geometry.dispose(); }
@@ -164,7 +184,7 @@ export class Ribbons {
   constructor(scene, sharedUniforms) {
     this.uniforms = {
       uViewport: {value: new THREE.Vector2(1, 1)}, uFocalPx: {value: 600}, uMaxDist: {value: 500}, uNear: {value: 0.1}, uFarMode: {value: 0},
-      uFadeLo: {value: 100}, uFadeHi: {value: 140}, uTime: sharedUniforms.uTime, uVis: {value: 1},
+      uFadeLo: {value: 100}, uFadeHi: {value: 140}, uTime: sharedUniforms.uTime, uVis: {value: 1}, uCamLocal: sharedUniforms.uCamLocal, uOrigin: sharedUniforms.uOrigin,
     };
     const make = (defines, farMode) => new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: RIBBON_VERT, fragmentShader: RIBBON_FRAG, defines,
@@ -184,15 +204,15 @@ export class Ribbons {
    * @param {import("./net.js").LightNet} net
    */
   sync(net) {
-    if (net.liveVersion !== this.seen.live) { this.seen.live = net.liveVersion; this.groups.live.set(ribbonData(net.sourcesWhere(false).flatMap(s => s.polylines))); }
-    if (net.frozenVersion !== this.seen.frozen) { this.seen.frozen = net.frozenVersion; this.groups.frozen.set(ribbonData(net.sourcesWhere(true).flatMap(s => s.polylines))); }
+    if (net.liveVersion !== this.seen.live) { this.seen.live = net.liveVersion; this.groups.live.setLines(net.sourcesWhere(false).flatMap(s => s.polylines)); }
+    if (net.frozenVersion !== this.seen.frozen) { this.seen.frozen = net.frozenVersion; this.groups.frozen.setLines(net.sourcesWhere(true).flatMap(s => s.polylines)); }
   }
 
   /** Command. Sets the far beams (polylines from stored districts). */
-  setFar(polylines) { this.groups.far.set(ribbonData(polylines)); }
+  setFar(polylines) { this.groups.far.setLines(polylines); }
 
   /** Command. Sets or clears the ghost preview beams. */
-  setGhost(polylines) { this.groups.ghost.set(polylines && polylines.length ? ribbonData(polylines) : new Float32Array(0)); }
+  setGhost(polylines) { this.groups.ghost.setLines(polylines ?? []); }
 
   /**
    * Command. Per-frame uniforms.

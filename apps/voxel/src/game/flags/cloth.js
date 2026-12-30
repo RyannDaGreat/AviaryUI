@@ -11,6 +11,7 @@
  * Light: the instance colour is the light at the flag block (sky light by day, lamp light), like the decor pictures; distance fog as the terrain.
  * The pictures are pixel crisp (nearest filtering): every design sits in one atlas texture, a band of rows per design.
  */
+import {FRAME_GLSL} from "../shaders/frame.js";
 import * as THREE from "three";
 import {FLAG_DESIGNS, flagPixels} from "./designs.js";
 import {WIND_GLSL} from "../wind/index.js";
@@ -85,6 +86,7 @@ const f = v => v.toFixed(3);
 
 /** GLSL added to the top of the vertex shader. */
 const VERT_HEAD = `
+${FRAME_GLSL}
 uniform float uTime, uFlap;
 uniform vec2 uWindDir;
 ${WIND_GLSL}
@@ -94,7 +96,7 @@ varying float vShade;`;
 
 /** GLSL that replaces `#include <begin_vertex>`: the cloth point in the instance's space (the instance matrix only moves it to the pole top). */
 const VERT_CLOTH = `
-  vec3 pole = vec3(instanceMatrix[3]);
+  vec3 pole = frameFromView((modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz); // the pole top's frame position: the mesh sits at an anchor, the instance matrices are offsets from it (runtime.js)
   float s = uv.x, t = uv.y, L = aSize.x, H = aSize.y;
   float local = clamp(uWindStrength * (${f(GUST_BASE)} + ${f(GUST_GAIN)} * gustAt(pole.xz)), 0.0, 1.0);
   float droop = mix(${f(DROOP_LIMP)}, ${f(DROOP_TAUT)}, sqrt(local)), a = droop * s;
@@ -145,7 +147,7 @@ export function clothGeometry() {
  */
 export function clothMaterial(atlas, shared) {
   const mat = new THREE.MeshBasicMaterial({map: atlas, side: THREE.DoubleSide});
-  const names = ["uTime", "uFlap", "uWindDir", "uWindStrength", "uGustDrift"];
+  const names = ["uTime", "uFlap", "uWindDir", "uWindStrength", "uGustDrift", "uCamLocal", "uOrigin"];
   for (const n of names) if (!shared[n]) throw new Error(`flags: renderer uniform ${n} is missing (the wind field makes the wind ones, wind/index.js)`);
   mat.onBeforeCompile = shader => {
     bindFog(shader);

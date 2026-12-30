@@ -19,6 +19,26 @@ export function reportLoudly(name, error) {
 }
 
 /**
+ * Command. Runs one part of a system (one villager's day, one town's draw) so that its failure stays there: the error is reported once per cause (as runSteps) and `fallback` gives what the caller uses instead.
+ * Never silent: the first time a cause happens it goes to `report` (the console and the page's error handler).
+ *
+ * @param {string} name - what ran, for the report ("avatar fisher") @param {() => any} run @param {Set<string>} seen - causes reported so far, added to here
+ * @param {(error: Error) => any} fallback - the value to use when `run` throws @param {(name: string, error: Error) => void} [report] - default reportLoudly
+ * @returns {any} what `run` returned, or what `fallback` returned
+ * @example
+ * const seen = new Set(), told = [];
+ * guarded("a", () => { throw new Error("x"); }, seen, () => "stay", (name, e) => told.push(name + ": " + e.message)); // "stay"; told is ["a: x"]
+ * guarded("a", () => 7, seen, () => "stay"); // 7
+ */
+export function guarded(name, run, seen, fallback, report = reportLoudly) {
+  try { return run(); } catch (error) {
+    const cause = `${name}: ${error?.message ?? error}`;
+    if (!seen.has(cause)) { seen.add(cause); report(name, error); }
+    return fallback(error);
+  }
+}
+
+/**
  * Command. Runs every step in order. A step that throws does not stop the others; its error goes to `report` once per cause (`seen` keeps the causes already reported).
  *
  * @param {Array<[string, () => void]>} steps - [system name, run it]

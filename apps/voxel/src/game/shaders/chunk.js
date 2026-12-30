@@ -18,8 +18,10 @@
  * and `ed` (u8x4 as floats 0..255: soft edge distances for solid blocks, water body data for water, see mesher.js). A per-layer info
  * texture `uInfo` (one RGBA texel per tile layer, see layers.js) tells the shaders which tiles sway, glow or shine.
  */
+import {PHASE_GLSL} from "./phases.js";
 import {EMIT_MASK_FROM, EMIT_MASK_TO, SKY_DEPTH} from "./constants.js";
 import {NOISE_GLSL, SKY_GLSL} from "./common.js";
+import {FRAME_GLSL} from "./frame.js"; // RENDER ORIGIN: positions here are frame positions (origin.js), never float32 world positions
 import {SHADOW_GLSL} from "./shadow.js";
 import {LIGHTING_GLSL, LT_DECODE_GLSL} from "./lighting.js";
 import {VARIETY_GLSL} from "./variety.js";
@@ -138,6 +140,8 @@ in vec4 own; // OWN FRAME: (x, y, z, 0) the cell-space position of an assembly's
 out vec4 vOwn;
 uniform float uTime;
 uniform vec2 uWindDir;
+${FRAME_GLSL}
+${PHASE_GLSL}
 ${WIND_GLSL}
 ${INFO_GLSL}
 out vec3 vUvw; out vec4 vLt; out vec3 vWorld; out vec3 vRest; out float vDist; out vec4 vEd;
@@ -148,7 +152,7 @@ const float MAX_SWAY = ${MAX_SWAY_BLOCKS.toFixed(3)};
 void main() {
   vUvw = uvw; vEd = ed; vOwn = own;
   decodeLt(lt, vLt, vBlk);
-  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec4 wp = vec4(frameFromView((modelViewMatrix * vec4(position, 1.0)).xyz), 1.0); // the frame position: exact far from the origin (the view-space position is camera-relative, built in float64)
   // PLANTS FROM ABOVE: a floor plant's planes turned and nudged by a hash of the cell (see PLANT_NUDGE)
   vec4 pinfo = infoAt(uvw.z, 0);
   if (pinfo.r > 0.0 && pinfo.g > 0.75) {
@@ -157,7 +161,7 @@ void main() {
     bool inOwn = own.w < 0.5;
     vec2 at = inOwn ? own.xz : wp.xz;
     vec2 cell = floor(at), mid = cell + 0.5;
-    uvec2 q = uvec2(ivec2(cell));
+    uvec2 q = uvec2(ivec2(cell) + (inOwn ? ivec2(0) : originCells(1.0).xz)); // the world's cell, not the frame's: the same plant turns after the origin moves
     uint k = q.x * 0x8da6b343u ^ q.y * 0xd8163841u;
     k = (k ^ (k >> 16)) * 0x7feb352du; k = (k ^ (k >> 15)) * 0x846ca68bu; k ^= k >> 16; // integer hash: steady at any distance, unlike sin()
     vec2 h = vec2(float(k & 0xffffu), float(k >> 16)) / 65535.0;
@@ -175,8 +179,8 @@ void main() {
   }
 #endif
   vWorld = wp.xyz;
-  vRel = wp.xyz - cameraPosition; // exact: the vertex and the camera are near each other (Sterbenz), whatever their size
-  vec4 mv = viewMatrix * wp;
+  vRel = wp.xyz - uCamLocal; // the position from the camera, small numbers
+  vec4 mv = vec4(mat3(viewMatrix) * vRel, 1.0);
   vDist = length(mv.xyz);
   gl_Position = projectionMatrix * mv;
 }`;
@@ -199,6 +203,8 @@ in vec3 vUvw; in vec4 vLt; in vec3 vWorld; in vec3 vRest; in float vDist; in vec
 vec3 ownPos() { return vOwn.w < 0.5 ? vOwn.xyz : vWorld; }
 in vec3 vBlk;
 in vec3 vRel;
+${FRAME_GLSL}
+${PHASE_GLSL}
 ${NOISE_GLSL}
 ${SKY_GLSL}
 ${LIGHTING_GLSL}
@@ -238,7 +244,7 @@ vec4 sceneReflection(vec3 origin, vec3 dir) {
   for (int i = 0; i < ${SSR_STEPS}; i++) {
     p += dir * stepLen;
     stepLen *= ${SSR_STEP_GROWTH.toFixed(2)};
-    vec4 vp = viewMatrix * vec4(p, 1.0);
+    vec4 vp = vec4(viewFromFrame(p), 1.0);
     if (vp.z > -${SSR_NEAR_Z.toFixed(2)}) break;
     vec4 cp = uProj * vp;
     vec2 ruv = cp.xy / cp.w * 0.5 + 0.5;
@@ -263,25 +269,28 @@ ${glslSeaTable()}
 const vec3 ICE_TINT = vec3(${ICE_TINT_RGB.join(", ")});
 const vec3 ICE_RIM = vec3(${ICE_RIM_RGB.join(", ")});
 
-/** Net of bright lines that drifts over floors under water, snapped to a 1/12 block grid. */
+/** Net of bright lines that drifts over floors under water, snapped to a 1/12 block grid. SEMANTIC BINDING: wave-phase-terms */
 float caustic(vec3 p, float t) {
+  // p is a frame position: the phases of the origin part come from uPhase (shaders/phases.js), so the net does not jump when the origin moves
   vec2 q = floor(p.xz * 12.0) / 12.0 * 1.3;
-  float a = sin(q.x * 2.1 + sin(q.y * 1.7 + t * 0.9) * 1.6 + t * 0.6);
-  float b = sin(q.y * 2.3 + sin(q.x * 1.9 - t * 0.7) * 1.6 - t * 0.5);
+  float a = sin(q.x * 2.1 + sin(q.y * 1.7 + t * 0.9 + uPhase[PH_CAUSTIC_A_IN]) * 1.6 + t * 0.6 + uPhase[PH_CAUSTIC_A]);
+  float b = sin(q.y * 2.3 + sin(q.x * 1.9 - t * 0.7 + uPhase[PH_CAUSTIC_B_IN]) * 1.6 - t * 0.5 + uPhase[PH_CAUSTIC_B]);
   return smoothstep(0.84, 1.0, 1.0 - abs(a * b));
 }
 
+/** SEMANTIC BINDING: wave-phase-terms (the wave vectors K_<name> and the phases uPhase[PH_<name>] come from shaders/phases.js) */
 /**
  * Slope of the water surface at a point snapped to a 1/16 block grid (one pixel of the water tile).
  * Still water gets a faint ripple; sea water (sea 0..1) adds swell running with the wind, bigger away from the shore (shoreD in blocks);
  * wave is the sea's own gain on that swell (SEA_WAVE: 0.4 a flat lagoon, 1.7 a grey rolling sea).
  */
-vec2 waterSlope(vec2 p, float t, float sea, float shoreD, float wave) {
-  vec2 g = vec2(cos(p.x * 1.9 + t * 1.3) * 0.5 + cos((p.x + p.y) * 3.3 + t * 2.1) * 0.3 + cos(p.x * 6.1 - p.y * 2.3 + t * 2.9) * 0.15,
-                cos(p.y * 2.3 - t * 1.1) * 0.5 + cos((p.x - p.y) * 2.9 + t * 1.7) * 0.3 + cos(p.y * 5.3 + p.x * 3.7 - t * 2.5) * 0.15);
+vec2 waterSlope(vec2 p, float t, float sea, float shoreD, float wave, float po) {
+  // po: 1 when p is a frame position (the phases of the origin part, uPhase, are added), 0 in an assembly's own space (shaders/phases.js)
+  vec2 g = vec2(cos(dot(K_WAVE_0, p) + t * 1.3 + po * uPhase[PH_WAVE_0]) * 0.5 + cos(dot(K_WAVE_1, p) + t * 2.1 + po * uPhase[PH_WAVE_1]) * 0.3 + cos(dot(K_WAVE_2, p) + t * 2.9 + po * uPhase[PH_WAVE_2]) * 0.15,
+                cos(dot(K_WAVE_3, p) - t * 1.1 + po * uPhase[PH_WAVE_3]) * 0.5 + cos(dot(K_WAVE_4, p) + t * 1.7 + po * uPhase[PH_WAVE_4]) * 0.3 + cos(dot(K_WAVE_5, p) - t * 2.5 + po * uPhase[PH_WAVE_5]) * 0.15);
   float swell = sea * (0.5 + 0.5 * smoothstep(1.0, 10.0, shoreD));
-  float ph = dot(p, uWindDir) * 0.9 - t * 1.6;
-  vec2 along = uWindDir * (cos(ph) * 0.9 + cos(ph * 2.3 + p.y * 0.5 - t * 0.8) * 0.4);
+  float phLocal = dot(p, uWindDir) * 0.9 - t * 1.6, ph = phLocal + po * uPhase[PH_SWELL];
+  vec2 along = uWindDir * (cos(ph) * 0.9 + cos(phLocal * 2.3 + p.y * 0.5 + po * uPhase[PH_SWELL_2] - t * 0.8) * 0.4);
   return mix(g * 0.22, g + along * 1.6 * wave, swell);
 }
 
@@ -329,7 +338,7 @@ void main() {
   bool sways = info.r > 0.0;
   bool leaf = sways && info.g < 0.25;
   bool plant = sways && !leaf;
-  vec3 V = (cameraPosition - vWorld) / max(vDist, 0.0001);
+  vec3 V = -vRel / max(vDist, 0.0001); // toward the camera
   float s = vLt.x;
   vec3 blkRgb = blockCurve(vBlk);
   float sky = pow(s, 2.0), blk = max(blkRgb.r, max(blkRgb.g, blkRgb.b));
@@ -361,7 +370,8 @@ void main() {
       int axis = an.x > an.y && an.x > an.z ? 0 : (an.y > an.z ? 1 : 2);
       vec3 own = ownPos();
       float along = axis == 0 ? own.x : (axis == 1 ? own.y : own.z);
-      float plane = float(pcgHash(uint(axis) * 977u + uint(floor(along) + 65536.0)) & 1023u);
+      int alongCell = int(floor(along)) + (vOwn.w < 0.5 ? 0 : originCells(1.0)[axis]); // the world's cell along the normal
+      float plane = float(pcgHash(uint(axis) * 977u + uint(alongCell + 65536)) & 1023u);
       float block = float(cellHash(faceCell(Ng), axis) & 1023u) / 1023.0;
       mirror = metalFinish(tex.rgb, material, mk, mod(vUvw.xy, 256.0) * 16.0, fract(vUvw.xy), plane, block);
     }
@@ -393,7 +403,7 @@ void main() {
     shoreD = vEd.y < 255.0 ? vEd.y * 0.25 : 64.0;
     flow = vEd.z < 255.0 ? (vec2(vEd.z, vEd.w) - 128.0) / 127.0 : vec2(0.0);
     if (waterTop) {
-      vec2 g = waterSlope(pg, uTime, sea, shoreD, wave) * mix(1.0, ${RIPPLE_FAR.toFixed(2)}, smoothstep(${RIPPLE_FADE_FROM.toFixed(1)}, ${RIPPLE_FADE_TO.toFixed(1)}, vDist));
+      vec2 g = waterSlope(pg, uTime, sea, shoreD, wave, vOwn.w < 0.5 ? 0.0 : 1.0) * mix(1.0, ${RIPPLE_FAR.toFixed(2)}, smoothstep(${RIPPLE_FADE_FROM.toFixed(1)}, ${RIPPLE_FADE_TO.toFixed(1)}, vDist));
       vec2 tilt = g * -0.1;
 #if Q > 0
       // rings of splashes, wakes and plunge pools, and raindrops under an open sky, tilt the surface: a moving normal map
@@ -592,7 +602,7 @@ void main() {
     if (uUnder < 0.5 && uSsrOn > 0.5) {
       bent = true;
       vec2 suv = gl_FragCoord.xy / uRes;
-      float fragZG = -(viewMatrix * vec4(vWorld, 1.0)).z;
+      float fragZG = -viewFromFrame(vWorld).z;
       vec3 Nv = mat3(viewMatrix) * N;
       float streaks = dot(tex.rgb, vec3(0.299, 0.587, 0.114)) - 0.5;
       vec2 offset = (Nv.xy * ${REFRACT_SHIFT.toFixed(3)} + streaks * ${REFRACT_WOBBLE.toFixed(3)}) * refr / max(vDist, 2.0);
@@ -621,8 +631,10 @@ void main() {
     if (Ng.y > 0.7) {
       // the plates ride the flow the same way as the tile: two phases cross-faded, so a plate is never sheared out
       vec2 cell = vWorld.xz * ${LAVA_CRUST_CELLS.toFixed(1)} - vec2(uTime * 0.02, 0.0);
-      float plateA = step(1.0 - ${LAVA_CRUST_SHARE.toFixed(2)}, hash21(floor(cell + lavaPhaseOffset(lavaFlow, phaseA) * ${LAVA_CRUST_CELLS.toFixed(1)})));
-      float plateB = step(1.0 - ${LAVA_CRUST_SHARE.toFixed(2)}, hash21(floor(cell + lavaPhaseOffset(lavaFlow, phaseB) * ${LAVA_CRUST_CELLS.toFixed(1)})));
+      // integer hash of the world's cell (the frame's cell plus the origin's, shaders/frame.js): the same plates wherever the origin is
+      ivec2 plateOrigin = originCells(${LAVA_CRUST_CELLS.toFixed(1)}).xz;
+      float plateA = step(1.0 - ${LAVA_CRUST_SHARE.toFixed(2)}, hashCell2(ivec2(floor(cell + lavaPhaseOffset(lavaFlow, phaseA) * ${LAVA_CRUST_CELLS.toFixed(1)})) + plateOrigin));
+      float plateB = step(1.0 - ${LAVA_CRUST_SHARE.toFixed(2)}, hashCell2(ivec2(floor(cell + lavaPhaseOffset(lavaFlow, phaseB) * ${LAVA_CRUST_CELLS.toFixed(1)})) + plateOrigin));
       float plate = mix(plateA, plateB, blendB);
       col *= mix(1.0, ${LAVA_CRUST_LEFT.toFixed(2)}, plate);
     }

@@ -19,6 +19,7 @@
  *
  * Needs the defines Q and LCOUNT (the chunk materials' defines are copied onto it) for LIGHTING_GLSL.
  */
+import {FRAME_GLSL} from "../shaders/frame.js";
 import {NOISE_GLSL, SKY_GLSL} from "../shaders/common.js";
 import {LIGHTING_GLSL} from "../shaders/lighting.js";
 import {CS} from "../constants.js";
@@ -58,10 +59,11 @@ float maskAt(vec2 local) {
 `;
 
 export const LOD_VERT = `
+${FRAME_GLSL}
 in float aAlt; in vec4 aColor; in vec4 aAltColor; in vec4 aSeam;
 uniform float uSeamDepth;
 uniform vec2 uMorph; // blend into the parent from uMorph.x (none) to uMorph.y (all), Chebyshev blocks from the camera
-uniform vec3 uCamLocal; // the camera in level-local blocks
+uniform vec3 uCamLevel; // the camera in level-local blocks (not the frame's uCamLocal, shaders/frame.js)
 uniform float uCell; // the level's cell width in blocks
 ${MASK_GLSL}
 /**
@@ -89,12 +91,12 @@ void main() {
   float code = floor(aColor.a * 255.0 + 0.5);
   bool bottom = code >= 4.0;
   vKind = mod(code, 4.0);
-  vec2 off = abs(p.xz - uCamLocal.xz);
+  vec2 off = abs(p.xz - uCamLevel.xz);
   float t = clamp((max(off.x, off.y) - uMorph.x) / (uMorph.y - uMorph.x), 0.0, 1.0);
   p.y = mix(p.y, aAlt, t);
   // the lower edge of a wall drops when the column across it shows a chunk (probe a quarter block across, nudged away from the corner)
   if (bottom && maskAt(p.xz + (aSeam.xy + aSeam.zw) * 0.25) > 0.0) p.y -= uSeamDepth;
-  if (bottom) p.y -= ${FOOT_OVERLAP.toFixed(3)} + ${FOOT_OVERLAP_PER_BLOCK.toFixed(4)} * length(p - uCamLocal);
+  if (bottom) p.y -= ${FOOT_OVERLAP.toFixed(3)} + ${FOOT_OVERLAP_PER_BLOCK.toFixed(4)} * length(p - uCamLevel);
   vColor = mix(aColor.rgb, aAltColor.rgb, t);
   vShade = aAltColor.a;
   vSide = aSeam.xy;
@@ -102,8 +104,8 @@ void main() {
   vNormal = normalize(mat3(modelMatrix) * (aSeam.x != 0.0 || aSeam.y != 0.0 ? vec3(aSeam.x, 0.0, aSeam.y) : vec3(0.0, 1.0, 0.0)));
   vUp = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
   vLocal = p.xz;
-  vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  vWorld = frameFromView(mv.xyz); // the frame position (world minus the render origin, shaders/frame.js): a level sits far out, its model matrix is a huge float
   vDist = length(mv.xyz); vDepth = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -112,6 +114,7 @@ export const LOD_FRAG = `
 precision highp float;
 layout(location = 0) out highp vec4 outColor;
 #define gl_FragColor outColor
+${FRAME_GLSL}
 uniform float uTime;
 uniform float uFarPlane; // the camera's far plane (blocks); huge until the first update, so nothing fades
 uniform float uVanish; // a climbing ship: the share of the far land dithered away so the drawn world under it shows through (space/sky.js landVanish)
@@ -146,7 +149,7 @@ void main() {
   }
   if (uVanish > 0.0 && bayer4(gl_FragCoord.xy) < uVanish) discard;
   if (bayer4(gl_FragCoord.xy) < smoothstep(${EDGE_FADE_FROM.toFixed(2)}, 1.0, vDepth / uFarPlane)) discard;
-  vec3 V = (cameraPosition - vWorld) / max(vDist, 0.0001);
+  vec3 V = (uCamLocal - vWorld) / max(vDist, 0.0001);
   // A wall whose top morphed below its foot (its cell and the one across blend past each other) is turned inside out: it then faces
   // the other way and lies in the plane of the wall the cell across draws there, fighting it in stripes, lit from the wrong side.
   // Seen from behind its own normal it is such a wall: the other wall shows instead.

@@ -3,6 +3,7 @@
  * directions. `traceSource` walks it through the voxel grid with a DDA, asks parts what they do to it, and returns polylines
  * (fixed-point vertices, independent of chunks), the light that reached each part, and every cell the result depends on.
  */
+import {columnKey} from "../world/columnkey.js";
 import {
   BIN_COUNT, BIN_RGB, DIR_DX, DIR_DY, DIR_DZ, DIR_LEN, FADE_PER_BLOCK, FIXED, HALF, MAX_POLYLINES_PER_SOURCE, MAX_STEPS_PER_BEAM,
 } from "./constants.js";
@@ -136,7 +137,7 @@ export function splitDir(plane, dir) {
  * @param {Int32Array} bins0 - starting bins (copied)
  * @returns {{polylines: Array<{n: number, pts: Int32Array, bi: Int32Array, bo: Int32Array}>, hits: Map<number, {part: object, inBins: Int32Array, out: number}>, cells: Set<number>, unknown: Set<number>}}
  *   polylines: n vertices, `pts` x y z in 1/1024 blocks, `bi` and `bo` the bins arriving at and leaving each vertex (they differ at parts).
- *   hits: per part cell, the bins that arrived and the milli-lumens that left. cells: every cell the beams entered. unknown: column keys (cx * 65536 + cz) passed through unloaded.
+ *   hits: per part cell, the bins that arrived and the milli-lumens that left. cells: every cell the beams entered. unknown: column keys (world/columnkey.js) passed through unloaded.
  */
 export function traceSource(env, sx, sy, sz, dir0, bins0) {
   const polylines = [], hits = new Map(), cells = new Set(), unknown = new Set();
@@ -167,7 +168,7 @@ export function traceSource(env, sx, sy, sz, dir0, bins0) {
       fadeBins(bins, (FADE_PER_BLOCK * DIR_LEN[dir]) >> 10);
       cells.add(cellKey(x, y, z));
       let kind = env.cellKind(x, y, z);
-      if (kind === CELL_UNKNOWN) { unknown.add((x >> 4) * 65536 + (z >> 4)); kind = CELL_CLEAR; }
+      if (kind === CELL_UNKNOWN) { unknown.add(columnKey(x >> 4, z >> 4)); kind = CELL_CLEAR; }
       if (kind === CELL_SOLID) { vertex(centre(px) + DIR_DX[dir] * HALF, centre(py) + DIR_DY[dir] * HALF, centre(pz) + DIR_DZ[dir] * HALF, bins, bins); ended = true; break; }
       if (binsTotalIs0(bins)) { vertex(centre(x), centre(y), centre(z), bins, bins); ended = true; break; }
       if (kind !== CELL_PART) continue;

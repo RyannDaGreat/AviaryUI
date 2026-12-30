@@ -7,6 +7,8 @@ import * as THREE from "three";
 import {withSceneFog} from "../shaders/fog.js";
 import {CLOUD_BASE_Y} from "./dome.js";
 import {smoothstep, lerp} from "../noise.js";
+import {FRAME_GLSL} from "../shaders/frame.js";
+import {splitPoint} from "../origin.js";
 
 /** Rings and segments of the tube (a ring every few blocks is enough for a smooth bend; 20 segments round is round at this size). */
 const RINGS = 28, SEGMENTS = 20;
@@ -22,15 +24,18 @@ const TUBE_ALPHA = 0.85, DARK = [0.13, 0.12, 0.12], LIGHT = [0.46, 0.44, 0.42], 
 const TURN_RATE = 3.2, BANDS = 11;
 
 const VERT = `
+${FRAME_GLSL}
 attribute float aAngle, aHeight;
-uniform vec3 uBase; uniform float uLength, uFoot, uTop, uSway, uTime;
+// uBaseHi, uBaseLo: the tornado's foot or top as world (hi, lo), shaders/frame.js frameFromSplit
+uniform vec3 uBaseHi, uBaseLo; uniform float uLength, uFoot, uTop, uSway, uTime;
 varying float vAngle, vHeight;
 void main() {
   vAngle = aAngle; vHeight = aHeight;
   float h = aHeight, r = mix(uFoot, uTop, pow(h, 1.7));
   vec2 bend = vec2(sin(h * 3.1 + uTime * ${SWAY_RATE.toFixed(2)}), cos(h * 2.3 + uTime * ${(SWAY_RATE * 0.8).toFixed(2)})) * uSway * h * h;
-  vec3 p = vec3(uBase.x + cos(aAngle) * r + bend.x, uBase.y + h * uLength, uBase.z + sin(aAngle) * r + bend.y);
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  vec3 base = frameFromSplit(uBaseHi, uBaseLo);
+  vec3 p = vec3(base.x + cos(aAngle) * r + bend.x, base.y + h * uLength, base.z + sin(aAngle) * r + bend.y);
+  gl_Position = projectionMatrix * vec4(viewFromFrame(p), 1.0);
 }`;
 const FRAG = `
 uniform float uAlpha, uTime, uSkirt; uniform vec3 uDark, uLight, uDust;
@@ -70,8 +75,8 @@ export const hang = strength => smoothstep(0, 1, strength);
 
 /** The funnels of one scene. */
 export class Funnels {
-  /** @param {THREE.Scene} scene */
-  constructor(scene) { this.scene = scene; this.live = new Map(); this.data = tubeData(); this.time = 0; }
+  /** @param {THREE.Scene} scene @param {{uniforms: object}} renderer - the Renderer (the frame's uniforms) */
+  constructor(scene, renderer) { this.scene = scene; this.frame = renderer.uniforms; this.live = new Map(); this.data = tubeData(); this.time = 0; }
 
   /** Command (allocates on first use). The tube and the skirt of one tornado. */
   make() {
@@ -81,7 +86,7 @@ export class Funnels {
     geo.setIndex(new THREE.BufferAttribute(this.data.index, 1));
     const part = skirt => {
       const material = withSceneFog(new THREE.ShaderMaterial({vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        uniforms: {uBase: {value: new THREE.Vector3()}, uLength: {value: 1}, uFoot: {value: 1}, uTop: {value: 1}, uSway: {value: 0}, uTime: {value: 0}, uAlpha: {value: 0}, uSkirt: {value: skirt},
+        uniforms: {uBaseHi: {value: new THREE.Vector3()}, uBaseLo: {value: new THREE.Vector3()}, uCamLocal: this.frame.uCamLocal, uOrigin: this.frame.uOrigin, uLength: {value: 1}, uFoot: {value: 1}, uTop: {value: 1}, uSway: {value: 0}, uTime: {value: 0}, uAlpha: {value: 0}, uSkirt: {value: skirt},
           uDark: {value: new THREE.Vector3(...DARK)}, uLight: {value: new THREE.Vector3(...LIGHT)}, uDust: {value: new THREE.Vector3(...DUST)}}}));
       const mesh = new THREE.Mesh(geo, material);
       mesh.frustumCulled = false; mesh.renderOrder = 4; // the tube spans the whole sky above the ground; its own bounds say nothing
@@ -108,7 +113,8 @@ export class Funnels {
       const ground = t.ground, len = Math.max(1, (CLOUD_BASE_Y - ground) * hang(t.strength)), thin = lerp(0.3, 1, t.strength);
       for (const [mesh, radius, length, alpha] of [[f.tube, t.radius, len, TUBE_ALPHA * t.strength], [f.skirt, t.radius * SKIRT_RADIUS, SKIRT_HEIGHT, SKIRT_ALPHA * t.strength]]) {
         const u = mesh.material.uniforms, skirt = mesh === f.skirt;
-        u.uBase.value.set(t.x, skirt ? ground : CLOUD_BASE_Y - len, t.z);
+        const base = splitPoint([t.x, skirt ? ground : CLOUD_BASE_Y - len, t.z]);
+        u.uBaseHi.value.set(...base.hi); u.uBaseLo.value.set(...base.lo);
         u.uLength.value = length; u.uFoot.value = skirt ? radius * 0.6 : radius * FOOT_SHARE * thin; u.uTop.value = skirt ? radius : radius * TOP_SHARE;
         u.uSway.value = t.radius * SWAY_PER_CORE; u.uTime.value = this.time; u.uAlpha.value = alpha;
         u.uDark.value.set(...DARK.map(c => c * light)); u.uLight.value.set(...LIGHT.map(c => c * light)); u.uDust.value.set(...DUST.map(c => c * light));

@@ -53,11 +53,30 @@ export const stageOf = (rank, laid) => (rank < laid ? 3 : rank < laid + ROW ? 2 
  * @example workShare(1) // 1
  * @example workShare(0.2) > 0.4 && workShare(0.2) < 0.6 // true (the morning leg is half the day's work)
  */
-export function workShare(dayFrac) {
-  const spans = LEGS.filter(l => l.name === "work").map(l => [l.from, l.to]).map(([a, b]) => [Math.max(a, DAY_START) - DAY_START, b - DAY_START]).filter(([a, b]) => b > a);
+export const workShare = dayFrac => legShare(["work"], dayFrac);
+
+/**
+ * Pure function. The share of the time spent in the named legs of the schedule that has gone by at a clock fraction (0 at the sim day's start, 1 at its end).
+ *
+ * @param {string[]} names - LEGS names that count (for example ["work", "market"]) @param {number} dayFrac - fraction of the sim day gone, 0..1
+ * @returns {number} 0..1
+ * @example legShare(["work"], 1) // 1
+ * @example legShare(["work", "market"], 0.1) // 0.3636 (the first work leg, 0.08 of the 0.22 of the day spent in the legs, is gone)
+ */
+export function legShare(names, dayFrac) {
+  const spans = LEGS.filter(l => names.includes(l.name)).map(l => [l.from, l.to]).map(([a, b]) => [Math.max(a, DAY_START) - DAY_START, b - DAY_START]).filter(([a, b]) => b > a);
   const total = spans.reduce((s, [a, b]) => s + b - a, 0);
   return spans.reduce((s, [a, b]) => s + Math.max(0, Math.min(dayFrac, b) - a), 0) / total;
 }
+
+/** Legs in which a builder is out at the work and lays blocks: the work legs and the market leg (a builder has no stall, buildround.js). The midday leg is not one: the builder eats there (a picnic at the post), and hands lay nothing while they eat; the sim still pays labour for it, which the next armfuls catch up. Invented, not approved by owner. */
+export const BUILDER_LEGS = ["work", "market"];
+
+/**
+ * Pure function. The share of a builder's day of laying that has gone by at a clock fraction (the working time: from the first work leg to the end of the second).
+ * @param {number} dayFrac @returns {number} 0..1 @example builderShare(1) // 1 @example builderShare(0) // 0
+ */
+export const builderShare = dayFrac => legShare(BUILDER_LEGS, dayFrac);
 
 /**
  * Pure function. Whether a time of day is inside a work leg (the crew is at the stretch).
@@ -77,3 +96,17 @@ export const atWork = tod => LEGS.some(l => l.name === "work" && tod >= l.from &
  * @example laidFraction({done: 1, labor: 2, ready: true}, 1, 0) // 0.5
  */
 export const laidFraction = (w, crew, dayFrac) => (w.ready ? Math.min(LAID_MAX, (w.done + workShare(dayFrac) * crew) / w.labor) : 0);
+
+/**
+ * Pure function. The part of a sim day (0..1) a builder spends laying: from the first work leg to the end of the second (the market leg between).
+ * @returns {number} @example builderDaySpan() > 0.2 && builderDaySpan() < 0.24 // true (about 0.22 of the day)
+ */
+export const builderDaySpan = () => BUILDER_LEGS.reduce((s, n) => s + LEGS.filter(l => l.name === n).reduce((a, l) => a + l.to - l.from, 0), 0);
+
+/**
+ * Pure function. The part of a sim day (0..1) of laying time a builder has left at a clock fraction.
+ * @param {number} dayFrac - fraction of the sim day gone, 0..1 @returns {number}
+ * @example builderSpanLeft(0) === builderDaySpan() // true
+ * @example builderSpanLeft(1) // 0
+ */
+export const builderSpanLeft = dayFrac => (1 - builderShare(dayFrac)) * builderDaySpan();

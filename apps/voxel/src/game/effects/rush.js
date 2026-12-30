@@ -41,7 +41,7 @@ const f = n => n.toFixed(2);
 
 /** GLSL. Needs `hash21` (shaders/common.js NOISE_GLSL) declared before it. */
 export const RUSH_GLSL = `
-uniform vec4 uFx[${MAX_RIPPLES * 2}];
+uniform vec4 uFxFrame[${MAX_RIPPLES * 2}]; // the ripples as frame positions (render.js placeOrigin writes it from the world positions in uFx)
 uniform float uRush;
 uniform float uWindGain;
 
@@ -91,7 +91,7 @@ vec4 waterFx(vec3 W, float t) {
   float foam = 0.0, ring = 0.0;
   vec2 slope = vec2(0.0);
   for (int i = 0; i < ${MAX_RIPPLES}; i++) {
-    vec4 A = uFx[i * 2], B = uFx[i * 2 + 1];
+    vec4 A = uFxFrame[i * 2], B = uFxFrame[i * 2 + 1];
     if (B.x <= 0.0 || abs(W.y - A.y) > 0.9) continue;
     vec2 d = pg - A.xz;
     float r = length(d);

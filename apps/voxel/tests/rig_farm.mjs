@@ -10,7 +10,7 @@ import {scaledRig} from "../src/game/frontier/world/rigscene.js";
 import {toWorld, headPoints} from "../src/game/frontier/world/rigacts.js";
 import {roundTimeline, ROUND_WALK_SPEED} from "../src/game/frontier/world/rounds.js";
 import {cellsOf} from "../src/game/frontier/world/farming.js";
-import {stretchSteps, fitTasks, farmerRound, shareOf, insideField} from "../src/game/frontier/world/farmround.js";
+import {stretchSteps, fitTasks, farmerRound, insideField} from "../src/game/frontier/world/farmround.js";
 import {planOfTimeline, stackStep, stackSlot, stackPlaces, stackCapacity, stacked, toolId, OP_TOOL, OP_STROKES, soilY, centreOf} from "../src/game/frontier/world/farmplans.js";
 
 /** Seconds between the frames of the checks (about a game frame at 30 fps). */
@@ -77,7 +77,7 @@ check(tools.every(id => end[id] && !end[id].held && end[id].place && end[id].pla
 const sheaves = Object.keys(plan.objects).filter(id => id.startsWith("sheaf:"));
 check(sheaves.length === 2 && sheaves.every(id => !stateAt(plan, 0).objects[id].visible && end[id].visible && !end[id].held), "two sheaves: not there before the scythe's last blow, lying on the stack at the end");
 const laidAt = [stackStep(lot, 0, 1, 7, "x").place, stackStep(lot, 0, 1, 8, "x").place];
-check(sheaves.every((id, i) => end[id].place.pos.every((v, j) => Math.abs(v - laidAt[i].pos[j]) < 1e-9)), "the sheaves lie on slots 7 and 8 of the stack (the town's grain already there came first)");
+check(sheaves.every((id, i) => end[id].place.pos.every((v, j) => Math.abs(v - laidAt[i].pos[j]) < 1e-9)), "the sheaves lie on slots 7 and 8 of the stack");
 let held = 0, wrong = 0;
 for (let t = 0; t <= workSeconds; t += FRAME) { const o = stateAt(plan, t).objects, h = Object.entries(o).filter(([, v]) => v.held); held = Math.max(held, h.length); if (h.length > 1) wrong++; }
 check(held === 1 && wrong === 0, "never more than one thing in the hands, and never a thing that is neither held nor lying");
@@ -105,7 +105,6 @@ check(stacked(lot, 0, FARMERS, 1e6) + stacked(lot, 1, FARMERS, 1e6) + stacked(lo
 const roomy = fitTasks(lot, TASKS, 0, 1e6, HOME), tight = fitTasks(lot, TASKS, 0, 1, HOME), some = fitTasks(lot, TASKS, 0, workSeconds * 0.6, HOME);
 check(roomy.length === TASKS.length && tight.length === 0 && some.length > 0 && some.length < TASKS.length, `a stretch with room does all the tasks, one with no room none, one with room for some does the first ones (${some.length} of ${TASKS.length})`);
 check(fitTasks(lot, TASKS, 0, workSeconds + 60, HOME).length === TASKS.length, "a stretch with the plan's own seconds and a minute more fits them all");
-check([0, 1, 2].map(t => shareOf(10, t, 3)).join() === "4,3,3" && shareOf(0, 0, 2) === 0, "the town's grain is dealt out to the farmers' stacks");
 check(!insideField(lot, [14, 29.5]) && insideField(lot, [14, 24]), "the doorstep is outside the field, the furrows inside it");
 check(OP_TOOL.plough === "hoe" && OP_TOOL.reap === "scythe" && OP_TOOL.sow === "seedbag", "ploughing is done with the hoe, reaping with the scythe, sowing with the bag");
 

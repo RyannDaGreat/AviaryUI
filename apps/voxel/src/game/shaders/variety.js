@@ -34,7 +34,7 @@ ivec3 faceCell(vec3 normal) {
   int axis = a.x > a.y && a.x > a.z ? 0 : (a.y > a.z ? 1 : 2);
   vec3 own = ownPos();
   float sgn = axis == 0 ? normal.x : (axis == 1 ? normal.y : normal.z), along = axis == 0 ? own.x : (axis == 1 ? own.y : own.z);
-  int k = int(floor(along - 0.5 * sign(sgn)));
+  int k = int(floor(along - 0.5 * sign(sgn))) + (vOwn.w < 0.5 ? 0 : originCells(1.0)[axis]); // the world's cell: the frame's plus the origin (shaders/frame.js)
   // tile coordinates as the mesher writes them: x faces (s, t) = (z, -y), y faces (x, z), z faces (x, -y)
   int s = int(floor(vUvw.x)), nt = int(floor(-vUvw.y)), t = int(floor(vUvw.y));
   return axis == 0 ? ivec3(k, nt, s) : (axis == 1 ? ivec3(s, k, t) : ivec3(s, nt, k));

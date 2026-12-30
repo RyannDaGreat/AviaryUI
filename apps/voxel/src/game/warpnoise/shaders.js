@@ -74,7 +74,8 @@ export function prevWindGlsl(wind) {
  * @example motionVert({wind: WIND_GLSL, maxSway: 0.25, leafBend: 2, flowDrift: 3}).includes("windSwayP") // true
  */
 export const motionVert = ({wind, maxSway, leafBend, flowDrift}) => `
-uniform mat4 uViewProj; uniform mat4 uPrevViewProj; uniform mat4 uPrevModel;
+// frame positions (shaders/frame.js): the model matrices are the world ones minus the render origin, the view-projections take a frame position (index.js)
+uniform mat4 uViewProj; uniform mat4 uPrevViewProj; uniform mat4 uPrevModel; uniform mat4 uModelFrame;
 uniform float uChunk; uniform float uSway; uniform float uWaterLayer; uniform float uFlowDt;
 ${INFO_GLSL}
 uniform float uTime; uniform vec2 uWindDir; uniform float uTimeP; uniform vec2 uWindDirP;
@@ -87,7 +88,7 @@ void main() {
 #ifdef USE_INSTANCING
   local = instanceMatrix * local;
 #endif
-  vec4 wp = modelMatrix * local, pp = uPrevModel * local;
+  vec4 wp = uModelFrame * local, pp = uPrevModel * local;
   if (uChunk > 0.5) {
     vec4 info = infoAt(uvw.z, 0);
     if (uSway > 0.5 && info.r > 0.0) {

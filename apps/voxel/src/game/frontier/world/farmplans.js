@@ -157,6 +157,25 @@ export function stackStep(lot, turn, farmers, n, id) {
   return slot && {kind: "put", tag: "stack", sound: SHEAF_SOUND, id, thing: "sheaf", hold: "two_hands", place: slot.place, st: {x: slot.stand[0], z: slot.stand[1], yaw: slot.yaw}};
 }
 
+/**
+ * Pure function. The step that lifts a farmer's n-th sheaf (the top of the stack) off the stack in both arms: the person stands before the slot facing the wall.
+ * @param {object} lot @param {number} turn @param {number} farmers @param {number} n - the farmer's own sheaf number, 0-based @param {string} id - the sheaf's id in the plan
+ * @returns {object|null} null when that sheaf has no place (it was never laid)
+ */
+export function unstackStep(lot, turn, farmers, n, id) {
+  const slot = stackSlot(lot, turn, farmers, n);
+  return slot && {kind: "take", tag: "unstack", id, thing: "sheaf", hold: "two_hands", place: slot.place, st: {x: slot.stand[0], z: slot.stand[1], yaw: slot.yaw}};
+}
+
+/**
+ * Pure function. The step that lays a sheaf on the plinth of the town's grain pile (marketcarry.js pileSpot); the sheaf is gone into the pile once the hand opens (the pile is drawn from the stock).
+ * @param {{stand: number[], yaw: number, place: object}} spot @param {string} id @returns {object}
+ */
+export const deliverStep = (spot, id) => ({kind: "put", tag: "deliver", sound: SHEAF_SOUND, id, thing: "sheaf", hold: "two_hands", place: spot.place, st: {x: spot.stand[0], z: spot.stand[1], yaw: spot.yaw}, consumed: true});
+
+/** Pure function. The id of the sheaf a farmer carries from the stack to the town's pile: the stack's n-th. */
+export const carriedId = (lot, turn, n) => `carry:${lot.x0},${lot.z0}:${turn}:${n}`;
+
 /** Pure function. The step that takes a tool from its peg. */
 export const fetchStep = (lot, turn, tool) => { const {rack, place} = pegOf(lot, turn, tool); return {kind: "take", tag: "fetch", id: toolId(lot, turn, tool), thing: thingOf(tool), hold: "one_hand", place, st: rackStation(rack)}; };
 /** Pure function. The step that hangs a tool back on its peg. */
@@ -232,6 +251,17 @@ export function planOfTimeline(timeline) {
 export function pendingAt(plan, t) {
   const line = lineOf(plan);
   return Object.keys(plan.objects).filter(id => id.startsWith("sheaf:") && !line.some(e => e.step.kind === "put" && e.step.id === id && t >= e.start + TURN_SECONDS + TAKE_SECONDS.open)).length;
+}
+
+/**
+ * Pure function. How many sheaves the farmer's stack holds `t` seconds into a stretch's plan: what it held when the stretch began (`plan.base`), plus the sheaves laid on it so far (the hand has opened),
+ * less the ones lifted off it to be carried to the town's pile (the hand has closed). The stack is drawn with this many.
+ * @param {{base: number, steps: object[], start: object}} plan - from planOfTimeline, with the `base` farmround.js byDay gives @param {number} t - seconds into the plan @returns {number}
+ * @example stackCountAt({base: 4, start: {x: 0, z: 0, yaw: 0}, objects: {}, steps: []}, 9) // 4
+ */
+export function stackCountAt(plan, t) {
+  const line = lineOf(plan), done = (kind, tag, moment) => line.filter(e => e.step.kind === kind && e.step.tag === tag && t >= e.start + TURN_SECONDS + moment).length;
+  return plan.base + done("put", "stack", TAKE_SECONDS.open) - done("take", "unstack", TAKE_SECONDS.close);
 }
 
 export {faceYaw};

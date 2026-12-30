@@ -69,6 +69,7 @@ for (const simId of SIMS) {
   const sim = iterations[simId].create(DEMO.seed), perYear = sim.snapshot().daysPerYear, ledgers = new Map();
   sim.step(DEMO.years * perYear);
   const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: null, goods, ground: {road: (x, z) => !!ground.road(x, z)}, sitesOf: town => ({fish: fishSite(town, ground)})}, av = new Avatars(rt);
+  av.stayPlace = (e, error) => { throw error; }; av.report = () => {}; // a resident whose day throws is not hidden by the fallback here: it is counted as not placed below
   let sigPrev = null, unplaced = 0, placed = 0;
   for (let d = 0; d <= PLACE_YEARS * perYear; d++) {
     if (d) sim.step(1);

@@ -181,21 +181,40 @@ export class MultiBlocks {
    * @param {object} t - the aimed block (world.raycast result)
    */
   place(kind, t) {
-    const g = this.g, p = g.player;
-    const into = blocks[t.id].replaceable && !blocks[t.id].liquid;
-    const cell = into ? [t.x, t.y, t.z] : [t.x + t.nx, t.y + t.ny, t.z + t.nz];
-    const playerFacing = facingOfYaw(p.yaw), right = STEP[(playerFacing + 1) % 4];
+    const g = this.g, p = g.player, playerFacing = facingOfYaw(p.yaw);
     const hit = [p.eye[0] + p.dir[0] * t.t, p.eye[2] + p.dir[2] * t.t];
+    const plan = this.planFor(kind, t, playerFacing, hit);
+    if (!plan) return false;
+    this.commit(kind, plan);
+    g.hand.swingNow();
+    if (p.mode === "survival") g.inventory.takeOne(g.inventory.selected);
+    return true;
+  }
+
+  /**
+   * Query. Plans where the construct of a kind goes when placed against a face: the cell, the facing the placer's look gives it, and the hinge of the side
+   * the face was hit on. Shared by the player (`place`) and by an actor (actor/actor.js), so a door is placed one way. Null when no candidate is free.
+   *
+   * @param {object} kind
+   * @param {{x: number, y: number, z: number, id: number, nx: number, ny: number, nz: number}} t - the aimed block and the face
+   * @param {number} playerFacing - 0 n, 1 e, 2 s, 3 w
+   * @param {number[]} hit - [x, z] the point of the face that was hit (the hinge side follows it)
+   * @returns {{cell: number[], anchor: number[], facing: number, variant: number, parts: Array}|null}
+   */
+  planFor(kind, t, playerFacing, hit) {
+    const into = blocks[t.id].replaceable && !blocks[t.id].liquid;
+    const cell = into ? [t.x, t.y, t.z] : [t.x + t.nx, t.y + t.ny, t.z + t.nz], right = STEP[(playerFacing + 1) % 4];
     const side = (hit[0] - cell[0] - 0.5) * right[0] + (hit[1] - cell[2] - 0.5) * right[1];
     const plan = planPlacement(kind, {cell, playerFacing, side}, {
       getBlock: (x, y, z) => this.trueId(x, y, z), isFree: (x, y, z, id) => this.isFree(x, y, z, id), supported: (k, a, f) => this.supported(k, a, f),
     });
-    if (!plan) return false;
-    for (const [x, y, z, id] of plan.parts) g.sim.set(x, y, z, id);
-    g.sound(`place_${kind.spec.sound ?? "wood"}`, cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5);
-    g.hand.swingNow();
-    if (p.mode === "survival") g.inventory.takeOne(g.inventory.selected);
-    return true;
+    return plan && {cell, ...plan};
+  }
+
+  /** Command. Writes a planned construct into the world (through the sim) with its sound. */
+  commit(kind, plan) {
+    for (const [x, y, z, id] of plan.parts) this.g.sim.set(x, y, z, id);
+    this.g.sound(`place_${kind.spec.sound ?? "wood"}`, plan.cell[0] + 0.5, plan.cell[1] + 0.5, plan.cell[2] + 0.5);
   }
 
   /** Query. Whether a block of a new construct may go into a cell: air or replaceable, and nobody stands where it is solid. */

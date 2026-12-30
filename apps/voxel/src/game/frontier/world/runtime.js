@@ -33,13 +33,17 @@ import {Chat} from "./chat.js";
 import {FrontierPanel} from "./panel.js";
 import {GOD_TOOLS, aimText} from "./godtools.js";
 import {StoryDesk} from "./storydesk.js";
+import {bindingLabel} from "../../input.js";
+import {nearestToAim, AIM_TOLERANCE} from "./aim.js";
 import {Mender} from "./mend.js";
+import {ActorWork} from "./actorwork.js";
 import {SiteCrews} from "./crew.js";
 import {squareSpots, spotY, pileHeight, levelOf, levelLots} from "./paint.js";
 import {Works} from "./works.js";
 import {stickWalls} from "./wallstick.js";
 import {DAY_SECONDS} from "../../weather/model.js";
 import {fishSite} from "./sites.js";
+import {pileSpot} from "./marketcarry.js";
 import {FishLife} from "./fishlife.js";
 import {fieldItems} from "./fieldpaint.js";
 import {GoodsShow} from "./goodsshow.js";
@@ -56,6 +60,8 @@ const MEND_NOTICE_SECONDS = 1;
 const FALLBACK_DAYS_PER_YEAR = 12;
 /** Blocks from the player within which a resident has a figure to aim at (the same number as life.js HIDE_RADIUS: a resident past it is not drawn); the range of aimedResident. */
 const FIGURE_RANGE = 110;
+/** The picture of the prompt over a resident the crosshair is on. */
+const MEET_PICTURE = "mdi:account";
 /** No weather: what a look at it gives while the game's weather is off. */
 const DRY = {rain: 0, snow: 0};
 // Play-god weather (spawnWeather): the game's kind word each spell forces, and how many game days it lasts. Invented, not approved by owner.
@@ -92,6 +98,7 @@ export class FrontierRuntime extends AgeRuntime {
     this.racks = new Racks(this); // where the guards keep their spears and torches (scenes/racks.js)
     this.avatars = new Avatars(this);
     this.works = new Works(this); this.live.works = this.works; this.wallDesigns = new Map(); // the builders' works: lots and wall under way, changes of houses (works.js); the wall designs held (wallstick.js)
+    this.actors = new ActorWork(this); // villagers as actors: the player's verbs on the real world, errands on the frame clock (actorwork.js)
     this.mender = new Mender(this); // real block loss in a building becomes sim damage; mended blocks come back (mend.js)
     this.fishLife = new FishLife(this); this.goodsShow = new GoodsShow(this);
     this.bandits = new Bandits(this);
@@ -159,7 +166,7 @@ export class FrontierRuntime extends AgeRuntime {
 
   /** Query. The outdoor work sites of a town (sites.js), found in the ground once and kept. @param {{id: number, cx: number, cz: number}} town @returns {{fish: object|null}} */
   sitesOf(town) {
-    if (!this.siteCache.has(town.id)) this.siteCache.set(town.id, {fish: fishSite(town, this.ground), wood: this.work.woodSite(town.id), pit: {view: this.work.pits, town: town.id}, shop: {view: this.work.shops, town: town.id}});
+    if (!this.siteCache.has(town.id)) this.siteCache.set(town.id, {fish: fishSite(town, this.ground), wood: this.work.woodSite(town.id), pit: {view: this.work.pits, town: town.id}, shop: {view: this.work.shops, town: town.id}, fisher: {view: this.work.fishers, town: town.id}, grain: pileSpot(town, "grain"), build: personId => this.sitecrews.siteFor(town, personId)});
     return this.siteCache.get(town.id);
   }
 
@@ -196,7 +203,7 @@ export class FrontierRuntime extends AgeRuntime {
     const card = this.wayfarers.cardOf(mob) ?? this.roadcrews.cardOf(mob) ?? this.sitecrews.cardOf(mob); // a traveller on the road: who, from where to where, carrying what, why
     if (card) { this.g.say(`${card.lines[0]}. ${card.lines.slice(1).join(" ")}`); return true; }
     if (this.armedTool()?.aim === "person" && mob.frontier) { this.useGod(this.armedTool(), mob); return true; }
-    if (mob.frontier && this.state) { this.g.emit("frontier-person", {id: mob.frontier.id, mob}); return true; } // the resident's menu: story, what they do, follow, eyes, family, talk (ui/FrontierPerson.svelte)
+    if (mob.frontier && this.state) return this.pick(mob); // the same card as the left click (storydesk.js)
     return this.speakTo(mob);
   }
 
@@ -208,7 +215,27 @@ export class FrontierRuntime extends AgeRuntime {
   aimedResident(eye, dir) {
     if (!this.state || this.armedTool()) return null;
     const hit = this.g.mobs.rayHit(eye, dir, FIGURE_RANGE);
-    return hit?.mob.frontier && !this.g.world.raycast(eye, dir, hit.t, false) ? hit.mob : null;
+    if (hit) return hit.mob.frontier && !this.g.world.raycast(eye, dir, hit.t, false) ? hit.mob : null;
+    const mobs = [...this.avatars.entries.values()].map(e => e.mob).filter(m => m?.frontier && Math.hypot(m.body.x - eye[0], m.body.z - eye[2]) <= FIGURE_RANGE); // the crosshair is a hair off a figure: the nearest one within AIM_TOLERANCE is meant
+    const middles = mobs.map(m => [m.body.x, m.body.y + m.body.h / 2, m.body.z]), i = nearestToAim(eye, dir, middles, AIM_TOLERANCE);
+    if (i < 0) return null;
+    const to = [middles[i][0] - eye[0], middles[i][1] - eye[1], middles[i][2] - eye[2]], len = Math.hypot(...to);
+    return this.g.world.raycast(eye, to.map(v => v / len), len, false) ? null : mobs[i];
+  }
+
+  /** Command. A click (left button went down): meets the resident under the crosshair, near or far. Returns whether there was one. @param {object|undefined} near - the creature in arm's reach, if any */
+  pickAimed(near) {
+    const mob = near ? (near.frontier ? near : null) : this.aimedResident(this.g.player.eye, this.g.player.dir);
+    return !!mob && this.pick(mob);
+  }
+
+  /** Command. One frame: tells the interface who a click would meet (the prompt "Meet Name" over the crosshair), only when it changes. */
+  updateMeetHint() {
+    const near = this.g.interact?.mobTarget?.mob, mob = this.story.follow.active ? null : near?.frontier ? near : !near && this.state && this.armedTool() === undefined ? this.aimedResident(this.g.player.eye, this.g.player.dir) : null;
+    const id = mob ? mob.frontier.id : null;
+    if (id === this.meetId) return;
+    this.meetId = id;
+    this.g.emit("meet-hint", id === null ? null : {picture: MEET_PICTURE, word: `Meet ${this.story.find(id)?.person.name ?? "them"}`, key: bindingLabel("Mouse0")});
   }
 
   /** Command. A plain click (left button) on a creature: a resident's card goes up (storydesk.js pick). Returns whether it was one of ours, so the click does not strike them. @param {object} mob */
@@ -335,11 +362,11 @@ export class FrontierRuntime extends AgeRuntime {
 
   /**
    * Query. What the time control (ui/FrontierTime.svelte) shows: the date, the speed and whether the sim is ready; null while the sim has not opened.
-   * @returns {{date: string, speed: string, paused: boolean, rate: number, year: string, god: object[]}|null}
+   * @returns {{date: string, speed: string, paused: boolean, rate: number, tod: number, year: string, god: object[]}|null}
    */
   timeView() {
     const s = this.state?.snap;
-    return s ? {...dateText(calendar(s.day, s.daysPerYear), this.speed), paused: this.speed === 0, rate: this.speed, year: yearText(this.speed, s.daysPerYear, this.g.ages.daySeconds), god: this.godList()} : null;
+    return s ? {...dateText(calendar(s.day, s.daysPerYear), this.speed), paused: this.speed === 0, rate: this.speed, tod: this.timeOfDay(), year: yearText(this.speed, s.daysPerYear, this.g.ages.daySeconds), god: this.godList()} : null;
   }
 
   /** Command. Advances the clock by game time and asks the worker for the whole days that passed. */
@@ -358,13 +385,15 @@ export class FrontierRuntime extends AgeRuntime {
       ["honours", () => this.honours.update()],
       ["racks", () => this.racks.update()],
       ["avatars", () => this.avatars.update(dt)],
-      ["fishLife", () => this.fishLife.update(dt)], ["goodsShow", () => this.goodsShow.update(dt)], ["work", () => { this.work.update(dt); this.work.crew.draw(); this.work.shops.draw(); this.work.farmers.draw(); this.rig.sweep(); }],
+      ["fishLife", () => this.fishLife.update(dt)], ["goodsShow", () => this.goodsShow.update(dt)], ["work", () => { this.work.update(dt); this.work.crew.draw(); this.work.shops.draw(); this.work.farmers.draw(); this.work.pits.crew.draw(); this.work.fishers.draw(); this.rig.sweep(); }],
       ["bandits", () => this.bandits.update()],
       ["raids", () => this.raids.update(dt)], // before the wayfarers (a journey of theirs that cannot be drawn throws; a failure no longer stops the frame, but order is kept)
       ["wayfarers", () => this.wayfarers.update(dt)],
       ["roadcrews", () => this.roadcrews.update(dt)],
       ["chat", () => this.chat.update(dt)],
+      ["meet", () => this.updateMeetHint()],
       ["live", () => this.live.update()],
+      ["actors", () => this.actors.update(dt)],
       ["mender", () => this.noticeMends(dt)],
       ["sitecrews", () => { if (this.state) this.sitecrews.update(dt); }],
       ["hud", () => this.hud.update(dt, this.lines())],

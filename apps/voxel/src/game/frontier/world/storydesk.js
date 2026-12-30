@@ -7,13 +7,14 @@
  * selected = the resident whose click card is up; answer cache = a worker answer with the sim day it was asked on, asked again when stale.
  */
 import {townCard} from "./towncard.js";
-import {personCard} from "./peoplecard.js";
-import {houseCard} from "./housecard.js";
+import {personCard, formerTrade} from "./peoplecard.js";
+import {houseCard, lotNotes} from "./housecard.js";
+import {pairBuildings} from "./mend.js";
 import {tiesOf} from "./ties.js";
 import {BIOME_MATERIALS} from "./palette.js";
 import {ID} from "../../blocks.js";
 import {liveLine} from "./storyview.js";
-import {legAt, whereIn, ownTime} from "./schedule.js";
+import {legAt, whereIn, ownTime, RETIRED_AGE, homeOf} from "./schedule.js";
 import {Follow} from "./follow.js";
 import {Labels} from "./labels.js";
 import {zombieComesBy} from "./scenes/stage.js";
@@ -35,7 +36,7 @@ export class StoryDesk {
   /** @param {object} rt - the FrontierRuntime (sim, state, townHere, plan, avatars, events, g) */
   constructor(rt) {
     this.rt = rt; this.answers = new Map(); this.pending = new Set();
-    this.plateTown = -1; this.plateLeft = 0; this.cardCache = null;
+    this.plateTown = -1; this.plateUntil = 0; this.cardCache = null;
     this.selected = null; this.building = null; this.log = []; this.logSeen = null; // building: the card of the lot last clicked (pickBuilding)
     this.notes = true; // the town name tags and the live log are drawn (toggleNotes)
     this.follow = new Follow(rt); this.labels = new Labels(rt);
@@ -78,6 +79,15 @@ export class StoryDesk {
     return (this.rt.state?.people[townId] ?? []).map(p => this.personView(p.id)).filter(Boolean).map(v => ({id: v.id, name: v.name, who: v.who, now: v.now})).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /**
+   * Query. What happened in a town today and yesterday: the sim's events of those two days, newest first.
+   * @param {number} townId @returns {Array<{day: number, text: string}>}
+   */
+  today(townId) {
+    const day = this.rt.state?.snap.day ?? 0;
+    return this.rt.events.filter(e => e.town === townId && e.day >= day - 1).map(e => ({day: e.day, text: e.text})).reverse();
+  }
+
   /** Query. A town's chronicle. @param {number} town */
   chronicle(town) { return this.ask(`chronicle${town}`, "chronicle", {town}); }
 
@@ -94,7 +104,7 @@ export class StoryDesk {
   card(id) { return this.cards().find(c => c.id === id); }
 
   /** Query. The plate to show now: {card} for the town the player came into lately, else null. */
-  plate() { return this.plateLeft > 0 ? {card: this.card(this.plateTown)} : null; }
+  plate() { return performance.now() < this.plateUntil ? {card: this.card(this.plateTown)} : null; }
 
   /** Query. A resident of the live state by id: {person, town} (the snapshot town), or null when they are in no town now. @param {number} id */
   find(id) {
@@ -113,7 +123,7 @@ export class StoryDesk {
     const av = this.rt.avatars, e = av.entry(f.person, f.planTown), tod = this.rt.timeOfDay(), w = av.placeAt(e, tod);
     const doing = e.chat ? `is talking with ${e.chat.with.person.name}` : w.doing;
     const dest = w.moving ? whereIn(e.places, legAt(ownTime(f.person, tod)).name, f.person.away).doing : null;
-    return {...personCard(f.person, f.town, doing, dest, w.note), town: f.town.id, doing};
+    return {...personCard(f.person, f.town, doing, dest, w.note, f.person.job === "idle" && f.person.age >= RETIRED_AGE ? formerTrade(this.rt.events, id) : null), town: f.town.id, doing, talk: e.chat ? e.lastTalk : e.lastTalk ? {...e.lastTalk, past: true} : null};
   }
 
   /**
@@ -123,7 +133,19 @@ export class StoryDesk {
   pick(mob) {
     if (!mob.frontier) return false;
     this.selected = mob.frontier.id; this.building = null;
+    this.freeCursor();
     return true;
+  }
+
+  /**
+   * Query. What the sim holds of the building on a lot (housecard.js lotNotes): who lives there, what damaged it and when, how its mend goes, who mended it.
+   * @param {object} town - plan town @param {object} lot @returns {string[]}
+   */
+  lotLines(town, lot) {
+    const state = this.rt.state, snapTown = state.snap.towns[town.id], people = state.people[town.id] ?? [], houses = town.lots.filter(l => l.kind === "house");
+    const residents = lot.kind === "house" ? people.filter(p => homeOf(houses, p, people)?.lot === lot).map(p => p.name) : [];
+    const pair = pairBuildings(town, snapTown).find(q => q.lot === lot);
+    return lotNotes({residents, building: pair?.building ?? null, progress: snapTown.buildings.progress ?? [], events: this.rt.events, townId: town.id, daysPerYear: state.snap.daysPerYear, nameOf: id => this.find(id)?.person.name ?? "someone"});
   }
 
   /**
@@ -135,13 +157,24 @@ export class StoryDesk {
     if (!key || !STRUCTURE_PREFIXES.some(p => key.startsWith(p))) return false;
     for (const town of this.rt.plan.towns) {
       const lot = town.lots.find(l => x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1);
-      if (lot) { const card = houseCard(town, lot); card.lines.push(...this.rt.works.cardLines(lot)); this.selected = null; this.building = card; return true; } // plus what the builders are doing on it, and why not when nothing is (works.js)
+      if (lot) { const card = houseCard(town, lot); card.lines.push(...this.lotLines(town, lot), ...this.rt.works.cardLines(lot)); this.selected = null; this.building = card; this.freeCursor(); return true; } // plus what the builders are doing on it, and why not when nothing is (works.js)
     }
     return false;
   }
 
   /** Command. Takes the click card away. */
-  deselect() { this.selected = null; this.building = null; }
+  deselect() {
+    this.selected = null; this.building = null;
+    if (this.autoFree && !this.follow.active) this.rt.g.input.setFreeCursor(false); // the card freed the cursor for its buttons: closing it hands the aim back
+    this.autoFree = false;
+  }
+
+  /** Command. A card with buttons is up: the pointer must be free to click them, as Tab does (input.js setFreeCursor). Remembers it did so, to hand the aim back when the card is closed. */
+  freeCursor() {
+    const input = this.rt.g.input;
+    if (input.freeWanted) return;
+    input.setFreeCursor(true); this.autoFree = true;
+  }
 
   /** Query. The lines of the live log to show now, newest first: the real events of the town the player is in, and those that matter everywhere. @returns {object[]} */
   liveLog() { const here = this.rt.townHere().town.id; return this.log.filter(l => l.town === here || l.from === here || EVERYWHERE.includes(l.kind)); }
@@ -171,8 +204,8 @@ export class StoryDesk {
     this.digest();
     this.collectLog();
     const {town, inside} = this.rt.townHere();
-    if (!inside) { this.plateTown = -1; this.plateLeft = 0; }
-    else if (town.id !== this.plateTown) { this.plateTown = town.id; this.plateLeft = PLATE_SECONDS; } else this.plateLeft -= dt;
+    if (!inside) { this.plateTown = -1; this.plateUntil = 0; }
+    else if (town.id !== this.plateTown) { this.plateTown = town.id; this.plateUntil = performance.now() + PLATE_SECONDS * 1000; } // real time, not game steps: a slow frame rate stretched the steps and the plate never left
     this.follow.update(dt);
     this.labels.update();
   }

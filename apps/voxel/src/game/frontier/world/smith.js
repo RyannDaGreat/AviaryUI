@@ -10,7 +10,7 @@
  */
 import {registerShop} from "./shopround.js";
 import {markCell} from "./buildings.js";
-import {stationFor, outOf} from "./shopplaces.js";
+import {stationFor, outOf, slotStation} from "./shopplaces.js";
 import {lyingAt} from "./rigthings.js";
 import {PlanBuilder, toolLayPlace, standing} from "./shopplans.js";
 import {PLATE_TOP} from "./shopstyles.js";
@@ -49,8 +49,6 @@ export function smithFixtures(lot, ground) {
   });
 }
 
-/** Pure function. A person's station at a heap slot. @param {{stand: number[], yaw: number}} slot @returns {{x: number, z: number, yaw: number}} */
-const slotSt = slot => ({x: slot.stand[0], z: slot.stand[1], yaw: slot.yaw});
 
 /**
  * Pure function. The plans of one piece of work of a smith (the shape is written above), from the station with the hammer in the right hand to the same, ending with the hammer in hand again.
@@ -59,7 +57,7 @@ const slotSt = slot => ({x: slot.stand[0], z: slot.stand[1], yaw: slot.yaw});
  */
 export function smithUnit(g) {
   const {station, ground, lot, toolId, inId, outId, outModel, inModel, inSlot, outSlot, route} = g, st = station.st, hotId = `hot:${g.id}`;
-  const forge = forgeOf(lot, ground), inSt = slotSt(inSlot), outSt = slotSt(outSlot), hammerAt = toolLayPlace("smithhammer", st, ground), plate = barOn(station.cell, ground, st.yaw);
+  const forge = forgeOf(lot, ground), inSt = slotStation(inSlot), outSt = slotStation(outSlot), hammerAt = toolLayPlace("smithhammer", st, ground), plate = barOn(station.cell, ground, st.yaw);
   const way = (a, b) => route([a.x, a.z], [b.x, b.z]);
   return new PlanBuilder(st)
     .object(toolId, "tool", "smithhammer", "one_hand", {held: true})

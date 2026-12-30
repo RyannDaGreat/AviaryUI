@@ -45,11 +45,11 @@ export class Inventory {
    */
   add(id, n, dur) {
     const max = maxStack(id);
-    for (let i = 0; i < TOTAL_SLOTS && n > 0; i++) {
+    for (let i = 0; i < this.slots.length && n > 0; i++) {
       const s = this.slots[i];
       if (s && s.id === id && max > 1 && s.n < max) { const put = Math.min(max - s.n, n); s.n += put; n -= put; }
     }
-    for (let i = 0; i < TOTAL_SLOTS && n > 0; i++) {
+    for (let i = 0; i < this.slots.length && n > 0; i++) {
       if (!this.slots[i]) {
         const put = Math.min(max, n);
         this.slots[i] = {...newStack(id, put), ...(dur !== undefined ? {dur} : {})};
@@ -76,7 +76,7 @@ export class Inventory {
    */
   remove(spec, n) {
     let left = n;
-    for (let i = TOTAL_SLOTS - 1; i >= 0 && left > 0; i--) {
+    for (let i = this.slots.length - 1; i >= 0 && left > 0; i--) {
       const s = this.slots[i];
       if (s && this.matches(s.id, spec)) { const take = Math.min(s.n, left); s.n -= take; left -= take; if (s.n === 0) this.slots[i] = null; }
     }
@@ -173,3 +173,18 @@ export class Inventory {
 
 /** Query. Recipes that produce a given item key, for the "how do I make this" view. */
 export const recipesFor = key => recipes.filter(r => r.out === key);
+
+/**
+ * Command (wraps, does not copy). An Inventory that works on the given slot array itself, so a container's 27 slots (game.containers) take, give and stack
+ * with the very same code as the player's pack. Changes made through the result change `slots`.
+ *
+ * @param {Array<{id:number,n:number,dur?:number}|null>} slots
+ * @returns {Inventory}
+ *
+ * @example const chest = inventoryOver(Array(27).fill(null)); chest.add(ITEM.stone, 70); // 0 left over; chest.slots[0].n === 64
+ */
+export function inventoryOver(slots) {
+  const inv = new Inventory();
+  inv.slots = slots;
+  return inv;
+}

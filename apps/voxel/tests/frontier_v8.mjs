@@ -475,7 +475,7 @@ const digestOf = sim => { // FNV hash of the saved world without what step A add
   for (const e of w.events) for (const k of SCENE_RECORD_KEYS[e.kind] ?? []) delete e.data[k]; // what the events record for the 3D demo's scenes (zombie night, death, robbery) does not change the world
   const text = JSON.stringify(w); let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193); return h >>> 0;
 };
-const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0,stores=0"); applySwitches(spec); try { return f(); } finally { applySwitches("all=1,curves=0,market=0,stores=0"); } }; // the market sub-switches are off outside their own tests (all=1 never turns them on); curves stays off outside its own tests (default off, see the curves block at the end)
+const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0,stores=0,paths=0,walkCredit=0,hire=0"); applySwitches(spec); try { return f(); } finally { applySwitches("all=1,curves=0,market=0,stores=0,paths=0,walkCredit=0,hire=0"); } }; // the market sub-switches are off outside their own tests (all=1 never turns them on); curves stays off outside its own tests (default off, see the curves block at the end)
 {
   for (const seed of Object.keys(OLD_DIGEST)) {
     const d = withSwitches("all=0", () => { const sim = v8.create(seed); sim.step(12 * SWITCH_YEARS); return digestOf(sim); });
@@ -829,6 +829,211 @@ const withSwitches = (spec, f) => { applySwitches("all=1,curves=0,market=0,store
     for (let y = 0; y < 15; y++) { sim.step(12); const g = goodsOf(w2), L = w2.ledger; for (let i = 0; i < g.length; i++) if (g[i] !== L.produced[i] - L.used[i] - L.spoiled[i]) ledgerOk = false; if (w2.npcs.some(m => !m.alive && m.hold.some(q => q !== 0))) deadEmpty = false; if (w2.npcs.some(m => m.coin < 0 || m.hold.some(q => q < 0))) brokeOk = false; }
     check(moneyOf(w2) === money0 && ledgerOk && deadEmpty && brokeOk, "stores on: 15 years, money constant, goods = produced - used - spoiled every year (household spoilage included), nobody holds negative coin or goods, the dead hold nothing");
   });
+}
+// paths (paths.js): the world layer says where people walked, households pay the builders for a path where the time it saves is worth more than its price
+{
+  const P = await import("../src/game/frontier/v8/paths.js"), {synthWalks, homeCell, workCell, routeCells} = await import("../src/game/frontier/harness/walks.js");
+  const {GRASS_SPEED, PATH_SPEED} = await import("../src/game/frontier/v8/data.js");
+  const MARKET_ON_HASH = 1613477229; // the same landed market world as above
+  const hash8 = (spec, seed) => withSwitches(spec, () => { const sim = v8.create(seed); sim.step(12 * 8); return sim.hash(); });
+  check(ID.paths.on === 0 && hash8("market=1", "t8-mkon") === MARKET_ON_HASH && hash8("market=1,paths=1", "t8-mkon") === MARKET_ON_HASH, "paths: off is the landed world, and on with no crossings told is the same world (hash unchanged, no state made)");
+  applySwitches("paths=1"); applySwitches("all=1"); const stayed = ID.paths.on; applySwitches("all=0");
+  check(stayed === 1 && ID.paths.on === 0, "paths: all=1 leaves the switch as it is, all=0 turns it off");
+  // pure helpers
+  check(Math.abs(P.hoursSaved() - 0.000125) < 1e-12 && PATH_SPEED === 2 && GRASS_SPEED === 1, "paths: a crossing saves 1/4000 hour x (1/1 - 1/2) = 0.000125 hours");
+  check(P.wagePerHour({workDays: 10, earned: 60}) === 0.0375 && P.wagePerHour({workDays: 0, earned: 0}) === 0, "paths: an hour of a person's time is worth their pay a month over 160 hours");
+  const unit = P.cellPrice(3, 5.4);
+  check(unit.stone === 0.05 && Math.abs(unit.stoneCoin - 0.15) < 1e-12 && Math.abs(unit.labourCoin - 0.0084375) < 1e-12, "paths: a cell costs 0.05 stone at the town price and 0.25 builder hours at the builders' wage");
+  check(P.splitCoin(1, [0.5, 0.3, 0.2], [10, 10, 10]).join() === "1,0,0" && P.splitCoin(10, [5, 3, 2], [10, 10, 10]).join() === "5,3,2" && P.splitCoin(10, [9, 1], [4, 10]).join() === "4,6", "paths: a price is split in proportion to the value, in whole coin, and a household pays no more than it has");
+  check(JSON.stringify(P.parseRows([[3, 4, 12], [3, 5, 2, 7, "workplace"]])) === '[{"x":3,"z":4,"count":12,"person":null,"leg":null},{"x":3,"z":5,"count":2,"person":7,"leg":"workplace"}]', "paths: crossing rows are [x, z, count, person?, leg?]");
+  for (const bad of [[[3, 4, -1]], [[3.5, 4, 1]], [[3, 4, NaN]], [[3, 4, 1, -2]], [[3, 4, 1, 2, 5]], "x", [[3]]]) { let msg = null; try { P.parseRows(bad); } catch (e) { msg = e.message; } check(msg !== null && /frontier v8 paths/.test(msg), "paths: bad crossings " + JSON.stringify(bad) + " throw"); }
+  check(JSON.stringify(routeCells([0, 0], [2, 1])) === "[[1,0],[2,0],[2,1]]" && homeCell(0).join() === "-12,8" && workCell(0, 4).join() === "-12,-24", "paths: the synthetic grid's routes go east-west first, then north-south");
+  check(JSON.stringify(P.tripsFromLegs(new Map([["workplace", [{rate: 40, path: false}, {rate: 40, path: true}, {rate: 2, path: false}]]]))) === '[{"from":"home","to":"workplace","perMonth":40,"cells":2,"lostMonthHours":0.005,"lostMonthDays":0.00063}]', "paths: a trip is the most any cell of its leg is crossed; the route is the cells crossed at least half as often; time is lost only on cells with no path");
+  // the command, switch off: told nothing is kept, the snapshot has no path fields, a bad town or count still throws
+  withSwitches("paths=0", () => {
+    const sim = v8.create("t8-paths"), town = sim.snapshot().towns[0];
+    check(sim.capabilities.includes("walked") && sim.command({kind: "walked", town: town.id, crossings: [[1, 1, 5]]}) === false && sim.snapshot().towns.every(t => !("paths" in t) && !("crossings" in t)), "paths off: walked is accepted and ignored (false), and the snapshot has no paths or crossings");
+    for (const bad of [{kind: "walked", town: 999, crossings: []}, {kind: "walked", town: town.id, crossings: [[1, 1, -3]]}, {kind: "walked", town: town.id}]) { let msg = null; try { sim.command(bad); } catch (e) { msg = e.message; } check(msg !== null, "paths off: " + JSON.stringify(bad) + " throws"); }
+  });
+  // recording: running totals, a monthly rate that follows the month's count, per-person rates, legs
+  const t0 = {};
+  P.recordWalk(t0, P.parseRows([[1, 1, 40, 5, "workplace"], [1, 1, 2], [2, 1, 10]]));
+  const c1 = t0.walk.cells["1,1"];
+  check(c1.n === 42 && c1.rate === 42 && c1.by[5][0] === 40 && c1.by[5][1] === "workplace" && t0.walk.cells["2,1"].n === 10, "paths: a cell's total and first rate are the month's count, a person's rate and leg are kept");
+  P.recordWalk(t0, P.parseRows([[2, 1, 20]]));
+  check(t0.walk.cells["1,1"].n === 42 && Math.abs(t0.walk.cells["1,1"].rate - 33.6) < 1e-9 && Math.abs(t0.walk.cells["1,1"].by[5][0] - 32) < 1e-9 && Math.abs(t0.walk.cells["2,1"].rate - 12) < 1e-9 && t0.walk.cells["2,1"].n === 30, "paths: a cell nobody crossed this month falls 20% toward 0, a crossed one moves 20% toward the count");
+  check(JSON.stringify(P.ratesOf({rate: 10, by: {5: [4, "workplace"]}}, [{id: 5}, {id: 6}])) === '{"5":7,"6":3}', "paths: crossings nobody named are shared equally among the adults");
+  // a town with people: heavy crossings by one household buy a path; coin and stone move, the snapshot and the person view show it
+  withSwitches("paths=1", () => {
+    const sim = v8.create("t8-paths"), w2 = sim.world; sim.step(12 * 10);
+    const money0 = moneyOf(w2), goods0 = goodsOf(w2);
+    const t = w2.towns.find(x => x.alive && w2.living.some(n => n.alive && n.town === x.id && n.job === J.builder && n.away < 0 && ageOf(w2, n) >= ADULT_AGE) && w2.living.some(n => n.alive && n.town === x.id && n.job !== J.idle && n.job !== J.builder && ageOf(w2, n) >= ADULT_AGE && n.earned > 0));
+    const walker = w2.living.find(n => n.alive && n.town === t.id && n.job !== J.idle && n.job !== J.builder && ageOf(w2, n) >= ADULT_AGE && n.earned > 0), builders = w2.living.filter(n => n.alive && n.town === t.id && n.job === J.builder && n.away < 0);
+    const HEAVY = 1e6, rows = [[7, 7, HEAVY, walker.id, "workplace"], [8, 7, 1, walker.id, "workplace"], [50, 50, 0]]; // one cell crossed absurdly often, one a single time, one not at all
+    const builderCoin = () => builders.reduce((s, b) => s + b.coin, 0), walkerHome = householdsOf(w2, w2.living.filter(n => n.alive && n.town === t.id)).find(f => f.includes(walker)), homeCoin = () => walkerHome.reduce((s, n) => s + n.coin, 0);
+    const before = {builder: builderCoin(), home: homeCoin(), treasury: t.treasury, stone: t.stock[G.stone]}, events0 = sim.eventCount();
+    check(sim.command({kind: "walked", town: t.id, crossings: rows}) === true, "paths on: walked is accepted");
+    check(P.planPaths(w2, t, w2.living.filter(n => n.alive && n.town === t.id && n.away < 0)) !== null, "paths on: a cell crossed that often is worth a path to the one who walks it (plan found)");
+    const lostBefore = P.tripsOf(w2, t, walker)[0].lostMonthHours;
+    check(Math.abs(lostBefore - HEAVY * P.hoursSaved()) < 1e-6, "paths on: before the path the walker loses " + lostBefore + " hours a month on that one cell (crossings x 0.000125)");
+    check(P.buyPaths(w2, t, w2.living.filter(n => n.alive && n.town === t.id && n.away < 0)) === 1, "paths on: the households buy the one cell (buyPaths, called alone so no wages or meals move coin meanwhile)");
+    const made = sim.events(events0).filter(e => e.kind === "path_made"), snap = sim.snapshot().towns[t.id];
+    check(made.length === 1 && made[0].town === t.id && made[0].data.numbers.cells === 1 && /paid/.test(made[0].text) && made[0].data.numbers.valueOfTimeSaved > made[0].data.numbers.price, "paths on: one path is made, with its reason in words and numbers (value of the time saved against the price)");
+    check(snap.paths.cells.length === 1 && snap.paths.cells[0].x === 7 && snap.paths.cells[0].z === 7 && snap.paths.speed.path === 2 && snap.paths.speed.grass === 1, "paths on: the snapshot lists the made path with its speeds");
+    check(snap.crossings.length === 2 && snap.crossings.some(r => r.join() === "7,7," + HEAVY) && !snap.crossings.some(r => r[0] === 50) && !snap.paths.cells.some(c => c.x === 8 || c.x === 50), "paths on: crossings list the cells with a total above 0 (running totals); a cell crossed once or never is no path");
+    const paid = before.home - homeCoin(), got = builderCoin() - before.builder, toTown = t.treasury - before.treasury;
+    check(paid >= 1 && made[0].data.numbers.paid === paid && paid === got + (made[0].data.numbers.stoneCoin) && moneyOf(w2) === money0, "paths on: the household paid " + paid + " coin, the builders got " + got + ", the stone's price went to the town, and money is conserved");
+    const gl = goodsOf(w2), usedStone = t.stock[G.stone] < before.stone;
+    check(usedStone || before.stone === 0, "paths on: the stone came out of the town's store");
+    const trips = sim.people(t.id).find(p => p.id === walker.id).trips;
+    check(trips.length === 1 && trips[0].from === "home" && trips[0].to === "workplace" && trips[0].perMonth === HEAVY && trips[0].cells === 1, "paths on: the walker knows their trip (a million trips a month over one cell)");
+    check(trips[0].lostMonthHours === 0 && sim.person(walker.id).trips[0].lostMonthDays === 0, "paths on: the person view has the trips too, and the made cell no longer loses them time");
+    const again = sim.events(events0).filter(e => e.kind === "path_made").length; sim.step(3);
+    check(sim.events(events0).filter(e => e.kind === "path_made").length === again, "paths on: a cell that has a path is not bought twice, nobody pays for a cell nobody walks");
+    check(iterations.v8.load(sim.save()).hash() === sim.hash(), "paths on: a world with paths saves and loads to the same hash");
+    // no path maker, no path
+    const people = w2.living.filter(n => n.alive && n.town === t.id && n.away < 0); P.recordWalk(t, P.parseRows([[9, 9, HEAVY, walker.id, "workplace"]]));
+    check(P.planPaths(w2, t, people) !== null, "paths on: another heavy cell is worth a path (plan found)");
+    const was = builders.map(b => b.job); for (const b of builders) b.job = J.idle;
+    check(P.planPaths(w2, t, people) === null, "paths on: with no builder in town nobody makes the path");
+    builders.forEach((b, i) => { b.job = was[i]; });
+    // a household that cannot pay does not buy
+    const coins = walkerHome.map(n => n.coin); for (const n of walkerHome) n.coin = 0;
+    check(P.planPaths(w2, t, people) === null, "paths on: a household with no coin cannot buy (the cell waits)");
+    walkerHome.forEach((n, i) => { n.coin = coins[i]; });
+  });
+  // the synthetic world layer: 5 years, money constant, deterministic
+  const run = () => withSwitches("paths=1", () => {
+    const sim = v8.create("t8-paths2"), w2 = sim.world, jobs = Object.keys(sim.snapshot().jobKinds), money0 = moneyOf(w2);
+    for (let m = 0; m < 12 * 10; m++) { sim.step(1); for (const {town, crossings} of synthWalks(sim, jobs)) sim.command({kind: "walked", town, crossings}); }
+    return {hash: sim.hash(), money: moneyOf(w2) - money0, deals: sim.events(0).filter(e => e.kind === "path_made").length, nobody: w2.npcs.some(n => n.coin < 0)};
+  });
+  const r1 = run(), r2 = run();
+  check(r1.hash === r2.hash && r1.money === 0 && !r1.nobody, "paths on: 10 years of a synthetic world layer, the same hash twice, money constant, nobody below 0 coin (" + r1.deals + " paths)");
+}
+// walkCredit (paths.js, sub-switch of paths): walking time is time not worked; a path gives it back
+{
+  const P = await import("../src/game/frontier/v8/paths.js"), {synthWalks, walkTime, homeCell, workCell, routeCells} = await import("../src/game/frontier/harness/walks.js");
+  const {PATH_SPEED} = await import("../src/game/frontier/v8/data.js"), HOUR = 3600, WORK_MONTH_HOURS = ID.paths.workHoursPerMonth;
+  check(ID.paths.walkCredit === 0 && P.walkCreditOn() === false, "walkCredit: off by default");
+  applySwitches("paths=1,walkCredit=1"); applySwitches("all=1"); const stayed = [ID.paths.on, ID.paths.walkCredit], on = P.walkCreditOn(); applySwitches("all=0");
+  check(stayed.join() === "1,1" && on && ID.paths.walkCredit === 0 && ID.paths.on === 0 && !P.walkCreditOn(), "walkCredit: all=1 leaves it as it is, all=0 turns it off, and it works only with paths on");
+  // the persons map of the walked command is checked
+  check(JSON.stringify(P.parsePersons({9: {blocks: 5, seconds: 4.5}, 7: {blocks: 2600, seconds: 2340}})) === '[{"id":7,"blocks":2600,"seconds":2340},{"id":9,"blocks":5,"seconds":4.5}]', "walkCredit: persons {id: {blocks, seconds}} are parsed in id order");
+  const badPersons = [[[{blocks: 1, seconds: 1}], "a list"], [{"-1": {blocks: 1, seconds: 1}}, "a negative id"], [{"1.5": {blocks: 1, seconds: 1}}, "a fractional id"], [{x: {blocks: 1, seconds: 1}}, "a name"], [{7: {blocks: -1, seconds: 1}}, "negative blocks"],
+    [{7: {blocks: 1, seconds: -2}}, "negative seconds"], [{7: {blocks: 1}}, "no seconds"], [{7: {blocks: 1, seconds: NaN}}, "NaN seconds"], [{7: null}, "no row"], ["x", "text"]];
+  for (const [bad, why] of badPersons) { let msg = null; try { P.parsePersons(bad); } catch (e) { msg = e.message; } check(msg !== null && /frontier v8 paths/.test(msg), "walkCredit: persons with " + why + " throw"); }
+  check(P.workShareAfterWalking(0) === 1 && Math.abs(P.workShareAfterWalking(8 * HOUR) - 0.95) < 1e-12 && P.workShareAfterWalking(2 * WORK_MONTH_HOURS * HOUR) === 0, "walkCredit: 8 hours walked of a " + WORK_MONTH_HOURS + " hour work month leave 95% of it, and a walk longer than the month leaves none");
+  // applyWalkCredit: the month's walk scales timeShare, on top of the chooser's share, without compounding; nobody named gets their own share back
+  {
+    const t = {walk: {cells: {}, bought: {}, times: {5: {blocks: 1, seconds: 8 * HOUR}}}}, ada = {id: 5, timeShare: 1}, bo = {id: 6, timeShare: 0.5};
+    P.applyWalkCredit({}, t, [ada, bo]);
+    check(Math.abs(ada.timeShare - 0.95) < 1e-12 && bo.timeShare === 0.5 && bo.walkK === undefined && Math.abs(t.walk.lost.hours - 8) < 1e-9 && t.walk.lost.months === 1 && Object.keys(t.walk.times).length === 0, "walkCredit: a person who walked 8 hours works 95% of the month, the others are untouched, the hours lost are counted and the month's times are used up");
+    t.walk.times = {5: {blocks: 1, seconds: 8 * HOUR}, 6: {blocks: 1, seconds: 16 * HOUR}}; P.applyWalkCredit({}, t, [ada, bo]);
+    check(Math.abs(ada.timeShare - 0.95) < 1e-12 && Math.abs(bo.timeShare - 0.5 * 0.9) < 1e-12, "walkCredit: the same walk twice does not compound (95% of their own share, 90% of 0.5 for the 16 hour walker)");
+    ada.timeShare = 0.8; P.applyWalkCredit({}, t, [ada, bo]); // the chooser gave ada a new share and no times came: she works her own share
+    check(ada.timeShare === 0.8 && ada.walkK === undefined && bo.timeShare === 0.5 && bo.walkK === undefined, "walkCredit: with no walk named a person works their own share again (a share the chooser set anew is the new own share)");
+  }
+  // walking time scales output in the sim, a path gives it back
+  const jobsOf = sim => Object.keys(sim.snapshot().jobKinds), adultsOf = (sim, town) => sim.world.living.filter(n => n.alive && n.town === town && n.away < 0 && ageOf(sim.world, n) >= 18 && n.job !== J.idle);
+  const producedBy = (sim, town) => Object.values(sim.world.towns[town].produced).reduce((s, v) => s + v, 0);
+  const output = (walkFraction) => withSwitches("paths=1,walkCredit=1", () => { // 12 months of one town where every adult walks walkFraction of the work month, after 3 quiet years
+    const sim = v8.create("t8-walk"), town = 0; sim.step(12 * 3);
+    const before = producedBy(sim, town);
+    for (let m = 0; m < 12; m++) {
+      const persons = Object.fromEntries(adultsOf(sim, town).map(n => [n.id, {blocks: 1, seconds: walkFraction * WORK_MONTH_HOURS * HOUR}]));
+      sim.command({kind: "walked", town, crossings: [], persons}); sim.step(1);
+    }
+    return producedBy(sim, town) - before;
+  });
+  const free = output(0), half = output(0.5), most = output(0.9);
+  check(free > 0 && half < free * 0.75 && most < half, "walkCredit: output scales with the working time (nothing walked " + free.toFixed(0) + ", half the month " + half.toFixed(0) + ", 90% of it " + most.toFixed(0) + " centi-units a town-year)");
+  withSwitches("paths=1,walkCredit=1", () => {
+    const sim = v8.create("t8-walk2"), jobs = jobsOf(sim); sim.step(12 * 5);
+    const before = synthWalks(sim, jobs), town = before.find(b => Object.keys(b.persons).length), id = +Object.keys(town.persons)[0], me = sim.world.npcs[id], world = sim.world.towns[town.town];
+    const toWork = routeCells(homeCell(me.home), workCell(jobs.indexOf(JOBS[me.job]), jobs.length)), key = ([x, z]) => x + "," + z;
+    world.walk = {cells: Object.fromEntries(toWork.map(c => [key(c), {x: c[0], z: c[1], n: 0, rate: 0, by: {}, since: 1}])), bought: {deals: 0, cells: toWork.length, coin: 0, stone: 0, labourCarry: 0}};
+    const after = synthWalks(sim, jobs).find(b => b.town === town.town).persons[id], was = town.persons[id];
+    check(after.blocks === was.blocks && after.seconds < was.seconds && after.seconds > was.seconds / PATH_SPEED, "walkCredit: a path on the way to work cuts the seconds the walker spends (" + was.seconds.toFixed(0) + " s a month over grass, " + after.seconds.toFixed(0) + " s with the way to work made; blocks the same)");
+    check(P.workShareAfterWalking(after.seconds) > P.workShareAfterWalking(was.seconds), "walkCredit: the time the path saves comes back as work (" + P.workShareAfterWalking(was.seconds).toFixed(5) + " -> " + P.workShareAfterWalking(after.seconds).toFixed(5) + " of the month)");
+  });
+  check(JSON.stringify(walkTime([[[[1, 0], [2, 0]], 10]], null)) === '{"blocks":20,"seconds":18}' && JSON.stringify(walkTime([[[[1, 0], [2, 0]], 10]], new Map([[2, new Set([0])]]))) === '{"blocks":20,"seconds":13.5}', "walkCredit: the stand-in's walk takes 0.9 s a block over grass (4000 blocks an hour) and half of that over a path");
+  // the world layer's persons are checked even with the switch off, and kept only with it on; unknown or foreign people throw
+  withSwitches("paths=1,walkCredit=0", () => {
+    const sim = v8.create("t8-walk3"), town = sim.snapshot().towns[0].id;
+    check(sim.command({kind: "walked", town, crossings: [], persons: {1: {blocks: 1, seconds: 1}}}) === true && sim.world.towns[town].walk.times === undefined, "walkCredit off: persons are accepted and not kept");
+    for (const persons of [{1: {blocks: 1, seconds: -1}}, {abc: {blocks: 1, seconds: 1}}, [1]]) { let msg = null; try { sim.command({kind: "walked", town, crossings: [], persons}); } catch (e) { msg = e.message; } check(msg !== null, "walkCredit off: persons " + JSON.stringify(persons) + " throw"); }
+  });
+  withSwitches("paths=1,walkCredit=1", () => {
+    const sim = v8.create("t8-walk3"), town = sim.snapshot().towns[0].id;
+    for (const [persons, why] of [[{99999: {blocks: 1, seconds: 1}}, "no such person"], [{[sim.world.npcs.find(n => n.town !== town).id]: {blocks: 1, seconds: 1}}, "lives in another town"]]) { let msg = null; try { sim.command({kind: "walked", town, crossings: [], persons}); } catch (e) { msg = e.message; } check(msg !== null && /did not walk/.test(msg), "walkCredit: a person who " + why + " throws, and nothing of the command is kept"); }
+    check(sim.world.towns[town].walk === undefined, "walkCredit: a bad persons map leaves the walk book as it was");
+  });
+  // the off worlds: the switch off, or no persons told, is the paths world of before
+  const worldHash = (spec, persons, years = 3) => withSwitches(spec, () => {
+    const sim = v8.create("t8-walk4"), jobs = jobsOf(sim);
+    for (let m = 0; m < 12 * years; m++) { sim.step(1); for (const {town, crossings, persons: p} of synthWalks(sim, jobs)) sim.command({kind: "walked", town, crossings, ...(persons ? {persons: p} : {})}); }
+    return sim.hash();
+  });
+  const plain = worldHash("paths=1", false), told = worldHash("paths=1", true), creditNone = worldHash("paths=1,walkCredit=1", false), credit = worldHash("paths=1,walkCredit=1", true), noPaths = worldHash("paths=0", true), noPathsCredit = worldHash("paths=0,walkCredit=1", true);
+  check(plain === told && plain === creditNone && noPaths === noPathsCredit, "walkCredit off: persons told with the switch off, and the switch on with no persons told, are the paths world of before (same hash); with paths off the switch does nothing");
+  check(credit !== plain, "walkCredit on: telling the walking times is another world (walking costs work)");
+  // save and load keep the walk of the month in step
+  withSwitches("paths=1,walkCredit=1", () => {
+    const a = v8.create("t8-walk5"), jobs = jobsOf(a), month = sim => { sim.step(1); return synthWalks(sim, jobs); };
+    for (let m = 0; m < 12 * 2; m++) for (const {town, crossings, persons} of month(a)) a.command({kind: "walked", town, crossings, persons});
+    const b = iterations.v8.load(a.save());
+    check(b.hash() === a.hash(), "walkCredit on: a world with walking times saves and loads to the same hash");
+    for (let m = 0; m < 12; m++) { a.step(1); b.step(1); const rows = synthWalks(a, jobs); for (const {town, crossings, persons} of rows) { a.command({kind: "walked", town, crossings, persons}); b.command({kind: "walked", town, crossings, persons}); } }
+    check(b.hash() === a.hash(), "walkCredit on: a loaded world goes on the same as the one it was saved from (a year later, same hash)");
+  });
+}
+// hire (hire.js): a household with house work does it itself or pays one other person; the reason is skill, tool and the value of time
+{
+  const H = await import("../src/game/frontier/v8/hire.js"), {SELF_BUILD_SHARE} = await import("../src/game/frontier/v8/sim.js"), {MIND, TOOL_WEAR} = await import("../src/game/frontier/v8/data.js");
+  const town = {price: GOODS.map((g, i) => (i === G.tools ? 30 : 2))}, person = (skill, pay, tool = 0) => ({job: J.farmer, bp: [pay], skill: JOBS.map((_, j) => (j === J.builder ? skill : 0)), tool, hunger: 0, selfShare: 0});
+  const rowOf = n => ({rate: H.diyProgress(n), value: SELF_BUILD_SHARE * H.dayValue(n, town)}), askOf = (id, n) => ({id, rate: H.workRate(n), wage: H.wageOf(n, town)});
+  check(ID.hire.on === 0, "hire: off by default");
+  applySwitches("hire=1"); applySwitches("all=1"); const stayed = ID.hire.on; applySwitches("all=0");
+  check(stayed === 1 && ID.hire.on === 0, "hire: all=1 leaves the switch as it is, all=0 turns it off");
+  check(H.toolMult({tool: 3}) === MIND.toolBonus && H.toolMult({tool: 0}) === 1, "hire: a tool makes the work " + MIND.toolBonus + " times faster");
+  check(H.dayValue(person(50, 8), town) === 8 && H.dayValue({job: J.idle, bp: []}, town) === H.mealFloor(town) && H.mealFloor(town) > 0, "hire: a day of time is worth the pay a person earns in it, at least a day's meals (an idle person is not free)");
+  check(H.wageOf(person(50, 8), town) === 8 && H.wageOf(person(50, 8, 4), town) === 8 + Math.ceil(TOOL_WEAR * 30), "hire: a hired person asks their day's pay, plus the wear of their tool at the town's tool price");
+  const qa = (doer, other, coin, left = 4) => H.compare({left, hands: [rowOf(doer)], workers: [askOf(7, other)], coin});
+  const master = person(80, 3), novice = person(5, 6), helper = person(50, 2), dear = person(50, 6);
+  check(qa(master, dear, 50).choice === "diy", "hire: a villager with the skill and cheap time does it themselves (own " + qa(master, dear, 50).selfCost.toFixed(1) + " coin against " + qa(master, dear, 50).best.price + " hired)");
+  check(qa(novice, helper, 50).choice === "hire" && qa(novice, helper, 50).best.id === 7, "hire: one without the skill, who has coin, pays (own " + qa(novice, helper, 50).selfCost.toFixed(1) + " coin against " + qa(novice, helper, 50).best.price + ")");
+  check(qa(novice, helper, 3).choice === "diy" && qa(novice, helper, 3).priced.price > 3 && qa(novice, helper, 3).priced.price < qa(novice, helper, 3).selfCost, "hire: no coin, no hire: the cheaper offer is out of reach, so they do it themselves (no credit)");
+  const mid = person(50, 5), withTool = person(50, 5, 3), pricey = {id: 7, rate: 1, wage: 4.5};
+  const qt = n => H.compare({left: 4, hands: [rowOf(n)], workers: [pricey], coin: 100});
+  check(qt(withTool).choice === "diy" && qt(mid).choice === "hire", "hire: the same person with no tool pays where the one with a tool does it (own cost " + qt(withTool).selfCost.toFixed(1) + " with a tool, " + qt(mid).selfCost.toFixed(1) + " without, the hire costs " + qt(mid).best.price + ")");
+  check(H.compare({left: 4, hands: [rowOf(novice)], workers: [{id: 9, rate: 1, wage: 3}, {id: 8, rate: 1, wage: 3}, {id: 7, rate: 1, wage: 9}], coin: 100}).best.id === 8, "hire: the cheapest person is hired, ties go to the lower id");
+  check(H.shareBelow([1, 2, 3, 4], 3) === 0.5 && H.relationOf([{id: 1, mother: 5, father: 6, ties: {}}], {id: 2, mother: 5, father: 7, ties: {}}) === "kin" && H.relationOf([{id: 1, mother: -1, father: -1, ties: {2: 1}}], {id: 2, mother: -1, father: -1, ties: {}}) === "friend", "hire: income rank is the share of households below; a hired person is kin, a friend or a stranger");
+  // a real world: every decision follows the rule, coin moves only from household to worker, money is constant
+  const run = (spec, seed, years, sink) => withSwitches(spec, () => { const sim = v8.create(seed), w = sim.world, money0 = moneyOf(w); sim.step(12 * years); sink && sink(sim); return {sim, w, drift: moneyOf(w) - money0, digest: digestOf(sim)}; });
+  const on = run("all=0,hire=1", "s1", 40), off = run("all=0", "s1", 40), plain = run("all=0", "s1", 40);
+  const dec = on.w.events.filter(e => e.kind === "hire_decision"), ended = on.w.events.filter(e => e.kind === "hire_ended"), yes = dec.filter(e => e.data.choice === "hire"), no = dec.filter(e => e.data.choice === "diy");
+  check(dec.length > 10 && yes.length > 0 && no.length > 0, "hire on (40 years, s1): households decide " + dec.length + " times, " + yes.length + " pay, " + no.length + " do it themselves");
+  check(on.drift === 0, "hire on: money is constant (coin moved from households to workers: " + ended.reduce((s, e) => s + e.data.paid, 0) + " coin)");
+  check(yes.every(e => e.data.price < e.data.numbers.selfCost && e.data.price <= e.data.numbers.coin), "hire on: every hire cost less than the household's own time and no more than it had");
+  check(no.every(e => e.data.numbers.cheapest === undefined || e.data.numbers.cheapest >= e.data.numbers.selfCost || e.data.numbers.cheapest > e.data.numbers.coin), "hire on: every household that did it itself found the work cheaper at home or could not pay");
+  check(dec.every(e => e.data.numbers && Object.keys(e.data.numbers).length > 0 && typeof e.data.reason === "string" && e.data.reason.length > 0), "hire on: every decision has its reason in words and numbers");
+  check(on.w.npcs.every(n => n.coin >= 0), "hire on: nobody is in debt (no credit)");
+  check(off.digest === plain.digest && on.digest !== off.digest, "hire off is one world twice; hire on is another");
+  // damage to the house a household sleeps in: it mends it itself or pays someone (job mend), and the damage is gone when the work is done
+  withSwitches("all=0,hire=1", () => {
+    const sim = v8.create("s1"), w = sim.world; sim.step(12 * 10);
+    const owner = w.living.find(n => n.alive && n.home >= 0 && n.away < 0 && n.bed >= 0 && ageOf(w, n) >= ADULT_AGE), t = w.towns[owner.town], id = houseIds(t)[owner.home];
+    sim.command({kind: "damage_building", town: t.id, id, lost: 0.5});
+    const b = t.built.find(x => x.id === id);
+    let decision = null, days = 0;
+    for (; days < 60 && (!decision || b.damage > 0); days++) { sim.step(1); decision = decision || w.events.find(e => e.kind === "hire_decision" && e.data.job === "mend" && e.town === t.id); }
+    check(decision !== null && ["hire", "diy"].includes(decision.data.choice) && decision.data.numbers.left > 0, "hire: damage to a household's own house gets a decision of its own (" + (decision ? decision.data.choice + ", " + decision.text : "none") + ")");
+    check(b.damage === 0 && days < 60, "hire: the damaged house is mended (after " + days + " days)");
+  });
+  // a possessed household member is asked at the decision point "hire", with the policy's reason
+  const possessedRun = withSwitches("all=0,hire=1", () => { const sim = v8.create("s1"); for (const n of sim.world.living) sim.command({kind: "possess", person: n.id, on: true}); sim.step(12 * 8); return sim.world.events.filter(e => e.kind === "decision" && e.data.at === "hire"); });
+  check(possessedRun.length > 0 && possessedRun.every(e => e.data.agree && e.data.reason && Object.keys(e.data.numbers).length > 0), "hire: possessed members are asked at the decision point hire (" + possessedRun.length + " decisions in 8 years, each with the policy's reason and numbers)");
 }
 console.log(failed ? failed + " FAILED" : "all passed");
 process.exit(failed ? 1 : 0);

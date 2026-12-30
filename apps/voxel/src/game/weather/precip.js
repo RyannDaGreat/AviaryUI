@@ -13,7 +13,9 @@ import * as THREE from "three";
 import {HEIGHT_GLSL, WINDOW} from "./heightmap.js";
 import {COVER_GLSL} from "./cover.js";
 import {DROP_GLSL, advanceDrift, cornerMod, wrap} from "./dropfield.js";
-import {STREAK_VERT_GLSL, STREAK_FRAG_GLSL, particleQuads, spreadToCorners} from "../effects/blur.js";
+import {STREAK_VERT_GLSL, STREAK_FRAME_GLSL, STREAK_FRAG_GLSL, particleQuads, spreadToCorners} from "../effects/blur.js";
+import {FRAME_GLSL} from "../shaders/frame.js";
+import {splitPoint} from "../origin.js";
 
 /** Buffer sizes (the most particles drawn at the densest setting) and boxes (width and depth, height, in blocks) around the camera. */
 export const RAIN_MAX = 9000, SNOW_MAX = 6000, SAND_MAX = 5000;
@@ -115,12 +117,16 @@ void main() {
 
 const FLAKE_VERT = `
 attribute vec4 seed;
-uniform float uTime, uPrevTime, uStrength, uScale; uniform vec3 uCentre, uBox; uniform vec2 uWind, uWindOff, uPrevWindOff;
+uniform float uTime, uPrevTime, uStrength, uScale; uniform vec3 uBox, uLowBox, uLowMap, uLowHi, uLowLo; uniform vec2 uWind, uWindOff, uPrevWindOff;
+// uLowBox, uLowMap: the box's corner modulo the box and modulo the height map's window (the flakes wrap in the box, the map wraps in its window);
+// uLowHi, uLowLo: the corner as world (hi, lo), shaders/frame.js
 varying float vAlpha, vPlus;
+${FRAME_GLSL}
 ${HEIGHT_GLSL}
 ${COVER_GLSL}
 ${CAB_GLSL}
 ${STREAK_VERT_GLSL}
+${STREAK_FRAME_GLSL}
 /**
  * Where a flake is at time t before it is wrapped into the box: its seed spot, the fall, the distance the wind has carried the snow (windOff,
  * summed on the CPU so a change of wind does not move every flake at once) and a sway. The fall speed swings by FLUTTER_FALL around its mean:
@@ -137,12 +143,11 @@ vec3 flakeAt(float t, vec2 windOff) {
 void main() {
   float flutter = sin(uTime * ${FLUTTER_RATE.toFixed(2)} * (0.6 + seed.y) + seed.x * 40.0);
   vec3 p = flakeAt(uTime, uWindOff);
-  vec3 low = uCentre - uBox * 0.5;
-  vec3 rel = mod(p - low, uBox);
-  vec3 world = low + rel;
+  vec3 rel = mod(p - uLowBox, uBox);
+  vec3 world = frameFromSplit(uLowHi, uLowLo) + rel; // the frame position
   vec3 prevWorld = world - (p - flakeAt(uPrevTime, uPrevWindOff)); // the flake's own motion since the last frame, unaffected by the box wrap
-  vec4 mv = viewMatrix * vec4(world, 1.0);
-  float open = softOpen(world, uWind, ${FLAKE_FALL.toFixed(2)});
+  vec4 mv = vec4(viewFromFrame(world), 1.0);
+  float open = softOpen(uLowMap + rel, uWind, ${FLAKE_FALL.toFixed(2)});
   float visible = step(fract(seed.x * 53.1 + seed.z * 17.9), uStrength * 1.1 * open);
   float side = min(min(rel.x, uBox.x - rel.x), min(rel.z, uBox.z - rel.z)) / ${(SIDE_FADE * 44).toFixed(1)};
   float vert = min(rel.y, uBox.y - rel.y) / ${(VERTICAL_FADE * 30).toFixed(1)};
@@ -150,7 +155,7 @@ void main() {
   float px = clamp(floor(${FLAKE_SIZE.toFixed(3)} * (0.6 + 0.8 * seed.w) * uScale / -mv.z), ${FLAKE_MIN_PX.toFixed(1)}, ${FLAKE_MAX_PX.toFixed(1)});
   vPlus = step(fract(seed.y * 7.31), ${FLAKE_PLUS_SHARE.toFixed(2)}) * step(${PLUS_MIN_PX.toFixed(1)}, px);
   // the flake steps from pixel to pixel: its centre is snapped to the pixel grid
-  gl_Position = streakCorner(world, prevWorld, vPlus > 0.5 ? 3.0 * floor(px / 3.0) : px, position.xy, 1.0);
+  gl_Position = streakCornerFrame(world, prevWorld, vPlus > 0.5 ? 3.0 * floor(px / 3.0) : px, position.xy, 1.0);
 }`;
 
 const FLAKE_FRAG = `
@@ -207,7 +212,7 @@ export class Precipitation {
     this.sand = new THREE.Mesh(streakGeometry(SAND_MAX), material(STREAK_VERT, STREAK_FRAG, {...streakUniforms(SAND_BOX, SAND_COLOR, SAND, SAND_TINT), uAlpha: {value: 0.75}}, STREAK_SIDE));
     const flakes = particleQuads(SNOW_MAX);
     flakes.setAttribute("seed", new THREE.BufferAttribute(spreadToCorners(new Float32Array(SNOW_MAX * 4).map(Math.random), 4, new Float32Array(SNOW_MAX * 16), 0, SNOW_MAX), 4));
-    this.snow = new THREE.Mesh(flakes, material(FLAKE_VERT, FLAKE_FRAG, {uBox: {value: new THREE.Vector3(...SNOW_BOX)}, uWind: {value: new THREE.Vector2()}, uScale: {value: 600}, uColor: {value: vec3Of(SNOW_COLOR)},
+    this.snow = new THREE.Mesh(flakes, material(FLAKE_VERT, FLAKE_FRAG, {uBox: {value: new THREE.Vector3(...SNOW_BOX)}, uLowBox: {value: new THREE.Vector3()}, uLowMap: {value: new THREE.Vector3()}, uLowHi: {value: new THREE.Vector3()}, uLowLo: {value: new THREE.Vector3()}, uCamLocal: sky.uCamLocal, uOrigin: sky.uOrigin, uWind: {value: new THREE.Vector2()}, uScale: {value: 600}, uColor: {value: vec3Of(SNOW_COLOR)},
       uPrevTime: {value: 0}, uWindOff: {value: new THREE.Vector2()}, uPrevWindOff: {value: new THREE.Vector2()}, ...motion.uniforms}));
     this.drift = {rain: [0, 0, 0], near: [0, 0, 0], sand: [0, 0, 0]}; this.driftTime = null; // the distance the rain and the sand have been carried (float64, wrapped), and the clock it was added up to
     this.snowTime = null; // the clock of the last update: the wind offset grows by wind * time between updates
@@ -253,6 +258,8 @@ export class Precipitation {
     place("sand", set(this.sand, f.sand, SAND_MAX, SAND_MAX / 2), SAND_BOX, SAND);
     const su = set(this.snow, f.snow, SNOW_MAX, SNOW_MAX / 2);
     su.uWind.value.set(f.wind[0] * 3, f.wind[1] * 3); su.uScale.value = f.resY * 0.9;
+    const low = f.centre.map((c, i) => c - SNOW_BOX[i] / 2), {hi, lo} = splitPoint(low);
+    su.uLowBox.value.set(...cornerMod(f.centre, SNOW_BOX)); su.uLowMap.value.set(wrap(low[0], WINDOW), low[1], wrap(low[2], WINDOW)); su.uLowHi.value.set(...hi); su.uLowLo.value.set(...lo);
     const since = this.snowTime === null ? 0 : Math.max(0, f.time - this.snowTime);
     su.uWindOff.value.addScaledVector(su.uWind.value, since); this.snowTime = f.time;
   }

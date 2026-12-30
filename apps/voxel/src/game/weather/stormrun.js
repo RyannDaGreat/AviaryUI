@@ -54,7 +54,7 @@ export const facingOf = yaw => Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
 export class StormRun {
   /** @param {object} weather - the Weather (game, model, clock) */
   constructor(weather) {
-    this.w = weather; this.funnels = new Funnels(weather.g.renderer.scene);
+    this.w = weather; this.funnels = new Funnels(weather.g.renderer.scene, weather.g.renderer);
     this.biomeFn = (x, z) => (this.w.stormCountry?.(x, z) ? BIOME.FLATS : this.w.g.world.terrain.biomeAt(Math.floor(x), Math.floor(z))); // a world may name its own storm country (Weather.stormCountry) // one function for the life of the run: storms.js memoises the paths per function
     this.reset();
   }

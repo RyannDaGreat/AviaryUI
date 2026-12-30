@@ -40,7 +40,7 @@ export class WarpNoise {
     this.frameNo = 0;
     this.lastCost = 0;         // CPU milliseconds of the last frame() (encoding the passes; the GPU time is not visible from here)
     this.prevModel = new WeakMap(); // object -> {m: last world matrix, frame}
-    this.prevViewProj = new THREE.Matrix4(); this.prevSkyViewProj = new THREE.Matrix4(); this.lastCamPos = new THREE.Vector3();
+    this.prevViewProj = new THREE.Matrix4(); this.prevViewProjFrame = new THREE.Matrix4(); this.shift = new THREE.Matrix4(); // the last frame's camera, and for the shader the same times the origin's move (frame positions) this.prevSkyViewProj = new THREE.Matrix4(); this.lastCamPos = new THREE.Vector3();
     this.scratch = {vp: new THREE.Matrix4(), sky: new THREE.Matrix4(), rot: new THREE.Matrix4(), size: new THREE.Vector2(), clear: new THREE.Color()};
     this.hidden = [];
   }
@@ -108,7 +108,7 @@ export class WarpNoise {
     this.windNow = {uTime: shared.uTime, uWindDir: shared.uWindDir, ...wind};
     this.motionMat = new THREE.ShaderMaterial({glslVersion: THREE.GLSL3, vertexShader: motionVert({wind: WIND_GLSL, maxSway: MAX_SWAY_BLOCKS, leafBend: LEAF_BEND, flowDrift: FOAM_DRIFT}),
       fragmentShader: MOTION_FRAG, side: THREE.DoubleSide,
-      uniforms: {uViewProj: {value: new THREE.Matrix4()}, uPrevViewProj: {value: this.prevViewProj}, uPrevModel: {value: new THREE.Matrix4()}, uSize: size, uChunk: {value: 0}, uSway: {value: 0}, uFlowDt: {value: 0},
+      uniforms: {uViewProj: {value: new THREE.Matrix4()}, uPrevViewProj: {value: this.prevViewProjFrame}, uPrevModel: {value: new THREE.Matrix4()}, uModelFrame: {value: new THREE.Matrix4()}, uSize: size, uChunk: {value: 0}, uSway: {value: 0}, uFlowDt: {value: 0},
         uWaterLayer: shared.uWaterLayer, uInfo: shared.uInfo, ...this.windNow, ...this.windPrev}});
     this.motionMat.onBeforeRender = (r, scene, camera, geometry, object) => this.prevModelFor(object);
     this.mapMat = raw(MAP_FRAG, {uMotion: tex(), uState1: tex(), uSkyReproj: {value: new THREE.Matrix4()}, uSize: size, uCarry: {value: 1}});
@@ -144,9 +144,11 @@ export class WarpNoise {
    * get the block shader's own movement too (uChunk: sway and water flow).
    */
   prevModelFor(object) {
-    const mu = this.motionMat.uniforms, u = mu.uPrevModel.value, kept = this.prevModel.get(object), r = this.renderer;
+    const mu = this.motionMat.uniforms, u = mu.uPrevModel.value, kept = this.prevModel.get(object), r = this.renderer, back = this.shift.makeTranslation(-r.origin[0], -r.origin[1], -r.origin[2]);
     mu.uChunk.value = object.material === r.opaqueMaterial || object.material === r.blendMaterial ? 1 : 0;
     if (kept && kept.frame === this.frameNo - 1) u.copy(kept.m); else u.copy(object.matrixWorld);
+    u.premultiply(back); // the world matrix minus the render origin: small numbers (float64 here, float32 on the card)
+    mu.uModelFrame.value.copy(object.matrixWorld).premultiply(back);
     if (kept) { kept.m.copy(object.matrixWorld); kept.frame = this.frameNo; } else this.prevModel.set(object, {m: object.matrixWorld.clone(), frame: this.frameNo});
     this.motionMat.uniformsNeedUpdate = true;
   }
@@ -204,7 +206,9 @@ export class WarpNoise {
     if (this.frameNo === 0 || cam.position.distanceTo(this.lastCamPos) > CUT_DISTANCE) reset = true; // placed, not moved (teleport, respawn)
     if (reset) { this.prevViewProj.copy(vp); this.prevSkyViewProj.copy(skyVP); this.keepWind(); }
     const mu = this.motionMat.uniforms;
-    mu.uViewProj.value.copy(vp);
+    const toWorld = this.shift.makeTranslation(...this.renderer.origin);
+    mu.uViewProj.value.copy(vp).multiply(toWorld); // a frame position to clip space
+    this.prevViewProjFrame.copy(this.prevViewProj).multiply(toWorld);
     mu.uSway.value = this.renderer.quality >= 1 ? 1 : 0; // the block shader sways plants from Balanced up (#if Q >= 1)
     mu.uFlowDt.value = this.windNow.uTime.value - this.windPrev.uTimeP.value;
     const t = this.targets;

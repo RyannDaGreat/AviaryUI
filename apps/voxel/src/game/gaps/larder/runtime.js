@@ -7,7 +7,8 @@ import {blocks, ID} from "../../blocks.js";
 import {foodKind} from "../../sfx/bodykinds.js";
 import {PLAYER} from "../../player.js";
 import {saturationOf, saturationOfFood} from "../../saturation.js";
-import {SOIL_KEYS, WATER_RADIUS, SLICE_HUNGER, canPlantOn, roomForSeed, isGrowing, wateredPatch, afterBite, healed, ripenDelay} from "./rules.js";
+import {SOIL_KEYS, SLICE_HUNGER, isGrowing, afterBite, healed} from "./rules.js";
+import {sproutFor, waterPatch, wetCell} from "../../blockwork.js";
 
 /** A hunger bar this full refuses more food (interact.js `eat` says "Not hungry" from here). */
 const HUNGER_FULL = 19.5;
@@ -17,7 +18,7 @@ const PUFF = {rgb: [0.45, 0.8, 0.35], count: 10, speed: 1.1, size: 0.07, life: 0
 
 export class Larder {
   /** @param {object} game - needs player, world, sim, inventory, hand, particles, sound(), say() */
-  constructor(game) { this.g = game; }
+  constructor(game) { this.g = game; this.read = (x, y, z) => game.world.getBlock(x, y, z); }
 
   /**
    * Command. Right click with the aimed block and the item in hand. Returns true when the larder handled it.
@@ -58,10 +59,10 @@ export class Larder {
   /** Command. Seeds or a root in hand on crop soil with room above: plants the sprout of `held.crop`. Anything else is not handled (a carrot is then eaten). */
   plant(t, held) {
     if (!t) return false;
-    const g = this.g, above = g.world.getBlock(t.x, t.y + 1, t.z);
-    if (above < 0 || !canPlantOn(blocks[t.id].key, roomForSeed(above === 0 ? null : blocks[above]))) return false;
+    const g = this.g, sprout = sproutFor(held, this.read, t);
+    if (!sprout) return false;
     g.hand.swingNow();
-    g.sim.set(t.x, t.y + 1, t.z, ID[held.crop]);
+    g.sim.set(t.x, t.y + 1, t.z, sprout);
     g.sound("seed_sow", t.x + 0.5, t.y + 1, t.z + 0.5);
     this.spend();
     return true;
@@ -88,25 +89,17 @@ export class Larder {
   water(t) {
     const g = this.g;
     if (!t) return false;
-    const soilY = SOIL_KEYS.includes(blocks[t.id].key) ? t.y : t.y - 1; // aimed at a crop: the soil under it
-    if (!SOIL_KEYS.includes(blocks[g.world.getBlock(t.x, soilY, t.z)]?.key)) return false;
+    const patch = waterPatch(g.sim, this.read, t);
+    if (!patch) return false;
     g.hand.swingNow();
-    const wetted = wateredPatch(WATER_RADIUS).filter(([dx, dz]) => this.wet(t.x + dx, soilY, t.z + dz));
-    if (!wetted.length) { g.say("The soil is already wet"); return true; }
-    g.sound("can_pour", t.x + 0.5, soilY + 1, t.z + 0.5);
-    g.particles.burst([t.x + 0.5, soilY + 1.3, t.z + 0.5], DROPS.rgb, DROPS.count, DROPS.speed, DROPS.size, DROPS.life, DROPS.gravity);
+    if (!patch.wetted) { g.say("The soil is already wet"); return true; }
+    g.sound("can_pour", t.x + 0.5, patch.soilY + 1, t.z + 0.5);
+    g.particles.burst([t.x + 0.5, patch.soilY + 1.3, t.z + 0.5], DROPS.rgb, DROPS.count, DROPS.speed, DROPS.size, DROPS.life, DROPS.gravity);
     return true;
   }
 
   /** Command. Wets one dry soil cell and hurries the crop standing on it (its next stage is queued again at the wet pace). Returns whether the cell was dry soil. */
-  wet(x, y, z) {
-    const g = this.g;
-    if (g.world.getBlock(x, y, z) !== ID.tilled) return false;
-    g.sim.set(x, y, z, ID.tilled_wet);
-    const cropId = g.world.getBlock(x, y + 1, z), crop = cropId > 0 ? blocks[cropId] : null;
-    if (crop?.ripens) g.sim.schedule(x, y + 1, z, ripenDelay(crop, "tilled_wet", Math.random()), "grow");
-    return true;
-  }
+  wet(x, y, z) { return wetCell(this.g.sim, this.read, x, y, z); }
 
   /** Command. Eats the Gilded Apple: hunger and health. It works on a full hunger bar when hurt, and refuses only when both are full. */
   eatGilded(held) {

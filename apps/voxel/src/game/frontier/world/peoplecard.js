@@ -39,6 +39,7 @@ export function describeDoing(doing, person, town, dest = null) {
       guard: ["keeps watch", `keeps ${town.name} safe on its roads`], builder: ["is building", town.buildings?.underway?.length ? `${town.name} is building ${town.buildings.underway.slice(0, 2).join(" and ")}` : "waits for work to be posted"],
       trader: ["is trading", "carries goods between the towns for a profit"], musician: ["is playing music", `plays for ${town.name}`]}[person.job] ?? ["is at work", null],
     "rests at the landing": ["rests by the axe rail", `the wood ${town.name} makes is cut as fast as the sim makes it, so there is none to cut right now`],
+    "rests at the pit": ["rests by the pick rack", `the ${person.job === "miner" ? "ore" : "stone"} ${town.name} makes is dug as fast as the sim makes it, so there is none to dig right now`],
     "rests by the tool rack": ["rests by the tool rack", `the field of ${town.name} has no work for the hoe, the scythe or the seed bag right now`],
     "waits for a free place at work": ["waits for a place at work", `the ${person.job} workshops of ${town.name} are full`],
     "is selling at the stall": [good ? `sells ${good} at the market stall` : "keeps a market stall", good && store ? `${store}` : null],
@@ -55,14 +56,30 @@ export function describeDoing(doing, person, town, dest = null) {
 }
 
 /**
+ * Pure function. The trade a retired person left: the "from" of the last job_change of theirs, when it was a change to idle. Null when they never worked at a trade the log knows of.
+ * @param {Array<{kind: string, actors: number[], data: {from: string, to: string}}>} events - the sim's log, oldest first @param {number} id
+ * @returns {string|null}
+ * @example formerTrade([{kind: "job_change", actors: [4], data: {from: "smith", to: "idle"}}], 4) // "smith"
+ * @example formerTrade([{kind: "job_change", actors: [4], data: {from: "idle", to: "baker"}}], 4) // null
+ */
+export function formerTrade(events, id) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.kind === "job_change" && e.actors.includes(id)) return e.data.to === "idle" && e.data.from !== "idle" ? e.data.from : null;
+  }
+  return null;
+}
+
+/**
  * Pure function. The card of a resident for the click.
  *
  * @param {object} person - sim.people entry (id, name, job, age, away, hunger?, fear?, mind?, income?) @param {object} town - snapshot town
- * @param {string} doing - schedule word now @param {string|null} dest - destination `doing` when walking @param {string|null} [note] - the why of an occasion (where the town gathers), when there is one
+ * @param {string} doing - schedule word now @param {string|null} dest - destination `doing` when walking @param {string|null} [note] - the why of an occasion (where the town gathers), when there is one @param {string|null} [former] - the trade a retired person left (formerTrade)
  * @returns {{id: number, name: string, who: string, now: string, why: string|null, going: string|null, facts: string[]}}
+ * @example personCard({id: 2, name: "Old Fry", job: "idle", age: 80}, {name: "Coldfield", stock: {}, price: {}}, "rests", null, null, "smith").who // "Old Fry, 80, retired smith of Coldfield"
  * @example personCard({id: 1, name: "Ann Fry", job: "smith", age: 34}, {name: "Coldfield", stock: {tools: 5}, price: {tools: 4}}, "works", null).who // "Ann Fry, 34, a smith of Coldfield"
  */
-export function personCard(person, town, doing, dest, note = null) {
+export function personCard(person, town, doing, dest, note = null, former = null) {
   const d = describeDoing(doing, person, town, dest), m = person.mind, facts = [];
   if (note) d.why = note; // an occasion says where the town gathers and why (life.js buildEvening)
   if (m?.goal) facts.push(`Wants ${m.goal.text}.`);
@@ -70,7 +87,7 @@ export function personCard(person, town, doing, dest, note = null) {
   if (person.hunger >= HUNGRY) facts.push("Is hungry.");
   if (person.fear >= AFRAID) facts.push("Is afraid of the roads.");
   if (person.income) facts.push(`Has ${coin(person.income.coin)} on them.`);
-  const job = person.job === "idle" ? (person.age < CHILD_AGE ? "a child" : person.age >= RETIRED_AGE ? "retired" : "without work") : an(person.job);
+  const job = person.job === "idle" ? (person.age < CHILD_AGE ? "a child" : person.age >= RETIRED_AGE ? (former ? `retired ${former}` : "retired") : "without work") : an(person.job);
   return {id: person.id, name: person.name, who: `${person.name}, ${person.age}, ${job} of ${town.name}`, now: d.now, why: d.why, going: d.going, facts};
 }
 /** Hunger and fear (0..1 in the sim's people records) from which a card says so. */

@@ -15,8 +15,48 @@ export const LIFE_WEIGHT = {
   caravan_arrived: 1, apprentice: 0.3, book_written: 4, book_read_gain: 1, recipe_learned: 1, fire_fought: 0.3, bounty_filled: 2, wall_decided: 3, town_founded: 4, newcomer_arrived: 1,
   moved: 1, escort_hired: 1, born: 0, kin_lost: 2, child_born: 1,
 };
+/**
+ * How much drama each kind of event adds to a life, for the "most dramatic first" order: only danger, crime, ruin and loss count (a wedding, a master's rise and a book are events, not drama).
+ * A kind that happens many times to one person counts by the square root of its times (ten fires are not ten times one fire), so a long calm life does not beat a short stormy one.
+ * "violent_death" is a death of anything but old age. The sim holds no exile, feud or fortune (pauper to master) events yet, so those cannot count. All weights invented, not approved by owner.
+ */
+export const DRAMA_WEIGHT = {violent_death: 6, raid: 3, bandit_joined: 4, bandit_left: 2, trader_broke: 3, trade_loss: 1, promise_broken: 2, fire_fought: 2, kin_lost: 1};
+
+/** What each dramatic kind says in words, given how many times it happened (wording invented, not approved by owner). */
+const DRAMA_WORDS = {violent_death: () => "died by misfortune", raid: n => (n === 1 ? "a raid" : `${n} raids`), bandit_joined: () => "joined the bandits", bandit_left: () => "left the bandits", trader_broke: () => "a trader gone broke", trade_loss: n => (n === 1 ? "goods lost on a trip" : `goods lost on ${n} trips`), promise_broken: () => "a broken promise", fire_fought: n => (n === 1 ? "a fire fought" : `${n} fires fought`), kin_lost: n => `${n} kin lost`};
+
+/**
+ * Pure function. Why a life is dramatic, in words, heaviest first.
+ * @param {Object<string, number>} counts - kind -> times @returns {string}
+ * @example dramaWhy({raid: 2, fire_fought: 1, kin_lost: 3}) // "2 raids, a fire fought, 3 kin lost"
+ * @example dramaWhy({}) // ""
+ */
+export const dramaWhy = counts => Object.entries(counts).filter(([k]) => DRAMA_WORDS[k]).sort(([ka, a], [kb, b]) => DRAMA_WEIGHT[kb] * Math.sqrt(b) - DRAMA_WEIGHT[ka] * Math.sqrt(a)).map(([k, n]) => DRAMA_WORDS[k](n)).join(", ");
+
+/**
+ * Pure function. Drama of one life from how many times each dramatic kind happened to it.
+ * @param {Object<string, number>} counts - kind -> times @returns {number}
+ * @example dramaOf({raid: 1, fire_fought: 4}) // 7
+ * @example dramaOf({}) // 0
+ */
+export const dramaOf = counts => Object.entries(counts).reduce((sum, [kind, n]) => sum + (DRAMA_WEIGHT[kind] ?? 0) * Math.sqrt(n), 0);
 /** A life of at least this score is notable (about three real events: a wedding, a trade changed, a master's rise). Not approved by owner. */
 export const NOTABLE_SCORE = 5;
+
+/**
+ * What makes a life notable in the Stories list (invented, not approved by owner): drama of at least NOTABLE_DRAMA (several dangers, crimes or losses: for example a raid and a death in a
+ * disaster, or an outlaw's turn and a broken trade), or at least NOTABLE_EVENTS events' worth of score (a very full life). Everyone else with events is still reachable with "Everyone".
+ */
+export const NOTABLE_DRAMA = 10, NOTABLE_EVENTS_SCORE = 75; // measured on the default Frontier after load: 511 lives with events, drama 95th percentile 10.6, score 99th percentile 78; so about 5 in 100 lives are notable
+
+/**
+ * Pure function. Whether a scored life is notable (NOTABLE_DRAMA or NOTABLE_EVENTS_SCORE).
+ * @param {{score: number, drama: number}} life @returns {boolean}
+ * @example isNotable({score: 6, drama: 15}) // true
+ * @example isNotable({score: 6, drama: 3}) // false
+ * @example isNotable({score: 90, drama: 0}) // true
+ */
+export const isNotable = life => life.drama >= NOTABLE_DRAMA || life.score >= NOTABLE_EVENTS_SCORE;
 
 /** Kinds of event that are crimes (the person did or suffered one), feats, and trades, for the tags of a life. */
 const TAGS = {crime: ["raid", "bandit_joined", "bandit_left", "promise_broken"], feat: ["skill_milestone", "book_written", "fire_fought", "wall_decided", "town_founded", "hired"], love: ["married"], loss: ["died", "kin_lost", "trade_loss", "trader_broke"], trade: ["caravan_arrived", "job_change"]};
@@ -150,25 +190,35 @@ export function lifeStory(events, roster, id, snap) {
  * @example scoreLives([{kind: "married", day: 1, town: 0, actors: [1, 2]}, {kind: "skill_milestone", day: 2, town: 0, actors: [1], data: {job: "musician", level: 30}}], {1: {name: "A B"}, 2: {name: "C D"}}, {day: 3, daysPerYear: 12, towns: [{name: "T"}]})[0].score // 5
  */
 export function scoreLives(events, roster, snap) {
-  const rel = relations(events), score = {}, tags = {}, jobs = {}, towns = {}, bump = (id, kind, w) => { score[id] = (score[id] ?? 0) + w; (tags[id] ??= new Set()); for (const t of Object.keys(TAGS)) if (TAGS[t].includes(kind)) tags[id].add(t); };
+  const rel = relations(events), score = {}, dramaKinds = {}, tags = {}, jobs = {}, towns = {}, bump = (id, kind, w) => { score[id] = (score[id] ?? 0) + w; (tags[id] ??= new Set()); for (const t of Object.keys(TAGS)) if (TAGS[t].includes(kind)) tags[id].add(t); };
   for (const e of events) {
     if (LIFE_WEIGHT[e.kind] === undefined) continue;
     for (const a of e.actors) {
       if (!roster[a]) continue;
       const w = e.kind === "born" ? (e.actors[0] === a ? 0 : LIFE_WEIGHT.child_born) : LIFE_WEIGHT[e.kind]; // a birth is an event of the parents' lives; the child's own birth adds nothing
       if (w) bump(a, e.kind, w);
+      const dk = e.kind === "died" ? (e.data?.cause && e.data.cause !== "old age" ? "violent_death" : null) : DRAMA_WEIGHT[e.kind] && e.kind !== "born" ? e.kind : null;
+      if (dk) { const c = (dramaKinds[a] ??= {}); c[dk] = (c[dk] ?? 0) + 1; }
       if (e.kind === "job_change") jobs[a] = e.data.to;
       towns[a] = e.town;
     }
-    if (e.kind === "died") { const who = e.actors[0], mourners = [...(rel.parents[who] ?? []), ...(rel.kids[who] ?? []), ...(rel.spouse[who] ?? [])]; for (const k of mourners) if (roster[k]) bump(k, "kin_lost", LIFE_WEIGHT.kin_lost); }
+    if (e.kind === "died") { const who = e.actors[0], mourners = [...(rel.parents[who] ?? []), ...(rel.kids[who] ?? []), ...(rel.spouse[who] ?? [])]; for (const k of mourners) if (roster[k]) { bump(k, "kin_lost", LIFE_WEIGHT.kin_lost); const c = (dramaKinds[k] ??= {}); c.kin_lost = (c.kin_lost ?? 0) + 1; } }
   }
   const spd = snap.daysPerYear;
   return Object.entries(score).filter(([, s]) => s >= NOTABLE_SCORE).map(([id, s]) => {
     const me = roster[id], death = rel.death[id], age = me.born === undefined ? null : Math.floor(((death ? death.day : snap.day) - me.born) / spd), t = towns[id];
     const bits = [jobs[id] ? `${jobs[id]}` : null, t !== undefined && snap.towns[t] ? `of ${snap.towns[t].name}` : null, death ? `died${age !== null ? ` at ${age}` : ""}${death.data?.cause ? ` (${death.data.cause})` : ""}` : age !== null ? `aged ${age}` : null].filter(Boolean);
-    return {id: +id, name: me.name, score: Math.round(s * 10) / 10, alive: me.alive !== false, age, job: jobs[id] ?? null, town: t ?? null, tags: [...tags[id]], summary: bits.join(", ")};
+    return {id: +id, name: me.name, score: Math.round(s * 10) / 10, drama: Math.round(dramaOf(dramaKinds[id] ?? {}) * 10) / 10, dramaWhy: dramaWhy(dramaKinds[id] ?? {}), alive: me.alive !== false, age, job: jobs[id] ?? null, town: t ?? null, tags: [...tags[id]], summary: bits.join(", ")};
   }).sort((a, b) => b.score - a.score || a.id - b.id);
 }
+
+/**
+ * Pure function. The notable lives in the order a player chose: "drama" (the most dramatic first: danger, crime and loss, DRAMA_WEIGHT) or "events" (the most events first, the scoreLives order).
+ * @param {Array<{score: number, drama: number, id: number}>} lives @param {"drama"|"events"} order @returns {object[]} a new array
+ * @example sortLives([{id: 1, score: 9, drama: 0}, {id: 2, score: 5, drama: 7}], "drama").map(l => l.id) // [2, 1]
+ * @example sortLives([{id: 1, score: 9, drama: 0}, {id: 2, score: 5, drama: 7}], "events").map(l => l.id) // [1, 2]
+ */
+export const sortLives = (lives, order) => [...lives].sort((a, b) => order === "drama" ? b.drama - a.drama || b.score - a.score || a.id - b.id : b.score - a.score || a.id - b.id);
 
 /** Kinds that go into a town's chronicle (what a town would write down) and the words for the yearly counts. */
 const CHRONICLE_KINDS = ["hazard", "raid", "camp_formed", "camp_cleared", "building_done", "wall_done", "road_done", "stage_change", "town_founded", "town_abandoned", "festival", "bounty_filled", "book_written", "skill_milestone", "hired", "moved", "newcomer_arrived", "fire_fought", "building_destroyed", "wall_decided"];

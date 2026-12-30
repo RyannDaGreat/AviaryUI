@@ -10,7 +10,7 @@
  */
 import {foundedItems, foundedRoadItems} from "./founded.js";
 import {paintWall} from "./walls.js";
-import {paintLot, paintPile, paintRoadCell, pileHeight, squareSpots, spotY, idOf, levelOf, onGround} from "./paint.js";
+import {paintLot, paintPile, paintRoadCell, pileHeight, stepOf, squareSpots, spotY, idOf, levelOf, onGround} from "./paint.js";
 import {layOrder, stageOf} from "./roadwork.js";
 import {homeSig} from "./layout.js";
 
@@ -60,7 +60,7 @@ export function diffTown(base, live, goods, ground, touched = new Set(), works =
   for (const p of spots.piles) {
     const id = `pile:${p.at}`, h = pileHeight(live.stock[p.good] ?? 0), same = pileHeight(base.stock[p.good] ?? 0) === h;
     if (same && !touched.has(id)) continue;
-    items.push({id, sig: String(h), isBase: same, rect: [p.at[0], p.at[1], p.at[0], p.at[1]], paint: put => paintPile(put, p, live.stock[p.good] ?? 0, PILE_CLEAR)});
+    items.push({id, sig: String(h), isBase: same, rect: [p.at[0], p.at[1], ...stepOf(p)], paint: put => paintPile(put, p, live.stock[p.good] ?? 0, PILE_CLEAR)});
   }
   const wallId = `wall:${live.id}`, ww = works?.get(wallId), underwayAt = t => (t.wallUnderway ? `${t.wallStage}${t.wallPct}` : ""); // a wall that stands is drawn whole whatever the ring project does next
   const sameWall = wallLook(base) + underwayAt(base) === wallLook(live) + underwayAt(live) && (!ww || ww.fromBase);

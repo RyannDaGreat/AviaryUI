@@ -12,7 +12,9 @@ import * as THREE from "three";
 import {sparksOf} from "./shells.js";
 import {setFlashLights} from "../bulblights.js";
 import {withSceneFog} from "../../shaders/fog.js";
-import {STREAK_VERT_GLSL, STREAK_FRAG_GLSL, particleQuads, spreadToCorners} from "../../effects/blur.js";
+import {STREAK_VERT_GLSL, STREAK_FRAME_GLSL, STREAK_FRAG_GLSL, particleQuads, spreadToCorners} from "../../effects/blur.js";
+import {FRAME_GLSL} from "../../shaders/frame.js";
+import {splitPoint} from "../../origin.js";
 
 /**
  * Sparks in the spark buffer. A fixed GPU buffer must have a size; when a show fires more than fits, the oldest sparks (already faded)
@@ -20,7 +22,7 @@ import {STREAK_VERT_GLSL, STREAK_FRAG_GLSL, particleQuads, spreadToCorners} from
  */
 export const CAPACITY = 6144;
 /** Floats per spark of each attribute, in the order they are stored. */
-const ATTRIBUTES = [["aOrigin", 3], ["aVel", 3], ["aBirth", 1], ["aLife", 1], ["aSize", 1], ["aFlick", 1], ["aChange", 1], ["aSeed", 1], ["aPhys", 2], ["aColor", 3], ["aColor2", 3]];
+const ATTRIBUTES = [["aOrigin", 3], ["aOriginHi", 3], ["aVel", 3], ["aBirth", 1], ["aLife", 1], ["aSize", 1], ["aFlick", 1], ["aChange", 1], ["aSeed", 1], ["aPhys", 2], ["aColor", 3], ["aColor2", 3]];
 /** Largest spark size in pixels: the size the flashes had when they were points (graphics cards limit points to 64 to 256); kept so a near burst looks the same. */
 const MAX_POINT_PX = 120;
 /** Spark sizes at or above this are soft round glows (flashes), below it hard squares (sparks). */
@@ -39,30 +41,34 @@ const FLASH_LIGHT_LIFE = 0.8, FLASH_LIGHT_STEPS = 3, FLASH_REACH = 1.6;
 /** A rocket has almost no drag or gravity (it is powered); this is its drag, which must not be zero (the flight formula divides by it). */
 const ROCKET_DRAG = 0.001;
 const VERT = `
-attribute vec3 aOrigin, aVel, aColor, aColor2;
+attribute vec3 aOrigin, aOriginHi, aVel, aColor, aColor2; // the burst's place as world (hi, lo): aOriginHi is a multiple of the origin step, aOrigin the small rest (origin.js splitPoint)
 attribute float aBirth, aLife, aSize, aFlick, aChange, aSeed;
 attribute vec2 aPhys;
 uniform float uTime, uPrevTime, uScale, uLimit;
-uniform vec3 uEye, uPrevEye;
+uniform vec3 uEyeHi, uEyeLo, uPrevEyeHi, uPrevEyeLo; // the eye now and in the last drawn frame, as world (hi, lo)
 varying vec4 vColor;
 varying float vSoft;
+${FRAME_GLSL}
 ${STREAK_VERT_GLSL}
+${STREAK_FRAME_GLSL}
 /** Where the spark is at a clock seen from an eye (a burst beyond uLimit is pulled in along the line of sight); squash is the pull. */
 vec3 sparkAt(float age, vec3 eye, out float squash) {
   float k = aPhys.x, e = 1.0 - exp(-k * age);
   vec3 offset = aVel * e / k;
   offset.y -= aPhys.y / k * (age - e / k);
-  float far = length(aOrigin - eye);
+  vec3 origin = frameFromSplit(aOriginHi, aOrigin); // the frame position of the burst
+  float far = length(origin - eye);
   squash = min(1.0, uLimit / max(far, 1.0));
-  return eye + (aOrigin - eye) * squash + offset * squash;
+  return eye + (origin - eye) * squash + offset * squash;
 }
 void main() {
   float age = uTime - aBirth;
   if (age < 0.0 || age > aLife) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vColor = vec4(0.0); vSoft = 0.0; return; }
   float squash, prevSquash;
-  vec3 p = sparkAt(age, uEye, squash);
+  vec3 eye = frameFromSplit(uEyeHi, uEyeLo), prevEye = frameFromSplit(uPrevEyeHi, uPrevEyeLo);
+  vec3 p = sparkAt(age, eye, squash);
   float prevAge = uPrevTime - aBirth;
-  vec3 prev = prevAge >= 0.0 ? sparkAt(prevAge, uPrevEye, prevSquash) : p; // born since the last frame: no streak yet
+  vec3 prev = prevAge >= 0.0 ? sparkAt(prevAge, prevEye, prevSquash) : p; // born since the last frame: no streak yet
   float f = age / aLife;
   vec3 c = (aChange > 0.0 && f > aChange) ? aColor2 : aColor;
   c = mix(vec3(1.0), c, smoothstep(0.0, 0.12, f));
@@ -71,8 +77,8 @@ void main() {
   a *= mix(1.0, step(0.4, glitter), aFlick * smoothstep(0.3, 0.55, f));
   vColor = vec4(c, a);
   vSoft = step(${SOFT_SIZE.toFixed(1)}, aSize);
-  float d = -(viewMatrix * vec4(p, 1.0)).z;
-  gl_Position = streakCorner(p, prev, clamp(aSize * squash * uScale / max(d, 0.05), 1.5, ${MAX_POINT_PX.toFixed(1)}), position.xy, 0.0);
+  float d = -viewFromFrame(p).z;
+  gl_Position = streakCornerFrame(p, prev, clamp(aSize * squash * uScale / max(d, 0.05), 1.5, ${MAX_POINT_PX.toFixed(1)}), position.xy, 0.0);
 }`;
 const FRAG = `
 varying vec4 vColor;
@@ -112,8 +118,9 @@ export class SparkField {
   /**
    * @param {THREE.Scene} scene
    * @param {import("../../effects/blur.js").MotionFrame} motion - the renderer's last-frame camera: sparks streak with their screen motion
+   * @param {{uCamLocal: object, uOrigin: object}} frame - the renderer's shared uniforms (shaders/frame.js)
    */
-  constructor(scene, motion) {
+  constructor(scene, motion, frame) {
     this.data = Object.fromEntries(ATTRIBUTES.map(([name, size]) => [name, new Float32Array(CAPACITY * size)]));
     this.geo = particleQuads(CAPACITY);
     this.corners = {}; // the same values on the four corners of each spark's quad
@@ -128,10 +135,10 @@ export class SparkField {
     spreadToCorners(this.birth, 1, this.corners.aBirth, 0, CAPACITY);
     this.material = withSceneFog(new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: {uTime: {value: 0}, uPrevTime: {value: 0}, uScale: {value: 600}, uLimit: {value: 200}, uEye: {value: new THREE.Vector3()}, uPrevEye: {value: new THREE.Vector3()}, ...motion.uniforms},
+      uniforms: {uTime: {value: 0}, uPrevTime: {value: 0}, uScale: {value: 600}, uLimit: {value: 200}, uEyeHi: {value: new THREE.Vector3()}, uEyeLo: {value: new THREE.Vector3()}, uPrevEyeHi: {value: new THREE.Vector3()}, uPrevEyeLo: {value: new THREE.Vector3()}, uCamLocal: frame.uCamLocal, uOrigin: frame.uOrigin, ...motion.uniforms},
     }));
     this.motion = motion;
-    this.onFrameEnd = () => { const u = this.material.uniforms; u.uPrevTime.value = u.uTime.value; u.uPrevEye.value.copy(u.uEye.value); };
+    this.onFrameEnd = () => { const u = this.material.uniforms; u.uPrevTime.value = u.uTime.value; u.uPrevEyeHi.value.copy(u.uEyeHi.value); u.uPrevEyeLo.value.copy(u.uEyeLo.value); };
     motion.onEnd(this.onFrameEnd);
     this.points = new THREE.Mesh(this.geo, this.material);
     this.points.frustumCulled = false;
@@ -143,7 +150,8 @@ export class SparkField {
   }
 
   /** Command. Writes one spark into the ring buffer. `s` has the attribute values by name. */
-  write(s) {
+  write(spark) {
+    const {hi, lo} = splitPoint(spark.aOrigin), s = {...spark, aOrigin: lo, aOriginHi: hi};
     const i = this.next;
     this.next = (this.next + 1) % CAPACITY;
     for (const [name, size] of ATTRIBUTES) {
@@ -192,7 +200,7 @@ export class SparkField {
   update(clock, eye, pixelHeight, limit) {
     this.clock = clock;
     const u = this.material.uniforms;
-    u.uTime.value = clock; u.uScale.value = pixelHeight * 0.9; u.uLimit.value = limit; u.uEye.value.set(...eye);
+    u.uTime.value = clock; u.uScale.value = pixelHeight * 0.9; u.uLimit.value = limit; const {hi, lo} = splitPoint(eye); u.uEyeHi.value.set(...hi); u.uEyeLo.value.set(...lo);
     if (this.dirty) { for (const [name] of ATTRIBUTES) this.geo.getAttribute(name).needsUpdate = true; this.dirty = false; }
     this.flashes = this.flashes.filter(f => clock - f.birth < FLASH_LIGHT_LIFE);
     const lit = litFlashes(this.flashes, clock);

@@ -91,7 +91,7 @@ export class FarSide {
     r.sky.position.setFromMatrixPosition(v.matrixWorld);
     const shown = r.scene.children.map(c => c.visible);
     for (const c of r.scene.children) c.visible = c === r.sky || c === this.group;
-    gl.render(r.scene, v);
+    r.drawFrom(v);
     r.scene.children.forEach((c, i) => { c.visible = shown[i]; });
     this.group.visible = false;
     r.sky.position.copy(skyAt);

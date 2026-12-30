@@ -18,3 +18,5 @@ tests/frontier_v7.mjs
 tests/frontier_v8.mjs
 tests/frontier_world.mjs
 tests/frontier_play.mjs
+tests/actor.mjs
+tests/actor_walk.mjs

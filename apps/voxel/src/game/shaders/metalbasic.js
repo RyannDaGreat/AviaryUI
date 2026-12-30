@@ -8,17 +8,20 @@
  */
 import {NOISE_GLSL, SKY_GLSL} from "./common.js";
 import {MATERIAL_GLSL} from "./material.js";
+import {FRAME_GLSL} from "./frame.js"; // RENDER ORIGIN: vMetalW is a frame position (origin.js)
 import {sharedUniforms} from "./mob.js";
 import {bindFog} from "./fog.js";
 import {KINDS} from "../textures/metals.js";
 
 const VERT_HEAD = `varying vec3 vMetalN; varying vec3 vMetalW;
+${FRAME_GLSL}
 void main() {
   vMetalN = normalize(mat3(modelMatrix) * normal);
-  vMetalW = (modelMatrix * vec4(position, 1.0)).xyz;`;
+  vMetalW = frameFromView((modelViewMatrix * vec4(position, 1.0)).xyz);`; // camera-relative from the float64 modelViewMatrix, then the frame position
 const FRAG_HEAD = `uniform vec3 uLightDir, uLightColor;
 uniform vec3 uMetalMat;
 varying vec3 vMetalN; varying vec3 vMetalW;
+${FRAME_GLSL}
 ${NOISE_GLSL}
 ${SKY_GLSL}
 ${MATERIAL_GLSL}
@@ -26,7 +29,7 @@ void main() {`;
 /** The part of the colour a metal keeps from its own baked shade (the rest is the reflection). */
 const KEEP = 0.6;
 const FRAG_APPLY = `if (uMetalMat.x > 0.0) {
-    vec3 Nm = normalize(vMetalN), Vm = normalize(cameraPosition - vMetalW);
+    vec3 Nm = normalize(vMetalN), Vm = normalize(uCamLocal - vMetalW);
     vec3 spec = materialSpecular(vec2(1.0, uMetalMat.x), diffuseColor.rgb, Nm, Vm, uLightDir, uLightColor, 1.0, 1.0, uMetalMat.y, vec4(0.0));
     outgoingLight = outgoingLight * ${KEEP.toFixed(2)} + spec * uMetalMat.z;
   }
@@ -45,7 +48,7 @@ export function metalizeBasic(material) {
     bindFog(shader); // this onBeforeCompile replaces the prototype's, which binds the fog uniforms: without this the metal parts would draw with no fog
     const shared = sharedUniforms(); // at compile time, when the renderer exists (a model may be built before it)
     for (const k of ["uHorizon", "uZenith", "uSunDir", "uSunColor", "uDusk", "uNight", "uLightDir", "uLightColor"]) shader.uniforms[k] = shared[k];
-    shader.uniforms.uMetalMat = uMetalMat;
+    shader.uniforms.uMetalMat = uMetalMat; shader.uniforms.uCamLocal = shared.uCamLocal; shader.uniforms.uOrigin = shared.uOrigin;
     shader.vertexShader = shader.vertexShader.replace("void main() {", VERT_HEAD);
     shader.fragmentShader = shader.fragmentShader.replace("void main() {", FRAG_HEAD).replace("#include <opaque_fragment>", FRAG_APPLY);
   };

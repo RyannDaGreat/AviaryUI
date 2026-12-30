@@ -252,7 +252,7 @@ export function townPlan(t, towards = [], site = {}, ledger = {entries: []}) {
   const demands = kinds.map((kind, i) => ({kind, id: ids[i], rank: rank[i], size: lotSizeOf(laid && kind.startsWith("underway:") ? finishedKind(kind.split(":")[1]) : kind, homeOf.get(i))}));
   const {slots, extra} = assignLots(ledger.entries, demands); // which parcel each lot stands on: a building keeps its parcel for good (lotledger.js)
   ledger.towards ??= towards; ledger.slots = [...slots, ...extra]; // the streets are the roads the town had when it was laid
-  const {parcels, lanes} = layoutParcels(ledger.entries.length, streetsOf(ledger.towards), SQUARE_OFFSETS, site.blocked && ((x, z) => site.blocked(cx + x, cz + z)), ledger.entries.map(e => e.size), site.wet && ((x, z) => site.wet(cx + x, cz + z)));
+  const {parcels, lanes} = layoutParcels(ledger.entries.length, streetsOf(ledger.towards), SQUARE_OFFSETS, site.blocked && ((x, z) => site.blocked(cx + x, cz + z)), ledger.entries.map(e => e.size), site.wet && ((x, z) => site.wet(cx + x, cz + z)), site.steep && (r => site.steep([r[0] + cx, r[1] + cz, r[2] + cx, r[3] + cz])));
   let far = MIN_REACH;
   const lotAt = (kind, slot) => {
     const parcel = parcels[slot], size = ledger.entries[slot].size, [bx0, bz0, bx1, bz1] = buildingIn(parcel, size.w, size.d);
@@ -294,7 +294,7 @@ const ledgerOf = (ledgers, id) => { if (!ledgers.has(id)) ledgers.set(id, {entri
  * Near-pure function (updates the ledgers given). The whole demo plan from a snapshot: living towns and their roads (roads to dead towns are left out).
  *
  * @param {object} snap @param {Object<string, number[][]>} [paths] - routed road paths (see roadPlan)
- * @param {{blocked?: (x: number, z: number) => boolean}} [site] - what the ground forbids a building: blocked(x, z) in block space (water, a cliff); streets bend round it (see townPlan)
+ * @param {{blocked?: (x: number, z: number) => boolean, wet?: (x: number, z: number) => boolean, steep?: (rect: number[]) => boolean}} [site] - what the ground forbids a building: blocked(x, z) in block space (water, a cliff); streets bend round it (see townPlan); wet(x, z): under water, a street ends before it; steep([x0, z0, x1, z1]): hillside a parcel is passed over
  * @param {Map<number, object>} [ledgers] - the lot ledger of each town by id (lotledger.js), from the plan before: filled in and kept by the caller, so a building never moves between plans (changed); without it every plan is laid afresh
  * @returns {{year: number, towns: object[], roads: object[]}}
  * @example worldPlan(sim.snapshot()).towns.length // 8

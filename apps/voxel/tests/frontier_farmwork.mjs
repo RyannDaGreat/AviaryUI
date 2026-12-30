@@ -11,9 +11,9 @@ import {TURN_SECONDS} from "../src/game/frontier/world/rigplan.js";
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
 const lot = {x0: 10, z0: 20, x1: 16, z1: 26, face: "s", y: 40}, home = [3.5, 3.5], straight = (a, b) => [b];
-/** Seconds so long that no task is left out, and a grain stock of the town. */
-const ROOMY = 1e6, GRAIN = 50;
-const ctx = {budgets: [ROOMY, ROOMY, ROOMY], froms: [home, undefined, undefined], grain: GRAIN};
+/** Seconds so long that no task is left out. */
+const ROOMY = 1e6;
+const ctx = {budgets: [ROOMY, ROOMY, ROOMY], froms: [home, undefined, undefined]};
 const CELL_OPS = new Set(["plough", "sow", "reap"]);
 
 // the round is the day's work: every farmer's ops, each at its furrow beside its cell, with its tool's sound

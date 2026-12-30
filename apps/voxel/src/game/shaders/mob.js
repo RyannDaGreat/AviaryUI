@@ -21,6 +21,7 @@
  */
 import * as THREE from "three";
 import {NOISE_GLSL, SKY_GLSL} from "./common.js";
+import {FRAME_GLSL} from "./frame.js"; // RENDER ORIGIN: vWorld is a frame position (origin.js)
 import {LIGHTING_GLSL} from "./lighting.js";
 import {SHADOW_GLSL} from "./shadow.js";
 import {SKIN_UNIFORM, SKIN_DECODE_GLSL, SKIN_ALBEDO_GLSL} from "../skins/index.js";
@@ -33,13 +34,13 @@ const LEVEL_DOWN = 0.62, LEVEL_SUN = 0.3;
 const VERT = `
 in vec4 skin;
 out vec3 vWorld; out vec3 vN; out vec3 vCol; out float vDist; out vec4 vSkin;
+${FRAME_GLSL}
 void main() {
   vSkin = skin;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorld = wp.xyz;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0); // built in float64 on the CPU: camera-relative, exact far from the origin
+  vWorld = frameFromView(mv.xyz); // a frame position (shaders/frame.js)
   vN = normalize(mat3(modelMatrix) * normal);
   vCol = color;
-  vec4 mv = viewMatrix * wp;
   vDist = length(mv.xyz);
   gl_Position = projectionMatrix * mv;
 }`;
@@ -52,6 +53,7 @@ uniform float uTime;
 uniform vec3 uCell, uTint, uCellBlock;
 uniform sampler2D uSkinAtlas;
 in vec3 vWorld; in vec3 vN; in vec3 vCol; in float vDist; in vec4 vSkin;
+${FRAME_GLSL}
 ${SKIN_DECODE_GLSL}
 ${SKIN_ALBEDO_GLSL}
 ${NOISE_GLSL}
@@ -66,7 +68,7 @@ ${METAL_SSR_GLSL}
 ${SHADOW_GLSL}
 #endif
 void main() {
-  vec3 N = normalize(vN), V = (cameraPosition - vWorld) / max(vDist, 0.0001);
+  vec3 N = normalize(vN), V = (uCamLocal - vWorld) / max(vDist, 0.0001);
   float skinK = skinFade(vSkin); // derivatives: outside any branch
   vec3 albedo = albedoCeiling(skinAlbedo(vSkin, vCol, skinK));
   float ndl = clamp(dot(N, uLightDir), 0.0, 1.0);

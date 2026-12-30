@@ -38,6 +38,14 @@ import {CLOUD_FOG_DENSITY} from "./clouds/cells.js";
 import {printMaskTexture} from "./nature/footprints.js";
 import {MAX_RIPPLES} from "./effects/rush.js";
 import {SectionCull} from "./cull.js";
+import {originFor, toLocal} from "./origin.js";
+import {gustDriftFrame} from "./wind/index.js";
+import {phaseOffsets, PHASE_NAMES} from "./shaders/phases.js"; // RENDER ORIGIN: the GPU only sees positions relative to an integer origin (origin.js)
+/**
+ * The render origin's y. Always 0: the world's height is below Y_LIMIT (2^19 blocks), where a float32 y is still good to 0.03 block, and the shaders' height uniforms (sea level,
+ * fog floor, mist) are world heights, so a moving y origin would have to shift every one of them. x and z, which run to 1e7 and beyond, move the origin.
+ */
+const ORIGIN_Y = 0;
 import {placeScaleAt} from "./alive/placefog.js";
 import {SURFACE_AMBIENT, caveAmbient} from "./deep/layers.js";
 import {MotionFrame} from "./effects/blur.js";
@@ -297,6 +305,9 @@ export class Renderer {
     this.camera.rotation.order = "YXZ";
     this.scene.add(this.camera);
     this.time = 0;
+    /** RENDER ORIGIN (origin.js): world position of the GPU's zero, [x, y, z] whole blocks; `originListeners` are called `(shift, origin)` when it moves. */
+    this.origin = [0, 0, 0]; this.originListeners = [];
+    this.prevViewWorld = new THREE.Matrix4(); this.frameToWorld = new THREE.Matrix4(); // the last water-pass view in world blocks (uPrevView is made from it); scratch
     this.options = {};
     this.dayCount = 0; this.day = 0; this.lastTime = 0;
     this.viewDistance = 8;
@@ -317,26 +328,28 @@ export class Renderer {
       ...arrayUniforms("uReliefTiles", Array(TILE_ARRAYS).fill(null)), uDetail: {value: 1}, // SURFACE DETAIL: the relief arrays (built when the setting is first on, makeReliefTextures) and its strength
 
       uWaterLayer: {value: TILES.indexOf("water")}, uLavaLayer: {value: TILES.indexOf("lava")},
+      uCamLocal: {value: vec3()}, uOrigin: {value: vec3()}, // RENDER ORIGIN (origin.js, shaders/frame.js): the camera's position minus the origin, and the origin
       uZenith: {value: vec3()}, uHorizon: {value: vec3()}, uSunDir: {value: vec3(0, 1, 0)}, uSunColor: {value: vec3(1, 1, 1)}, uDusk: {value: 0}, uNight: {value: 0}, uDay: {value: 1},
       uSkyAmb: {value: vec3(0.5, 0.6, 0.9)}, uGroundAmb: {value: vec3(0.3, 0.3, 0.2)}, uLightDir: {value: vec3(0, 1, 0)}, uLightColor: {value: vec3(1, 1, 1)},
       uTorch: {value: vec3(1.0, 0.74, 0.4)}, uBlockGain: {value: 1}, uBlockTint: {value: new THREE.Vector4(1, 1, 1, 0)}, uAmbient: {value: vec3(...SURFACE_AMBIENT)},
       uGrade: {value: vec3(1, 1, 1)}, uSat: {value: 1}, uBrightness: {value: 1}, uDarkness: {value: 1},
       uFogColor: {value: vec3(0.6, 0.75, 0.95)}, uFogNear: {value: 60}, uFogFar: {value: 120}, uFogDensity: {value: 0}, uAbsorb: {value: vec3()}, uUnder: {value: 0}, uDeep: {value: 0},
-      uMist: {value: 0}, uMistLevel: {value: SEA + 2}, uPlaceFog: {value: 1}, uFogFloor: {value: SEA}, uEyeY: {value: SEA}, uWindDir: {value: new THREE.Vector2(WIND_DIR[0], WIND_DIR[1])},
+      uMist: {value: 0}, uMistLevel: {value: SEA + 2}, uPlaceFog: {value: 1}, uFogFloor: {value: SEA}, uEyeY: {value: SEA}, uWindDir: {value: new THREE.Vector2(WIND_DIR[0], WIND_DIR[1])}, uGustDrift: {value: new THREE.Vector2()}, uGustDriftWorld: {value: new THREE.Vector2()}, uPhase: {value: new Array(PHASE_NAMES.length).fill(0)},
       uLights: {value: Array.from({length: MAX_DYNAMIC_LIGHTS}, () => new THREE.Vector4(0, 0, 0, 0))},
       uSpotA: {value: Array.from({length: SPOT_SLOTS}, () => new THREE.Vector4())}, uSpotB: {value: Array.from({length: SPOT_SLOTS}, () => new THREE.Vector4())}, // the directional lights (flashlights/)
       uSpotC: {value: Array.from({length: SPOT_SLOTS}, () => new THREE.Vector4())}, uSpotD: {value: Array.from({length: SPOT_SLOTS}, () => new THREE.Vector4())},
       // light engine: beam light volume (a 1x1x1 black texture until the engine installs the real one), its window and strength
-      uBeamVol: {value: new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1)}, uVolOrigin: {value: vec3()}, uVolSize: {value: vec3(1, 1, 1)}, uBeamGain: {value: 0},
+      uBeamVol: {value: new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1)}, uVolOrigin: {value: vec3()}, uVolOriginWorld: {value: vec3()}, uVolSize: {value: vec3(1, 1, 1)}, uBeamGain: {value: 0},
       // footprints (nature/footprints.js): the mask of print holes cut out of the ground's top faces, and its window (x0, z0, size, on)
-      uPrintMask: {value: printMaskTexture(1, 1)}, uPrintWin: {value: new THREE.Vector4(0, 0, 1, 0)},
+      uPrintMask: {value: printMaskTexture(1, 1)}, uPrintWin: {value: new THREE.Vector4(0, 0, 1, 0)}, uPrintOrg: {value: new THREE.Vector4()},
       // shadow maps (set by ShadowMaps), water pass of screen-space reflections (set per frame)
       uShadow0: {value: null}, uShadowMat0: {value: new THREE.Matrix4()}, uShadowP0: {value: new THREE.Vector4()},
       uShadow1: {value: null}, uShadowMat1: {value: new THREE.Matrix4()}, uShadowP1: {value: new THREE.Vector4()},
       // effects: the ripples of plunge pools, splashes and wakes (effects/ripples.js fills it, effects/rush.js draws it)
       uRush: {value: 1}, // 1 = falling water shows rushing streaks and white water (setting Waterfalls)
       uWaterDebug: {value: 0}, // tests only: 1 draws water without foam, 2 paints a water mask (shaders/chunk.js)
-      uFx: {value: Array.from({length: MAX_RIPPLES * 2}, () => new THREE.Vector4(0, 0, 0, 0))},
+      uFx: {value: Array.from({length: MAX_RIPPLES * 2}, () => new THREE.Vector4(0, 0, 0, 0))}, // in world blocks (effects/ripples.js writes it) ...
+      uFxFrame: {value: Array.from({length: MAX_RIPPLES * 2}, () => new THREE.Vector4(0, 0, 0, 0))}, // ... and as frame positions for the shader (placeOrigin)
       uWaterY: {value: SEA + WATER_TOP}, uRes: {value: new THREE.Vector2(1, 1)}, uSceneCol: {value: null}, uProj: {value: new THREE.Matrix4()}, uSsrOn: {value: 0},
       // metal reflections, tier 2 (shaders/material.js metalReflection): the camera of the picture in uSceneCol (the last frame's), 1 while that picture is valid, and the governor's quality
       uPrevView: {value: new THREE.Matrix4()}, uPrevProj: {value: new THREE.Matrix4()}, uMetalSsr: {value: 0}, uSsrQuality: {value: 0},
@@ -756,6 +769,41 @@ export class Renderer {
   }
 
   /**
+   * Command. Moves the render origin when the eye has left its step (origin.js), and writes what the shaders read of it: `uOrigin`, `uCamLocal` (the eye minus the origin),
+   * the light window of the beams and the shadow matrices, all relative to the origin. Systems that keep their own frame positions register in `originListeners`
+   * and are told the shift (new origin minus old) so they can move their data by it.
+   * @param {number[]} eye - camera position [x, y, z] in world blocks
+   */
+  placeOrigin(eye) {
+    const next = [originFor(eye[0], this.origin[0]), ORIGIN_Y, originFor(eye[2], this.origin[2])], u = this.uniforms;
+    if (next.some((v, i) => v !== this.origin[i])) {
+      const shift = next.map((v, i) => v - this.origin[i]);
+      this.origin = next;
+      for (const listener of this.originListeners) listener(shift, next);
+    }
+    u.uOrigin.value.set(...this.origin);
+    u.uGustDrift.value.set(...gustDriftFrame(u.uGustDriftWorld.value, this.origin));
+    phaseOffsets(this.origin, u.uWindDir.value, u.uPhase.value); // the origin part of the water patterns' phases (shaders/phases.js)
+    u.uCamLocal.value.set(...toLocal(eye, this.origin));
+    u.uVolOrigin.value.set(...toLocal(u.uVolOriginWorld.value.toArray(), this.origin));
+    const [ox, oy, oz] = this.origin, fx = u.uFx.value, fxFrame = u.uFxFrame.value;
+    for (let i = 0; i < fx.length; i++) fxFrame[i].copy(fx[i]); // a ripple is two vec4: (x, y, z, birth time) then (strength, kind, radius, life)
+    for (let i = 0; i < fx.length; i += 2) fxFrame[i].set(fx[i].x - ox, fx[i].y - oy, fx[i].z - oz, fx[i].w);
+    u.uPrevView.value.copy(this.prevViewWorld).multiply(this.frameToWorld.makeTranslation(...this.origin)); // the last frame's view of frame positions (the origin may have moved since)
+  }
+
+  /**
+   * Command. Draws the scene from another camera (a portal's exit, a preview panel) into the current render target. The shaders read positions as frame positions, so the
+   * camera's own frame position (its world position minus the origin) is the `uCamLocal` of that draw; the main camera's value comes back afterwards.
+   * @param {THREE.Camera} camera - with matrixWorld and matrixWorldInverse up to date
+   */
+  drawFrom(camera) {
+    const u = this.uniforms.uCamLocal.value, keep = u.clone(), e = camera.matrixWorld.elements;
+    u.set(e[12] - this.origin[0], e[13] - this.origin[1], e[14] - this.origin[2]);
+    try { this.gl.render(this.scene, camera); } finally { u.copy(keep); }
+  }
+
+  /**
    * Command. Writes this frame's time-of-day, fog and medium uniforms (and the fog of the built-in materials).
    * @param {object} f - the render() argument
    * @param {ReturnType<typeof skyState>} s
@@ -793,11 +841,11 @@ export class Renderer {
     m.uAurora.value = (AURORA_ANYWHERE + (1 - AURORA_ANYWHERE) * (f.cold ?? 0)) * (0.6 + 0.4 * Math.abs(Math.sin(this.day * 12.9898)));
     for (let i = 0; i < SPOT_SLOTS; i++) { // the directional lights: A (position, range), B (axis, cos outer), C (colour, cos inner), D (intensity, hit distance, normal weight); range 0 is off
       const sp = f.spots?.[i];
-      if (sp) { u.uSpotA.value[i].set(sp.pos[0], sp.pos[1], sp.pos[2], sp.range); u.uSpotB.value[i].set(sp.dir[0], sp.dir[1], sp.dir[2], sp.cosOuter); u.uSpotC.value[i].set(sp.color[0], sp.color[1], sp.color[2], sp.cosInner); u.uSpotD.value[i].set(sp.intensity, sp.hit, sp.normalWeight, 0); }
+      if (sp) { u.uSpotA.value[i].set(sp.pos[0] - this.origin[0], sp.pos[1] - this.origin[1], sp.pos[2] - this.origin[2], sp.range); u.uSpotB.value[i].set(sp.dir[0], sp.dir[1], sp.dir[2], sp.cosOuter); u.uSpotC.value[i].set(sp.color[0], sp.color[1], sp.color[2], sp.cosInner); u.uSpotD.value[i].set(sp.intensity, sp.hit, sp.normalWeight, 0); }
       else u.uSpotA.value[i].set(0, 0, 0, 0);
     }
     const lights = u.uLights.value;
-    for (let i = 0; i < MAX_DYNAMIC_LIGHTS; i++) { const l = f.lights?.[i]; if (l) lights[i].set(l[0], l[1], l[2], l[3]); else lights[i].set(0, 0, 0, 0); }
+    for (let i = 0; i < MAX_DYNAMIC_LIGHTS; i++) { const l = f.lights?.[i]; if (l) lights[i].set(l[0] - this.origin[0], l[1] - this.origin[1], l[2] - this.origin[2], l[3]); else lights[i].set(0, 0, 0, 0); }
     // objects that use the built-in materials fade into the same fog: its colour here, its amount from shaders/fog.js
     const fog = this.scene.fog;
     if (under) { fog.color.setRGB(u.uFogColor.value.x, u.uFogColor.value.y, u.uFogColor.value.z); fog.near = 0; fog.far = under === 2 ? 3 : 1 / u.uFogDensity.value * 2; }
@@ -847,6 +895,7 @@ export class Renderer {
     cam.position.set(f.position[0], f.position[1], f.position[2]);
     cam.rotation.set(f.pitch, f.yaw, f.roll ?? 0);
     f.onCamera?.(cam);
+    this.placeOrigin(cam.position.toArray());
     const fov = Math.min(FOV_MAX, Math.max(FOV_MIN, f.fov));  // the final field of view, with sprint, glide and zoom added (constants.js FOV_MIN, FOV_MAX)
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     this.day = f.day ?? this.dayCount;
@@ -857,7 +906,7 @@ export class Renderer {
     const s = f.deep ? deepSky(s0, f.deep.share, f.deep.fog) : s0;
     this.updateUniforms(f, s);
     stepCellLights(f.dt); // the light of every creature's cell eases toward what its owner last read (shaders/mob.js)
-    this.blobs.flush(f.position, s.lightDir.toArray(), s.lightStrength);
+    this.blobs.flush(f.position, s.lightDir.toArray(), s.lightStrength, this.origin);
     this.updateSkyEvents(f, s);
     this.clouds.update(f.position, f.clouds === false || f.deep?.share >= 1 ? 0 : typeof f.clouds === "number" ? f.clouds : 1, s); // how much of the clouds is seen (space/sky.js cloudShare fades them over the climb)
     const inCloud = f.underwater || f.underLava ? 0 : this.uniforms.uCloudFog.value, fog = this.scene.fog; // creatures and drops fog white inside a cloud too
@@ -867,10 +916,11 @@ export class Renderer {
     cam.updateMatrixWorld();
     cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
     this.gl.getDrawingBufferSize(this.sizeScratch);
-    this.motion.begin(cam, this.sizeScratch.x, this.sizeScratch.y);
+    this.motion.begin(cam, this.sizeScratch.x, this.sizeScratch.y, this.origin);
     this.setSkyStreak(this.motion.sky.value.x > 1);
     this.useChunkGroups("full"); // the shadow maps see from elsewhere: every section
     this.shadows.update(s.lightDir, s.lightStrength, cam.position);
+    this.shadows.writeUniforms(this.origin);
     this.uniforms.uSsrOn.value = 0;
     this.cull.update(cam.position, cam.far);
     this.portalViews.update(cam, this.quality >= 1, this.time); // after the cull: a portal the eye cannot see is skipped; each view picks its own sections
@@ -879,7 +929,7 @@ export class Renderer {
     this.blendSorter.orderMeshes(cam.position, this.blendMeshes); // see-through meshes, then their triangles, far to near for this eye
     this.blendSorter.update(cam.position);
     const post = this.post;
-    if (post) { this.gl.getDrawingBufferSize(this.sizeScratch); post.resize(this.sizeScratch.x, this.sizeScratch.y); post.setCamera(cam); post.begin(); } else this.gl.setRenderTarget(null);
+    if (post) { this.gl.getDrawingBufferSize(this.sizeScratch); post.resize(this.sizeScratch.x, this.sizeScratch.y); post.setCamera(cam, this.uniforms.uCamLocal.value); post.begin(); } else this.gl.setRenderTarget(null);
     this.gl.clear();
     const waterPass = this.waterPass && post && !f.underwater && !f.underLava;
     this.uniforms.uSsrQuality.value = this.metalQuality.frame(f.dt);
@@ -951,7 +1001,7 @@ export class Renderer {
     for (const mesh of this.blendMeshes) mesh.visible = true;
     u.uMetalSsr.value = 0;
     post.copyScene();
-    u.uPrevView.value.copy(cam.matrixWorldInverse); u.uPrevProj.value.copy(cam.projectionMatrix); this.metalCopySize = size;
+    this.prevViewWorld.copy(cam.matrixWorldInverse); u.uPrevProj.value.copy(cam.projectionMatrix); this.metalCopySize = size;
     this.uniforms.uSceneCol.value = post.sceneCopy; this.uniforms.uProj.value.copy(cam.projectionMatrix); this.uniforms.uSsrOn.value = 1;
     cam.layers.set(WATER_LAYER);
     this.gl.render(this.scene, cam);

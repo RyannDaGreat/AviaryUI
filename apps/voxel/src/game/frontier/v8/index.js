@@ -11,6 +11,7 @@ import {playerCommand} from "./player.js";
 import {kinOf} from "../viewkin.js";
 import {roadDanger} from "./mind.js";
 import {projectText} from "./projects.js";
+import {pathsOn, walkCreditOn, parseRows, parsePersons, recordWalk, recordTimes, tripsOf, tripsIndex, pathFieldsOf} from "./paths.js";
 import {TRAITS} from "./identity.js";
 import {reviveActivities, KINDS} from "./activity.js";
 import {tasteView} from "./taste.js";
@@ -62,7 +63,7 @@ export function snapshotOf(w) {
         underway: t.projects.filter(p => p.kind !== "road" && p.kind !== "repair").map(p => (p.kind === "workplace" ? JOBS[p.job] : p.kind === "works" ? FOOD_WORKS[p.tier].name : p.kind)),
         progress: t.projects.map(p => projectView(p, stallOf(w, t, p))), // v7 optional view field: every project's stage (repairs and road stretches included)
         list: t.built.filter(b => !b.ruined).map(b => ({id: b.id, kind: b.kind, job: b.job >= 0 ? JOBS[b.job] : null, event: b.ev, damage: b.damage || 0}))}, // v7 N1 optional view field: standing buildings, each with the event that built it
-      status: t.alive ? "alive" : "abandoned", abandonedDay: t.abandoned ?? null}; // v7 optional view fields: dead towns stay listed with their id
+      status: t.alive ? "alive" : "abandoned", abandonedDay: t.abandoned ?? null, ...(pathsOn() ? pathFieldsOf(t) : {})}; // v7 optional view fields: dead towns stay listed with their id; paths.js: the made paths and the crossings, only with the paths switch on
   });
   const coins = w.living.filter(n => n.alive).map(n => n.coin);
   return {iteration: "v8", day: w.day, daysPerYear: DAYS_PER_YEAR, towns, jobKinds: JOB_KINDS,
@@ -178,7 +179,7 @@ function personOf(w, n, keep = 40) {
   const story = [];
   for (let i = 0; i < w.events.length; i++) if (w.events[i].actors.includes(n.id)) story.push(i);
   return {id: n.id, name: nameOf(n), alive: n.alive, town: n.town, camp: n.camp, origin: n.origin, job: JOBS[n.job], age: Math.floor(((n.alive ? w.day : n.died) - n.born) / DAYS_PER_YEAR),
-    coin: n.coin, hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3), ...(n.hold && n.alive ? {household: larderOf(w, n)} : {}), mind: n.bp.length ? mindOf(w, n) : null, home: homeOf(w, n), income: {earned: n.earned, workDays: n.workDays},
+    coin: n.coin, hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3), ...(n.hold && n.alive ? {household: larderOf(w, n)} : {}), mind: n.bp.length ? mindOf(w, n) : null, home: homeOf(w, n), income: {earned: n.earned, workDays: n.workDays}, ...(pathsOn() && n.town >= 0 ? {trips: tripsOf(w, w.towns[n.town], n)} : {}), // paths.js: the regular trips they know and the time they lose on them
     story: story.slice(-keep).map(i => ({event: i, day: w.events[i].day, kind: w.events[i].kind, text: w.events[i].text, cause: w.events[i].cause}))};
 }
 
@@ -221,10 +222,10 @@ function wrap(w) {
     eventCount: () => w.events.length,
     hash: () => hashWorld(w),
     save: () => { if (day) throw new Error("frontier v8: cannot save in the middle of a day (a possessed person is waiting for an order)"); return saveWorld(w); },
-    people: townId => w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: nameOf(n), job: JOBS[n.job], age: Math.floor(((n.alive ? w.day : n.died) - n.born) / DAYS_PER_YEAR), away: n.away >= 0 || n.away === -2, performer: w.towns[n.town].performers.includes(n.id), hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3), kin: kinOf(n, w.npcs, r => ((r.alive ? w.day : r.died) - r.born) / DAYS_PER_YEAR),
+    people: townId => { const trips = pathsOn() ? tripsIndex(w.towns[townId]) : null; return w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: nameOf(n), job: JOBS[n.job], age: Math.floor(((n.alive ? w.day : n.died) - n.born) / DAYS_PER_YEAR), away: n.away >= 0 || n.away === -2, performer: w.towns[n.town].performers.includes(n.id), hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3), kin: kinOf(n, w.npcs, r => ((r.alive ? w.day : r.died) - r.born) / DAYS_PER_YEAR),
       roles: n.job === J.idle ? [] : [{role: n.finer || JOBS[n.job], share: +(n.side ? 1 - n.side.share : 1).toFixed(2)}, ...(n.side ? [{role: JOBS[n.side.job], share: +n.side.share.toFixed(2)}] : [])],
-      possessed: !!(w.possessed && w.possessed[n.id]), mind: mindOf(w, n), home: homeOf(w, n), income: {earned: n.earned, workDays: n.workDays, coin: n.coin}})), // v6 optional view fields: roles (time budget) and what is on their mind; v7: home and bed, lifetime income
-    capabilities: ["damage_building"], // commands a tool can rely on (simworker.js passes the list to the runtime); "sicken" is in no iteration, so the Sneeze tool says so
+      possessed: !!(w.possessed && w.possessed[n.id]), mind: mindOf(w, n), home: homeOf(w, n), income: {earned: n.earned, workDays: n.workDays, coin: n.coin}, ...(trips ? {trips: trips.get(n.id) ?? []} : {})})); }, // paths.js: with the switch on each person has the regular trips they know (one pass over the town's cells for all); v6 optional view fields: roles (time budget) and what is on their mind; v7: home and bed, lifetime income
+    capabilities: ["damage_building", "walked"], // commands a tool can rely on (simworker.js passes the list to the runtime); "sicken" is in no iteration, so the Sneeze tool says so
     command(cmd) {
       if (cmd.kind === "damage_building") return !!damageBuilding(w, w.towns[cmd.town], cmd.id, cmd.lost, cmd.by); // damage.js: {kind, town, id, lost, by?} by = the person who saw it; a town wall is a building of kind "ring"
       if (["possess", "turns", "act", "talk", "abandon_plan", "intent"].includes(cmd.kind)) return possessCommand(w, cmd); // v7 possession (possess.js)
@@ -232,6 +233,14 @@ function wrap(w) {
         const t = w.towns[cmd.town], h = HAZARDS.find(x => x.biome === t.biome && x.kind !== "blight");
         w.forced.push({town: t.id, kind: "blight"});
         if (h) w.forced.push({town: t.id, kind: h.kind, u: FAMINE_STORM_U});
+        return true;
+      }
+      if (cmd.kind === "walked") { // paths.js: {kind, town, crossings: [[x, z, count, person?, leg?], ...]} the month's crossings of the town's cells; false (nothing kept) with the paths switch off
+        if (!w.towns[cmd.town]) throw new Error("frontier v8: walked in a town that does not exist: " + cmd.town);
+        const rows = parseRows(cmd.crossings), times = cmd.persons === undefined ? null : parsePersons(cmd.persons); // persons: {person id: {blocks, seconds}} walked this month on their regular trips (the walkCredit sub-switch; checked always, kept only with it on)
+        if (!pathsOn()) return false;
+        if (times && walkCreditOn()) recordTimes(w, w.towns[cmd.town], times);
+        recordWalk(w.towns[cmd.town], rows);
         return true;
       }
       if (cmd.kind === "damage_road") return damageRoad(w, cmd); // roads.js: {kind, edge, segments}

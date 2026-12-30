@@ -5,6 +5,9 @@ import {pitStrokes, pickStand, pitRoute, pitStore, hauledTarget, STROKES_PER_BLO
 import {PICK_REACH, PICK_BLOW, swingPose, WORK_CYCLE} from "../src/game/frontier/world/workacts.js";
 import {PitView} from "../src/game/frontier/world/pitview.js";
 import {pitRound} from "../src/game/frontier/world/pitround.js";
+import {eventsBetween, stateAt, runOf} from "../src/game/frontier/world/rigplan.js";
+import {GROUND_Y} from "../src/game/frontier/world/paint.js";
+import {rackOf, frontageOf} from "../src/game/frontier/world/rigthings.js";
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
@@ -78,10 +81,11 @@ check(PICK_BLOW[2].arm > PICK_BLOW[1].arm && swingPose(0.64 * WORK_CYCLE.fell, {
 {
   const plan = PLANS.v7, quarry = pitLots(plan).find(x => x.town.id === 4 && x.job === "quarrier"), job = "quarrier";
   const cracks = []; let clock = 0, tod = 0.15;
+  const USED = 17; // units of stone the town has used (the sim's stock is its production less its use)
   const view0 = {crack: (key, at, stage) => cracks.push([key, at, stage])};
-  const rt = {g: {player: {body: {x: 0, z: 0}}}, plan, state: {people: {}}, avatars: {acts: {get now() { return clock; }}}, timeOfDay: () => tod};
+  const bursts = [], rt = {g: {player: {body: {x: 0, z: 0}}, particles: {burst: (...a) => bursts.push(a)}}, ground: {heightAt: () => GROUND_Y}, work: {routeOf: (town, a, b) => [b]}, plan, state: {people: {}}, avatars: {acts: {get now() { return clock; }}}, timeOfDay: () => tod};
   const pits = new PitView(rt, view0);
-  const snap = (day, stone, ore = 0) => ({day, towns: plan.towns.map(t => ({id: t.id, produced: {wood: 0, stone: t.id === 4 ? stone : 0, ore: t.id === 4 ? ore : 0}}))});
+  const snap = (day, stone, ore = 0) => ({day, towns: plan.towns.map(t => ({id: t.id, produced: {wood: 0, stone: t.id === 4 ? stone : 0, ore: t.id === 4 ? ore : 0}, stock: {stone: t.id === 4 ? stone - USED : 0, ore: t.id === 4 ? ore : 0}}))});
   const rec = () => pits.pitsOf(4, job)[0];
   const sigs = () => Object.fromEntries(pits.items().filter(i => i.id.startsWith(`pit:${rec().key}:`)).map(i => [i.id, i.sig]));
   const expected = done => { const blocks = Math.floor(done / STROKES_PER_BLOCK); return Object.fromEntries(galleryRings(rec().origin, blocks, rubbleColumns(blocks, hauledTarget(done))).map(r => [`pit:${rec().key}:r${r.r}`, `${quarry.lot.kind}|${r.dug.length}|${r.rubble.map(c => c.join(",")).join(";")}|${r.lamps.length}`])); };
@@ -98,46 +102,68 @@ check(PICK_BLOW[2].arm > PICK_BLOW[1].arm && swingPose(0.64 * WORK_CYCLE.fell, {
   // one day, watched: the gallery changes on landed blows only
   const e = {person: {id: 5, job}, town: {id: 4}};
   pits.take(snap(2501, 9100 + 4)); tod = 0.01; clock += 1; pits.update(0.1);
-  const startDone = rec().done;
-  clock += 1; rt.g.player.body.x = quarry.lot.x0; rt.g.player.body.z = quarry.lot.z0; pits.minerAt(5, 4, job, 0); pits.seen(e, "pick"); // a miner arrives in sight
+  const startDone = rec().done, clock0 = clock;
+  rt.g.player.body.x = quarry.lot.x0; rt.g.player.body.z = quarry.lot.z0;
+  pits.minerAt(5, 4, job, 0, 0, Infinity); pits.seen(e, "pick"); // a miner arrives in sight
   tod = 0.5; clock += 1; pits.seen(e, "pick"); pits.update(0.1);
   const behind = rec().target - rec().done;
   check(behind === pitStrokes((9100 + 4) / pits.pitsOf(4, job).length) - startDone && behind > 0, `with the day's output called for the pit is ${behind} blows behind the sim`);
-  const round = pitRound({view: pits, town: 4}, {id: 5, job}, 0);
-  check(round !== null && round.morning.loop[0].act === "pick_wait", "a miner's round is one live step");
+  const round = pitRound({view: pits, town: 4}, {id: 5, job}, 0), rack = rackOf(frontageOf(quarry.lot), 0, GROUND_Y + 1);
+  check(round !== null && round.morning.loop[0].act === "pick" && Math.abs(round.morning.loop[0].at[0] - rack.stand[0]) < 1e-9 && Math.abs(round.morning.loop[0].at[1] - rack.stand[1]) < 1e-9, "a miner's round is one live step that starts at the pick rack outside the door");
   const {door} = doorOf(quarry.lot), [ox, oz] = rec().origin, inLot = c => c[0] >= quarry.lot.x0 && c[0] <= quarry.lot.x1 && c[1] >= quarry.lot.z0 && c[1] <= quarry.lot.z1;
   const shell = c => (c[0] === quarry.lot.x0 || c[0] === quarry.lot.x1 || c[1] === quarry.lot.z0 || c[1] === quarry.lot.z1) && !(c[0] === door[0] && c[1] === door[1]);
-  const CARRY = "crate", CONTACT_T = 0.64 * WORK_CYCLE.fell;
-  let struck = 0, trespass = 0, lastHauled = rec().hauled, hauledAtLift = true, sawCarry = false, impossible = 0, sawDown = false, sawUp = false, maxLift = 0, sawCrack = false, offFrame = 0, prevT = 0, steps = 0, underOut = 0, liftJump = 0, lastLift = 0, dugWrong = 0;
-  const step = () => { clock += 0.05; rt.g.player.body.x = quarry.lot.x0; rt.g.player.body.z = quarry.lot.z0; const w = pits.minerAt(5, 4, job, 0); pits.seen(e, w.act ?? "pick_wait"); pits.update(0.02);
-    const cell = [Math.floor(w.x), Math.floor(w.z)], blocks = Math.floor(rec().done / STROKES_PER_BLOCK);
-    if (w.lift < -1e-6) { // underground: the cell must be dug out, and the figure at the shaft while the lift is changing
-      if (!columnDug(cell[0] - ox, cell[1] - oz, blocks)) trespass++;
-      if (w.lift > GALLERY_LIFT + 1e-6 && (cell[0] !== ox || cell[1] !== oz)) underOut++;
-      if (w.lift < maxLift) maxLift = w.lift;
-    } else { if (inLot(cell) && shell(cell)) trespass++; if (Math.abs(w.lift) > 1e-6) dugWrong++; }
-    if (Math.abs(w.lift - lastLift) > Math.abs(GALLERY_LIFT) / 3) liftJump++; // the climb is smooth: no more than a third of the shaft per frame
-    if (w.lift < lastLift) sawDown = true; if (w.lift > lastLift) sawUp = true; lastLift = w.lift;
-    if (w.carry) { sawCarry = true; if (w.act && w.act !== "put_crate") impossible++; }
-    if (rec().hauled > lastHauled && w.carry !== CARRY) hauledAtLift = false; if (rec().hauled < lastHauled) hauledAtLift = false; lastHauled = rec().hauled; return w; };
-  let layersSeen = new Set();
-  while (steps++ < 60000 && (rec().done < rec().target || rec().hauled < hauledTarget(rec().done) || rec().hauler !== null)) {
-    const w = step();
-    if ((w.act === "pick" || w.act === "pick_high") && prevT < CONTACT_T && w.t >= CONTACT_T) { // the blow lands (the contact frame of the act)
-      const before = rec().done; layersSeen.add(w.act); pits.impact(e, w.act);
-      if (rec().done === before + 1) struck++;
-      const dugOf = s => Object.values(s).map(v => v.split("|")[1]).join(); if (dugOf(sigs()) !== dugOf(expected(rec().done))) offFrame++; // items are a pure function of the blows on the landing frame
+  let struck = 0, trespass = 0, lastHauled = rec().hauled, lastTipped = rec().tipped, orderBad = 0, sawBack = false, sawHeld = false, sawUp = false, sawDown = false, offFrame = 0, steps = 0, loads = 0, tips = 0, heapBack = 0, lastHeap = rec().heap, sawCrack = false;
+  let seen = {run: null, t: 0};
+  const sim = () => { // one frame: the miner's plan, the events that fell in it, the pit
+    clock += 0.05; const w = pits.minerAt(5, 4, job, 0, clock - clock0, Infinity); pits.seen(e, "pick"); pits.update(0.02);
+    const {plan, t} = w.rig, at = stateAt(plan, t), cell = [Math.floor(w.x), Math.floor(w.z)], blocks = Math.floor(rec().done / STROKES_PER_BLOCK), under = at.s.y !== undefined && at.s.y < GROUND_Y + 1 || at.s.kind === "climb" && at.u > 0.4;
+    if (at.s.kind === "climb") { if (cell[0] !== ox || cell[1] !== oz) trespass++; if (at.s.y1 < at.s.y0) sawDown = true; else sawUp = true; }
+    else if (under) { if (!columnDug(cell[0] - ox, cell[1] - oz, blocks)) trespass++; } else if (inLot(cell) && shell(cell)) trespass++;
+    const mine = at.objects["basket:" + rec().key];
+    if (mine?.held) { sawHeld = true; if (mine.hold === "back") sawBack = true; }
+    const prev = seen.run === runOf(plan) ? seen.t : 0;
+    for (const ev of eventsBetween(plan, prev, t)) {
+      const before = rec().done;
+      pits.crew.event(e, ev, {body: {y: GROUND_Y + 1}});
+      if (ev.type === "hit" && rec().done === before + 1) { struck++; const dugOf = x => Object.values(x).map(v => v.split("|")[1]).join(); if (dugOf(sigs()) !== dugOf(expected(rec().done))) offFrame++; }
+      if (ev.type === "open" && ev.step.tag === "load") loads++;
+      if (ev.type === "open" && ev.step.tag === "tip") tips++;
     }
-    prevT = w.act === "pick" || w.act === "pick_high" ? w.t : 0;
+    seen = {run: runOf(plan), t};
+    if (rec().hauled < lastHauled || rec().tipped < lastTipped || rec().tipped > rec().hauled || rec().hauled > rec().claimed) orderBad++;
+    lastHauled = rec().hauled; lastTipped = rec().tipped;
+    if (rec().heap < lastHeap) heapBack++; lastHeap = rec().heap;
     if (cracks.some(c => c[2] >= 0)) sawCrack = true;
-  }
-  check(steps < 60000 && struck === behind && rec().done === rec().target, `each landed blow adds exactly one blow to the pit (${struck} of ${behind}), never past the sim's amount`);
+    return w;
+  };
+  while (steps++ < 200000 && (rec().done < rec().target || rec().hauled < hauledTarget(rec().done) || rec().tipped < hauledTarget(rec().done) || rec().hauler !== null)) sim();
+  check(steps < 200000 && struck === behind && rec().done === rec().target, `each landed blow adds exactly one blow to the pit (${struck} of ${behind}), never past the sim's amount`);
   check(offFrame === 0, "on every landing frame the gallery shows exactly the blocks the blows have broken (the block comes off with the last blow)");
-  check(trespass === 0 && dugWrong === 0 && underOut === 0 && sawDown && sawUp && liftJump === 0 && maxLift === GALLERY_LIFT, `the miner goes in through the door, down the shaft, along dug ground only, and back up: never through a wall, pillar or face (${trespass} steps wrong, ${liftJump} lift jumps, deepest ${maxLift}, ${dugWrong} lifted above ground, ${underOut} off the shaft mid-climb, down ${sawDown} up ${sawUp})`);
-  check(sawCarry && impossible === 0 && hauledAtLift && rec().hauled === hauledTarget(rec().done) && rec().hauler === null, `broken blocks are carried up and out one at a time: in the arms from the frame the rubble goes, count never back, ${rec().hauled} of ${hauledTarget(rec().done)} carried`);
-  check(sawCrack && layersSeen.size >= 1, `the block being broken shows crack stages; blows used: ${[...layersSeen].join(", ")}`);
+  check(trespass === 0 && sawDown && sawUp, `the miner goes in through the door, down the ladder, along dug ground only, and back up: never through a wall, pillar or face (${trespass} steps wrong)`);
+  check(sawHeld && sawBack && loads === rec().hauled - hauledTarget(startDone) && tips === loads && rec().hauled === hauledTarget(rec().done) && rec().tipped === rec().hauled && rec().hauler === null && orderBad === 0, `broken blocks are carried up and out one at a time: in the basket from the load, on the back on the ladder, tipped on the heap (${loads} loaded, ${tips} tipped, ${rec().hauled} of ${hauledTarget(rec().done)} carried)`);
+  check(rec().heap === Math.max(0, Math.floor((9100 + 4 - USED - (9100 + 4)) / pits.pitsOf(4, job).length + rec().tipped)) && heapBack === 0, `the heap shows the blocks tipped less the stone the town has used (${rec().heap} pieces) and never shrinks while the miner works`);
+  check(sawCrack, "the block being broken shows crack stages");
+  check(bursts.length >= struck, "every landed blow throws rock chips");
+  // the stretch ends: the pick goes back on its peg
+  let returned = false;
+  for (let i = 0; i < 20000 && !returned; i++) { clock += 0.05; const w = pits.minerAt(5, 4, job, 0, clock - clock0, 0); pits.seen(e, "pick"); returned = w.rig.mode === "done"; }
+  const tool = pits.crew.toolState(5);
+  check(returned && tool.pick.place && Math.abs(tool.pick.place.pos[0] - rack.peg[0]) < 1e-9 && Math.abs(tool.pick.place.pos[1] - rack.peg[1]) < 1e-9, "when the stretch has no time left the miner brings the pick back to its peg on the rack");
   pits.take(snap(2900, 9100 + 4 + 2000)); tod = 0.5; clock += 1; pits.seen(e, "pick"); pits.update(0.1);
   check(rec().done === rec().target && same(sigs(), expected(rec().done)), "a jump far past what blows could replay snaps the gallery to the sim even in sight");
+  // x100: a frame is 100 / 30 game seconds long; a whole working stretch goes by in a few hundred frames, the person is never half-carrying at its end and the pick hangs on its peg
+  const FAST_FRAME = 100 / 30, STRETCH_SECONDS = 600, FAST_OUTPUT = 12;
+  const fastStart = clock; let fastLeft = STRETCH_SECONDS, fastMode = null;
+  pits.take(snap(3000, 9100 + 4 + 2000 + FAST_OUTPUT)); tod = 0.5; clock += 1;
+  const fastSeen = {run: null, t: 0};
+  for (let i = 0; i < STRETCH_SECONDS / FAST_FRAME + 400 && !(fastLeft <= 0 && fastMode === "done"); i++) {
+    clock += FAST_FRAME; fastLeft = Math.max(0, STRETCH_SECONDS - (clock - fastStart)); pits.seen(e, "pick"); pits.update(FAST_FRAME);
+    const w = pits.minerAt(5, 4, job, 0, clock - fastStart, fastLeft), prev = fastSeen.run === runOf(w.rig.plan) ? fastSeen.t : 0;
+    for (const ev of eventsBetween(w.rig.plan, prev, w.rig.t)) pits.crew.event(e, ev, {body: {y: GROUND_Y + 1}});
+    Object.assign(fastSeen, {run: runOf(w.rig.plan), t: w.rig.t}); fastMode = w.rig.mode;
+  }
+  const fastTool = pits.crew.toolState(5), fastObjects = stateAt(pits.crew.workers.get(5).plan, 1e9).objects;
+  check(fastMode === "done" && fastTool.pick.place && Math.abs(fastTool.pick.place.pos[0] - rack.peg[0]) < 1e-9 && !Object.values(fastObjects).some(o => o.held) && rec().hauler === null && rec().hauled === rec().tipped, "x100: at the end of the stretch the pick hangs on its peg, nothing is half-carried, no block is left on the way");
 }
 
 console.log(failed ? `${failed} FAILED` : "all ok");

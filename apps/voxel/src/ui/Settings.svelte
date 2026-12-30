@@ -66,7 +66,7 @@
   const VARIETY = [{value: 0, label: "Off"}, {value: 1, label: "Variants"}, {value: 2, label: "Variants + rotation"}];
   const CAMERAS = CAMERA_MODES.map(m => ({value: m.id, label: m.label}));
   const SCALES = UI_SCALES.map(n => ({value: n, label: `${n}x`}));
-  const toggles = [["invertY", "Invert look"], ["clouds", "Clouds"], ["particles", "Particles"], ["weather", "Weather"], ["puddles", "Puddles"], ["placeFog", "Place fog"], ["bobbing", "Head bob"], ["screenShake", "Screen shake"], ["friendlyFire", "Players can hurt me"], ["netStats", "Network stats and ping"], ["damageNumbers", "Damage numbers"], ["hardcorePets", "Hardcore pets"], ["smartEnemies", "Smart enemies"]];
+  const toggles = [["invertY", "Invert look"], ["particles", "Particles"], ["weather", "Weather"], ["puddles", "Puddles"], ["placeFog", "Place fog"], ["bobbing", "Head bob"], ["screenShake", "Screen shake"], ["friendlyFire", "Players can hurt me"], ["netStats", "Network stats and ping"], ["damageNumbers", "Damage numbers"], ["hardcorePets", "Hardcore pets"], ["smartEnemies", "Smart enemies"]];
 </script>
 
 <svelte:window onkeydowncapture={bind} onmousedowncapture={bind} />
@@ -82,6 +82,7 @@
   <div class="slider-row"><span>Graphics</span><div class="joined-controls bar-slot sq-4"><Dropdown items={GRAPHICS} value={s.graphics} ariaLabel="Graphics" onchange={v => set({graphics: v, ...GRAPHICS_PRESETS[v]})} /></div></div>
   <div class="slider-row"><span>Shadows</span><div class="joined-controls bar-slot sq-4"><Dropdown items={SHADOWS} value={s.shadows} ariaLabel="Shadows" onchange={v => set({shadows: v})} /></div></div>
   <div class="slider-row"><span>Light shafts</span><div class="joined-controls bar-slot sq-4"><Dropdown items={ON_OFF} value={s.rays} ariaLabel="Light shafts" onchange={v => set({rays: v})} /></div></div>
+  <div class="slider-row"><span title="Every cloud in the sky: the blocky ones and the soft ones. Off: a clear sky.">Clouds</span><div class="joined-controls bar-slot sq-4"><Dropdown items={ON_OFF} value={s.clouds} ariaLabel="Clouds" onchange={v => set({clouds: v})} /></div></div>
   <div class="slider-row"><span title="Soft clouds drawn as a volume, lit by the sun, instead of blocky ones. Needs the Clouds setting on.">Volumetric clouds</span><div class="joined-controls bar-slot sq-4"><Dropdown items={ON_OFF} value={s.volumetricClouds} ariaLabel="Volumetric clouds" onchange={v => set({volumetricClouds: v})} /></div></div>
   <div class="slider-row"><span title="What metal, polished stone and water show. Off: metal shows only its light. Sky only: the sky and sun in metal. Screen: metal and water also mirror the scene around them (on Balanced and Fancy). The screen mode lowers its own detail by itself when the game runs slow.">Reflections</span><div class="joined-controls bar-slot sq-4"><Dropdown items={REFLECTIONS} value={s.reflections} ariaLabel="Reflections" onchange={v => set({reflections: v})} /></div></div>
   <div class="slider-row"><span>Soft block edges</span><div class="joined-controls bar-slot sq-4"><Dropdown items={ON_OFF} value={s.softEdges} ariaLabel="Soft block edges" onchange={v => set({softEdges: v})} /></div></div>

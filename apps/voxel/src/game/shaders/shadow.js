@@ -43,7 +43,7 @@ void main() {
   vUvw = uvw;
   vec4 info = infoAt(uvw.z, 0);
   if (info.r > ${SHADOW_MAX_SWAY.toFixed(3)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); // modelViewMatrix is built in float64 on the CPU: exact far from the origin
 }`;
 const DEPTH_FRAG = `
 precision highp float; precision highp sampler2DArray;
@@ -180,6 +180,7 @@ export class ShadowMaps {
       uniforms: {...pickTileUniforms(renderer.uniforms, TILE_ARRAYS), uInfo: renderer.uniforms.uInfo},
     });
     this.redraws = 0;
+    this.frameToWorld = new THREE.Matrix4();
   }
 
   /** Command. Sets the quality level (0 off, 1 normal, 2 high); rebuilds the maps when it changed. */
@@ -190,7 +191,17 @@ export class ShadowMaps {
     this.cascades = CASCADES[level].map(({radius, size}) => new Cascade(radius, size));
     this.lightKey = null;
     const u = this.renderer.uniforms;
-    this.cascades.forEach((c, i) => { u[`uShadow${i}`].value = c.target.depthTexture; u[`uShadowMat${i}`].value = c.matrix; u[`uShadowP${i}`].value = c.params; });
+    this.cascades.forEach((c, i) => { u[`uShadow${i}`].value = c.target.depthTexture; u[`uShadowP${i}`].value = c.params; });
+  }
+
+  /**
+   * Command. Writes the matrices the shaders read: the map's world-to-light matrix after the translation by the render origin, so it takes frame positions (origin.js)
+   * and its entries stay small. Done in float64 here; the matrix of a cascade (`Cascade.matrix`) stays in world blocks, as it was when the map was drawn.
+   * @param {number[]} origin - the render origin [x, y, z]
+   */
+  writeUniforms(origin) {
+    const u = this.renderer.uniforms;
+    this.cascades.forEach((c, i) => u[`uShadowMat${i}`].value.copy(c.matrix).multiply(this.frameToWorld.makeTranslation(...origin)));
   }
 
   /** Command. Tells the maps that the meshes of the world changed. */

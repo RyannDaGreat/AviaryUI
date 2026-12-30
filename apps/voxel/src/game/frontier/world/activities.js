@@ -379,7 +379,9 @@ export class Activities {
    * @param {{person: {id: number}, mob: object}} e @param {{plan: object, t: number, act: string}} rig
    */
   playRig(e, rig) {
-    const m = e.mob, {events} = this.rt.rig.apply(e, rig);
+    const m = e.mob;
+    if (e.bd?.interrupt) { this.rt.rig.halt(e, rig); e.actT = null; this.fx.hide(e.person.id); return; } // the ladder or the ground the act works at is gone (bodies.js): the act stops, the hands put down what they held, no sound, no work counted
+    const {events} = this.rt.rig.apply(e, rig);
     e.actT = null; this.fx.hide(e.person.id);
     this.rt.work?.seen(e, rig.act);
     for (const ev of events) {
@@ -435,7 +437,6 @@ export class Activities {
     const to = t < prev ? t + cycle : t;
     const sounds = soundsBetween(act, prev, to);
     for (const [name, volume] of sounds) this.g.sound(name, m.body.x, m.body.y + 1, m.body.z, {volume});
-    if (sounds.length) this.rt.work?.impact(e, act, m); // the blow lands: the cut deepens on this same frame (workview.js)
     for (const [, rgb, n, speed, size, life, gravity] of dueBetween(FX[act] ?? [], cycle, prev, to)) this.g.particles.burst([m.body.x - Math.sin(m.yaw) * FX_REACH, m.body.y + FX_HEIGHT, m.body.z - Math.cos(m.yaw) * FX_REACH], rgb, n, speed, size, life, gravity);
   }
 }

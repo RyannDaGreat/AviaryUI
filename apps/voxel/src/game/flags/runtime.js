@@ -3,6 +3,7 @@
  * a few times a second, puts the cloth of the flags near the player into one instanced mesh (cloth.js), lit by the light at each flag.
  * The cloth moves in the vertex shader; nothing here runs per frame but the cheap refresh timer.
  */
+import {splitPoint} from "../origin.js";
 import * as THREE from "three";
 import {blocks} from "../blocks.js";
 import {hash3, seedToInt} from "../noise.js";
@@ -107,11 +108,13 @@ export class Flags {
       while (cap < near.length) cap *= 2;
       this.makeMesh(cap);
     }
+    const anchor = splitPoint([p.x, 0, p.z]).hi; // the mesh sits here, the instances are offsets from it: float32 instance positions are coarse far out
+    this.mesh.position.set(...anchor);
     const mesh = this.mesh, aFlag = this.geometry.getAttribute("aFlag"), aSize = this.geometry.getAttribute("aSize"), m = new THREE.Matrix4();
     const day = g.renderer.uniforms.uDay.value, sky = SKY_FLOOR + (1 - SKY_FLOOR) * day, seed = seedToInt(g.world.seed);
     near.forEach((fl, i) => {
       const cell = this.layout.cells[fl.design], [len, hoist] = clothSize(FLAG_DESIGNS[fl.design]);
-      mesh.setMatrixAt(i, m.makeTranslation(fl.x + 0.5, fl.y + HOIST_TOP, fl.z + 0.5));
+      mesh.setMatrixAt(i, m.makeTranslation(fl.x + 0.5 - anchor[0], fl.y + HOIST_TOP, fl.z + 0.5 - anchor[2]));
       aFlag.setXYZW(i, cell.vTop, cell.uSpan, cell.vSpan, (hash3(seed ^ PHASE_SALT, fl.x, fl.y, fl.z) % 1024) / 1024 * TURN);
       aSize.setXY(i, len, hoist);
       const l = g.world.getLight(fl.x, fl.y, fl.z), v = Math.min(1, Math.max(MIN_LIGHT, Math.max(l.sky * sky, l.block) / MAX_LIGHT));

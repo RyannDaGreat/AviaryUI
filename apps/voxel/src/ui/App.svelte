@@ -45,6 +45,7 @@
   import {planView, closePlan} from "./planview.svelte.js";
   import VgHint from "./VgHint.svelte";
   import SignHint from "./SignHint.svelte";
+  import LeaveAsk from "./LeaveAsk.svelte";
   import FrontierDock from "./FrontierDock.svelte"; // the Frontier demo's name plate and story buttons (game/frontier/world/storydesk.js)
   import Captions from "./Captions.svelte"; // the overseer of the test facility (game/testlab/)
   import WeaponWheel from "./WeaponWheel.svelte";
@@ -107,7 +108,7 @@
     setTimeout(() => { if (game.soundsPlayed === heard) game.sound(name, undefined, undefined, undefined, {volume: CLICK_VOLUME}); }, 0); // after the button's own handler: a button whose action has its own sound (slot, craft, trade, equip) keeps just that
   }
   let dialog = $state(null);          // pack | crate | settings | help | trade | online
-  let talk = $state.raw(null), vgHint = $state(""), vgSearching = $state(null), signHint = $state.raw(null);
+  let talk = $state.raw(null), vgHint = $state(""), vgSearching = $state(null), signHint = $state.raw(null), leaveAsk = $state(false), meetHint = $state.raw(null);
   let palWorkRef = $state(null);
   let nameAnimalRef = $state(null), petMenuRef = $state(null), signRef = $state(null), readSignRef = $state(null), townBoardRef = $state(null), gateDialRef = $state(null), elevatorRef = $state(null), cabinetRef = $state(null), noteRef = $state(null), talkRef = $state(null), placesRef = $state(null);
   let dialogData = $state.raw({});  // raw: the crate object inside is the game's own, changed behind Svelte's back; a $state proxy would keep showing stale slots
@@ -274,7 +275,7 @@
    */
   function lockChanged(locked) {
     pointerLocked = locked; cursorFree = game.input.free;
-    if (locked) { if (!escapeClosingNow()) backToGame = false; }
+    if (locked) { if (!escapeClosingNow() || game.input.free) backToGame = false; } // a free cursor (following, or Tab) needs no click to resume: nothing to wait for
     else if (lockLost() === BACK) backToGame = true;
   }
   /** Command. The dialogs are chunks of their own (the markup at the bottom loads each on first use, so the first page load does not carry them). Fetches the four used most once the world is playable, so their first opening is as quick as the next. */
@@ -504,6 +505,7 @@
     game.on("pet-menu", d => openDialog("petMenu", d));              // right click on a pet with an empty hand (pets/down.js petClick)
     game.on("name-animal", d => openDialog("nameAnimal", d));      // a Name Tag was used on an animal: ask for the name (farm/care.js)
     game.on("pal-work", d => openDialog("palWork", d));            // your Buddy was right clicked with an empty hand: its job menu (buddies/workorders.js)
+    game.on("meet-hint", h => { meetHint = h; });                // "Meet Name" over the crosshair when a click would open a villager's card (frontier/world/runtime.js)
     game.on("sign-hint", h => { signHint = h; });                // the "Read" prompt over a sign, a person or a vehicle with words (signs/runtime.js)
     game.on("read-sign", sign => openDialog("readsign", sign));  // the reading view of a sign (signs/runtime.js)
     game.on("edit-sign", sign => openDialog("sign", sign));       // a sign was used: write its text (signals/decor.js)
@@ -664,7 +666,7 @@
 
 <div class="app" class:photo={!!hud?.photo} class:touch={touchOn} class:hud-tight={hudTight} class:touch-left={settingsView?.touchHand === "left"}>
   <div class="theme-toolbar" aria-label="App bar">
-    <a class="icon-button theme-control" href="../" aria-label="Penguin Suite"><iconify-icon icon="mdi:penguin"></iconify-icon></a>
+    <button class="icon-button theme-control" type="button" aria-label="Penguin Suite" onclick={() => { leaveAsk = true; }}><iconify-icon icon="mdi:penguin"></iconify-icon></button>
     {#if !hideControl.has("brand")}<span class="bar-label brand joined-control sq-5">Penguin Voxel</span>{/if}
     <div class="bar-slot sq-3 world-slot"><Dropdown items={worldItems} value={undefined} ariaLabel="World menu" onchange={worldAction}>
       {#snippet trigger()}<span class="dd-trigger-label">World</span><iconify-icon icon="mdi:chevron-down"></iconify-icon>{/snippet}</Dropdown></div>
@@ -697,7 +699,7 @@
     {#if playing && hud && !hud.loading && sheet}<Hud {hud} {sheet} reloadKey={bindingLabel(bindings.sprint ?? "KeyR")} onselect={i => { game.inventory.selected = i; }} oncopyreport={() => game.copyPerfReport()} onsavereport={() => game.savePerfReport()} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<Waypoint {game} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<FrontierTime {game} />{/if}
-    {#if playing && hud && !hud.loading && !hud.photo}<VgHint hint={vgHint} searching={vgSearching} />{#if !dialog}<SignHint hint={signHint} />{/if}{/if}
+    {#if playing && hud && !hud.loading && !hud.photo}<VgHint hint={vgHint} searching={vgSearching} />{#if !dialog}<SignHint hint={meetHint ?? signHint} />{/if}{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<Captions {game} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo && !dialog}<FrontierDock {game} onopen={(tab, data) => openDialog("frontierstories", {tab, ...data})} />{/if}
     {#if playing && hud && !hud.loading && hud.wheel && sheet}<WeaponWheel wheel={hud.wheel} {sheet} />{/if}
@@ -732,7 +734,7 @@
     {/if}
   </main>
 
-  {#if !hud?.photo && !touchOn}<ShortcutBar {commands} {context} />{/if}
+  {#if !hud?.photo && !touchOn && windowWidth >= PHONE_MAX_WIDTH}<ShortcutBar {commands} {context} />{/if}  <!-- keyboard hints: not on a touch screen, and not in a phone-wide window (they took two fifths of its height) -->
 </div>
 
 <!-- Each dialog is a chunk of its own, fetched when it first opens (warmDialogs fetches the common ones once the world is playable). -->
@@ -747,6 +749,7 @@
 {#if dialog === "book" && game && dialogData.tome}{#await import("./Tome.svelte") then {default: Tome}}<Tome bind:this={bookRef} {game} id={dialogData.tome} onclose={closed} />{/await}{:else if dialog === "book" && game}{#await import("./Book.svelte") then {default: Book}}<Book bind:this={bookRef} {game} id={dialogData.id} lectern={dialogData.lectern} note={dialogData.note} onclose={closed} />{/await}{/if}
 {#if dialog === "trade" && game && sheet}{#await import("./Trade.svelte") then {default: Trade}}<Trade bind:this={tradeRef} {game} {sheet} offers={dialogData.offers} shop={dialogData.shop} card={dialogData.card} readables={dialogData.readables} ontalk={dialogData.talkWith ? () => game.talks.open(dialogData.talkWith) : null} onclose={closed} />{/await}{/if}
 {#if dialog === "townboard" && game}{#await import("./TownBoard.svelte") then {default: TownBoard}}<TownBoard bind:this={townBoardRef} {game} boardId={dialogData.id} onclose={closed} />{/await}{/if}
+{#if leaveAsk}<LeaveAsk href="../" onclose={() => { leaveAsk = false; }} />{/if}
 {#if dialog === "frontiertown" && game}{#await import("./FrontierTown.svelte") then {default: FrontierTown}}<FrontierTown game={game} townId={dialogData.town} tab={dialogData.tab} onclose={closed} />{/await}{/if}
 {#if dialog === "frontierstories" && game}{#await import("./FrontierStories.svelte") then {default: FrontierStories}}<FrontierStories {game} tab={dialogData.tab} person={dialogData.person} town={dialogData.town} onclose={closed} />{/await}{/if}
 {#if dialog === "frontierperson" && game}{#await import("./FrontierPerson.svelte") then {default: FrontierPerson}}<FrontierPerson {game} data={dialogData} onclose={closed} onstory={id => openDialog("frontierstories", {tab: "person", person: id})} />{/await}{/if}

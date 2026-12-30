@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import {boxGroup} from "../../occupations/gear.js";
 import {DISH_MODELS} from "./goodsmodels.js";
-import {PACK_MODELS} from "./meals/packmodels.js";
+import {PACK_MODELS, MAT_MODELS, MAT} from "./meals/packmodels.js";
 
 /** Least light a pack is drawn with, so it is never black at night. */
 const MIN_LIGHT = 0.15;
@@ -22,7 +22,7 @@ export class PackFx {
   /** Command. Once per frame before the residents are posed: hides the packs not drawn last frame. */
   next() {
     this.frame++;
-    for (const item of this.items.values()) if (item.frame < this.frame - 1) item.node.visible = false;
+    for (const item of this.items.values()) if (item.frame < this.frame - 1) item.node.visible = item.mat.visible = false;
   }
 
   /** Query. How many packs are drawn this frame (for the checks). @returns {number} */
@@ -41,13 +41,16 @@ export class PackFx {
       const node = new THREE.Group(), parts = Object.fromEntries(STATES.map(s => [s, boxGroup(PACK_MODELS[what.kind][s], this.material)])), food = boxGroup(DISH_MODELS[what.dish], this.material);
       food.position.y = PACK_MODELS[what.kind].foodRest; food.scale.setScalar(PACK_MODELS[what.kind].foodScale);
       node.add(...Object.values(parts), food);
-      this.group.add(node); item = {node, parts, food, kind: what.kind, dish: what.dish, frame: 0}; this.items.set(key, item);
+      const mat = boxGroup(MAT_MODELS[what.kind], this.material);
+      this.group.add(node, mat); item = {node, mat, parts, food, kind: what.kind, dish: what.dish, frame: 0}; this.items.set(key, item);
     }
     const state = pack.open ? "open" : pack.portion > 0 ? "full" : "empty", model = PACK_MODELS[what.kind];
     this.material.color.setScalar(Math.max(MIN_LIGHT, light));
     for (const s of STATES) item.parts[s].visible = s === state;
     item.food.visible = pack.open && pack.portion > 0; item.food.scale.set(model.foodScale, Math.max(pack.portion, 1e-3) * model.foodScale, model.foodScale);
     item.node.position.set(...pack.at); item.node.rotation.y = yaw; item.node.visible = pack.visible; item.frame = this.frame;
+    item.mat.visible = pack.visible && pack.open && pack.floor !== undefined; // an open pack in a lap: the cloth it came in is spread on the ground under the sitter
+    item.mat.position.set(pack.at[0], (pack.floor ?? 0) + MAT.size[1] / 2, pack.at[2]); item.mat.rotation.y = yaw;
   }
 
   /** Command. Removes everything (leaving the world). */

@@ -12,13 +12,14 @@
  * look = the part of a work's picture that is not the laid blocks themselves (scaffold stage, the work face of the wall): the lot is repainted when it changes and not when blocks are added.
  * Every number here is invented, not approved by owner.
  */
+import {buildingName} from "./buildingnames.js";
 import {modelOf, placedAt, scaffoldKey} from "./underway.js";
 import {wallLayModel, wallLaidAt, wallSpan, liftWallBlocks} from "./walls.js";
 import {paintLot as drawLot} from "./paint.js";
 import {homeSig, underwayProjects} from "./layout.js";
 import {designOf, changeOps, shownAfter, alreadyDone, builderDays, opsDone, paintChange} from "./buildwork.js";
 import {labourShare, goodForName} from "./crewmath.js";
-import {workShare} from "./roadwork.js";
+import {builderShare} from "./roadwork.js";
 import {blocks as BLOCKS} from "../../blocks.js";
 
 /** Percent steps of the ring's work face at which the wall is repainted (the scaffold bays move with the face). */
@@ -62,8 +63,22 @@ export class Works {
       }
       if (town.wall && town.wallUnderway) seen.add(this.syncWall(town, ring));
     }
-    for (const w of [...this.works.values()]) if (!seen.has(w.key)) this.retire(w);
+    for (const w of [...this.works.values()]) if (!seen.has(w.key) && !this.keepFinishing(w, plan)) this.retire(w);
     for (const key of [...this.designs.keys()]) if (!seen.has(key)) this.designs.delete(key);
+  }
+
+  /**
+   * Command. A building or the wall that the sim has finished while someone can see the builders' work on it is not drawn whole at once: its work is kept (the sim's labour counts as all paid) until the
+   * builders have laid the last block by hand, and then the lot or the wall is drawn as finished. Nobody in sight: the work ends and the repaint draws it whole at once.
+   * @param {object} w @param {{towns: object[]}} plan @returns {boolean} whether the work is kept
+   */
+  keepFinishing(w, plan) {
+    if (w.kind === "change" || w.dead || w.laid >= w.ops.length) return false;
+    const town = plan.towns.find(t => t.id === w.townId);
+    const finished = w.kind === "build" ? !!town?.lots.some(l => rectOf(l) === w.rect && !l.kind.startsWith("underway")) : !!town?.wall && !town.wallUnderway && geoKey(town) === w.geo;
+    if (!finished || !this.rt.sitecrews.sees(w.ops[w.laid])) return false;
+    Object.assign(w, {finishing: true, finishDays: w.project?.daysTotal || 1, project: null, pct: 100});
+    return true;
   }
 
   /** Query. The baseline plan's lot at the same footprint as a live lot, or undefined. */
@@ -93,6 +108,8 @@ export class Works {
   /** Command. A house: its design is what the world shows; when the household's drawing differs from it, a change of design is made. @returns {string} the key */
   syncHouse(town, lot) {
     const key = lotKey(lot), w = this.works.get(key), prior = w?.kind === "change" && w.rect === rectOf(lot) ? w : null, held = this.designs.get(key);
+    if (w?.finishing) return key; // the builders are laying the last blocks of the building the sim has finished (keepFinishing)
+    if (w?.kind === "build" && this.keepFinishing(w, {towns: [town]})) return key; // the sim has finished the house while hands are still laying it in view: the lot stays a site, no roof pops on
     const design = prior ? prior.target : held?.rect === rectOf(lot) ? held : this.firstDesign(town, lot);
     if (!prior) this.designs.set(key, design);
     if (w && !prior) this.retire(w);
@@ -145,7 +162,7 @@ export class Works {
   /** Command. Draws a lot as its work says (the laid blocks of a lot under way, the state a change of design has reached), or whole when it has no work. @param {Function} put @param {object} town @param {object} lot @param {object|null} [ground] - makeGround result: a lot at its own level on the varied land gets its footing with it (paint.js paintLot) */
   paintLot(put, town, lot, ground = null) {
     const w = this.works.get(lotKey(lot));
-    if (w?.kind === "build") drawLot(put, town, lot, ground, w.laid);
+    if (w?.kind === "build") drawLot(put, town, w.finishing ? {...lot, kind: `underway:${w.name}:${w.pct}`} : lot, ground, w.laid); // a finished building the builders have not finished laying is still drawn as the site
     else if (w?.kind === "change") paintChange(put, w.from, w.ops, w.laid);
     else drawLot(put, town, lot, ground);
   }
@@ -168,6 +185,7 @@ export class Works {
   /** Command. The count went up: a finished change hands its design to the world; a lot or the wall is repainted when its look changed, or when it is no longer the baseline's picture. */
   afterLay(w) {
     if (w.kind === "change" && w.laid >= w.ops.length) { this.designs.set(w.key, w.target); this.works.delete(w.key); this.rt.live.rediff(); return; }
+    if (w.finishing && w.laid >= w.ops.length) { this.works.delete(w.key); this.rt.live.rediff(); return; } // the last block of a finished building: it is drawn as the finished building now
     const look = this.lookOf(w), leaving = w.fromBase;
     w.fromBase = false;
     if (look !== w.seenLook || leaving) { w.seenLook = look; this.rt.live.rediff(); }
@@ -197,7 +215,11 @@ export class Works {
 
   /** Query. The job of one work (see jobs). */
   jobOf(w) {
-    const share = w.kind === "change" ? (crew, frac, now = frac) => opsDone(w.ops.length, w.workDays + crew * Math.max(0, workShare(frac) - workShare(now))) / w.ops.length : (crew, frac) => labourShare(w.project, w.pct, crew, frac);
+    const finishing = (crew, frac) => { // the sim has finished it: the hands go on at the pace the sim paid (a builder-day of the project's own days), from where they stood at the day's start
+      const day = Math.floor(this.rt.clock); if (w.dayBase?.day !== day) w.dayBase = {day, laid: w.laid};
+      return Math.min(1, (w.dayBase.laid + crew * (w.ops.length / w.finishDays) * builderShare(frac)) / w.ops.length);
+    };
+    const share = w.finishing ? finishing : w.kind === "change" ? (crew, frac, now = frac) => opsDone(w.ops.length, w.workDays + crew * Math.max(0, builderShare(frac) - builderShare(now))) / w.ops.length : (crew, frac) => labourShare(w.project, w.pct, crew, frac);
     return {kind: w.kind, ordered: true, key: `${w.key}#${w.version}`, townId: w.townId, project: w.project, pct: w.pct, w,
       remaining: () => w.ops.slice(w.laid), placed: () => w.laid, put: op => this.put(w, op), canPut: op => w.ops[w.laid] === op, indexOf: op => w.ops.indexOf(op), dead: () => w.dead,
       share, stalled: crew => this.stall(w, crew), tick: (crew, clock) => this.tick(w, crew, clock), words: left => this.words(w, left)};
@@ -233,7 +255,7 @@ export class Works {
 
   /** Query. The words a click card says of a work: what it is, how far it is, and why nothing happens when nothing does. @param {object} w @param {number} left - ops left */
   words(w, left) {
-    const total = w.ops.length, what = w.kind === "wall" ? "Building the town wall" : w.kind === "build" ? `Building a ${w.name}` : "Changing a house for the household as it is now";
+    const total = w.ops.length, what = w.kind === "wall" ? "Building the town wall" : w.kind === "build" ? `Building ${buildingName(w.name)}` : "Changing a house for the household as it is now";
     const labour = w.project ? `${w.project.daysDone} of ${w.project.daysTotal} labour days done` : w.kind === "change" ? `${w.workDays.toFixed(1)} builder days worked` : "not begun";
     return `${what}: ${total - left} of ${total} blocks laid; ${labour}${w.why ? "; waiting: " + w.why : ""}.`;
   }

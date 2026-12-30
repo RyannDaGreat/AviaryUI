@@ -80,7 +80,7 @@ export function expressIntent(w, n, at, text, fallback = null) {
 export function describe(a) {
   return {stay: "to stay as they are", rest: "to rest (no work)", work: "to work as " + aJob(JOBS.indexOf(a.job)), apprentice: "to learn the " + a.job + "'s craft from person " + a.master,
     trade: "to carry " + a.good + " along road " + a.edge, scout: "to go and look at the market along road " + a.edge, wait: "to wait at home", move: "to move house to town " + a.town,
-    drop: "to give up the project " + a.project, trip: "to take the family to the fireworks in town " + a.to, leave: "to leave the bandit camp", give: "to give coin to person " + a.to}[a.kind] || JSON.stringify(a);
+    drop: "to give up the project " + a.project, trip: "to take the family to the fireworks in town " + a.to, leave: "to leave the bandit camp", give: "to give coin to person " + a.to, diy: "to do the house work themselves", hire: "to pay person " + a.to + " to do the house work"}[a.kind] || JSON.stringify(a);
 }
 
 /**

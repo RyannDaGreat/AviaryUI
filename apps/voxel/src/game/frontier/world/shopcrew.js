@@ -116,14 +116,24 @@ export class ShopCrew {
     if (w && k < w.k - 0.5) { this.release(w); w = null; } // a new stretch: the last one's record is over
     if (!w) {
       w = {id: `tool:${this.trade.job}:${personId}`, personId, town: townId, k_lot: lotIx, lot, turn, k, last: now, mode: "fetch", queue: [], t0: now - k, plan: null, unit: null, taken: false};
-      const led = this.shops.ledger(townId, this.trade.job), busy = led.day !== null && led.due(lotIx) > 0;
+      const led = this.shops.ledger(townId, this.trade.job), busy = !!this.placesFor(townId, lot, turn).station && led.day !== null && led.due(lotIx) > 0;
       if (busy) this.startChain(w, now - k, "fetch", this.fetchPlans(townId, lot, turn, w.id)); else this.startChain(w, now - k, "done", this.restPlans(townId, lot, turn, w.id)); // nothing due at the start: stay at the post, the tool on its peg
       this.workers.set(personId, w);
     }
     w.k = k; w.last = now;
     this.advance(w, townId, lot, turn, lotIx, left);
     const t = now - w.t0, at = stateAt(w.plan, t);
-    return {x: at.x, z: at.z, dx: -Math.sin(at.yaw), dz: -Math.cos(at.yaw), moving: at.walking, act: null, t: 0, carry: null, rig: {plan: w.plan, t, act: "shop:" + this.trade.job, mode: w.mode}};
+    return {x: at.x, z: at.z, dx: -Math.sin(at.yaw), dz: -Math.cos(at.yaw), moving: at.walking, act: null, t: 0, carry: null, rig: {plan: w.plan, t, act: "shop:" + this.trade.job, mode: w.mode}, needs: this.needsOf(w, townId, lot, turn)};
+  }
+
+  /**
+   * Query. The block a worker's act stands on (for the body layer, world/bodies.js: if the player removes that block the act must stop): the work block of their station while a piece of work is under way,
+   * null otherwise. Named as the body layer proposes: `{cell: [x, y, z], kind: "at", solid: true}`.
+   * @returns {{cell: number[], kind: string, solid: boolean}|null}
+   */
+  needsOf(w, townId, lot, turn) {
+    const {station, ground} = this.placesFor(townId, lot, turn);
+    return w.mode === "unit" && station ? {cell: [station.cell[0], ground, station.cell[1]], kind: "at", solid: true} : null;
   }
 
   /** Command. Begins a chain of plans now. @param {object} w @param {number} t0 @param {string} mode @param {object[]} plans */
@@ -140,6 +150,7 @@ export class ShopCrew {
     const now = this.view.now, at = this.atEnd(w);
     if (!at) return;
     if (w.queue.length) { w.plan = w.queue.shift(); w.t0 = now; return; }
+    if (!this.placesFor(townId, lot, turn).station) return; // no free station (one body per station): wait at the post, the tool on its peg
     const here = {x: at.x, z: at.z, yaw: at.yaw}, led = this.shops.ledger(townId, this.trade.job), pl = this.placesFor(townId, lot, turn);
     if (w.mode === "unit") this.finishUnit(w, led);
     if (w.mode === "return") w.mode = "done";
@@ -205,7 +216,6 @@ export class ShopCrew {
       const crew = crewOf(v.rt.state.people[id] ?? [], {lots}, job);
       crew.forEach(p => {
         const {at, turn} = rankSlot(crew, p, shops.length), lot = shops[at], pl = this.placesFor(id, lot, turn);
-        if (!pl.station) return;
         const st = this.toolState(p.id), railKey = `rail:${job}:${lot.x0},${lot.z0}:${pl.post.cell.join()}`;
         stage.lay(railKey, "rail", {pos: pl.post.rail.pos, rot: [0, pl.post.rail.yaw, 0]});
         if (st?.held) return;

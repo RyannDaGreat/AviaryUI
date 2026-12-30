@@ -106,8 +106,9 @@ if (w) {
   const door = [HOUSE.x0 + 3, HOUSE.y + 2, HOUSE.z0 + 1], stand = crews.standFor({townId: TOWN.id}, door);
   check(!!stand, "a builder has somewhere to stand beside a block of a lot at its own level");
   if (stand) check(level(stand[0], stand[1]) === HOUSE.y || Math.abs(level(stand[0], stand[1]) - HOUSE.y) <= 1, `the place is on the lot's pad (level ${level(stand[0], stand[1])}, the lot at ${HOUSE.y})`);
-  const pile = crews.pileFor({townId: TOWN.id}, [0, 0, 0, 5 /* oak planks or whatever block 5 is: its good picks the stack */]);
-  if (pile) check(level(pile.stand[0], pile.stand[1]) === levelOf(TOWN), `the builder lifts from the stack on the square at the town's level (${levelOf(TOWN)})`);
+  const pile = crews.pileFor({townId: TOWN.id, key: "repair:x"}, [...door, 5 /* a block id: its good picks the pile */]);
+  check(!!pile, "a repair at a lot has a builders' pile beside the block");
+  if (pile) check(Math.abs(level(pile.stand[0], pile.stand[1]) - HOUSE.y) <= 1 && pile.y === level(pile.at[0], pile.at[1]) + 1, `the pile stands on the ground beside the block (the lot's level ${HOUSE.y}), at the ground's own height`);
 }
 
 console.log(failed ? `${failed} FAILED` : "all varied-land works checks pass");

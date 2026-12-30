@@ -1,0 +1,23 @@
+{
+  "_doc": "STAND-IN physical rates for Frontier v9. Every number is the old v8 value written in the units match1's harness will measure (units per WORKING second, seconds per sim month); invented, NOT approved by owner. match1's harness writes the real file apps/voxel/src/game/frontier/match/rates.json with this same shape (an agent that changes the shape changes rates.js with it); ID.v9.rates.on = 1 makes the sim read the rates through rates.js, 0 keeps the old constants (bit-identical).",
+  "source": "stand-in (v8 values, invented, not approved by owner)",
+  "workSecondsPerMonth": 100000,
+  "walkShare": 0,
+  "blockedShare": 0,
+  "mealSecondsPerMonth": 0,
+  "sleepSecondsPerMonth": 0,
+  "toolWearPerUse": 0.03333333333333333,
+  "builder": {"blocksPerBuilderDay": 40},
+  "jobs": {
+    "farmer": {"unitsPerWorkSecond": 0.00005, "setupSeconds": 0},
+    "fisher": {"unitsPerWorkSecond": 0.00004, "setupSeconds": 0},
+    "baker": {"unitsPerWorkSecond": 0.00003, "setupSeconds": 0},
+    "woodcutter": {"unitsPerWorkSecond": 0.00005, "setupSeconds": 0},
+    "sawyer": {"unitsPerWorkSecond": 0.00004, "setupSeconds": 0},
+    "quarrier": {"unitsPerWorkSecond": 0.00004, "setupSeconds": 0},
+    "miner": {"unitsPerWorkSecond": 0.00003, "setupSeconds": 0},
+    "smith": {"unitsPerWorkSecond": 0.00001, "setupSeconds": 0},
+    "papermaker": {"unitsPerWorkSecond": 0.00003, "setupSeconds": 0},
+    "pyrotechnist": {"unitsPerWorkSecond": 0.00001, "setupSeconds": 0}
+  }
+}

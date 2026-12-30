@@ -36,6 +36,30 @@ STYLES.smithhammer = rig => {
 
 MODELS.smithhammer = TOOLS.smithhammer.boxes;
 
+/**
+ * Sizes of the sawyer's saw (a gnome's hand saw; the blade is dark steel and deep, the grip red, so they read against the pale oak bench and the sleeve). The blade lies in a vertical plane along the person's forward
+ * axis and crosses the log (which lies across the person's front) at right angles: it is longer than the log is thick, by more than a stroke, so it sticks out on both sides of the log. Not approved by owner.
+ */
+export const SAW_BLADE = 0.5, SAW_PLATE = 0.02, SAW_DEPTH = 0.14, SAW_STEEL = "#4b5563", SAW_GRIP = "#a8432c", SAW_GRIP_THICK = 0.06;
+/** Blocks the saw travels forward and back in one stroke (the arm follows, the shoulders with it), and blocks to the right of the person's middle the log lies and the saw cuts (the hand is in front of the right shoulder). Not approved by owner. */
+export const SAW_TRAVEL = 0.28, SAW_SIDE = 0.15;
+/** Blocks the saw's hand is below the shoulder at the cut (the arm bent, the blade level over a bench of about half a block), and how far ahead of the feet the middle of the blade is. Not approved by owner. */
+const SAW_HAND_BELOW = 0.25;
+export const SAW_HEAD_AHEAD = 0.45;
+/** Blocks from the hand to the middle of the blade, forward (the tool hangs along its local -y, turned to point forward). */
+const SAW_BLADE_MIDDLE = 0.06 + SAW_BLADE / 2;
+
+TOOLS.saw = {boxes: [
+  {size: [SAW_GRIP_THICK, 0.08, 0.14], at: [0, -0.04, -0.07], hex: SAW_GRIP},
+  {size: [SAW_PLATE, SAW_BLADE, SAW_DEPTH], at: [0, -SAW_BLADE_MIDDLE, 0], hex: SAW_STEEL, head: true},
+]};
+/** The saw's stroke: the hand moves SAW_TRAVEL along the blade, pulled back to wind up and pushed forward at the blow, the blade level and its middle over the log at the middle of the stroke. */
+STYLES.saw = rig => {
+  const sh = shoulder(rig), level = [Math.PI / 2, 0, 0], middle = [SAW_SIDE, sh[1] - SAW_HAND_BELOW, SAW_BLADE_MIDDLE - SAW_HEAD_AHEAD];
+  return {windHand: [middle[0], middle[1], middle[2] + SAW_TRAVEL / 2], hitHand: [middle[0], middle[1], middle[2] - SAW_TRAVEL / 2], windRot: level, hitRot: level};
+};
+MODELS.saw = TOOLS.saw.boxes;
+
 /** Blocks above a carried piece's foot that its frame origin (where the hands grip) is: the hands take pieces from grips 0.15 to 0.7 above the soles (tests/rig_shops.mjs: the smallest body, a youth of 0.88, reaches a piece on the half-block slab and one on the ground). Not approved by owner. */
 export const GRIP_RISE = 0.15;
 

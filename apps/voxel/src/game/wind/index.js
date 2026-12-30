@@ -118,6 +118,19 @@ export const flapRate = strength => FLAP_RATE_CALM + FLAP_RATE_GAIN * strength;
 export const wrapPeriod = (v, period) => ((v % period) + period) % period;
 
 /**
+ * Pure function. The gust drift a shader needs when it holds frame positions (the world position minus the render origin): the pattern reads
+ * `frame - drift`, so the world's `drift` less the origin, kept in the pattern's period (GUST_PERIOD: the lattice repeats), gives the same gusts whatever the origin is.
+ *
+ * @param {{x: number, y: number}} drift - the world's drift (x, z)
+ * @param {number[]} origin - [x, y, z] the render origin
+ * @returns {number[]} [x, z]
+ *
+ * @example gustDriftFrame({x: 100, y: 200}, [0, 0, 0]) // [100, 200]
+ * @example gustDriftFrame({x: 100, y: 200}, [4096, 0, -4096]) // [612, 4296]: (100 - 4096) mod 4608 and (200 + 4096) mod 4608
+ */
+export const gustDriftFrame = (drift, origin) => [wrapPeriod(drift.x - origin[0], GUST_PERIOD), wrapPeriod(drift.y - origin[2], GUST_PERIOD)];
+
+/**
  * Pure function. One smoothing step toward a target with rate `rate` per second (exponential, frame-rate independent).
  *
  * @example follow(0, 1, 0.5, 2) // ~0.632
@@ -138,7 +151,8 @@ export class WindField {
   constructor(renderer) {
     const shared = renderer.uniforms;
     shared.uWindStrength ??= {value: 0};
-    shared.uGustDrift ??= {value: new THREE.Vector2()};
+    shared.uGustDrift ??= {value: new THREE.Vector2()}; // the frame's: the world's drift less the origin (render.js placeOrigin, gustDriftFrame)
+    shared.uGustDriftWorld ??= {value: new THREE.Vector2()};
     shared.uCloudDrift ??= {value: new THREE.Vector2()};
     shared.uFlap ??= {value: 0};
     for (const m of [renderer.opaqueMaterial, renderer.blendMaterial, renderer.skyMaterial]) for (const k of ["uWindStrength", "uGustDrift", "uFlap"]) m.uniforms[k] = shared[k];
@@ -164,7 +178,7 @@ export class WindField {
   advance(dt) {
     const wind = this.wind;
     this.strength = this.strength === null ? wind.strength : follow(this.strength, wind.strength, STRENGTH_FOLLOW, dt);
-    const s = this.strength, u = this.u, drift = u.uGustDrift.value, gust = gustSpeed(s) * dt, cloud = cloudSpeed(s) * dt;
+    const s = this.strength, u = this.u, drift = u.uGustDriftWorld.value, gust = gustSpeed(s) * dt, cloud = cloudSpeed(s) * dt;
     u.uWindDir.value.set(wind.x, wind.z);
     u.uWindStrength.value = s;
     drift.set(wrapPeriod(drift.x + wind.x * gust, GUST_PERIOD), wrapPeriod(drift.y + wind.z * gust, GUST_PERIOD));
