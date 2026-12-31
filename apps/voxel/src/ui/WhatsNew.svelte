@@ -8,6 +8,9 @@
   onMount(() => modal.open());
   /** Each release: its number and [title, text] per new thing, newest first. */
   const RELEASES = [
+    {version: "2.3.40", news: [
+      ["Fixed","A long teleport or warp could crash the tab."],
+    ]},
     {version: "2.3.39", news: [
       ["No more freezes on rides","The game no longer stops for several seconds while you ride a coaster through new country, or when a world loads. The work that caused it now runs in the background."],
     ]},

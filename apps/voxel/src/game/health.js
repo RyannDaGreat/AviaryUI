@@ -19,7 +19,7 @@ const LOAD_FAILURE = /dynamically imported module|importing a module script fail
 export const health = {
   /** @type {{kind: "stale"|"error"|"info", text: string, report?: string, count: number}|null} the fault on show (the first stale or the latest error) */
   fault: null,
-  /** Milliseconds a busy worker may stay silent before it counts as stopped. Silence means no message at all: the world worker sends a "beat" every 2 s from inside column generation (worker.js), so only a worker that is stuck, not one that is slow, goes silent this long. */
+  /** Milliseconds a busy worker may stay silent before it counts as stopped. Silence means no message at all: the world worker sends a "beat" every 2 s from inside column generation (worker.js), so only a worker that is stuck, not one that is slow, goes silent this long. That holds only while every long stretch of generation calls the beat: the first column of a planning cell was silent for 15 to 45 s until terrain.js profile() beat on every new cell (tests/gen_heartbeat.mjs holds the longest silence under a fifth of this). The 30 s itself (15 beats) has no measurement behind it. */
   stallMs: 30000,
   /** @type {Set<(fault: object) => void>} */
   listeners: new Set(),

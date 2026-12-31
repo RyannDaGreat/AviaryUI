@@ -299,6 +299,7 @@ function makeTerrain(seedValue, era, shaping = null) {
     const key = x * 262144 + z;
     const hit = profiles.get(key);
     if (hit) return hit;
+    progress?.(); // the structure and coaster planners (columnTop, structureTop) call this for every new cell they test, and the first column of a planning cell spends 20 to 40 s there (agents/.scratchpad/coaster10/gentime.mjs, loaded 64-core machine): without a sign of life the page's watchdog (health.js stallMs, 30 s) restarts the worker, and again, and the tab dies of V8 OOM
     const cont = fbm2(N.cont.n2, x / 900, z / 900, 3);
     const {temp, humid} = climateAt(x, z);
     let mount = 0; // eras 1 to 4: a ridged noise through a narrow window (the fins); era 5: 0, the massifs do it

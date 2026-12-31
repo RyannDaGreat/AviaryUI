@@ -20,3 +20,4 @@ tests/frontier_world.mjs
 tests/frontier_play.mjs
 tests/actor.mjs
 tests/actor_walk.mjs
+tests/gen_heartbeat.mjs
