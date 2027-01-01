@@ -2,7 +2,7 @@
  * The family and friends of a resident, as the sim holds them. Nothing here is invented:
  *  - kin (parents, partner, children) come from the story of their life (storyview.js lifeStory: the "born" and "married" events), dead kin marked;
  *  - friends: the v8 sim keeps a ranked list of the people a person loves (`identity.loved`, kind "friend" for a trust of MIND.friendTie or more); the v7 sim (the demo's default)
- *    keeps only the person's single closest tie (`mind.friend`: id, name, trust) and a count of ties (`mind.ties`), so a v7 card shows that one tie and says it is the only one held.
+ *    keeps only the person's single closest tie (`mind.friend`: id, name, trust) and a count of ties (`mind.ties`), so a v7 card shows that one tie (the card does not say the sim keeps no more: that is a maker's note, not the person's).
  * A tie of at least MIND.friendTie counts as a friend (the sim's own bar, v7/data.js); a weaker one is an acquaintance and is worded so.
  */
 import {MIND} from "../v7/data.js";
@@ -34,7 +34,7 @@ export function tiesOf(story, person) {
  *
  * @param {ReturnType<typeof tiesOf>} t
  * @returns {string}
- * @example friendsText({friends: [{name: "Bo Fry", trust: 0.62, friend: true}], complete: false, ties: 4}) // "Closest friend: Bo Fry (trust 0.62). The sim keeps only the closest of their 4 ties."
+ * @example friendsText({friends: [{name: "Bo Fry", trust: 0.62, friend: true}], complete: false, ties: 4}) // "Closest friend: Bo Fry (trust 0.62)."
  * @example friendsText({friends: [], complete: false, ties: 0}) // "No friends: they know nobody well yet."
  * @example friendsText({friends: [{name: "Cy", trust: 0.1, friend: false}], complete: false, ties: 1}) // "Knows Cy a little (trust 0.1). No friend yet."
  */
@@ -42,6 +42,5 @@ export function friendsText(t) {
   const f = t.friends[0];
   if (!f) return "No friends: they know nobody well yet.";
   if (t.complete) return `Friends: ${t.friends.map(x => x.name).join(", ")}.`;
-  const rest = t.ties > 1 ? ` The sim keeps only the closest of their ${t.ties} ties.` : "";
-  return f.friend ? `Closest friend: ${f.name} (trust ${f.trust}).${rest}` : `Knows ${f.name} a little (trust ${f.trust}). No friend yet.${rest}`;
+  return f.friend ? `Closest friend: ${f.name} (trust ${f.trust}).` : `Knows ${f.name} a little (trust ${f.trust}). No friend yet.`;
 }

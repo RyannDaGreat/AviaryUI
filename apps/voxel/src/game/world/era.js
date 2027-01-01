@@ -76,7 +76,9 @@ export const ERA_SPIRAL = 25;
 export const ERA_TOKYO = 26;
 /** The era of coaster variety: the hell coasters of a world are no longer one design. Each is a design drawn from the world seed and its cell (coasters/spiral.js designOf: how many turns the sky helix takes, the lift, the low run, the helices in the rock, the loops and corkscrews over the lava, the way back up), more cells have one (plan.js HELL_SHARE_VARIETY), and each is ridden by the cart physics before it is built (coasters/ridecheck.js). Older worlds keep their coasters, and so do the demo coasters. */
 export const ERA_VARIETY = 27;
-/** The era a new world gets. */
+/** The era of the findable Underworld coaster: every cell of its own grid (coasters/plan.js UNDERWORLD, the natural kind "underworld") reserves a zone from the seed alone (the other kinds give way to its claim square, nothing is designed at the world's start) and holds a Spiral Hell Coaster that is designed on demand inside it (when a chunk column that touches the zone is generated, or Places asks), so a Places search finds one in a new world. Older worlds keep their coasters and gain none. */
+export const ERA_UNDERWORLD = 28;
+/** The era a new world gets. Still ERA_VARIETY: the Underworld coasters (ERA_UNDERWORLD) are OFF by default until the owner approves them (measured: +19 percent world start on seed 1 and 25 to 160 CPU seconds a cell to design). A world file with `era: 28` has them. */
 export const CURRENT_ERA = ERA_VARIETY;
 
 /**

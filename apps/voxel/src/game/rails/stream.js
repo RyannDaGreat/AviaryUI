@@ -22,16 +22,17 @@ export const AHEAD_SECONDS = 8;
  * @param {import("./cart.js").Cart} cart
  * @param {import("./net.js").RailNet} net
  * @param {-1|0|1} wish - junction choice
- * @param {boolean} [slow] - the setting "Slow rides while the world loads" (settings.slowRides): true, a moving cart is braked toward the land that is loaded; false (the setting's default), a moving cart is never held back: the land ahead is loaded for AHEAD_SECONDS of ride at least and the cart keeps its physical speed. A cart waiting in a station is held until the first stretch is there either way (it has not started yet).
+ * @param {boolean} [slow] - the setting "Slow rides while the world loads" (settings.slowRides): true, a moving cart is braked toward the land that is loaded; false (the setting's default), a moving cart is never held back: the land ahead is loaded for AHEAD_SECONDS of ride at least and the cart keeps its physical speed. A cart waiting in the station it was boarded in is held until the first stretch is there either way (it has not started yet).
+ * @param {boolean} [boarding] - true (the default) while the cart has not left the station the rider boarded in; false at a stop later in the ride (rails/runtime.js `r.left`): with `slow` false only the boarding station holds for land, a stop later leaves after its dwell
  * @returns {number | undefined} the cap for `intent.cap` (Cart.step), or undefined when the whole route ahead is loaded (or `slow` is false and the cart is moving)
  */
-export function streamAhead(world, cart, net, wish, slow = true) {
+export function streamAhead(world, cart, net, wish, slow = true, boarding = true) {
   const waiting = !!cart.station, speed = waiting ? cartTopSpeed(cart) : Math.abs(cart.v), stop = speed * speed / (2 * PHYS.brake);
   const estimate = world.lookAheadFor(speed, PHYS.gravity); // the speed can grow by gravity on a drop while the land loads; a cart waiting in a station is looked ahead for as if at its top speed
   const seconds = waiting ? 0 : speed * AHEAD_SECONDS; // a moving cart: the land of its next AHEAD_SECONDS is asked for with priority, whatever the workers' measured times say
   const points = cart.routeAhead(net, wish, Math.max(estimate?.blocks ?? 0, stop, seconds), ROUTE_STEP);
   world.setAhead(points);
-  if (!slow && !waiting) return undefined;
+  if (!slow && !(waiting && boarding)) return undefined; // a stop in the middle of a ride (the grotto, the forge hall of the hell coaster) leaves after its dwell: the land of the stretch after it loads while the cart comes (the route is known), it is not held for
   const unready = world.routeReadyUntil(points);
   if (waiting) {
     const gate = corridorGate(world, cart, speed);

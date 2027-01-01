@@ -11,7 +11,8 @@ import {startMarket} from "./market.js";
 import {KINDS} from "./activity.js";
 import {traitsOf, orientationOf, likesOf, valuesOf, mutual} from "./identity.js";
 import {BASE_SKILLS, GOODS, G, GOOD, JOBS, J, Q, DAYS_PER_YEAR, START_COIN, ADULT_AGE, CH, DEATH_BASE, DEATH_AGE, MARRY_GAP, FERTILE, HOUSE_BEDS,
-  BASE_PLOTS, RING_PLOTS, SEG_BLOCKS, TREASURY_PER_HEAD, MUSIC_TRAIT_P, USE_FLOOR, FOOD_WORKS, WORKS_START_YEARS, MIND, ID} from "./data.js";
+  BASE_PLOTS, RING_PLOTS, SEG_BLOCKS, FOUNDING_COIN_PER_HEAD, MUSIC_TRAIT_P, USE_FLOOR, FOOD_WORKS, WORKS_START_YEARS, MIND, ID} from "./data.js";
+import {HUNT, HUNT_GOOD_IDS} from "./hunt.js";
 
 /** Side of the finite world in blocks (owner: the Frontier world is FINITE); sites keep TOWN_GAP apart. */
 export const WORLD_SIZE = 2400;
@@ -112,6 +113,7 @@ export function newTown(w, site, name) {
     importEma: zeros(GOODS.length), exportEma: zeros(GOODS.length), produced: zeros(GOODS.length), treasury: 0, level: 1,
     wageEma: 6, threat: 0, bounties: [], nextBounty: 0, performers: [], shelf: [], festival: null, lastFestival: -999, target: zeros(JOBS.length),
     popNow: 0, landRatio: 1, foodRatio: 1, foodDays: FOOD_START_DAYS, bedRatio: 1, lastShow: -1, noOrder: {}, blight: 1, blightUntil: -1, jobless: 0, effort: 1, demand: zeros(GOODS.length), askedToday: zeros(GOODS.length), works: 0, foodMult: 1, spoilMult: 1, need: zeros(JOBS.length), jobPay: JOBS.map(() => 6) /* same start as wageEma */, openings: zeros(JOBS.length), bonus: zeros(JOBS.length)};
+  if (ID.v9.hunt) t.herd = {n: t.res.forest >= ID.siteMin ? HUNT.startDeer : 0, found: false, born: 0, killed: 0, away: t.res.forest >= ID.siteMin ? 0 : null}; // hunt.js: the town's one herd of deer (none in a town with no wood: away null, never recolonised); every deer that ever lived there is in start, born (a pair from the wild counts as born) or killed
   startMarket(t); // market.js: the stall books (nothing with the switch off)
   w.towns.push(t);
   return t;
@@ -197,7 +199,7 @@ function populate(w, t, pop) {
     const dad = w.npcs[mom.spouse];
     k.mother = mom.id; k.father = dad.id; k.fam = dad.fam; mom.kids.push(k.id); dad.kids.push(k.id);
   }
-  t.treasury = TREASURY_PER_HEAD * pop;
+  t.treasury = FOUNDING_COIN_PER_HEAD * pop; // parked here only until sim.js endowFounders hands it to the founding households (no town keeps it)
 }
 
 /**
@@ -223,7 +225,7 @@ export function newNpc(w, townId, sex, age, fam, mother, father) {
   if (mom || dad) inheritBeliefs(n, [mom, dad].filter(Boolean)); // v8 item 5: a baby takes over the household's beliefs at ID.familyShare of their confidence
   startTaste(w, w.towns[townId], n, [mom, dad].filter(Boolean));
   startHold(n);
-  n.pb = GOODS.map(g => GOOD[g].seed); n.cost = GOODS.map(() => null); n.inc = 0; n.iou = []; n.cr = {}; n.carry = {}; // v9 credit.js: what they owe (IOUs) and their record with each lender {kept, broken}. (economy.js): what they believe one unit of each good fetches (the seed belief, invented), what each cost them to make (null: they never made it), coin earned from sales and service this month
+  n.pb = GOODS.map(g => GOOD[g].seed); n.lr = n.pb.slice(); n.cost = GOODS.map(() => null); n.inc = 0; n.iou = []; n.cr = {}; n.carry = {}; // v9 credit.js: what they owe (IOUs) and their record with each lender {kept, broken}. (economy.js): what they believe one unit of each good fetches (the seed belief, invented), what each cost them to make (null: they never made it), coin earned from sales and service this month
   w.npcs.push(n);
   return n;
 }
@@ -245,7 +247,9 @@ function fitTown(w, t, old) {
   while (t.works < FOOD_WORKS.length && (t.works + 1) * WORKS_START_YEARS <= -t.founded / DAYS_PER_YEAR && pop >= FOOD_WORKS[t.works].pop) t.works++;
   for (let k = 0; k < t.works; k++) { t.foodMult *= FOOD_WORKS[k].yield; t.spoilMult *= FOOD_WORKS[k].spoil; }
   for (const g of GOODS) {
-    const u = USE_FLOOR[g] * pop + (GOOD[g].food ? pop / FOOD_GOODS / GOOD[g].food : 0); // food: START_DAYS of meals in all
+    if (HUNT_GOOD_IDS.has(g)) continue; // hunt.js: nobody starts with chop, hide, arrows, bows, fiber or pies: they come from deer and work
+    const kinds = ID.v9.kiln ? GOODS.filter(k => GOOD[k].food > 0 && !HUNT_GOOD_IDS.has(k)).length : FOOD_GOODS; // kiln: wheat is no food, the meals are split over the foods there are
+    const u = USE_FLOOR[g] * pop + (GOOD[g].food ? pop / kinds / GOOD[g].food : 0); // food: START_DAYS of meals in all
     t.stock[G[g]] += Math.round((u * START_DAYS + (START_MATERIALS[g] || 0) * pop) * Q);
   }
   for (let g = 0; g < GOODS.length; g++) w.ledger.produced[g] += t.stock[g];

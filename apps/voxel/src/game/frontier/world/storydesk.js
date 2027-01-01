@@ -7,13 +7,14 @@
  * selected = the resident whose click card is up; answer cache = a worker answer with the sim day it was asked on, asked again when stale.
  */
 import {townCard} from "./towncard.js";
-import {personCard, formerTrade} from "./peoplecard.js";
+import {townOf} from "./townof.js";
+import {personCard, formerTrade, bodyDoing} from "./peoplecard.js";
 import {houseCard, lotNotes} from "./housecard.js";
 import {pairBuildings} from "./mend.js";
 import {tiesOf} from "./ties.js";
 import {BIOME_MATERIALS} from "./palette.js";
 import {ID} from "../../blocks.js";
-import {liveLine} from "./storyview.js";
+import {plainEvent, liveLine} from "./storyview.js";
 import {legAt, whereIn, ownTime, RETIRED_AGE, homeOf} from "./schedule.js";
 import {Follow} from "./follow.js";
 import {Labels} from "./labels.js";
@@ -85,7 +86,7 @@ export class StoryDesk {
    */
   today(townId) {
     const day = this.rt.state?.snap.day ?? 0;
-    return this.rt.events.filter(e => e.town === townId && e.day >= day - 1).map(e => ({day: e.day, text: e.text})).reverse();
+    return this.rt.events.filter(e => e.town === townId && e.day >= day - 1).map(e => ({day: e.day, text: plainEvent(e.text)})).reverse();
   }
 
   /** Query. A town's chronicle. @param {number} town */
@@ -109,7 +110,7 @@ export class StoryDesk {
   /** Query. A resident of the live state by id: {person, town} (the snapshot town), or null when they are in no town now. @param {number} id */
   find(id) {
     const state = this.rt.state;
-    for (const t of this.rt.plan.towns) { const person = state?.people[t.id]?.find(x => x.id === id); if (person) return {person, town: state.snap.towns[t.id], planTown: t}; }
+    for (const t of this.rt.plan.towns) { const person = state?.people[t.id]?.find(x => x.id === id); if (person) return {person, town: townOf(state.snap, t.id), planTown: t}; }
     return null;
   }
 
@@ -121,8 +122,9 @@ export class StoryDesk {
     const f = this.find(id);
     if (!f) return null;
     const av = this.rt.avatars, e = av.entry(f.person, f.planTown), tod = this.rt.timeOfDay(), w = av.placeAt(e, tod);
-    const doing = e.chat ? `is talking with ${e.chat.with.person.name}` : w.doing;
-    const dest = w.moving ? whereIn(e.places, legAt(ownTime(f.person, tod)).name, f.person.away).doing : null;
+    const said = av.notes.get(f.person.id) ?? e.goTo?.doing; // words a task puts on the card in place of the plan's (life.js notes: a mend, news of damage, the reason a mend was refused); an errand that owns the body says what its hands do (goTo.doing: "is felling a tree"), not the day's word for the duty it holds ("heading to the market stall": a woodcutter breaking a log by hand)
+    const body = e.chat ? {doing: `is talking with ${e.chat.with.person.name}`, dest: null} : said ? {doing: said, dest: null} : bodyDoing(w.doing, w, e.mob ? {x: e.mob.body.x, z: e.mob.body.z, vx: e.mob.body.vx, vz: e.mob.body.vz, moving: e.mob.body.moving, resting: !!e.bd?.resting} : null), doing = body.doing; // the words follow the body, not the plan's leg name (peoplecard.js bodyDoing)
+    const dest = body.dest ?? (w.moving ? av.emergent.destinationOf(e) ?? whereIn(e.places, legAt(ownTime(f.person, tod)).name, f.person.away).doing : null); // a body on its own day walks to its task's place, not the clock's next leg
     return {...personCard(f.person, f.town, doing, dest, w.note, f.person.job === "idle" && f.person.age >= RETIRED_AGE ? formerTrade(this.rt.events, id) : null), town: f.town.id, doing, talk: e.chat ? e.lastTalk : e.lastTalk ? {...e.lastTalk, past: true} : null};
   }
 
@@ -142,10 +144,11 @@ export class StoryDesk {
    * @param {object} town - plan town @param {object} lot @returns {string[]}
    */
   lotLines(town, lot) {
-    const state = this.rt.state, snapTown = state.snap.towns[town.id], people = state.people[town.id] ?? [], houses = town.lots.filter(l => l.kind === "house");
+    const state = this.rt.state, snapTown = townOf(state.snap, town.id), people = state.people[town.id] ?? [], houses = town.lots.filter(l => l.kind === "house");
     const residents = lot.kind === "house" ? people.filter(p => homeOf(houses, p, people)?.lot === lot).map(p => p.name) : [];
     const pair = pairBuildings(town, snapTown).find(q => q.lot === lot);
-    return lotNotes({residents, building: pair?.building ?? null, progress: snapTown.buildings.progress ?? [], events: this.rt.events, townId: town.id, daysPerYear: state.snap.daysPerYear, nameOf: id => this.find(id)?.person.name ?? "someone"});
+    const open = [...(this.rt.mender?.structs.values() ?? [])].find(s => s.pair?.lot === lot && s.holes.size); // a hole its household has not mended
+    return lotNotes({residents, building: pair?.building ?? null, progress: snapTown.buildings.progress ?? [], events: this.rt.events, townId: town.id, daysPerYear: state.snap.daysPerYear, nameOf: id => this.find(id)?.person.name ?? "someone", mendWhy: open?.mendWhy ?? open?.mendWait ?? null});
   }
 
   /**

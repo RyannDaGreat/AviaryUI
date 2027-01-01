@@ -20,6 +20,7 @@ import {FarmCrew} from "./farmcrew.js";
 import {FishCrew} from "./fishcrew.js";
 import {CRACK_STAGES} from "../../textures/cracks.js";
 import {ARRIVED_GAP} from "./bodies.js";
+import {FISH_JOB} from "./fishplans.js";
 
 /** Blocks from the player beyond which no crack is drawn on the tree being cut (the worker is not posed there either: activities.js ANIM_RANGE). */
 const CRACK_RANGE = 40;
@@ -61,11 +62,14 @@ export class WorkView {
   get now() { return this.rt.avatars?.acts.now ?? 0; }
 
   /** Query. The woods site of a town for the rounds (workrounds.js): its grove and this view, or null when the town has none. @param {number} townId */
-  woodSite(townId) { const grove = this.rt.ground.groves.find(g => g.town === townId); return grove ? {grove, view: this} : null; }
+  woodSite(townId) { const grove = this.groveOf(townId); return grove ? {grove, view: this} : null; }
+
+  /** Query. The grove the drawn woodcutters work (the rig's plans, the painter's stages of its trees), or null: when woodcutters work by errands (actorwork.js `converted`) the trees are real and nothing here paints or plays them. @param {number} townId */
+  groveOf(townId) { return this.rt.actors?.converted("woodcutter") ? null : this.rt.ground.groves.find(g => g.town === townId); }
 
   /** Query. The record of a town's wood, made on first need. */
   town(id) {
-    if (!this.towns.has(id)) { const grove = this.rt.ground.groves.find(g => g.town === id); this.towns.set(id, {grove, cum: 0, stock: 0, shown: 0, prev: 0, day: null, done: 0, target: 0, watched: -Infinity, falling: new Map(), qDrawn: -1, hauledQ: -1, hauled: 0, delivered: 0, claimed: 0, haulWanted: 0, hauler: null}); }
+    if (!this.towns.has(id)) { const grove = this.groveOf(id); this.towns.set(id, {grove, cum: 0, stock: 0, shown: 0, prev: 0, day: null, done: 0, target: 0, watched: -Infinity, falling: new Map(), qDrawn: -1, hauledQ: -1, hauled: 0, delivered: 0, claimed: 0, haulWanted: 0, hauler: null}); }
     return this.towns.get(id);
   }
 
@@ -85,10 +89,40 @@ export class WorkView {
     }
   }
 
+  /**
+   * Command. A person with a real body is at their trade: the place they work at is watched (the body's strokes ARE the work, nothing is settled to the sim's amount over it). Where nobody has a body (beyond
+   * the radius bodies exist in: life.js HIDE_RADIUS) the place stays unwatched and follows the sim, so "near" is exactly where bodies are. Mutates the watched stamp of the person's place.
+   * @param {{person: {id: number, job: string}, town: {id: number}}} e
+   */
+  watchWorker(e) {
+    const job = e.person.job, town = e.town.id;
+    if (job === "woodcutter") { const s = this.towns.get(town); if (s) s.watched = this.now; }
+    else if (job in PIT_GOOD) this.pits.seen(e, "pick");
+    else if (job === FISH_JOB) this.fishers.watchTown(town);
+    else if (this.shops.crews.has(job)) this.shops.ledger(town, job).watched = this.now;
+  }
+
+  /**
+   * Command. The plan of a person's crew work waits `dt` seconds (the origin of its clock moves on): the body is not where the plan's figure stands, or was cut off, so no blow, grip or release of the plan may land meanwhile (day/emergent.js after). A person with no crew worker is not touched.
+   * Mutates `t0` of the person's worker in the woods, pits, workshop trades and fishers.
+   * @param {number} personId @param {number} dt - game seconds
+   */
+  hold(personId, dt) {
+    for (const crew of [this.crew, this.pits.crew, this.fishers, ...this.shops.crews.values()]) { const w = crew.workers.get(personId); if (w) w.t0 += dt; }
+  }
+
+  /** Command. In a near town the bodies' strokes ARE the work: the grove, pits, shops and fish of the town are watched now (nothing is settled to the sim's amount over a body at work). @param {number} townId @param {number} now */
+  watchTown(townId, now) {
+    const s = this.towns.get(townId);
+    if (s) s.watched = now;
+    this.pits.watchTown(townId); this.shops.watchTown(townId); this.fishers.watchTown(townId);
+  }
+
   /** Command. One frame: moves each town's shown wood on, settles the cut, runs the falling trees, draws the cracks, and gives the live world the trees' items when they changed. @param {number} dt */
   update(dt) {
     if (!this.rt.state) return;
     const now = this.now, share = workShare(this.rt.timeOfDay()), p = this.g.player.body;
+    if (this.nearAll) for (const town of this.rt.plan.towns) this.watchTown(town.id, now);
     for (const s of this.towns.values()) {
       if (!s.grove || s.day === null) continue;
       s.shown = shownAmount(s.prev, s.cum, share); s.target = strokesOf(s.shown);
@@ -118,9 +152,11 @@ export class WorkView {
    * @param {object} s - town record @param {number} q - trees felled @param {boolean} watched
    */
   settleHaul(s, q, watched) {
+    const first = s.hauledQ === undefined; // first sight of the grove: it is what the amount says (the logs already carried off as far as the sim's strokes say), not a heap nobody has touched
     if (q !== s.hauledQ) { s.hauledQ = q; s.hauled = 0; s.delivered = 0; s.claimed = 0; s.hauler = null; this.dirty = true; }
     const lying = this.lyingTree(s, q);
     s.haulWanted = lying ? haulTarget(s.done % STROKES_PER_TREE, lying.trunk - 1) : 0;
+    if (first) { s.hauled = s.claimed = s.delivered = s.haulWanted; }
     if (!watched && s.hauled !== s.haulWanted) { s.hauled = s.claimed = s.delivered = s.haulWanted; s.hauler = null; this.dirty = true; }
   }
 
@@ -169,6 +205,7 @@ export class WorkView {
    */
   rigEvent(e, ev, mob) {
     if (!workDone(ev.step.st, mob.body, e.bd?.interrupt)) return;
+    const done = e.day?.outcome; if (done) { const key = ev.type + ":" + (ev.step.tool ?? ev.step.kind); done.events[key] = (done.events[key] ?? 0) + 1; } // the day's record: what the body's hands did (hit:axe, hit:pick, close:..., open:...)
     this.crewEvent(e, ev, mob);
   }
 

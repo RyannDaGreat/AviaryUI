@@ -7,10 +7,11 @@
  * Glossary: step = {at: [x, z], face: [x, z], act, dur, carry?}: stand at `at`, face `face`, do `act` for `dur` seconds, holding `carry` (a good or prop name or null);
  * timeline = the steps with the walks between them worked out (a path of waypoints and its length); loop = the part of the round that repeats.
  */
+import {WALK_SPEED} from "./walkspeed.js";
 import {walkAlong} from "./pathfind.js";
 
-/** Walking pace (blocks per second) of a worker on their round: the same as the town's walkers (life.js). */
-export const ROUND_WALK_SPEED = 1.7;
+/** Walking pace (blocks per second) of a worker on their round: the town's one walking speed (walkspeed.js). */
+export const ROUND_WALK_SPEED = WALK_SPEED;
 
 /**
  * Pure function. The timeline of a round: every step with the walk to it (from where the previous step left off; the first from `from`).

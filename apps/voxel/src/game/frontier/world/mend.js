@@ -5,10 +5,12 @@
  * enough, in the light, with a clear line) and has told the town: at the hall (the town sign on the square), or a builder, or after a night's sleep. Then the damage goes to the sim
  * (damage_building, naming the witness), the sim queues a mend project, and the crew (crew.js) puts the told blocks back as the project's labour is done.
  *
+ * A HOUSE WITH A HOUSEHOLD, A WORKSHOP OR VENUE WITH WORKERS is the exception (mendrun.js): the hole is theirs; a witness who is not of the place walks to one of them to tell (`told` = they know), one of them mends it with the player's verbs from the crates of the place, and the sim and the builders are not asked.
  * Glossary: structure = a house, workshop or venue lot paired with the sim building on it, or the town's wall paired with its outermost ring; hole = a removed block of a structure's model;
  * witness = the first person who saw holes (they carry the news, `witness`); told = the holes the sim has been told of; job = a structure with told holes (crew.js works on it).
  * Every number here is invented, not approved by owner. A lot is paired with a building by order (the k-th house lot with the k-th standing house).
  */
+import {townOf} from "./townof.js";
 import {lostShare} from "./damage.js";
 import {modelOf} from "./underway.js";
 import {wallModel, wallSigOf} from "./wallmodel.js";
@@ -25,10 +27,14 @@ const AIR = 0;
 const ALL_DONE = 100;
 /** Cells in from the wall's outer edge that belong to the wall, its towers and its gate towers (walls.js WALL_DEPTH is not exported: the tallest tower is 4 cells deep). */
 const WALL_BAND = 4;
+/** Blocks a house's model reaches outside its lot box (the eaves): measured over every lot of every plan town (agents/.scratchpad/mend1/overhang.mjs), always 1. */
+export const EAVE = 1;
 /** Blocks from the town sign a person must be to tell the hall, and from a builder to tell the builder. */
 const HALL_RANGE = 8, BUILDER_RANGE = 3;
 /** Seconds between looks for a witness (and for the witness reaching someone to tell). */
 export const NOTICE_EVERY = 1;
+/** Blocks a person's evening spot may lie outside the box of the venue lot and still be "at" it: measured in town 1, the evening spots lie up to 2 outside the tavern box (agents/.scratchpad/mend3/scratch_v1.mjs); 4 is a margin, not approved by the owner. */
+const EVENING_REACH = 4;
 
 /**
  * Pure function. The standing buildings of a town and the lots they stand on, paired by order of appearance.
@@ -108,7 +114,7 @@ export class Mender {
   refresh(plan, snap) {
     const next = new Map();
     for (const planTown of plan.towns) {
-      const snapTown = snap.towns[planTown.id];
+      const snapTown = townOf(snap, planTown.id);
       if (!snapTown?.buildings?.list) continue;
       for (const found of pairBuildings(planTown, snapTown)) {
         const key = `${planTown.id}:lot:${found.lot.x0},${found.lot.z0}`, sig = lotSig(found.lot) + found.name, old = this.structs.get(key);
@@ -124,7 +130,7 @@ export class Mender {
     }
     for (const [key, old] of this.structs) { // pairing is by order of appearance: a lot that lost its building in the list for a day still stands in the world with its holes, so a hole is never lost with the pairing
       const planTown = plan.towns.find(t => t.id === old.planTown.id), lot = old.kind === "lot" && planTown?.lots.find(l => l.x0 === old.pair.lot.x0 && l.z0 === old.pair.lot.z0 && l.kind === old.pair.lot.kind);
-      if (!next.has(key) && old.holes.size && lot) next.set(key, Object.assign(old, {planTown, snapTown: snap.towns[planTown.id]}));
+      if (!next.has(key) && old.holes.size && lot) next.set(key, Object.assign(old, {planTown, snapTown: townOf(snap, planTown.id)}));
     }
     this.structs = next;
     this.syncHoles(); // a structure forgotten (its lot was redesigned) lets the painters draw its cells again
@@ -161,7 +167,7 @@ export class Mender {
 
   /** Query. Whether the cell (x, z) can belong to the structure (a cheap test before the model is made). */
   covers(s, x, z) {
-    if (s.kind === "lot") { const l = s.pair.lot; return x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1; }
+    if (s.kind === "lot") { const l = s.pair.lot; return x >= l.x0 - EAVE && x <= l.x1 + EAVE && z >= l.z0 - EAVE && z <= l.z1 + EAVE; } // the eaves count: a missing roof block is a hole
     const d = ringGeometry(s.planTown).depth(x, z);
     return d >= 0 && d < WALL_BAND;
   }
@@ -178,6 +184,27 @@ export class Mender {
       if (!s.holes.size) s.boundId = undefined;
     }
   }
+
+  /**
+   * Query. The people whose place the structure is, who mend it: the people who live in a house; the people who work at a workshop or venue (their places.workLot is the lot). None for the wall (it has no owner)
+   * and for a workshop or venue nobody works at. @returns {object[]} people (sim)
+   */
+  householdOf(s) {
+    if (s.kind !== "lot" || !this.rt.avatars.householdsOf) return [];
+    const l = s.pair.lot;
+    if (s.pair.name === "house") {
+      const av = this.rt.avatars.householdsOf(s.planTown), lot = [...av.keys()].find(k => k.x0 === l.x0 && k.z0 === l.z0);
+      return lot ? av.get(lot) : [];
+    }
+    const worksHere = e => e.town.id === s.planTown.id && e.places.workLot?.x0 === l.x0 && e.places.workLot.z0 === l.z0 && e.places.workLot.kind === l.kind;
+    const workers = [...this.rt.avatars.entries.values()].filter(worksHere).map(e => e.person);
+    if (workers.length || !l.kind.startsWith("venue:")) return workers;
+    const near = p => p && p[0] >= l.x0 - EVENING_REACH && p[0] <= l.x1 + EVENING_REACH && p[1] >= l.z0 - EVENING_REACH && p[1] <= l.z1 + EVENING_REACH;
+    return [...this.rt.avatars.entries.values()].filter(e => e.town.id === s.planTown.id && near(e.places.evening)).map(e => e.person); // nobody works at a venue: the people who use it (who spend their evenings there) are its menders, the nearest free one mends it
+  }
+
+  /** Query. The told holes of a structure in laying order (lowest and supporting first): [x, y, z, id]. */
+  openOrder(s) { return repairOrder(this.modelOf(s), s.holes, s.told); }
 
   /** Query. The structures that have holes the town has not been told of yet. */
   untold() { return [...this.structs.values()].filter(s => [...s.holes.keys()].some(k => !s.told.has(k))); }
@@ -197,7 +224,7 @@ export class Mender {
   }
 
   /** Query. The world's light 0..1 at a cell, and whether a cell blocks sight (the readers the sight test takes). */
-  lightAt = (x, y, z) => this.rt.avatars.acts.lightAt(x, y, z);
+  lightAt = (x, y, z) => this.rt.avatars.acts.seeLightAt(x, y, z); // as a witness sees it: no draw floor, null while no job has lit the section (sight.js canSee: not seen yet)
   opaqueAt = (x, y, z) => OPAQUE[this.rt.g.world.getBlock(x, y, z)] === 1;
 
   /**
@@ -209,6 +236,7 @@ export class Mender {
     const rt = this.rt, sends = [];
     for (const s of this.untold()) {
       if (!s.witness) this.findWitness(s);
+      else if (this.householdOf(s).length) continue; // a house with a household: the household is told by a walk to one of them (mendrun.js), and the town's builders are not asked
       else if (this.reaches(s)) sends.push(this.tell(s));
     }
     await Promise.all(sends);
@@ -222,7 +250,7 @@ export class Mender {
     if (!w) return;
     const person = near.find(p => p.id === w.id);
     s.witness = {id: w.id, name: person.name, cells: new Set(w.cells.map(c => cellKey(...c))), day: Math.floor(this.rt.clock), clock: this.rt.clock, where: where(s, w.cells)};
-    this.rt.avatars.notes?.set(w.id, `has seen ${s.witness.where} and is on the way to tell the town`);
+    this.rt.avatars.notes?.set(w.id, `has seen ${s.witness.where} ${this.householdOf(s).length ? "and will tell the household" : "and is on the way to tell the town"}`);
   }
 
   /** Query. Whether the witness of a structure has reached someone to tell: the hall, a builder, or it is a day later (the news was told in the town's evening). */
@@ -266,14 +294,14 @@ export class Mender {
   jobs() {
     const out = [];
     for (const s of this.structs.values()) {
-      if (!s.told.size) continue;
+      if (!s.told.size || this.householdOf(s).length) continue; // a household's hole is its own (mendrun.js)
       const b = s.pair.building, progress = s.snapTown.buildings.progress ?? [], d = b.damage || 0;
       if (s.awaiting) { if (d + 1e-9 < s.awaiting.sentTotal) continue; s.awaiting = null; } // the sim has not answered yet
       const project = progress.find(p => p.kind === "repair" && p.mend === b.id) ?? null, pct = project || d > 0 ? mendPercent(b, progress) : ALL_DONE;
       const missing = repairOrder(this.modelOf(s), s.holes, s.told);
       if (!missing.length) { s.told.clear(); s.placedN = 0; if (!s.holes.size) s.boundId = undefined; continue; }
       out.push({kind: "repair", ordered: false, key: s.key, townId: s.planTown.id, project, pct, s,
-        remaining: () => missing.filter(b => s.holes.has(cellKey(b[0], b[1], b[2]))), placed: () => s.placedN ?? 0, put: block => this.place(s, block), canPut: () => true,
+        remaining: () => missing.filter(b => s.holes.has(cellKey(b[0], b[1], b[2]))), placed: () => s.placedN ?? 0, put: (block, inWorld) => this.place(s, block, inWorld), canPut: () => true,
         share: (crew, dayFrac) => labourShare(project, pct, crew, dayFrac), stalled: () => project?.stalled ?? null, dead: () => false,
         words: left => `${left} told block${left === 1 ? "" : "s"} still to set; the sim's mend: ${project ? `${project.daysDone} of ${project.daysTotal} labour days done${project.stalled ? ", stalled: " + project.stalled : ""}` : "done"}.`});
     }
@@ -281,8 +309,8 @@ export class Mender {
   }
 
   /** Command. A told hole is filled (by the crew, or at once when nobody watches): the block goes into the world without recording an edit, and the hole is gone. */
-  place(s, [x, y, z, id]) {
-    this.rt.live.fill(x, y, z, id);
+  place(s, [x, y, z, id], inWorld = false) {
+    if (!inWorld) this.rt.live.fill(x, y, z, id); // inWorld: a builder's own verb has put it there already
     const key = cellKey(x, y, z);
     s.holes.delete(key); s.told.delete(key); this.holeKeys.delete(key);
     s.placedN = (s.placedN ?? 0) + 1; // blocks put back of the told ones: the crew measures the sim's labour against this

@@ -7,7 +7,7 @@
 import {MIN_Y} from "../../constants.js";
 import {planAt} from "../../structures.js";
 import {forcedPlan} from "../../structures/kinds.js";
-import {GRID} from "../../coasters/plan.js";
+import {GRID, UNDERWORLD, underworldZoneAt} from "../../coasters/plan.js";
 import {sceneOf, DEEP_TOP} from "../../coasters/hell_draw.js";
 
 /**
@@ -50,3 +50,6 @@ export const HELL = {
   forced: (gen, req) => req.style === "hell" ? siteOfPlan(forcedPlan(gen, req)) : null,
   draw: drawHellRows,
 };
+
+/** The Spiral Hell Coaster of the Underworld grid (coasters/plan.js UNDERWORLD, a world of ERA_UNDERWORLD): its plan lies wholly in its zone (a pure function of the seed), so a column that misses the zone never designs it. */
+export const HELL_UNDERWORLD = {...HELL, name: "underworldcoaster", cell: UNDERWORLD.cell, salt: 8332, zone: (gen, ix, iz) => underworldZoneAt(gen, ix, iz)?.rect, pick: (seed, ix, iz, rnd, gen) => siteOfPlan(planAt(gen, "underworld", ix, iz)), forced: () => null, forcedKind: undefined};

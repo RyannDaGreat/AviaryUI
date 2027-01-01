@@ -13,11 +13,11 @@ import {BobberView, FLOAT_HEIGHT} from "./view.js";
 /** The hint when a cast has no water to land on. */
 const AIM_HINT = "Aim at water to cast";
 /** Splashes (effects/water.js `splash` strength): the bobber landing, a bite, a fish landed. */
-const LAND_SPLASH = 0.3, BITE_SPLASH = 0.25, CATCH_SPLASH = 0.6;
+export const LAND_SPLASH = 0.3, BITE_SPLASH = 0.25, CATCH_SPLASH = 0.6;
 /** Ring on the water (effects/ripples.js): strength, radius in blocks and life in seconds, for a landing and a bite. */
-const LAND_RING = {strength: 0.5, radius: 1.2, life: 1.2}, BITE_RING = {strength: 0.35, radius: 0.8, life: 0.9};
+export const LAND_RING = {strength: 0.5, radius: 1.2, life: 1.2}, BITE_RING = {strength: 0.35, radius: 0.8, life: 0.9};
 /** Droplets thrown up where a fish is landed: colour, count, speed (blocks per second), size (blocks), life (seconds), gravity. */
-const DROPLETS = {rgb: [0.7, 0.85, 1], n: 14, speed: 2.8, size: 0.06, life: 0.6, gravity: 9};
+export const DROPLETS = {rgb: [0.7, 0.85, 1], n: 14, speed: 2.8, size: 0.06, life: 0.6, gravity: 9};
 /** How far in from the edge of a water cell a cast lands (blocks), so the bobber never sits on a cell's seam where a neighbour could be land. */
 const EDGE_MARGIN = 0.15;
 /** A reel in is the click that pulls a line, not a cast: the line must have been out this long (seconds) so a double click does not cast and reel in at once. */

@@ -13,6 +13,7 @@ import {workShare, shownAmount, settleDone, WATCH_GRACE} from "./worksync.js";
 import {CRACK_STAGES} from "../../textures/cracks.js";
 import {idOf} from "./paint.js";
 import {MineCrew} from "./minecrew.js";
+import {roofOver, isLoose, TIMBER_KEY} from "./heading.js";
 import {PIT_GOOD, RUBBLE_KEY, LAMP_KEY, LADDER_KEY, STROKES_PER_BLOCK, pitStrokes, pitOrigin, columnDug, rubbleColumns, hauledTarget, galleryRings, faceCell} from "./pits.js";
 
 /** Blocks from the player beyond which no crack is drawn and no miner counts as in sight (as workview.js CRACK_RANGE). */
@@ -55,7 +56,7 @@ export class PitView {
       for (const lot of lots) {
         const key = `${town.id}:${job}:${lot.x0},${lot.z0}`; seen.add(key);
         let rec = this.pits.get(key);
-        if (!rec) { rec = {key, town: town.id, job, good: PIT_GOOD[job], lot, origin: pitOrigin(lot), done: null, target: 0, hauled: 0, claimed: 0, tipped: 0, heap: 0, hauler: null, watched: -Infinity, blocksDrawn: -1}; this.pits.set(key, rec); }
+        if (!rec) { rec = {key, town: town.id, job, good: PIT_GOOD[job], lot, origin: pitOrigin(lot), done: null, target: 0, hauled: 0, claimed: 0, tipped: 0, heap: 0, hauler: null, watched: -Infinity, blocksDrawn: -1}; this.pits.set(key, rec); this.dirty = true; /* a pit of a converted job is never settled by update (the body digs it), so a new record must ask for its shaft and chamber itself */ }
         rec.lot = lot; rec.n = lots.length;
       }
     }
@@ -67,6 +68,7 @@ export class PitView {
 
   /** Query. The pit a miner of a town works at by their turn among the town's miners of the job (they share the pits round), and their place in that pit's crew. @param {number} townId @param {string} job @param {number} slot @returns {{rec: object, group: number}|null} */
   pitFor(townId, job, slot) {
+    if (this.rt.actors?.converted(job)) return null; // the body digs it by errand (pitdig.js): no rig round
     if (this.planSeen !== this.rt.plan) { this.planSeen = this.rt.plan; this.syncPits(); } // a round may ask before the first frame's update
     const list = this.pitsOf(townId, job);
     return list.length ? {rec: list[slot % list.length], group: Math.floor(slot / list.length)} : null;
@@ -78,10 +80,11 @@ export class PitView {
     if (this.planSeen !== this.rt.plan) { this.planSeen = this.rt.plan; this.syncPits(); }
     const now = this.now, share = workShare(this.rt.timeOfDay()), p = this.g.player.body;
     for (const rec of this.pits.values()) {
+      if (this.rt.actors?.converted(rec.job)) continue; // the body digs this pit by errand (pitdig.js): the sim's amount paints nothing
       const g = this.goods.get(`${rec.town}:${rec.good}`);
       if (!g || g.day === null) continue;
       rec.target = pitStrokes(shownAmount(g.prev, g.cum, share) / rec.n);
-      rec.done ??= rec.target;
+      if (rec.done === null) { rec.done = rec.target; rec.hauled = rec.claimed = rec.tipped = hauledTarget(rec.done); this.dirty = true; } // first sight: the pit is what the amount says (its rubble already carried out), not a floor nobody has cleared
       const watched = now - rec.watched < WATCH_GRACE;
       rec.done = settleDone(rec.done, rec.target, watched);
       const blocks = Math.floor(rec.done / STROKES_PER_BLOCK), want = hauledTarget(rec.done);
@@ -104,15 +107,19 @@ export class PitView {
     this.dirty = false;
     const items = [];
     for (const rec of this.pits.values()) {
-      if (rec.done === null) continue;
-      const blocks = Math.floor(rec.done / STROKES_PER_BLOCK), [ox, oz] = rec.origin, rubble = rubbleColumns(blocks, rec.hauled), rubbleKey = RUBBLE_KEY[rec.job];
+      const own = this.rt.actors?.converted(rec.job); // a converted pit shows its shaft and chamber once; the body digs the rest
+      if (rec.done === null && !own) continue;
+      const blocks = own ? 0 : Math.floor(rec.done / STROKES_PER_BLOCK), [ox, oz] = rec.origin, rubble = own ? [] : rubbleColumns(blocks, rec.hauled), rubbleKey = RUBBLE_KEY[rec.job];
       for (const ring of galleryRings(rec.origin, blocks, rubble)) {
         items.push({id: `pit:${rec.key}:r${ring.r}`, sig: `${rec.lot.kind}|${ring.dug.length}|${ring.rubble.map(c => c.join(",")).join(";")}|${ring.lamps.length}`, isBase: false, rect: [ox - ring.r, oz - ring.r, ox + ring.r, oz + ring.r],
-          paint: put => { for (const [x, y, z] of ring.dug) put(x, y, z, 0); for (const [x, y, z] of ring.rubble) put(x, y, z, idOf(rubbleKey)); for (const [x, y, z] of ring.lamps) put(x, y, z, idOf(LAMP_KEY)); for (const [x, y, z] of ring.ladder) put(x, y, z, idOf(LADDER_KEY)); }});
+          paint: put => { if (own) for (const [x, y, z] of roofOver(ring.dug, rec.origin)) if (isLoose(this.g.world.getBlock(x, y, z))) put(x, y, z, idOf(TIMBER_KEY)); /* ground that runs is timbered before the chamber opens under it */ for (const [x, y, z] of ring.dug) put(x, y, z, 0); for (const [x, y, z] of ring.rubble) put(x, y, z, idOf(rubbleKey)); for (const [x, y, z] of ring.lamps) put(x, y, z, idOf(LAMP_KEY)); for (const [x, y, z] of ring.ladder) put(x, y, z, idOf(LADDER_KEY)); }});
       }
     }
     return items;
   }
+
+  /** Command. The town is near (near.js): every pit of it is watched, the bodies' strokes are the work. @param {number} townId */
+  watchTown(townId) { for (const rec of this.pits.values()) if (rec.town === townId) rec.watched = this.now; }
 
   /** Command. A figure was posed for a pick act in sight: its pit is watched. @param {{person: {id: number}}} e @param {string} act */
   seen(e, act) {

@@ -129,5 +129,5 @@ export function townCard(town, snap, digest) {
   return {id: town.id, name: town.name, stage: town.stage, pop: town.pop, kind, color: JOB_TUNIC[top] ?? NO_JOB_COLOR, jobs, makes, sells, buys, plenty, short,
     sentence: townSentence({stage: town.stage, pop: town.pop, kind, sells, buys, plenty, short}),
     building: projectWords(town.buildings?.underway ?? []),
-    recent: (digest?.big[town.id] ?? []).map(e => ({year: calendar(e.day, snap.daysPerYear).year, label: e.label, text: e.text})), starved: digest?.starved[town.id] ?? 0, treasury: Math.round(town.treasury)};
+    recent: (digest?.big[town.id] ?? []).map(e => ({year: calendar(e.day, snap.daysPerYear).year, label: e.label, text: e.text})), starved: digest?.starved[town.id] ?? 0, treasury: town.treasury == null ? null : Math.round(town.treasury)};
 }

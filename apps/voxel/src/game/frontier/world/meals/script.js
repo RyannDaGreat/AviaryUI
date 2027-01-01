@@ -61,12 +61,75 @@ export const liveStep = (act, at, dur, place, more) => ({act, at, face: at, dur,
  * @returns {{slot: number[], place: number[]}} slot: seconds when each diner takes (same order as arrivals); place: each diner's place in the queue (0 first)
  * @example queueOf([0, 0, 20], 9) // {slot: [9, 11.4, 20], place: [0, 1, 2]}
  * @example queueOf([30, 5], 9) // {slot: [30, 9], place: [1, 0]}
+ * @example queueOf([0], 9, 2.4, [[8, 15]], 3) // {slot: [15], place: [0]}: `busy` = [from, to] seconds when someone else is at the stand, `span` = seconds one take holds it
  */
-export function queueOf(arrivals, start, stagger = MEAL_AT.stagger) {
+export function queueOf(arrivals, start, stagger = MEAL_AT.stagger, busy = [], span = 0) {
   const byTurn = arrivals.map((a, i) => i).sort((a, b) => arrivals[a] - arrivals[b] || a - b), slot = [], place = [];
-  byTurn.forEach((i, k) => { slot[i] = Math.max(start, arrivals[i], k ? slot[byTurn[k - 1]] + stagger : 0); place[i] = k; });
+  byTurn.forEach((i, k) => { slot[i] = clearOf(Math.max(start, arrivals[i], k ? slot[byTurn[k - 1]] + stagger : 0), span, busy); place[i] = k; });
   return {slot, place};
 }
+
+/**
+ * Pure function. The first time at or after t when a stay of `span` seconds does not touch any busy interval (someone else is at the stand).
+ * @param {number} t @param {number} span @param {number[][]} busy - [from, to] seconds, any order
+ * @returns {number}
+ * @example clearOf(10, 3, [[0, 5], [12, 20]]) // 20: 10..13 meets 12..20; the first interval is over
+ * @example clearOf(10, 1, [[0, 5], [12, 20]]) // 10
+ */
+export function clearOf(t, span, busy) {
+  for (const [from, to] of [...busy].sort((a, b) => a[0] - b[0])) if (t < to && t + span > from) t = to;
+  return t;
+}
+
+/** The phases of a meal in which the person stands at the larder stand and handles something there. */
+const STAND_PHASES = new Set(["take", "put_back", "take_pack", "put_pack_back"]);
+/**
+ * Pure function. The seconds (from the start of the timeline) in which a meal holds the larder stand: every act of a stand phase.
+ * @param {{segs: object[]}} timeline - from roundTimeline @returns {number[][]} [from, to] pairs
+ * @example standIntervals({segs: [{kind: "walk", seconds: 5}, {kind: "act", step: {meal: {phase: "take"}}, seconds: 2}, {kind: "act", step: {meal: {phase: "eat"}}, seconds: 9}]}) // [[5, 7]]
+ */
+export function standIntervals(timeline) {
+  let t = 0; const spans = [];
+  for (const s of timeline.segs) { if (s.kind === "act" && STAND_PHASES.has(s.step.meal?.phase)) spans.push([t, t + s.seconds]); t += s.seconds; }
+  return spans;
+}
+
+/** Pure function. The point one step ahead of p along f. @param {number[]} p @param {number[]} f @returns {number[]} @example lookAt([1, 2], [0, 1]) // [1, 3] */
+const lookAt = (p, f) => [p[0] + f[0], p[1] + f[1]];
+/** Pure function. Path finding that stays a straight step inside the house. @param {object} site @param {(a: number[], b: number[]) => number[][]} pathOf @returns {(a: number[], b: number[]) => number[][]} @example pathToOf(site, pathOf)(outside, cellInsideHouse) // [cellInsideHouse] */
+const pathToOf = (site, pathOf) => (a, b) => (site.contains(b[0], b[1]) ? [b] : pathOf(a, b));
+/** Pure function. The `via` cells of a walk inside the house from a to b (without b), or nothing. @param {object} site @param {number[]} a @param {number[]} b @returns {{via?: number[][]}} @example insideOf(site, [0, 0], [2, 0]) // {via: [[0, 0], [1, 0]]} when site.walk gives [[0, 0], [1, 0], [2, 0]]; {} when a and b are one cell */
+const insideOf = (site, a, b) => { const cells = site.walk(a, b).slice(0, -1); return cells.length ? {via: cells} : {}; };
+
+/**
+ * Pure function. A diner's way to the larder: the steps before the take (exit, pack pick-up, stir, wait, goto) and the seconds into the meal when the diner gets to the larder stand (`arrive`). `wait.dur` is 0: the caller pads it to the diner's turn.
+ * @param {object} p - the same fields as mealRound (site, seatIx, cooks, cooked, from, fromBed, bedWay, pathOf, exit, pack); `arrivals`, `order`, `bites`, `people`, `end` are not needed
+ * @returns {{pre: object[], wait: object, goto: object, arrive: number}} pre holds the steps before wait (wait and goto are not in it yet)
+ */
+export function larderApproach({site, seatIx, cooks, cooked, from, fromBed, bedWay = [], pathOf, exit = [], pack = {}}) {
+  const {before = [], carryIn = null} = pack, L = site.larder, H = site.hearth, dish = {seat: seatIx}, pathTo = pathToOf(site, pathOf);
+  const enterTo = p => (fromBed ? {via: [...bedWay, site.lane, ...site.walk(site.lane, p).slice(0, -1)]} : {via: [site.out, site.door, site.lane, ...site.walk(site.lane, p).slice(0, -1)]});
+  const pre = [];
+  if (exit.length) pre.push(stepOf("exit", exit.at(-1), exit.at(-1), 0, {via: exit, meal: {phase: "wait", ...dish}})); // a worker comes out of their workshop first
+  pre.push(...before); // the empty pack picked up from where it was left at work
+  const stirs = cooks && cooked && !before.length;
+  if (stirs) pre.push(stepOf("stir", H.stand, lookAt(H.stand, H.face), MEAL_S.stir, {meal: {phase: "stir", ...dish}, ...enterTo(H.stand)}));
+  const spot = stirs ? H.stand : pre.length ? pre.at(-1).at : from; // everybody waits where they are (the hearth for the cook, the bed or the door outside for the rest): nobody queues on one spot
+  const phase = carryIn ? "carry_pack_empty" : "wait";
+  const wait = stepOf("wait", spot, lookAt(spot, L.stand.map((v, k) => v - spot[k])), 0, {carry: carryIn, meal: {phase, ...dish}});
+  const goto = stepOf("goto", L.stand, lookAt(L.stand, L.face), 0, {carry: carryIn, meal: {phase, ...dish}, ...(stirs ? insideOf(site, H.stand, L.stand) : enterTo(L.stand))});
+  const arrive = roundTimeline({pre: [...pre, wait, goto], loop: []}, from, pathTo).segs.reduce((t, s) => t + s.seconds, 0);
+  return {pre, wait, goto, arrive};
+}
+
+/**
+ * Pure function. The seconds into the meal when each diner of a household gets to the larder stand, each worked out from the diner's own start (where they are, the way out of a workshop, the pack to pick up, the stir): the real arrival, not a guess. The takes and the put-backs of the household are queued on these (queueOf), so a late one lands in his own turn and not in another's.
+ * @param {{site: object, cooked: boolean, pathOf: Function, members: object[]}} p - members: one per diner in arrival order (seatIx, cooks, from, fromBed, bedWay, exit, pack) as larderApproach takes them
+ * @returns {number[]} seconds, one per member
+ * @example householdArrivals({site, cooked: true, pathOf, members: [near, far]}) // [4.2, 31.5]: the far one comes from his workshop
+ */
+export const householdArrivals = ({site, cooked, pathOf, members}) => members.map(m => larderApproach({...m, site, cooked, pathOf}).arrive);
+
 /**
  * Pure function. The round (rounds.js) of one person's meal.
 
@@ -74,29 +137,21 @@ export function queueOf(arrivals, start, stagger = MEAL_AT.stagger) {
  * @param {object} p
  * @param {object} p.site - homeSite result @param {number} p.seatIx - the person's seat @param {number} p.order - their place in the arrival order (0 first)
  * @param {boolean} p.cooks - this person stirs the pot at the hearth first @param {boolean} p.cooked - the food needs cooking (porridge, fish) @param {number} p.bites @param {number} p.people - how many sit at the table
- * @param {number[]} p.arrivals - estimated seconds into the meal when each diner (by order) gets to the larder @param {number[]} p.from - [x, z] where the person is when the meal begins @param {boolean} p.fromBed - they start in their bed (inside the house) @param {number[]} p.end - [x, z] the doorstep spot of the leg they end at
+ * @param {number[]} p.arrivals - estimated seconds into the meal when each diner (by order) gets to the larder @param {number[]} p.from - [x, z] where the person is when the meal begins @param {boolean} p.fromBed - they start in their bed (inside the house) @param {number[][]} [p.bedWay] - with fromBed: the waypoints from the bed to the cell inside the door (schedule.js bedRouteOf backwards, through the bedroom doorway: a straight line from the bed would cut through the partition) @param {number[]} p.end - [x, z] the doorstep spot of the leg they end at
  * @param {(a: number[], b: number[]) => number[][]} p.pathOf - outdoor path finding (life.js) @param {number[][]} [p.exit] - waypoints out of the building they come from @param {object} [p.pack] - the midday pack: steps `before` (at the door), `atLarder`, `after` the dish is back, `carryIn`/`carryOut` (what the hands hold), `takeGap`/`leaveGap` (seconds more between two at the larder when a pack is taken or put back there)
+ * @param {number[][]} [p.busy] - [from, to] seconds into this meal when a housemate of another shift (an earlier starter) is at the larder stand: no take and no put-back of this household falls inside
  * @returns {{pre: object[], loop: object[]}} a round for roundTimeline (the last step is the person at the doorstep)
  */
-export function mealRound({site, seatIx, order, cooks, cooked, bites, people, from, fromBed, end, pathOf, arrivals, exit = [], pack = {}}) {
-  const {before = [], atLarder = [], after = [], carryIn = null, carryOut = null} = pack;
-  const L = site.larder, H = site.hearth, S = site.seats[seatIx], seat = S.stand, sit = [seat[0] - S.face[0] * 0.24, seat[1] - S.face[1] * 0.24];
-  const A = approachOf(site, seatIx, L.stand), lookAt = (p, f) => [p[0] + f[0], p[1] + f[1]];
-  const pathTo = (a, b) => (site.contains(b[0], b[1]) ? [b] : pathOf(a, b));
-  const inside = (a, b) => { const cells = site.walk(a, b).slice(0, -1); return cells.length ? {via: cells} : {}; };
-  const enterTo = p => (fromBed ? {via: [site.lane, ...site.walk(site.lane, p).slice(0, -1)]} : {via: [site.out, site.door, site.lane, ...site.walk(site.lane, p).slice(0, -1)]});
-  const {slot, place} = queueOf(arrivals, cooked ? MEAL_AT.cook + MEAL_S.stir : MEAL_AT.cook, MEAL_AT.stagger + (pack.takeGap ?? 0)), takeAt = slot[order], dish = {seat: seatIx}; // one at a time at the larder, in the order they get home
-  const lastEatsAt = Math.max(...slot) + MEAL_S.take + SEAT_WALK + MEAL_S.sit_down + MEAL_S.set_down + BITES[1] * MEAL_S.bite, leaveBase = Math.max(MEAL_AT.leave, lastEatsAt + MEAL_S.pick_up + MEAL_S.stand_up + SEAT_WALK); // the first to leave is not before the last has finished: the dishes go back one by one
+export function mealRound({site, seatIx, order, cooks, cooked, bites, people, from, fromBed, bedWay = [], end, pathOf, arrivals, exit = [], pack = {}, busy = []}) {
+  const {atLarder = [], after = [], carryOut = null} = pack;
+  const L = site.larder, S = site.seats[seatIx], seat = S.stand, sit = [seat[0] - S.face[0] * 0.24, seat[1] - S.face[1] * 0.24];
+  const A = approachOf(site, seatIx, L.stand);
+  const pathTo = pathToOf(site, pathOf), inside = (a, b) => insideOf(site, a, b);
+  const {slot, place} = queueOf(arrivals, cooked ? MEAL_AT.cook + MEAL_S.stir : MEAL_AT.cook, MEAL_AT.stagger + (pack.takeGap ?? 0), busy, (pack.takeGap ?? 0) + MEAL_S.take), takeAt = slot[order], dish = {seat: seatIx}; // one at a time at the larder, in the order they get home (and not while someone of another shift is there)
+  const lastEatsAt = Math.max(...slot) + (pack.takeGap ?? 0) + MEAL_S.take + SEAT_WALK + MEAL_S.sit_down + MEAL_S.set_down + BITES[1] * MEAL_S.bite, leaveWindow = (people - 1) * (MEAL_AT.leaveStagger + (pack.leaveGap ?? 0)) + MEAL_S.put_back + (pack.leaveGap ?? 0); // the last one to take may be a packer: his pack is put back first
+  const leaveBase = clearOf(Math.max(MEAL_AT.leave, lastEatsAt + MEAL_S.pick_up + MEAL_S.stand_up + SEAT_WALK), leaveWindow, busy); // the first to leave is not before the last has finished: the dishes go back one by one
   const timeOf = steps => roundTimeline({pre: steps, loop: []}, from, (a, b) => pathTo(a, b)).segs.reduce((t, s) => t + s.seconds, 0);
-  const pre = [];
-  if (exit.length) pre.push(stepOf("exit", exit.at(-1), exit.at(-1), 0, {via: exit, meal: {phase: "wait", ...dish}})); // a worker comes out of their workshop first
-  pre.push(...before); // the empty pack picked up from where it was left at work
-  const stirs = cooks && cooked && !before.length;
-  if (stirs) pre.push(stepOf("stir", H.stand, lookAt(H.stand, H.face), MEAL_S.stir, {meal: {phase: "stir", ...dish}, ...enterTo(H.stand)}));
-  const spot = stirs ? H.stand : pre.length ? pre.at(-1).at : from; // everybody waits where they are (the hearth for the cook, the bed or the door outside for the rest): nobody queues on one spot
-  const wait = stepOf("wait", spot, lookAt(spot, L.stand.map((v, k) => v - spot[k])), 0, {carry: carryIn, meal: {phase: carryIn ? "carry_pack_empty" : "wait", ...dish}});
-  const goto = stepOf("goto", L.stand, lookAt(L.stand, L.face), 0, {carry: carryIn, meal: {phase: carryIn ? "carry_pack_empty" : "wait", ...dish}, ...(stirs ? inside(H.stand, L.stand) : enterTo(L.stand))});
-  const arrive = timeOf([...pre, wait, goto]);
+  const {pre, wait, goto, arrive} = larderApproach({site, seatIx, cooks, cooked, from, fromBed, bedWay, pathOf, exit, pack});
   wait.dur = Math.max(0, takeAt - arrive);
   pre.push(wait, goto, ...atLarder);
   pre.push(stepOf("take", L.stand, lookAt(L.stand, L.face), MEAL_S.take, {meal: {phase: "take", ...dish}}));

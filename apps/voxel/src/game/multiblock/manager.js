@@ -334,6 +334,7 @@ export class MultiBlocks {
       if (k !== skip) this.setRaw(cell.x, cell.y, cell.z, cell.id, true);
     }
     this.anims.delete(anim.key);
+    if (this.pending.has(anim.key)) queueMicrotask(() => this.flushPending()); // a flip that came mid-swing (flagFlip) starts now: the blocks hold its state, the door must end there
     if (anim.ended) return;
     anim.ended = true;
     this.releases.push({anim, afterId: this.g.world.nextId, wait: 0, cols: new Set([...anim.cells.values()].map(c => `${c.x >> 4},${c.z >> 4}`))});
@@ -347,17 +348,25 @@ export class MultiBlocks {
     for (const a of this.anims.values()) if (!a.started && a.cells.size && r.id >= a.startAfter) a.meshReady = (a.meshReady ?? new Set()).add(key);
   }
 
-  /** Command. One frame of every motion, automatic door and revolving door. */
-  update(dt) {
-    const g = this.g;
+  /**
+   * Command. One frame of every motion, automatic door and revolving door.
+   * Motions run on GAME time: the Frontier's villagers walk on game seconds, so a swing that lasted its real seconds at x10 would hold the doorway shut (the pose of a door that has not begun is a wall)
+   * for ten times as long in the villagers' time; the wait for the mesh before a swing begins (MESH_WAIT) counts game time too. Automatic doors' idle timers, revolving doors' turning and the entity kept
+   * after a swing until the mesh arrives (RELEASE_WAIT) stay on real time (what the player sees and hears).
+   *
+   * @param {number} dt - real seconds of the frame
+   * @param {number} [gameSpeed] - game seconds per real second (the Frontier's speed; 1 outside it)
+   */
+  update(dt, gameSpeed = 1) {
+    const g = this.g, gameDt = dt * gameSpeed;
     for (const anim of [...this.anims.values()]) {
       if (!anim.started) {
-        anim.wait += dt;
+        anim.wait += gameDt;
         const cols = new Set([...anim.cells.values()].map(c => `${c.x >> 4},${c.z >> 4}`));
         if (anim.wait > MESH_WAIT || [...cols].every(k => anim.meshReady?.has(k))) anim.started = true;
         continue;
       }
-      anim.t = Math.min(1, anim.t + dt / anim.c.kind.duration);
+      anim.t = Math.min(1, anim.t + gameDt / anim.c.kind.duration);
       if (anim.t >= 1) this.finish(anim);
     }
     this.releases = this.releases.filter(rel => { rel.wait += dt; return rel.cols.size > 0 && rel.wait < RELEASE_WAIT; });

@@ -8,7 +8,7 @@ import {itemDesc} from "../src/game/describe.js";
 import {MAX_DESC_WORDS} from "../src/game/descriptions.js";
 import {iconPixels} from "../src/game/icons.js";
 import {categoryOf} from "../src/game/hand.js";
-import {Player, PLAYER} from "../src/game/player.js";
+import {Player, PLAYER, PATH_BONUS} from "../src/game/player.js";
 import {Inventory} from "../src/game/inventory.js";
 import {wornEffects, effectLine, wornLines} from "../src/game/armor/catalog.js";
 import {registerMovegearSfx} from "../src/game/gaps/movegear/sounds.js";
@@ -212,6 +212,16 @@ test("Ice Skates: on ice the top speed is 50% more and the glide is long; on sto
   stone.input.press("forward"); stone.step(30);
   assert.ok(Math.abs(-stone.b.vz - PLAYER.walk) < 0.05, "skates on stone walk at the normal speed");
   assert.ok(skates.queued().includes("skate_scrape"), "the blades are heard on ice");
+});
+
+test("The made-path rule: a walk on a path is as fast as a sprint, a sprint on a path is not faster, ground off the path is as before", () => {
+  const onPath = flat((x, y) => (y === FLOOR - 1 ? ID.path : null)), plain = setup(flat(), [0.5, FLOOR, 0.5]), path = setup(onPath, [0.5, FLOOR, 0.5]), run = setup(onPath, [0.5, FLOOR, 0.5]);
+  for (const s of [plain, path, run]) s.input.press("forward");
+  run.input.press("sprint");
+  for (const s of [plain, path, run]) s.step(30);
+  assert.ok(Math.abs(-plain.b.vz - PLAYER.walk) < 0.05, `plain ${-plain.b.vz}`);
+  assert.ok(Math.abs(-path.b.vz - PLAYER.sprint) < 0.05 && Math.abs(PATH_BONUS - PLAYER.sprint / PLAYER.walk) < 1e-9, `walk on a path ${-path.b.vz}`);
+  assert.ok(Math.abs(-run.b.vz - PLAYER.sprint) < 0.05, `sprint on a path ${-run.b.vz}`);
 });
 
 test("Climbing Claws: jump held against a wall climbs it at 80% of a ladder; without claws you fall back", () => {

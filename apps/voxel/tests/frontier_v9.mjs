@@ -5,11 +5,15 @@
 import {validateIteration} from "../src/game/frontier/adapter.js";
 import {iterations} from "../src/game/frontier/index.js";
 import {moneyOf} from "../src/game/frontier/v9/index.js";
-import {ID, G, Q, GOODS, J} from "../src/game/frontier/v9/data.js";
-import {payOut, buyNow, midpoint, coinFor} from "../src/game/frontier/v9/economy.js";
+import {GOOD, ID, G, Q, GOODS, J, MEALS, drainPoints, mealsNeeded, applyHungerRate} from "../src/game/frontier/v9/data.js";
+import {payOut, buyNow, midpoint, coinFor, keepValue} from "../src/game/frontier/v9/economy.js";
 import {listFor} from "../src/game/frontier/v9/market.js";
+import {recordBetween, sumsBetween} from "../src/game/frontier/v9/reciprocity.js";
 import {ageOf} from "../src/game/frontier/v9/world.js";
 import {ADULT_AGE} from "../src/game/frontier/v9/data.js";
+import {packProvisions, edibleMeals, tripCover} from "../src/game/frontier/v9/help.js";
+import {tripDays, mealsOf} from "../src/game/frontier/v9/sim.js";
+import {heldMeals} from "../src/game/frontier/v9/goods.js";
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
@@ -73,6 +77,16 @@ check(midpoint(5, 2) === 3.5 && coinFor(200, 3.5) === 7, "a deal is at the midpo
   const free0 = t.mk.free[g]; seller.cost[g] = 0; seller.coin += 0; buyer.coin = 5;
   const gotFree = buyNow(E, t, buyer, g, 100, 0);
   check(gotFree.q === 100 && gotFree.cost === 0 && t.mk.free[g] === free0 + 100 && buyer.coin === 5, "a good with no price (bid 0, ask 0) changes hands for nothing and is counted as free");
+}
+
+{ // provisionsBuy (econ5): someone else's coin pays for goods that go to the trader; the trip cover counts the round trip's meals
+  const e = v9.create("t9-prov"), E = e.world, t = E.towns[0], g = G.fireworks;
+  const adults = E.living.filter(n => n.town === 0 && ageOf(E, n) >= ADULT_AGE), seller = adults[0], trader = adults[1], payer = adults[2];
+  t.stock[g] += 1000; listFor(t, seller, g, 1000); seller.cost[g] = 2; trader.coin = 0; payer.coin = 7;
+  const m = moneyOf(E), got = buyNow(E, t, trader, g, 1000, 5, [payer], "provisions");
+  check(got.q === 200 && got.cost === 7 && payer.coin === 0 && trader.coin === 0 && moneyOf(E) === m, "buyNow with payers: the payer's 7 coin buys 2 units for the trader, nothing is made or lost (got " + got.q / Q + " for " + got.cost + ")");
+  const edge = E.edges.find(x => x.a === 0 || x.b === 0) ?? E.edges[0], cover = tripCover(E, t, trader, edge);
+  check(Math.abs(cover.meals - 2 * tripDays(edge) * mealsOf(ageOf(E, trader))) < 1e-9, "tripCover: the round trip needs 2 legs of the trader's daily meals (" + cover.meals.toFixed(2) + ")");
 }
 
 // ---- a good nobody bids for sells for nothing
@@ -141,6 +155,41 @@ check(midpoint(5, 2) === 3.5 && coinFor(200, 3.5) === 7, "a deal is at the midpo
   const missed = M.events.filter(e => e.kind === "meal_missed");
   check(missed.every(e => e.data.why && e.data.missed > 0 && e.data.barAfter <= e.data.barBefore), "a missed meal says why and the person's bar did not rise");
   check(M.living.every(n => n.bar >= 0 && n.bar <= 20), "everyone's hunger bar stays between 0 and the actor's maximum");
+}
+
+{ // reciprocity record (reciprocity.js)
+  const r = v9.create("t9-rec"); r.step(DAYS); const R = r.world, a = R.events.find(e => e.kind === "paid");
+  const rows = recordBetween(R, a.data.payer, a.data.payee), row = rows.find(x => x.kind === a.data.what);
+  check(row && row.did.count >= 1 && row.did.coin >= a.data.coin, "a paid event is in its pair's record, from the payer's side (" + rows.length + " kinds between them)");
+  const back = recordBetween(R, a.data.payee, a.data.payer).find(x => x.kind === a.data.what);
+  check(back.got.count === row.did.count && back.did.count === row.got.count, "the record read from the other side is the mirror");
+  const total = Object.values(R.pair).reduce((s, rec) => s + Object.values(rec).reduce((q, k) => q + k.lo_to_hi.count + k.hi_to_lo.count, 0), 0);
+  check(total >= R.events.filter(e => e.kind === "paid").length, "every paid event is counted once (" + total + " acts)");
+  check(sumsBetween(R, a.data.payer, a.data.payee).gaveActs >= 1 && recordBetween(R, -5, -6).length === 0, "sums read the record; a pair that never dealt has none");
+}
+
+check(Math.abs(keepValue(2, 0.005) - 1.883) < 0.01 && keepValue(3, 0.04) < 2, "keepValue: grain keeps (2 -> 1.88 a year on), fish spoils (3 -> under 2)");
+
+{ // provisions (econ4): a trader packs the leg's meals from the household before the road
+  const none = () => GOODS.map(() => 0), person = (id, head, bread) => ({id, head, town: 0, alive: true, hold: none().map((_, g) => (g === G.bread ? bread : 0))});
+  const trader = person(1, 7, 0), wife = person(2, 7, 4 * Q), stranger = person(3, 9, 4 * Q), t = {claims: GOODS.map(() => []), stock: none()}, w = {living: [trader, wife, stranger]};
+  const meals = packProvisions(w, t, trader, 3);
+  check(meals >= 3 && heldMeals([trader]) >= 3, "packProvisions: the trader carries the 3 meals of the leg (" + heldMeals([trader]).toFixed(2) + ")");
+  check(wife.hold[G.bread] < 4 * Q && stranger.hold[G.bread] === 4 * Q, "the food came from the household, not from a stranger");
+  const wheatHolder = person(4, 7, 0); wheatHolder.hold[G.grain] = 9 * Q;
+  check(edibleMeals([wheatHolder]) === wheatHolder.hold[G.grain] / Q * GOOD.grain.food, "edibleMeals counts wheat only as far as the table makes it food (" + edibleMeals([wheatHolder]) + ")");
+  const wifeBread = wife.hold[G.bread]; packProvisions(w, t, trader, 3);
+  check(wife.hold[G.bread] === wifeBread, "packing again takes nothing more when the leg is already provided");
+}
+
+{ // hungerRate (econ4): the player's hunger rule times k
+  const saved = {...MEALS}, near = (a, b) => Math.abs(a - b) < 0.005;
+  check(near(drainPoints(490, 100, 20, 1), 5.69) && near(drainPoints(490, 0, 0, 3), 13.36), "drainPoints: a worker's day at the player's rule is 5.69 points, an idle day at rate 3 is 13.36");
+  check(near(mealsNeeded(5.69, 8, 1), 0.296) && near(mealsNeeded(5.69, 8, 2.5), 0.74), "mealsNeeded: a worker needs 0.3 loaf at 19.2 points a loaf; a loaf of 2.5 meals scales it");
+  check(ID.v9.hungerRate === 0 && MEALS.adult === 1, "off by default: the sim's own need is 1 meal a day");
+  applyHungerRate(3);
+  check(near(MEALS.adult, 3 * 0.74) && near(MEALS.child, 3 * 0.2318 * 2.5) &&MEALS.elder === MEALS.child, "applyHungerRate(3): adult " + MEALS.adult.toFixed(3) + ", child and elder " + MEALS.child.toFixed(3) + " meals a day");
+  Object.assign(MEALS, saved);
 }
 
 console.log(failed ? "FAILED " + failed : "all frontier v9 checks passed");

@@ -10,11 +10,11 @@ const LANE_EAST = 7.5, STAND_OVER_PAD = 1;
 /**
  * Pure function. The arrival spot for a sim's plan.
  *
- * @param {string} sim - "v3", "v6" or "v7"
+ * @param {string} sim - "v3", "v6" or "v7" @param {object} [plan] - the baked plan the world is drawn from (default: the sim's plain land plan; a start mode passes its own)
  * @returns {{spawn: number[], yaw: number, town: string}} spawn = [x, y, z] in blocks
  * @example landStart("v3") // {spawn: [827.5, 41, 700.5], yaw: 0, town: "Ashstrand"}
  */
-export function landStart(sim) {
-  const towns = LAND_PLANS[sim].towns, big = towns.reduce((a, t) => (t.pop > a.pop ? t : a), towns[0]);
+export function landStart(sim, plan = LAND_PLANS[sim]) {
+  const towns = plan.towns, big = towns.reduce((a, t) => (t.pop > a.pop ? t : a), towns[0]);
   return {spawn: [big.cx + LANE_EAST, TOWN_Y + STAND_OVER_PAD, big.cz + 0.5], yaw: 0, town: big.name};
 }

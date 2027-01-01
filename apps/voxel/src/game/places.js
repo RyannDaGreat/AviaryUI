@@ -205,9 +205,25 @@ export function spotOfPlan(gen, plan) {
   return {x: x + 0.5, y: gen.surfaceY(x, z) + ARRIVE_LIFT, z: z + 0.5, yaw: 0, focus};
 }
 
-/** Command. Registers a kind that is the nearest plan of a natural kind (optionally of one type), arriving at `spotOfPlan`. */
-const planKind = (id, label, group, blurb, kindName, accept, extra = {}) =>
-  register({id, label, group, blurb, needs: `structure:${kindName}`, ...extra, locate: function* (gen, from) { const plan = yield* searchPlans(gen, kindName, from, accept); return plan && spotOfPlan(gen, plan); }});
+/**
+ * Query. The nearest to `from` of a list of plans (by their middle), or null.
+ * @example nearestPlan([{centre: [10, 0]}, {centre: [3, 4]}], {x: 0, z: 0}).centre // [3, 4]
+ */
+const nearestPlan = (plans, from) => {
+  const away = plan => { const [x, z] = centreOf(plan); return Math.hypot(x - from.x, z - from.z); };
+  return plans.reduce((best, plan) => !best || away(plan) < away(best) ? plan : best, null);
+};
+
+/** Command. Registers a kind that is the nearest plan of a natural kind (or the nearest over a list of kinds, as the coasters of the coaster grid and the Underworld grid; optionally of one type), arriving at `spotOfPlan`. */
+const planKind = (id, label, group, blurb, kindName, accept, extra = {}) => {
+  const names = [].concat(kindName);
+  register({id, label, group, blurb, needs: `structure:${names[0]}`, ...extra, locate: function* (gen, from) {
+    const found = [];
+    for (const name of names) found.push(yield* searchPlans(gen, name, from, accept));
+    const plan = nearestPlan(found.filter(Boolean), from);
+    return plan && spotOfPlan(gen, plan);
+  }});
+};
 
 /* ---------------- the kinds of this agent: vignettes, secrets, stories, wizards ---------------- */
 
@@ -353,8 +369,8 @@ planKind("coaster:extreme", "Extreme coaster", "Places to visit", "A coaster of 
 planKind("coaster:wooden", "Wooden coaster", "Places to visit", "A classic timber coaster on a dense trestle of oak logs and planks: a chain lift up a big hill, then rolling hills that lift you out of the seat and banked turns, with no loops. Right click the rails at the station to ride.", "greatcoaster", p => p.coaster.style === "wooden", {time: 0.4}); // coasters/
 planKind("coaster:inverted", "Inverted coaster", "Places to visit", "A coaster whose cart hangs under the rails, which tall gantries hold from above: loops, corkscrews and a zero-g roll over the crests. Right click the rails at the station to ride.", "greatcoaster", p => p.coaster.style === "inverted", {time: 0.4}); // coasters/
 planKind("coaster:launch", "Launch coaster", "Places to visit", "A coaster with no chain lift: magnets along a straight beside the station throw the cart out to over fifty blocks a second, up a top hat and through a loop to the brake run. Right click the rails at the station to ride.", "greatcoaster", p => p.coaster.style === "launch", {time: 0.4}); // coasters/
-planKind("coaster:hell", "Sky to Hell and Back", "Places to visit", "The wildest coaster there is: from a tower above the clouds down through the hillside, a Glow Grotto, loops and corkscrews, over the lava of the Underworld to the Emberdeep forge hall, with a Return Gate home and a launch shaft back up. Right click the rails at the station to ride.", "greatcoaster", p => p.coaster.style === "hell" && !p.coaster.spiral, {time: 0.4}); // coasters/hell.js
-planKind("coaster:spiral", "Spiral Hell Coaster", "Places to visit", "Sky to Hell and Back, wound into spirals: a sky helix with loops, a low run over the land, two helices down through the rock past the Glow Grotto, loops and a corkscrew over the lava of the Underworld to the Emberdeep forge hall, and a boosted helix back up. It passes through many more places. Right click the rails at the station to ride.", "greatcoaster", p => p.coaster.spiral, {time: 0.4}); // coasters/spiral.js
+planKind("coaster:hell", "Sky to Hell and Back", "Places to visit", "The wildest coaster there is: from a tower above the clouds down through the hillside, a Glow Grotto, loops and corkscrews, over the lava of the Underworld to the Emberdeep forge hall, with a Return Gate home and a launch shaft back up. Right click the rails at the station to ride.", ["greatcoaster", "underworld"], p => p.coaster.style === "hell" && !p.coaster.spiral, {time: 0.4}); // coasters/hell.js
+planKind("coaster:spiral", "Spiral Hell Coaster", "Places to visit", "Sky to Hell and Back, wound into spirals: a sky helix with loops, a low run over the land, two helices down through the rock past the Glow Grotto, loops and a corkscrew over the lava of the Underworld to the Emberdeep forge hall, and a boosted helix back up. It passes through many more places. Right click the rails at the station to ride.", ["greatcoaster", "underworld"], p => p.coaster.spiral, {time: 0.4}); // coasters/spiral.js
 planKind("rails:deepline", "Mine-cart line", "Places to visit", "A rail line that runs down a mine's decline with a switch to a side drift. Right click a rail to hop into a cart.", "deepline", () => true, {time: 0.3});
 planKind("rails:railline", "Town rail line", "Places to visit", "A mine-cart line between two towns, over ravines on trestles. Right click a rail to ride.", "railline", () => true, {time: 0.3});
 planKind("pier", "Fishing pier", "Places to visit", "A plank pier out over the water on log posts, with lanterns, moored rowboats you can row, and two fishers at the end. A fish market stall stands on the shore: buy fish there, or sell yours.", "pier", () => true, {time: 0.15}); // structures/pier.js

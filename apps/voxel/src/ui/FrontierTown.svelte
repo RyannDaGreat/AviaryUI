@@ -11,11 +11,11 @@
   let said = $state("");
   /** The section shown: the board (jobs), the store, or the town's own facts. A phone screen is too short for all three at once. */
   let tab = $state(firstTab);
-  const TABS = [["board", "Jobs"], ["store", "Store"], ["town", "Town"]];
+  const TABS = $derived([["board", "Jobs"], ["store", view?.stalls ? "Stalls" : "Store"], ["town", "Town"]]);
+  /** Quantities on the old store's buttons (units; sims without stalls). Few, so a row fits one line on a phone (844 px wide); "All" sells the rest. */
+  const BUY_STEPS = [1, 5], SELL_STEPS = [1];
   /** Milliseconds between refreshes of the panel (the sim moves under it). */
   const REFRESH_MS = 500;
-  /** Quantities on the store's buttons (units). Few, so a row fits one line on a phone (844 px wide); "All" sells the rest. */
-  const BUY_STEPS = [1, 5], SELL_STEPS = [1];
   let timer;
   onMount(() => { modal.open(); timer = setInterval(() => tick++, REFRESH_MS); });
   onDestroy(() => clearInterval(timer));
@@ -40,7 +40,7 @@
 
       {#if tab === "town"}
         <p>{view.stage}, {view.pop} people.{#if view.standing.bonus > 0} Jobs pay you {Math.round(view.standing.bonus * 100)}% more.{/if}</p>
-        <p>The town treasury holds {Math.floor(view.treasury)} coin.</p>
+        {#if view.treasury != null}<p>The town treasury holds {Math.floor(view.treasury)} coin.</p>{/if}
         {#each view.diagnosis as line}<p class="note">{line}</p>{/each}
       {/if}
 
@@ -78,15 +78,20 @@
       {/if}
 
       {#if tab === "store"}
+      {#if view.stalls}<p class="note">There is no town store. People sell their goods themselves at their stalls in the market square, in market hours. Walk up to the seller, right click them and choose Buy: you pay them in coin and they hand you the goods. Nobody there, no sale.</p>{/if}
       {#each view.store as row (row.good)}
         <div class="frontier-row">
           <span>{row.good} <span class="note">{coin(row.price)}{row.ratio >= 1.5 ? " dear" : row.ratio <= 0.5 ? " cheap" : ""}</span></span><span class="grow"></span>
+          {#if view.stalls}
+          <span class="note">{row.stock} for sale{row.seller ? ": " + row.seller : ""}</span>
+          {:else}
           <span class="note">{row.stock} left</span>
           <span class="joined-controls">
             {#each BUY_STEPS as n}<button class="theme-control" type="button" use:squares={{min: 2}} disabled={row.stock < n} title="Buy {n} {row.good}" onclick={() => act(player.buy(townId, row.good, n))}>+{n}</button>{/each}
             {#each SELL_STEPS as n}<button class="theme-control" type="button" use:squares={{min: 2}} disabled={row.have < n} title="Sell {n} {row.good}" onclick={() => act(player.sell(townId, row.good, n))}>-{n}</button>{/each}
             <button class="theme-control" type="button" use:squares={{min: 2}} disabled={row.have < 1} title="Sell all {row.have} {row.good} you carry" onclick={() => act(player.sell(townId, row.good, row.have))}>All {row.have}</button>
           </span>
+          {/if}
         </div>
         {#if row.why}<p class="note price-why">{row.why}</p>{/if}
       {/each}

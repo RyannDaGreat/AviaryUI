@@ -2,26 +2,30 @@
 // dangerous each road is), ties (trust), memories, traits and plans. The town's job board only posts openings with a bonus; people decide.
 // A random tenth of people are the control group ("naive"): they take openings the way v5's board moved people and never plan.
 import {rand} from "./rng.js";
-import {aJob, ID, JOBS, J, JOB, G, GOOD, Q, ADULT_AGE, WORK_AGE, SKILL_GAIN, CH, MIND, NEEDS, COMFORT_BUFFER, DAYS_PER_YEAR, BUILD} from "./data.js";
+import {aJob, ID, FOODS, mealCostOf, JOBS, J, JOB, G, GOOD, Q, ADULT_AGE, WORK_AGE, SKILL_GAIN, CH, MIND, toolLifeOf, toolWearOf, NEEDS, COMFORT_BUFFER, DAYS_PER_YEAR, BUILD, HUNGER_SAFE} from "./data.js";
 import {ageOf} from "./world.js";
 import {richness} from "./econ.js";
-import {log, setJob, skillF, nameOf, edgesOf, otherEnd, take, addProject, gapPay, marketPay} from "./sim.js";
+import {log, setJob, skillF, nameOf, edgesOf, otherEnd, take, addProject, gapPay, marketPay, scarcityPay} from "./sim.js";
 import {speak} from "./speech.js";
 import {possessed, order, sameAction} from "./possess.js";
 import {commitDaysOf, satisfactionOf, triggerOf, triggerText} from "./trades.js";
 import {knowCalling, believe, markOwn, knows} from "./beliefs.js";
 import {termFor, termText} from "./schedule.js";
+import * as cm from "./commitments.js";
 import {giftDecision} from "./kin.js";
 import {takeUpTool, wearTool} from "./goods.js";
+import {waitingForTool, orderTool} from "./toolorder.js";
 import {buyNow, payOut} from "./economy.js";
 import {curved, curveYes, curveP, curvedBold, curveNumbers, yearOf} from "./curves.js";
+import {HUNT_ON} from "./hunt.js";
+import {hire1On, canTrade} from "./hire1.js";
 import {verdicts, endProject, startProject, projectText, savingFor, they, subjectKey} from "./projects.js";
 
 /** Command. A speech act from s to n in town t (speech.js) with its motive ({kind: need | plan | belief, ref}), display names filled in. */
 function act(w, t, kind, s, n, payload, effect, cause, motive) { return speak(w, log, t.id, kind, s, n, payload, effect, cause, {s: nameOf(s), n: nameOf(n)}, motive); }
 
 /** Jobs a person may take up on their own (paid on output by the town store); service jobs need an opening (the town hires). */
-const SELF_JOBS = ["farmer", "fisher", "baker", "woodcutter", "sawyer", "quarrier", "miner", "smith", "papermaker", "pyrotechnist"].map(n => J[n]);
+const SELF_JOBS = ["farmer", "fisher", "baker", "woodcutter", "sawyer", "quarrier", "miner", "smith", "papermaker", "pyrotechnist", ...(HUNT_ON ? ["hunter", "fletcher", "bowyer", "gatherer", "pieman"] : [])].map(n => J[n]); // hunt.js: the hunt's trades are trades of one's own too
 const HIRED_JOBS = ["builder", "guard", "scribe"].map(n => J[n]); // v7: trading is a trade of one's own, not a town post
 const FOOD_JOBS = [J.farmer, J.fisher];
 const CHOICES = [...SELF_JOBS, ...HIRED_JOBS, J.trader];
@@ -99,7 +103,8 @@ export function afterWork(w, t, n, paid, full, side) {
   n.workDays++; n.earned += paid;
   if (n.job !== J.idle && !n.naive) { n.bp[n.job] += payWeight(n.job) * (full - n.bp[n.job]); n.conf[n.job] = 1; markOwn(n, n.job); }
   if (n.side && !n.naive) { const j = n.side.job; n.bp[j] += MIND.ownWeight * (side / n.side.share - n.bp[j]); n.conf[j] = 1; n.why[j] = {src: "own"}; }
-  if (n.tool > 0 && JOB[JOBS[n.job]].tools) { if (n.hold) wearTool(w, n); else n.tool--; } // goods.js: a worn-out tool leaves the household store
+  if (JOB[JOBS[n.job]].tools) noteToolDay(n);
+  if (n.tool > 0 && JOB[JOBS[n.job]].tools && !(ID.v9.farmNoWear && n.job === J.farmer)) { if (n.hold) wearTool(w, n); else n.tool -= toolWearOf(n); n.dayCells = 0; } // goods.js: a worn-out tool leaves the household store
 }
 
 /** Pure function. Per-day weight of own experience in a pay belief (v7: a trader's lumpy income needs a longer memory). @example payWeight(0) // MIND.ownWeight for a farmer */
@@ -126,7 +131,7 @@ export function apprenticeK(w, n, j) {
 }
 
 /** Pure function. Output factor of a person's own tools in job j (MIND.toolBonus while they last). */
-export function toolK(n, j) { return n.tool > 0 && JOB[JOBS[j]].tools ? MIND.toolBonus : 1; }
+export function toolK(n, j) { return n.tool > 0 && JOB[JOBS[j]].tools && !(ID.v9.farmV2 && j === J.farmer) ? MIND.toolBonus : 1; } // farmV2: a farmer's own tool is a must (sim.js sowFarm), not a bonus
 
 /**
  * Pure function. What person n expects a day of job j to pay over the next MIND.horizon days: their pay belief for j x their skill
@@ -155,7 +160,7 @@ export function* decide(w, t, workers, target, count) {
     if (!(cadence || n.job === J.idle)) continue;
     if (!mine) { if (n.naive) naiveJob(w, t, n, target, count); else yield* think(w, t, n, count, workers); continue; }
     if (!n.naive && (yield* perceive(w, t, n, workers, count))) { if (cadence) yield* retiredDecision(w, t, n, count, workers); continue; } // retired: the policy has no decision (they stay), a possessed person is asked
-    const why = {}, c = n.naive ? naiveChoice(t, n, target, count, why) : chooseJob(w, t, n, count, workers, why);
+    const why = {}, c = n.naive ? naiveChoice(w, t, n, target, count, why) : chooseJob(w, t, n, count, workers, why);
     const auto = !c ? {kind: "stay"} : c.master ? {kind: "apprentice", job: JOBS[c.j], master: c.master.id} : {kind: "work", job: JOBS[c.j]};
     const act = yield* order(w, t, n, "job", auto, jobOptions(w, t, n, count, workers), {kind: "stay"}, why);
     if (act.kind === "stay") { if (!n.naive) afterThink(w, t, n); continue; }
@@ -210,16 +215,16 @@ function* dropDecision(w, t, n, v) {
 }
 
 /** Near-pure function (fills the optional `why` object, nothing else). A naive person's pick (v5 board style): the job with the most openings when idle or over the board's target; null to stay. `why` receives the reason and its numbers. */
-function naiveChoice(t, n, target, count, why = null) {
+function naiveChoice(w, t, n, target, count, why = null) {
   const say = (c, text) => { if (why) Object.assign(why, {text, numbers: {count: count[n.job] ?? 0, target: target[n.job] ?? 0, openings: t.openings.reduce((a, k) => a + k, 0)}}); return c; };
   if (n.job !== J.idle && count[n.job] <= target[n.job]) return say(null, "their job is within the board's target, so they stay");
-  let bj = -1; for (let j = 0; j < JOBS.length; j++) if (j !== J.idle && j !== J.musician && t.openings[j] > 0 && mayTake(t, n, j) && (bj < 0 || t.openings[j] > t.openings[bj])) bj = j;
+  let bj = -1; for (let j = 0; j < JOBS.length; j++) if (j !== J.idle && j !== J.musician && t.openings[j] > 0 && mayTake(w, t, n, j) && (bj < 0 || t.openings[j] > t.openings[bj])) bj = j;
   return bj < 0 ? say(null, "no job has an opening, so they stay") : say({j: bj, naive: true}, "they take the job with the most openings: " + JOBS[bj] + " (" + t.openings[bj] + ")");
 }
 
 /** Command. A naive person's decision (control group). */
 function naiveJob(w, t, n, target, count) {
-  const c = naiveChoice(t, n, target, count);
+  const c = naiveChoice(w, t, n, target, count);
   if (c) applyJob(w, t, n, count, c);
 }
 
@@ -236,6 +241,18 @@ function* think(w, t, n, count, workers) {
 }
 
 /**
+ * Query (switch scarcePay; econ8, not approved by the owner). The value of one work-day of person n, in coin: in a self-employed trade, what that trade adds a day with them in it counting the town's need (scarcityPay with them taken out of the count);
+ * idle: the most any trade they know would add. Stored as n.dayValue (coin a work-day; the sim has no hours, so an hour is whatever fraction of a day the reader uses). Read by the stall-standing rule of the market.
+ * @example dayValueOf(w, t, miner, count) // 4.6 (about 1.15 ore a day at the ore scarcity price 4)
+ * @example dayValueOf(w, t, idleAdult, count) // 8.2 (the best trade they know: smithing is worth 8.2 a day while hoes are short)
+ */
+function dayValueOf(w, t, n, count) {
+  if (n.job !== J.idle && !SELF_JOBS.includes(n.job)) return t.wageEma; // a hired job: the town's wage
+  if (n.job !== J.idle) { const c = count.slice(); c[n.job]--; return scarcityPay(w, t, n.job, c); }
+  return Math.max(0, ...SELF_JOBS.filter(j => knows(n, j)).map(j => scarcityPay(w, t, j, count)));
+}
+
+/**
  * Command (generator, see life). What a smart person takes in before deciding: their own life (needs, goals), the town's public notices (openings and their
  * bonus), an answer from a worker they ask, and the best price gap they know of (v7: a guess at what trading pays). Returns true when
  * they are retired (no decision).
@@ -243,15 +260,16 @@ function* think(w, t, n, count, workers) {
 function* perceive(w, t, n, workers, count) {
   yield* life(w, t, n);
   knowCalling(w, t, n);
-  for (const j of CHOICES) if (!knows(n, j) && (count[j] > 0 || (HIRED_JOBS.includes(j) && t.openings[j] > 0))) believe(n, j, t.jobPay[j] || t.wageEma, MIND.confMarket, {src: "market", text: JOBS[j] + "s work here"}); // seen: someone here does it, or the town posts it
+  for (const j of CHOICES) if (!knows(n, j) && (count[j] > 0 || (HIRED_JOBS.includes(j) && t.openings[j] > 0) || (ID.v9.vacancy && t.openings[j] > 0))) believe(n, j, t.jobPay[j] || t.wageEma, MIND.confMarket, {src: "market", text: JOBS[j] + "s work here"}); // seen: someone here does it, or the town posts it
   for (const j of SELF_JOBS) {
     if (!knows(n, j)) continue; // unimaginable: nobody here does it and nothing told them of it
  // v7: the town's prices tell anyone what one more maker of a good would earn (what the v6 bonus told them with coin)
     if (j === n.job) continue;
-    const m = Math.max(0, count[j] > 0 ? t.jobPay[j] : marketPay(w, t, j, count)); // makers here: what they earn; none: what one would
+    const m = Math.max(0, ID.v9.scarcePay ? Math.max(count[j] > 0 ? t.jobPay[j] : 0, scarcityPay(w, t, j, count)) : count[j] > 0 ? t.jobPay[j] : marketPay(w, t, j, count)); // makers here: what they earn; none: what one would. scarcePay: what one more worker adds counting the town's need (sim.js scarcityPay)
     n.bp[j] += MIND.marketWeight * (m - n.bp[j]);
     if (n.conf[j] < MIND.confMarket) { n.conf[j] = MIND.confMarket; n.why[j] = {src: "market", text: GOODS_OF[j] + " sells for " + t.price[G[JOB[JOBS[j]].out]].toFixed(1) + " here"}; }
   }
+  if (ID.v9.scarcePay) n.dayValue = dayValueOf(w, t, n, count);
   for (let j = 0; j < JOBS.length; j++) if (t.openings[j] > 0 && t.bonus[j] > 0) { // public notice: everyone in town knows the offer
     const offer = Math.max(t.jobPay[j], t.bonus[j]); // jobPay already holds the bonus of the people working it
     n.bp[j] += MIND.publicWeight * (offer - n.bp[j]);
@@ -268,24 +286,48 @@ function* perceive(w, t, n, workers, count) {
 
 /** Query. A smart person's value of each job (see think): {value(j, k), cur, hungry}. */
 function valuesOf(w, t, n, count) {
-  const hungry = t.foodRatio < MIND.hungryFood ? n.hunger + MIND.hungerPull : 0; // a short store makes food jobs safer
+  const hungry = (ID.v9.needValue ? n.hunger > HUNGER_SAFE : !ID.v9.payJobs && t.foodRatio < MIND.hungryFood) ? n.hunger + MIND.hungerPull : 0; // needValue: a person is pulled to food jobs by their own hunger, not by the town store (works with payJobs) // a short store makes food jobs safer (payJobs: no town store to read, no town need: a trade is worth what it pays them)
   const doubt = j => 1 - MIND.risk * (1.2 - n.tr.bold) * (1 - n.conf[j]); // what they are unsure of counts for less
-  const value = (j, k) => expectedPay(n, j, k) * doubt(j) * (j === n.calling ? 1 + ID.callingPull : 1) * (j === n.job ? 1 : crowdK(t.need[j], count[j] + 1)) + (hungry && FOOD_JOBS.includes(j) ? hungry * Math.max(t.wageEma, ...n.bp) : 0); // hungry: food beats the best pay they know of
+  const value = (j, k) => expectedPay(n, j, k) * doubt(j) * (j === n.calling ? 1 + ID.callingPull : 1) * (j === n.job || ID.v9.payJobs ? 1 : crowdK(t.need[j], count[j] + 1)) + (hungry && FOOD_JOBS.includes(j) ? hungry * Math.max(t.wageEma, ...n.bp) : 0); // hungry: food beats the best pay they know of
   const mastering = n.projects.some(p => p.kind === "master" && p.subject.id === n.job) ? 1 + MIND.goalStay : 1; // a goal holds them to their trade
   return {value, hungry, cur: n.job === J.idle ? 0 : value(n.job, apprenticeK(w, n, n.job)) * mastering};
 }
 
 /** Query. Whether person n may take job j now (the same rules for the automated policy and for orders): hired jobs need an opening; trading needs coin. */
-function mayTake(t, n, j) {
+function mayTake(w, t, n, j) {
   if (j === n.job) return false;
   if (richness(t, j) <= 0) return false; // no site here (owner: no lake, no fishing)
   if (HIRED_JOBS.includes(j) && !(t.openings[j] > 0)) return false; // the town hires guards, builders and scribes
   if (j === J.trader && n.coin < MIND.tradeStake) return false; // v7: no coin to buy a load
+  if (j === J.trader && hire1On() && !canTrade(w, t, n)) return false; // hire1.js h6: and no meals for his own round trip (no food on the road = death)
   return true;
 }
 
 /** Query. Whether a smart person is still giving their new job its fair try (commitDaysOf: longer for the patient), unless the town is hungry and job j is a food job. */
-function settledIn(w, n, hungry, j) { return n.job !== J.idle && w.day - n.jobSince < commitDaysOf(n) && !(hungry && j >= 0 && FOOD_JOBS.includes(j)); }
+function settledIn(w, n, hungry, j, t) {
+  const rule = ID.v9.settleRule, days = rule ? settleDaysOf(t, n.job) : commitDaysOf(n);
+  return n.job !== J.idle && (!rule || n.jobFresh === true) && w.day - n.jobSince < days && !(hungry && j >= 0 && FOOD_JOBS.includes(j));
+}
+
+/**
+ * Query (switch settleRule; theory9 GL1 step 2, not approved by the owner). Sim days a person keeps a NEW trade before weighing another: the longer of one pay cycle of the trade (a farmer's is a year: DAYS_PER_YEAR; any other pays each month: 1)
+ * and (CV / switchHurdle)^2, where CV is the coefficient of variation of the town's realised pay in that trade (t.payVar, kept by settlePay): a belief built from T days of pay is off by CV / sqrt(T), and the person waits until that error is under the hurdle.
+ * @example settleDaysOf({payVar: [0.25], jobPay: [1]}, 0) // 12 (CV 0.5, (0.5 / 0.25)^2 = 4 days, under the farmer's cycle of 12)
+ * @example settleDaysOf({payVar: [1], jobPay: [1]}, 0) // 16 (CV 1: (1 / 0.25)^2 = 16 days)
+ */
+export function settleDaysOf(t, j) {
+  const cycle = j === J.farmer ? DAYS_PER_YEAR : 1, cv = Math.sqrt(t.payVar?.[j] ?? 0) / Math.max(t.jobPay[j], MIND.payFloor);
+  return Math.max(cycle, (cv / MIND.switchHurdle) ** 2);
+}
+
+/** How often the job rule (chooseJob) was asked and with what verdict, over this process's worlds (a counter for measuring; nothing in the sim reads it). */
+export const jobRuleStats = {asked: 0, verdicts: {}};
+/** Measurement log (econ9 GL1; bookkeeping only, never read by the sim): when `.on`, every chooseJob consultation appends a row {town, day, job, verdict, cur, best, bestValue, blocked, blockedValue} (blocked = the best job the person knows but may not take, with its value). Command target: chooseJob mutates it. */
+export const jobRuleLog = {on: false, rows: []};
+/** Measurement counters (econ7; bookkeeping only, never read by the sim): per tool trade, paid work days and the days worked without an own tool. Command target: noteToolDay mutates it. */
+export const toolDays = {};
+/** Command. Counts one paid work day of person n in toolDays (all tool trades, not only farmers). */
+function noteToolDay(n) { const d = toolDays[JOBS[n.job]] ??= {days: 0, noTool: 0}; d.days++; if (!(n.tool > 0)) d.noTool++; }
 
 /**
  * Query. A smart person's job decision (v8, report 25.2 item 3). Idle people take the best job freely. A person in a trade changes it
@@ -297,10 +339,14 @@ function settledIn(w, n, hungry, j) { return n.job !== J.idle && w.day - n.jobSi
  * result, whether it stays or changes: {verdict, text, numbers: {stay (what their own job is worth to them), hurdle, hungry, jobs: [per
  * job they may take: pay belief, confidence, skill, crowding, value to them], ...the numbers behind the verdict}}.
  */
-function chooseJob(w, t, n, count, workers, why = null) {
+export function chooseJob(w, t, n, count, workers, why = null) {
   const d = w.day, {value, hungry, cur} = valuesOf(w, t, n, count), table = why ? [] : null;
+  jobRuleStats.asked++;
   const hurdle = MIND.switchHurdle * (1.5 - curvedBold(n, "switch_job")) * (n.values.includes("craft") ? 1 + ID.craftHold : 1) * (n.values.includes("freedom") ? ID.freedomItch : 1) * (n.job === n.calling ? 1 + ID.callingStay : 1);
+  const seen = {best: null, blocked: null};
   const done = (result, verdict, text, numbers = {}) => {
+    jobRuleStats.verdicts[verdict] = (jobRuleStats.verdicts[verdict] || 0) + 1;
+    if (jobRuleLog.on) jobRuleLog.rows.push({town: t.id, day: d, job: n.job, verdict, cur, best: seen.best ? seen.best.j : null, bestValue: seen.best ? seen.best.v : null, blocked: seen.blocked ? seen.blocked.j : null, blockedValue: seen.blocked ? seen.blocked.v : null});
     if (why) Object.assign(why, {verdict, text, numbers: {stay: +cur.toFixed(2), hurdle: +hurdle.toFixed(2), hungry: +hungry.toFixed(2), ...numbers, jobs: table}});
     return result;
   };
@@ -308,27 +354,44 @@ function chooseJob(w, t, n, count, workers, why = null) {
   let best = null;
   const masters = mastersFor(n, workers);
   for (const j of CHOICES) {
-    if (!mayTake(t, n, j) || !knows(n, j)) continue; // v8 item 5: a trade they have no belief about cannot be imagined (their calling is always known: perceive)
+    if (jobRuleLog.on && j !== n.job && knows(n, j) && !mayTake(w, t, n, j)) { const bv = value(j, 1); if (!seen.blocked || bv > seen.blocked.v) seen.blocked = {j, v: bv}; }
+    if (!mayTake(w, t, n, j) || !knows(n, j)) continue; // v8 item 5: a trade they have no belief about cannot be imagined (their calling is always known: perceive)
     const master = SELF_JOBS.includes(j) && n.skill[j] < MIND.apprenticeDone ? masters[j] || null : null;
     const v = value(j, master ? MIND.apprenticeMult : 1) * (1 + MIND.decisionNoise * (0.5 + n.tr.bold) * spread(w.seed, n.id, 200 + j, d));
     if (table) table.push({job: JOBS[j], pay: +n.bp[j].toFixed(2), confidence: +n.conf[j].toFixed(2), skill: Math.floor(n.skill[j]), crowding: +crowdK(t.need[j], count[j] + 1).toFixed(2), value: +v.toFixed(2), master: !!master});
     if (!best || v > best.v) best = {j, v, master, cur};
   }
+  seen.best = best;
   if (!best || best.v <= 0) return done(null, "none", "no job they may take is worth anything to them");
   const ahead = {best: JOBS[best.j], bestValue: +best.v.toFixed(2)};
   if (n.job === J.idle) return done(best, "idle", "they are out of work, so they take the best job they know: " + JOBS[best.j] + ", worth " + best.v.toFixed(1) + " to them", ahead);
+  const vacant = ID.v9.vacancy ? vacancyJob(w, t, n, count, cur) : null; // vacancy (econ7): the gates (hurdle, settled, satisfied, trigger, courage) do not stand between a person and a posted job nobody holds
+  if (vacant !== null) return done({j: vacant, v: value(vacant, 1), master: null, cur, trigger: null, sat: 0}, "vacancy", "the town posts " + JOBS[vacant] + " and nobody does it: they take it (their own job pays " + cur.toFixed(1) + ", below the town's " + t.wageEma.toFixed(1) + ")", {...ahead, vacancy: JOBS[vacant]});
   if (best.v <= cur * (1 + hurdle)) return done(null, "hurdle", "the best other job (" + JOBS[best.j] + ", worth " + best.v.toFixed(1) + ") does not beat their own (" + cur.toFixed(1) + ") by the " + Math.round(hurdle * 100) + "% a change needs", ahead);
-  if (settledIn(w, n, hungry, best.j)) return done(null, "settled", "they are still giving their job a fair try (" + (w.day - n.jobSince) + " of " + Math.round(commitDaysOf(n)) + " days)", {...ahead, sinceJob: w.day - n.jobSince, commit: +commitDaysOf(n).toFixed(1)});
-  const sat = satisfactionOf(n, cur, t.wageEma);
+  // jobGap: the best trade has cleared the hurdle above, so the gap is the test and no commit clock holds the person
+  if (!ID.v9.jobGap && settledIn(w, n, hungry, best.j, t)) { const days = ID.v9.settleRule ? settleDaysOf(t, n.job) : commitDaysOf(n); return done(null, "settled", "they are still giving their job a fair try (" + (w.day - n.jobSince) + " of " + Math.round(days) + " days)", {...ahead, sinceJob: w.day - n.jobSince, commit: +days.toFixed(1)}); }
+  const ref = ID.v9.bestRef ? best.v / (1 + hurdle) : t.wageEma; // bestRef (theory9 GL1 step 2): the reference is the best job they MAY take, less the switching cost, not the town average
+  const sat = satisfactionOf(n, cur, ref);
   if (sat >= ID.satLow) return done(null, "satisfied", "they are satisfied (" + sat.toFixed(2) + ", they look elsewhere below " + ID.satLow + ")", {...ahead, satisfaction: +sat.toFixed(2), satLow: ID.satLow});
   const needConf = ID.altConf * (1.5 - curvedBold(n, "switch_job")); // curves: boldness acts through the switch_job draw below instead // v8 L7: the bold act on thinner word than the timid (0.5 x ID.altConf for the boldest, 1.5 x for the shyest)
   if (n.conf[best.j] < needConf) { n.wonder = {job: best.j, day: d}; return done(null, "hearsay", "all they have of " + JOBS[best.j] + " is hearsay (confidence " + n.conf[best.j].toFixed(2) + ", it needs " + needConf.toFixed(2) + "): they ask around first", {...ahead, satisfaction: +sat.toFixed(2), confidence: +n.conf[best.j].toFixed(2), altConf: +needConf.toFixed(2)}); } // hearsay opens the question; asking (ask) settles it
-  const trigger = triggerOf(n, {pay: cur, ref: t.wageEma, ratio: best.v / Math.max(cur, 1e-9), best: best.j, opening: HIRED_JOBS.includes(best.j) && t.openings[best.j] > 0, offer: !!best.master}, d);
+  const trigger = triggerOf(n, {pay: cur, ref, ratio: best.v / Math.max(cur, 1e-9), best: best.j, opening: HIRED_JOBS.includes(best.j) && t.openings[best.j] > 0, offer: !!best.master}, d);
   const numbers = {...ahead, satisfaction: +sat.toFixed(2), confidence: +n.conf[best.j].toFixed(2), ratio: +(best.v / Math.max(cur, 1e-9)).toFixed(2)};
   if (!trigger) return done(null, "no trigger", "nothing has happened to make them leave (no bad season, hurt, opening or offer; " + JOBS[best.j] + " is worth " + best.v.toFixed(1) + " against " + cur.toFixed(1) + ")", numbers);
   const draw = curved("switch_job") ? curveYes(w.seed, "switch_job", n, best.j, yearOf(w)) : null; // curves: even with every reason, most people do not leave a trade unless bold (one draw per trade per year)
   if (draw && !draw.yes) return done(null, "courage", "they have every reason to change to " + JOBS[best.j] + " but courage " + n.tr.bold.toFixed(2) + " gives only " + Math.round(draw.p * 100) + "% of daring it (draw " + draw.roll.toFixed(2) + "): they stay", {...numbers, ...curveNumbers("switch_job", draw)});
   return done({...best, trigger, sat: +sat.toFixed(2)}, "change", "they change to " + JOBS[best.j] + " (worth " + best.v.toFixed(1) + " against " + cur.toFixed(1) + "): " + triggerText(trigger) + "; satisfaction " + sat.toFixed(2) + (draw ? "; courage " + n.tr.bold.toFixed(2) + " gives " + Math.round(draw.p * 100) + "% (draw " + draw.roll.toFixed(2) + ")" : ""), draw ? {...numbers, ...curveNumbers("switch_job", draw)} : numbers);
+}
+
+/**
+ * Query (switch vacancy; econ7, not approved by the owner). The self-employed job the town's board posts (openings > 0) with nobody holding it (count 0) that person n may take and knows,
+ * when their own job pays them below the town's wage average (t.wageEma, standing in for the median) and is not a food job (a farmer, fisher or baker never leaves food for a vacancy). Otherwise null.
+ * @example vacancyJob(w, t, ann, count, 3) // J.smith (t.openings[smith] 3, count[smith] 0, ann knows smith, wageEma 6)
+ * @example vacancyJob(w, t, ann, count, 9) // null (her own job pays above the town's average)
+ */
+function vacancyJob(w, t, n, count, cur) {
+  if (cur >= t.wageEma || (n.job !== J.idle && FOODS.includes(G[JOB[JOBS[n.job]].out]))) return null;
+  return SELF_JOBS.find(j => t.openings[j] > 0 && count[j] === 0 && mayTake(w, t, n, j) && knows(n, j)) ?? null;
 }
 
 /**
@@ -339,7 +402,7 @@ export function jobOptions(w, t, n, count, workers) {
   const out = n.job === J.idle ? [{kind: "stay"}] : [{kind: "stay"}, {kind: "rest"}], hungry = !n.naive && t.foodRatio < MIND.hungryFood ? n.hunger + MIND.hungerPull : 0;
   const masters = n.naive ? {} : mastersFor(n, workers);
   for (const j of n.naive ? JOBS.map((_, k) => k).filter(k => k !== J.idle && k !== J.musician && t.openings[k] > 0) : CHOICES) {
-    if (!mayTake(t, n, j) || (!n.naive && (!knows(n, j) || settledIn(w, n, hungry, j)))) continue;
+    if (!mayTake(w, t, n, j) || (!n.naive && (!knows(n, j) || settledIn(w, n, hungry, j, t)))) continue;
     out.push({kind: "work", job: JOBS[j]});
     const m = SELF_JOBS.includes(j) && n.skill[j] < MIND.apprenticeDone ? masters[j] : null;
     if (m) out.push({kind: "apprentice", job: JOBS[j], master: m.id});
@@ -365,7 +428,11 @@ function applyJob(w, t, n, count, c) {
       n.plan = {kind: "apprentice", job: c.j, master: m.id, since: d};
       const text = term ? termText(nameOf(n), nameOf(m), term.kind, JOBS[c.j], ID.termYears) + " (skill " + Math.floor(m.skill[c.j]) + "): " : nameOf(n) + " goes to learn the " + JOBS[c.j] + "'s craft from " + nameOf(m) + " (skill " + Math.floor(m.skill[c.j]) + "): ";
       n.plan.ev = log(w, term ? term.kind : "apprentice", t.id, [n.id, m.id], why.ev ?? -1, text + reason + "; " + now, {job: JOBS[c.j], master: m.id, expect: +c.v.toFixed(2), now: +c.cur.toFixed(2), ...(term ? {termEnd: term.end, years: ID.termYears} : {})});
-      if (term) n.term = {kind: term.kind, master: m.id, job: c.j, start: d, end: term.end};
+      if (term) {
+        n.term = {kind: term.kind, master: m.id, job: c.j, start: d, end: term.end};
+        const days = term.end - d; // commitments.js: the person owes the master their working days for the term; the master owes the teaching beside them, the same days (their work IS the practice: one block of time, not two)
+        cm.record(w, {debtor: n.id, creditor: m.id, give: [{kind: "work", task: term.kind + " " + JOBS[c.j], unit: "day", amount: days}], ask: [{kind: "work", task: "teach the " + JOBS[c.j] + "'s craft beside them", unit: "teacher-day", amount: days}], due: term.end, where: t.id, witnesses: [], source: "term", token: n.term});
+      }
       tie(n, m.id, MIND.apprenticeTie); tie(m, n.id, MIND.apprenticeTie); remember(w, n, "apprenticed", n.plan.ev);
     } else {
       if (n.plan && n.plan.kind === "apprentice") dropPlan(w, t, n, "changed trade");
@@ -434,7 +501,7 @@ function dropPlan(w, t, n, why) {
  */
 function saveForTools(w, t, n) {
   const j = n.job;
-  if (j === J.idle || !JOB[JOBS[j]].tools || n.tool > 0 || !(curved("save_tools") ? curveYes(w.seed, "save_tools", n, j, n.jobSince).yes : n.tr.greed >= MIND.saveGreed) || ageOf(w, n) < ADULT_AGE) { // curves: one draw per trade spell (jobSince) on the greed curve
+  if (j === J.idle || !JOB[JOBS[j]].tools || n.tool > 0 || !((ID.v9.toolNeed && ID.v9.farmV2) || (curved("save_tools") ? curveYes(w.seed, "save_tools", n, j, n.jobSince).yes : n.tr.greed >= MIND.saveGreed)) || ageOf(w, n) < ADULT_AGE) { // curves: one draw per trade spell (jobSince) on the greed curve
     if (n.plan && n.plan.kind === "tools") dropPlan(w, t, n, "no longer needs them");
     return;
   }
@@ -445,12 +512,14 @@ function saveForTools(w, t, n) {
     n.plan.ev = log(w, "plan", t.id, [n.id], -1, nameOf(n) + " is saving for " + (n.sex === "f" ? "her" : "his") + " own tools (" + n.coin + " of " + goal + " coin): a " + JOBS[j] + " with tools makes more", {plan: "tools", coin: goal, have: n.coin});
     return;
   }
-  if ((n.plan && n.plan.kind !== "tools") || n.coin < price || t.stock[G.tools] < Q) return;
+  if ((n.plan && n.plan.kind !== "tools") || n.coin < price) return;
+  if (t.stock[G.tools] < Q) { if (ID.v9.order && !waitingForTool(w, t, n) && orderTool(w, t, n)) n.plan = null; return; } // toolorder.js: none on the stall: a deposit with a smith (switch order)
+  if (n.tOrder) return; // they already paid a smith for one
   const worth = (MIND.toolBonus - 1) * n.bp[n.job] * MIND.toolLife; // v9: what a tool is worth to them: its extra output over its life at the pay they believe the trade gives
   const bought = buyNow(w, t, n, G.tools, Q, Math.min(worth, n.coin)); // a deal with the tool's owner on the stall at the midpoint of what they would pay (never more than their coin) and the ask; the tool goes into their household store and wears there
   if (bought.q < Q) return;
   const c = bought.cost;
-  n.tool = MIND.toolLife;
+  n.tool = toolLifeOf(n);
   log(w, "plan_done", t.id, [n.id], n.plan ? n.plan.ev : -1, nameOf(n) + " bought " + (n.sex === "f" ? "her" : "his") + " own tools for " + c + " coin", {plan: "tools", coin: c});
   n.plan = null;
 }
@@ -473,6 +542,7 @@ export function talk(w, t, list) {
       const v = n.ties[k];
       if (v <= 0) continue;
       const id = +k, p = w.npcs[id];
+      if (id < 0) continue; // the player (-1, tabs.js noteOfPlayer) is nobody's home contact
       if (!p.alive || p.town !== t.id || p.away >= 0 || p === sp) continue;
       let i = best.length;
       while (i > 0 && (v > best[i - 1].v || (v === best[i - 1].v && id < best[i - 1].id))) i--;
@@ -570,7 +640,7 @@ export function routeOf(w, n, c) {
   const fear = n.naive ? 0 : roadDanger(n.br[c.e.id], w.day) * (curved("risky_road") ? 1 - curveP("risky_road", n) : 1.2 - n.tr.bold), loss = fear * MIND.raidLoss * c.b.cargo; // curves: the share of a road's danger they are not talked out of by the risky_road curve
   const withEscort = loss * MIND.escortCut + MIND.escortFee;
   const escort = !n.naive && withEscort < loss && n.coin >= MIND.escortFee;
-  return {e: c.e, v: c.b.value - (escort ? withEscort : loss), escort, fear};
+  return {e: c.e, v: c.b.value - (c.b.meals || 0) - (escort ? withEscort : loss), escort, fear};
 }
 
 /** Query. The guard of town t who rides along as an escort (any guard at home; the ride is not simulated), or null. */
@@ -644,7 +714,7 @@ export function needsOf(p) {
  * Pure function. v7: the coin a comfort goal puts by: MIND.comfortDays of the town's cheapest meal (v6: a fixed 100 coin, more than the
  * world's money allowed once towns grew). @example comfortCoin({price: [2, 3, 6]}) // 30 days x 2 = 60
  */
-export function comfortCoin(t) { return Math.ceil(MIND.comfortDays * Math.min(t.price[G.grain] / GOOD.grain.food, t.price[G.fish] / GOOD.fish.food, t.price[G.bread] / GOOD.bread.food)); }
+export function comfortCoin(t) { return Math.ceil(MIND.comfortDays * Math.min(...FOODS.map(g => mealCostOf(t.price[g], g, false)))); }
 
 /** Pure function. Key of the largest value. @example lead({a: 1, b: 3}) // "b" */
 function lead(v) { let b = null; for (const k in v) if (b === null || v[k] > v[b]) b = k; return b; }
@@ -729,6 +799,6 @@ function ask(w, t, n, workers) {
 
 /** Query. A person's most trusted friend at home in town t, or null. */
 function bestFriend(w, t, n) {
-  let b = null; for (const id in n.ties) { const p = w.npcs[+id]; if (n.ties[id] > 0 && p.alive && p.town === t.id && p.away < 0 && (!b || n.ties[id] > n.ties[b.id])) b = p; }
+  let b = null; for (const id in n.ties) { if (+id < 0) continue; const p = w.npcs[+id]; if (n.ties[id] > 0 && p.alive && p.town === t.id && p.away < 0 && (!b || n.ties[id] > n.ties[b.id])) b = p; }
   return b;
 }

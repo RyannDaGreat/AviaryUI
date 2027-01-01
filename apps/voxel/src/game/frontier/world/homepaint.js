@@ -7,7 +7,8 @@ import {partsOf, kindOf} from "../../multiblock/define.js";
 import {furnId} from "../../furniture/place.js";
 import {designHome} from "./homes.js";
 import {HOUSE_SIZES, POOR_FAMILY} from "./layout.js";
-import {housePlaces, paintPlaces} from "./places.js";
+import {housePlaces, paintPlaces, TOOL_POST_HEIGHT} from "./places.js";
+import {paintKit, KIT_SIDE} from "./homekit.js";
 import {ID} from "../../blocks.js";
 import {GROUND_Y, idOf, lotFrame} from "./paint.js";
 
@@ -94,12 +95,14 @@ export function paintHome(put, style, lot) {
   const slab = `${style.roof}_slab`;
   if (style.porch && !ridgeAlongU && ID[slab] !== undefined) {
     for (const u of [d.doorU - 1, d.doorU, d.doorU + 1]) { const [x, z] = cell(u, -1); put(x, G + WALL_H, z, idOf(slab)); }
-    for (const u of [d.doorU - 1, d.doorU + 1]) { const [x, z] = cell(u, -1); for (let y = G + 1; y < G + WALL_H; y++) put(x, y, z, idOf(post)); }
+    for (const u of [d.doorU - 1, d.doorU + 1]) { if (u === d.doorU + KIT_SIDE.lantern) continue; const [x, z] = cell(u, -1); for (let y = G + 1; y < G + WALL_H; y++) put(x, y, z, idOf(post)); } // the cell of the lantern post (homekit.js) has no porch post: the lantern stands there
   }
   if (style.garden) for (const u of [d.doorU - 2, d.doorU + 2]) if (u > 0 && u < W - 1) { const [x, z] = cell(u, -1); put(x, G + 1, z, idOf(style.garden)); } // a flower bed under each window beside the door
   const places = housePlaces(lot, d);
-  if (style.woodpile) { const [x, z] = cell(1, -1); for (let y = G + 1; y < G + 1 + places.stack.height; y++) put(x, y, z, idOf(post)); } // firewood, stacked higher for a bigger household
+  if (style.woodpile) { const x = Math.floor(places.stack.x), z = Math.floor(places.stack.z); for (let y = G + 1; y < G + 1 + places.stack.height; y++) put(x, y, z, idOf(post)); } // the firewood stands at the end of the door kit (homekit.js pile), the chopping block beside it // firewood, stacked higher for a bigger household
   paintPlaces(put, places); // the tool post by the door
+  paintKit(put, places.kit, {post: idOf("fence"), bench: furnId("bench_oak", places.kit.bench.facing), block: idOf("oak_log"), crate: idOf("crate")}, places.tool);
+  for (let k = 1; k < TOOL_POST_HEIGHT; k++) put(Math.floor(places.tool.x), places.tool.y + k, Math.floor(places.tool.z), 0); // the post's upper cells: the crate stands alone // the lantern post, the bench and the chopping block of the evening (homekit.js)
   // partition walls and doorways
   for (const [u, v] of d.walls) solid(u, v, G + 1, G + WALL_H, wall);
   for (const [u, v] of d.doorways) { const [x, z] = cell(u, v); for (let y = G + 1; y <= G + DOORWAY_H; y++) put(x, y, z, 0); }
@@ -122,7 +125,7 @@ export function paintHome(put, style, lot) {
     const hatchV = HATCH_V; solid(W - 1, hatchV, F + 1, F + up, "air"); // the loft hatch is in the east side wall, which has no window, porch or garden at that row
     for (let y = G + 1; y <= F; y++) { const [x, z] = cell(W, hatchV); put(x, y, z, idOf(`ladder_${"nesw"[fr.face(1)]}`)); }
   }
-  roof(put, fr, W, D, top, style, ridgeAlongU);
+  roof(put, fr, W, D, top, {...style, keepClear: walkways(d)}, ridgeAlongU);
   if (style.patched && !style.flat) patchRoof(put, fr, W, D, top, ridgeAlongU, lot.x0 * PATCH_SEED_X + lot.z0);
   if (style.yard) yardWall(put, lot, style.yard, style.post, up ? [cell(W, HATCH_V)] : []);
   if (fire) chimney(put, cell, fire.u, fire.v, top, W, D, ridgeAlongU, style.flat);
@@ -220,6 +223,16 @@ const riseAt = (c, n) => Math.min(c, n - 1 - c);
  */
 export const tiePosts = n => { const k = Math.max(0, Math.ceil((n - 2 - TIE_FREE_MAX) / (TIE_FREE_MAX + 1))); return Array.from({length: k}, (_, i) => Math.round((i + 1) * (n - 1) / (k + 1))); };
 
+/** An empty set (the walkways of a roof that keeps none clear). */
+const NONE = new Set();
+
+/**
+ * Pure function. The cells of a house a body must be able to walk through and so no roof post may stand on: each partition doorway and the cell on either side of it (the hall side and the bedroom side), and the cells inside the front door.
+ * @param {{doorU: number, doorways: number[][]}} d - a design (homes.js designHome) @returns {Set<string>} "u,v" keys in door terms
+ * @example [...walkways({doorU: 5, doorways: [[2, 4]]})].join(" ") // "2,4 2,3 2,5 5,0 5,1"
+ */
+export const walkways = d => new Set([...d.doorways.flatMap(([u, v]) => [[u, v], [u, v - 1], [u, v + 1]]), [d.doorU, 0], [d.doorU, 1]].map(([u, v]) => u + "," + v));
+
 /**
  * Command. The roof: a gable roof of stairs rising one block per cell from both eaves to a ridge, the eaves hanging one block over the wall on all four sides, the gable
  * ends filled with wall up to the roof; flat (one layer) in desert towns where it hardly rains. The ridge runs along the lane for lots on wide edge plots (eaves to the street)
@@ -241,7 +254,7 @@ export function roof(put, fr, W, D, top, style, ridgeAlongU) {
     if (!eave && (a === 0 || a === m - 1)) for (let y = top; y < top + rise; y++) put(x, y, z, idOf(style.wall)); // the gable end, filled with wall up to the roof
     if (!eave && a > 0 && a < m - 1 && m >= TRUSS_FROM && a % TRUSS_EVERY === 0) {
       for (let y = top; y < top + rise; y++) put(x, y, z, id); // a truss of roof material under the stairs
-      if (tiePosts(n).includes(c)) for (let y = GROUND_Y + 1; y < top; y++) put(x, y, z, logId); // a king post under the beam of a wide roof, down to the floor
+      if (tiePosts(n).includes(c) && !(style.keepClear ?? NONE).has(u + "," + v)) for (let y = GROUND_Y + 1; y < top; y++) put(x, y, z, logId); // a king post under the beam of a wide roof, down to the floor (not in a doorway or a walkway: keepClear)
     }
   }
   for (const a of dormerCentres(m, style.dormers ?? 0)) dormer(put, fr, top, a, ridgeAlongU, style, idOf(`${style.roof}_stair_${STAIR[facing(1)]}`));

@@ -5,7 +5,6 @@
  */
 import {ID} from "../blocks.js";
 import {ITEM} from "../items.js";
-import {planAt, cellsAround} from "../structures.js";
 import {forcedPlan} from "../structures/kinds.js";
 import {Site} from "./site.js";
 import {labCue} from "./cues.js";
@@ -14,7 +13,8 @@ import {Overseer} from "./overseer.js";
 import {CHAMBER_LINES, GENERAL_LINES} from "./lines.js";
 import {inBox} from "./geometry.js";
 import {CHATTER_MODES, DEFAULT_CHATTER, isBusy} from "../chatter.js";
-import {KIND, CELL, GUN_KEY, SITE_REACH, RUIN_RADIUS, DEEP_TIER} from "./constants.js";
+import {cardLead} from "../structures/cards.js";
+import {KIND, GUN_KEY, SITE_REACH, RUIN_RADIUS, DEEP_TIER} from "./constants.js";
 
 /** Seconds between two searches for annexes near the player. */
 const SEARCH_PERIOD = 1;
@@ -97,10 +97,25 @@ export class TestLab {
     this.carrying.drop(); this.carrying = null;
   }
 
-  /** Query. Plans near a point: natural ones from the grid cells and forced ones from the settings. */
+  /**
+   * Command (sends a question to the planner worker for cells it does not know). The natural annex cards near a point, asked a card's time ahead of the reach (findSites starts only the
+   * annexes within the reach, so no annex starts late on ground the player already sees). Also called while the world loads (game.js), so the cards of the spawn area are there when the loading screen ends.
+   *
+   * @param {number} x @param {number} z - world blocks
+   * @returns {object[]} the cards that hold an annex; empty until the worker has answered
+   */
+  askCards(x, z) {
+    const ask = SITE_REACH + cardLead(this.g.world.topSpeed ?? 0);
+    return this.g.world.scout.plans(KIND, [x - ask, z - ask, x + ask, z + ask]) ?? [];
+  }
+
+  /**
+   * Query. Plans near a point: natural ones from the grid cells and forced ones from the settings. A natural annex comes as a plan card (structures/cards.js: the
+   * plan without its `draw` functions; a Site reads only `lab` and `rect`), planned by the planner worker: a cold cell takes up to seconds, and on the page's thread
+   * that was a freeze right after a world loaded. Until the worker has answered only the forced annexes are found and the next search (one second later) asks again.
+   */
   plansNear(x, z) {
-    const gen = this.g.world.terrain, rect = [x - SITE_REACH, z - SITE_REACH, x + SITE_REACH, z + SITE_REACH], out = [];
-    for (const [ix, iz] of cellsAround({cell: CELL}, rect)) { const plan = planAt(gen, KIND, ix, iz); if (plan) out.push(plan); }
+    const gen = this.g.world.terrain, out = [...TestLab.prototype.askCards.call(this, x, z)]; // (called on `this` by prototype: tests/lab_plans_scout.mjs runs plansNear on a stand-in)
     for (const req of this.extras) {
       const key = JSON.stringify(req);
       if (!this.planMemo.has(key)) this.planMemo.set(key, forcedPlan(gen, req));

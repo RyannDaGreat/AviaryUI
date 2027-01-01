@@ -78,6 +78,7 @@ export function lotIds(kinds, list) {
     const k = used.get(what + name) ?? 0;
     used.set(what + name, k + 1);
     const at = what === "library" ? mine[0] : mine[k];
+    if (!at && what === "workplace") return `workplace:${name}#${k}`; // a work lot the sim keeps no building for (layout.js withWorkLots): numbered like a house in a sim without a list, so its parcel is found again
     return at ? String(at.id) + (what === "library" && k ? "+".repeat(k) : "") : null;
   });
 }
@@ -97,7 +98,7 @@ export function lotIds(kinds, list) {
 export function assignLots(entries, demands) {
   const slots = Array(demands.length).fill(-1), claimed = new Set(), present = new Set(demands.map(d => d.id).filter(Boolean));
   const free = (test = () => true) => entries.map((e, j) => j).filter(j => !claimed.has(j) && test(entries[j], j));
-  const same = (a, b) => a.w === b.w && a.d === b.d;
+  const same = (a, b) => a.w === b.w && a.d === b.d && (a.reserve?.d ?? 0) === (b.reserve?.d ?? 0);
   const vanished = e => e.id !== null && !present.has(e.id);
   const take = (i, j) => { slots[i] = j; claimed.add(j); };
   const order = demands.map((d, i) => i), byRank = [...order].sort((a, b) => demands[a].rank - demands[b].rank);

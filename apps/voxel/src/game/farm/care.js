@@ -7,6 +7,9 @@ import {ITEM} from "../items.js";
 import {findStandSpot} from "../animals.js";
 import {USES, GROW_SECONDS, BREED_COOLDOWN} from "./uses.js";
 import {showShorn, setSize, hearts, BABY_SCALE} from "./look.js";
+import {isBird, realRules, feedBird, liveBirds} from "./flock.js";
+import {liveDeers} from "./deer.js";
+import {tickFields} from "./fields.js";
 
 /** [least, most] seconds a shorn animal takes to grow its wool back. */
 const WOOL_REGROW = [180, 300];
@@ -128,6 +131,7 @@ function breed(farm, a, b) {
  */
 export function feed(farm, m, held) {
   const g = farm.g, u = USES[m.kind];
+  if (isBird(m) && realRules(g)) return feedBird(farm, m, held); // real rules: feed fills the hunger bar, it does not breed (hens and a rooster make fertile eggs, flock.js)
   if (!held || !u?.breed?.includes(held.key)) return false;
   if (m.variant.young && !m.baby) makeBaby(farm, m); // a young one born in the wild grows up from now on
   if (m.baby) { spendHeld(farm); m.growAt -= GROW_SECONDS * FEED_GROWTH_SHARE; hearts(g, m); voice(farm, m); return true; }
@@ -157,16 +161,18 @@ export function nameTag(farm, m, held) {
  * @param {object} farm
  */
 export function tick(farm) {
-  const g = farm.g, t = now(farm);
+  const g = farm.g, t = now(farm), real = realRules(g);
+  if (real) { liveBirds(farm); liveDeers(farm); tickFields(farm); }
   for (const m of g.mobs.list) {
     if (m.puppet || m.removed) continue;
+    if (real && isBird(m)) continue; // the real rules run birds in flock.js (hunger, laying, hatching, growing up)
     if (m.baby) {
       if (t >= m.growAt) { m.baby = false; setSize(m, 1); g.sound(m.def.snd.idle, m.body.x, m.body.y + 0.5, m.body.z, {volume: VOICE_VOLUME}); }
       else setSize(m, BABY_SCALE + (1 - BABY_SCALE) * (1 - (m.growAt - t) / GROW_SECONDS));
       continue;
     }
     if (m.shorn && t >= m.woolAt) { m.shorn = false; showShorn(m, false); }
-    const lay = USES[m.kind]?.lay;
+    const lay = m.variant.sex === "rooster" ? null : USES[m.kind]?.lay; // a rooster lays nothing
     if (!lay) continue;
     m.layAt ??= t + timeBetween(lay, Math.random());
     if (t >= m.layAt) {

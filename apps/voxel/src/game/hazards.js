@@ -83,6 +83,22 @@ export function traitsOf(kind, def) {
   return t;
 }
 
+/** Blocks per second no body falls faster than (bodies.js FALL_MAX_SPEED, the clamp every body is under): a bigger change of height in one step is a teleport, not a fall. */
+const TERMINAL_SPEED = 45;
+
+/**
+ * Pure function. The blocks a creature fell in one step, from the heights at its two ends (the distance, not one speed sample times the step: a step of 0.5 s holds many speeds). 0 for a rise, for the first step (no height before), and for a drop faster than TERMINAL_SPEED (a teleport).
+ * @param {number|undefined} lastY - the height at the previous step @param {number} y - the height now @param {number} dt - seconds of the step
+ * @returns {number}
+ * @example fallenSince(10, 6, 0.5) // 4
+ * @example fallenSince(10, 6, 0.01) // 0: four blocks in 10 ms is a teleport
+ * @example fallenSince(undefined, 6, 0.1) // 0
+ */
+export function fallenSince(lastY, y, dt) {
+  const drop = lastY === undefined ? 0 : lastY - y;
+  return drop > 0 && drop <= TERMINAL_SPEED * dt ? drop : 0;
+}
+
 /** Pure function. A block that burns what stands in it: a flame or a fire (damages and gives light), not lava. @example isFireBlock({damage: 1, light: 14, liquid: null}) // true */
 const isFireBlock = b => !!b && b.damage > 0 && b.light > 0 && !b.liquid;
 const isWater = b => !!b && b.liquid === "water";
@@ -222,11 +238,12 @@ export function hazardStep(mobs, m, dt) {
   // the fall
   if (t.falls) {
     const under = defAt(w, x, Math.floor(b.y - 0.1), z);
+    const fallen = fallenSince(m.lastY, b.y, dt); m.lastY = b.y;
     if (wet || m.perched || m.held) m.fall = 0; // swimming, perched or carried: no fall (the rule of mobfall.js `fallStep`, written out here so the step builds no object)
-    else if (b.onGround || (m.lastVy < 0 && b.vy >= 0)) { const damage = under?.cushion || under?.bounce ? 0 : fallDamage(m.fall, gravityOf(w)); m.fall = 0; if (damage > 0 && !goesDown(m, hooks.hardcorePets?.()) && harm(mobs, m, damage, "fall")) return true; } // a tamed friend takes no fall damage (it is hurt by the rest, not by a drop) unless Hardcore pets is on
-    else if (b.vy < 0) m.fall -= b.vy * dt;
+    else if (b.onGround || (m.lastVy < 0 && b.vy >= 0)) { const damage = under?.cushion || under?.bounce ? 0 : fallDamage(m.fall + fallen, gravityOf(w)); m.fall = 0; if (damage > 0 && !goesDown(m, hooks.hardcorePets?.()) && harm(mobs, m, damage, "fall")) return true; } // a tamed friend takes no fall damage (it is hurt by the rest, not by a drop) unless Hardcore pets is on
+    else if (b.vy < 0) m.fall += fallen;
     m.lastVy = b.vy; // a falling body that suddenly rises struck something (a hopper never reads as on the ground: it hops the moment it lands)
-  } else m.fall = 0;
+  } else { m.fall = 0; m.lastY = b.y; }
   return false;
 }
 

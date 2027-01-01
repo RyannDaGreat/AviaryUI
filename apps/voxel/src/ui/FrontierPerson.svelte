@@ -5,9 +5,10 @@
   import {onMount, onDestroy} from "svelte";
   import Modal from "../aviary/svelte/Modal.svelte";
   import {squares} from "../aviary/bar/squares.js";
+  import {copperWords} from "../game/frontier/world/tabdesk.js";
 
   /** `onstory(id)` opens the story window on a person; `data` is the game event {id, mob}; `onclose` runs when the menu closes. */
-  let {game, data, onclose, onstory} = $props();
+  let {game, data, onclose, onstory, onbuy, onsell} = $props();
   let modal, tick = $state(0), timer, after = null;
   /** Milliseconds between refreshes of what they do. */
   const REFRESH_MS = 500;
@@ -17,6 +18,19 @@
 
   const rt = game.ages.run, desk = rt.story;
   const view = $derived((void tick, desk.personView(data.id)));
+  /** What the person sells (stallsale.js offer), or null: at a stall, at their door or at work, wherever they have goods listed and are awake, so the menu offers Buy. */
+  const stall = $derived((void tick, rt.stalls.offer(data.id)));
+  /** What the villager wants of the player's goods (stallsell.js), or null: a villager whose household wants food and who the player has goods for is offered Sell. */
+  const wanted = $derived((void tick, rt.sells.view(data.id)?.offers.length ? true : null));
+  /** What the player owes this villager (the tab, asked of the sim), in words, or "". */
+  let owedLine = $state("");
+  $effect(() => {
+    void tick;
+    if (!rt.stalls.lends) return;
+    let live = true;
+    rt.stalls.owedTo(data.id).then(owed => { if (live) owedLine = owed > 0 ? `You owe them ${copperWords(owed)}.` : ""; });
+    return () => { live = false; };
+  });
   /** Command. Closes the menu, and only then runs the entry (an entry that opens a window must not be closed with the menu). @param {() => void} act */
   function pick(act) { after = act; modal.close(); }
   /** Command. The menu closed (any way): the app closes it, then the chosen entry runs. */
@@ -35,10 +49,13 @@
   <div class="person-top plain-body">
     {#if view}
       <p><strong>{view.who}</strong></p>
-      <p>Now: {view.now}{#if view.going}, heading to {view.going}{/if}.{#if view.why} <span class="note">{view.why}.</span>{/if}</p>
+      <p>Now: {view.now}{#if view.going}, heading to {view.going}{/if}.{#if view.why}{" "}<span class="note">{view.why}.</span>{/if}</p>
+      {#if owedLine}<p class="note">{owedLine}</p>{/if}
     {:else}<p class="note">They are not in a town any more.</p>{/if}
   </div>
   <div class="person-buttons">
+    {#if wanted}<button class="theme-control" type="button" use:squares={{min: 3}} onclick={() => pick(() => onsell(data.id))}><iconify-icon icon="mdi:cash"></iconify-icon>Sell goods</button>{/if}
+    {#if stall}<button class="theme-control" type="button" use:squares={{min: 3}} onclick={() => pick(() => onbuy(data.id))}><iconify-icon icon="mdi:cart"></iconify-icon>Buy {stall.good}</button>{/if}
     {#each ENTRIES as [id, icon, label, act]}
       <button class="theme-control" type="button" use:squares={{min: 3}} disabled={!view && id !== "story" && id !== "family"} onclick={() => pick(act)}><iconify-icon {icon}></iconify-icon>{label}</button>
     {/each}

@@ -18,6 +18,8 @@ export const SUNDRY_BLEND = new Set(["tinted_glass", "jelly_block", "syrup_block
 /** Base colours (see the colour rule above). */
 const IRON = [74, 77, 85], IRON_DARK = [52, 54, 60], OAK = [160, 122, 78], DARK_OAK = [108, 90, 74], STONE = [142, 140, 136], GRIT = [150, 146, 136];
 const BRASS = [201, 162, 74], EARTH = [154, 122, 82], DRIP = [138, 128, 116], HUSH = [37, 67, 63], HUSH_GLOW = [110, 200, 190];
+/** Colour of sand packed by feet (a shade darker than sand). Invented, not approved by owner. */
+const TRODDEN_SAND = [201, 183, 132];
 const LICHEN = [127, 208, 176], CHIME = [138, 106, 200], TINT = [74, 58, 92], SKY = [159, 224, 255], TIDE = [74, 176, 200], ROD = [244, 240, 230];
 const PARCHMENT = [222, 204, 160], INK = [92, 70, 52], SEA_INK = [80, 120, 170], FEATHER = [232, 228, 218], HUMUS = [72, 54, 38], LEAF_BIT = [96, 140, 70];
 const JELLY = [122, 208, 138], SYRUP = [216, 154, 58];
@@ -138,6 +140,8 @@ const bellBeam = (t, c, r) => planks(t, DARK_OAK, r);
 function pathTop(t, c, r) { surface(t, r, EARTH, {oct: OCT_FINE, amp: 0.45}); const g = noise(r, 16); t.each((x, y) => g[y * N + x] > 0.93 ? tones(STONE, FIVE)[3] : null); }
 /** Command. Path side: dirt under a band of trodden earth. */
 function pathSide(t, c, r) { dirt(t, [134, 100, 74], r); const sh = tones(EARTH, FIVE); for (let x = 0; x < N; x++) { t.set(x, 0, sh[1]); t.set(x, 1, sh[2]); } }
+/** Command. Trodden sand: sand packed darker and finer, with a few pale grains (the path a spade makes on sand). */
+function pathSand(t, c, r) { surface(t, r, TRODDEN_SAND, {oct: OCT_FINE, amp: 0.3}); const g = noise(r, 16); t.each((x, y) => g[y * N + x] > 0.94 ? tones(TRODDEN_SAND, FIVE)[4] : null); }
 
 /* ---------- caves ---------- */
 
@@ -262,5 +266,6 @@ export function sundryTileRecipes() {
   COPPER_STAGES.forEach(([stage], i) => { R[`copper_${stage}`] = copper(i); });
   for (const h of HEADS) { R[`head_${h.id}_face`] = headFace(h); R[`head_${h.id}_side`] = headSide(h); R[`head_${h.id}_top`] = headTop(h); }
   for (const [c, motif] of GLAZE_COLOURS) R[`glazed_${c}`] = glazed(c, motif);
+  R.path_sand = pathSand;
   return R;
 }

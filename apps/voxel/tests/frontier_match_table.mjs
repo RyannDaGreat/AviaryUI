@@ -2,6 +2,7 @@
 // Run: node tests/frontier_match_table.mjs [--town 3] [--days 10] [--sim v7]      (Hollowmouth, town 3, has all six rig jobs)
 import {measureTown} from "../src/game/frontier/match/measure.js";
 import {RIG_JOBS, JOB_GOOD, outputRow, timeRow, formatTable} from "../src/game/frontier/match/table.js";
+import {workRow} from "../src/game/frontier/match/worktime.js";
 
 /** Pure function. The value after `--name` in argv, or the default. @example argOf(["--days", "5"], "days", 10) // 5 */
 const argOf = (argv, name, fallback) => { const i = argv.indexOf("--" + name); return i < 0 ? fallback : isNaN(fallback) ? argv[i + 1] : Number(argv[i + 1]); };
@@ -16,6 +17,8 @@ const stuck = limited.head.rt.events.filter(e => e.kind === "stuck").length;
 const walkSum = key => all.reduce((s, r) => s + r.walk[key], 0), stuckPeople = new Set(limited.head.rt.events.filter(e => e.kind === "stuck").flatMap(e => e.actors)).size;
 console.log(`STANDING LINES (watch them go to zero): cannot reach where their day sends them ${stuckPeople} of ${all.length} villagers; plan jumps per person-day ${(walkSum("planJumps") / all.length / days).toFixed(1)} (${(walkSum("planJumpBlocks") / all.length / days).toFixed(0)} blocks); body-vs-plan distance ${gap.mean.toFixed(1)} blocks mean, ${gap.max.toFixed(0)} max; body jumps per person-day ${(walkSum("jumps") / all.length / days).toFixed(2)}`);
 for (const line of formatTable({town: limited.head.town.name, days, simId, outputs, times, stuck, gap})) console.log(line);
+console.log("\nMEASURED WORK TIME per worker-day, by source (limited run): rig events = spans between plan events with the body at the stand; events at stand / all events");
+for (const job of RIG_JOBS) { const w = workRow(all, job, days); if (w.workers) console.log(`  ${job.padEnd(10)} workers ${w.workers}  rig events ${w.rigSecondsPerWorkerDay.toFixed(1)} s  events with body at stand ${w.atStand} of ${w.events}`); }
 
 const sum = (list, key) => list.reduce((s, r) => s + r.walk[key], 0), W = k => sum(all, k);
 console.log(`\nWALKING, exactly (all ${all.length} people, ${days} days): the plan's spot moved ${W("planBlocks").toFixed(0)} blocks while the plan said walking; the bodies walked ${W("bodyBlocks").toFixed(0)} blocks.`);

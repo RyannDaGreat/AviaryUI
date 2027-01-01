@@ -88,7 +88,8 @@ export function showShorn(m, on) {
 /** Command. Scales a creature's model and body to a share of its kind's size (a baby, or 1 for an adult). A kind whose look has a `young` flag (the bestiary's farm animals) scales its own model from that flag, so only the flag and the body change. */
 export function setSize(m, share) {
   if (m.variant.young !== undefined) { m.variant.young = share < 1; share = share < 1 ? BABY_SCALE : 1; } else m.model.group.scale.setScalar(share);
-  m.body.w = m.def.size[0] * share; m.body.h = m.def.size[1] * share;
+  const size = share < 1 ? m.def.kindSize ?? m.def.size : m.def.size; // a young bird is the kind's size, whatever its sex
+  m.body.w = size[0] * share; m.body.h = size[1] * share;
 }
 
 /** Hearts above a creature: red specks, the sign of feeding and breeding (the same burst a befriended dog gets, animals.js). */

@@ -8,7 +8,8 @@ import {foodKind} from "../../sfx/bodykinds.js";
 import {PLAYER} from "../../player.js";
 import {saturationOf, saturationOfFood} from "../../saturation.js";
 import {SOIL_KEYS, SLICE_HUNGER, isGrowing, afterBite, healed} from "./rules.js";
-import {sproutFor, waterPatch, wetCell} from "../../blockwork.js";
+import {sproutFor, cropOf, waterPatch, wetCell} from "../../blockwork.js";
+import {realRules} from "../../farm/flock.js";
 
 /** A hunger bar this full refuses more food (interact.js `eat` says "Not hungry" from here). */
 const HUNGER_FULL = 19.5;
@@ -30,7 +31,7 @@ export class Larder {
     const g = this.g;
     if (t && blocks[t.id].slices && !(g.player.sneaking && held?.kind === "block")) return this.bite(t);
     if (!held) return false;
-    if (held.crop) return this.plant(t, held);
+    if (cropOf(held, realRules(g))) return this.plant(t, held);
     switch (held.key) {
       case "fertilizer": return this.fertilize(t);
       case "watering_can": return this.water(t);
@@ -59,7 +60,7 @@ export class Larder {
   /** Command. Seeds or a root in hand on crop soil with room above: plants the sprout of `held.crop`. Anything else is not handled (a carrot is then eaten). */
   plant(t, held) {
     if (!t) return false;
-    const g = this.g, sprout = sproutFor(held, this.read, t);
+    const g = this.g, sprout = sproutFor(held, this.read, t, realRules(g));
     if (!sprout) return false;
     g.hand.swingNow();
     g.sim.set(t.x, t.y + 1, t.z, sprout);

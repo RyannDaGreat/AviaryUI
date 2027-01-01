@@ -50,7 +50,7 @@ check(shelterPlace(ap, adult, rain, "works") === null && shelterPlace(ap, adult,
 check(shelterPlace(placesOf(town, kid, people), kid, rain, "chases the other children")?.doing === "was called in: it is raining", "children are called in");
 check(wetDoing("works", "farmer", "rain") === "works on in the rain" && wetDoing("works", "smith", "rain") === "works", "outdoor workers work on, wet");
 { // funerals go through the one occasion function (occasions.js), at the newest grave, in the evening
-  const gt = {id: 2, cx: 100, cz: 200, reach: 40, wall: 0, lots: []}, folk = Array.from({length: 40}, (_, i) => ({id: i + 1})), died = [{index: 1, day: 1200, kind: "died", town: 2, actors: [90]}, {index: 7, day: 1201, kind: "died", town: 2, actors: [91]}];
+  const gt = {id: 2, cx: 100, cz: 200, reach: 40, wall: 0, lots: [], grave: [92, 244, 107, 283]}, folk = Array.from({length: 40}, (_, i) => ({id: i + 1})), died = [{index: 1, day: 1200, kind: "died", town: 2, actors: [90]}, {index: 7, day: 1201, kind: "died", town: 2, actors: [91]}];
   const fu = occasionOn(gt, died, 1.4, 1200, folk), none = occasionOn(gt, died, 2.4, 1200, folk), at = graveSpot(gt, 1).map(c => c + 0.5);
   check(fu?.kind === "funeral" && fu.id === 7 && JSON.stringify(fu.site) === JSON.stringify({kind: "grave", spot: at}), "a death of the day is a funeral at the newest grave");
   check(none === null, "no funeral on a later day");

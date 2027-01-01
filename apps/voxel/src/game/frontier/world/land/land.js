@@ -73,8 +73,8 @@ export function padHeight(natural, out, wobble = 1) {
   return {h: lerp(natural, PAD_PROFILE_H, w), w};
 }
 
-/** How far (blocks) from a town site the ground is checked for the town plan. The street search looks 400 blocks along a street and throws when every place on it is blocked, so past this range nothing is blocked and it always finds room; a grown town stays well inside. Not approved by owner. */
-export const BLOCK_RANGE = 160;
+/** How far (blocks) from a town site the ground is checked for the town plan: no bound. The bound (160 before) only saved the cost of the slope and water tests far from every town, and a grown town outran it (a lot 179 blocks out was never judged: 12 houses and shops on slopes steeper than BUILD_RELIEF). Not approved by owner. */
+export const BLOCK_RANGE = Infinity;
 
 /**
  * Pure function. The town plan's `site.blocked` hook from a land's blocked test: ground is only blocked within BLOCK_RANGE of a town site.

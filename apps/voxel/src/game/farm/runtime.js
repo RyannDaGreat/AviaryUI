@@ -11,6 +11,8 @@ import {cardOf, USES, rideStats} from "./uses.js";
 import {stepMount, wishOf, getOffAt} from "./ride.js";
 import {showSaddle, showShorn, showName, setSize, BABY_SCALE, PLATE_RANGE} from "./look.js";
 import {shear, milk, feed, nameTag, tick} from "./care.js";
+import {isBird, realRules, worldDays, needsRecord, restoreNeeds} from "./flock.js";
+import {birdWord, hungerWord} from "./needs.js";
 import {leadOn, unlead, tieAt, pullLeads, attach, detach} from "./lead.js";
 
 /** Seconds an info card stays on screen after the last right click on a creature. */
@@ -55,8 +57,8 @@ export class Farm {
    */
   card(m, held, sneaking) {
     if (held && (sneaking || held.plants || (OWN_USE_KINDS.has(held.kind) && !FARM_HELD.has(held.key)))) return false;
-    const g = this.g, def = KINDS[m.kind];
-    this.shown = {card: cardOf(m.kind, def, g.inspect.mobLine(m), m.name ?? ""), mob: m, t: CARD_SECONDS};
+    const g = this.g, def = isBird(m) ? {...m.def, name: birdWord({sex: m.variant.sex, young: !!m.variant.young})} : KINDS[m.kind]; // a bird is called what it is: Hen, Rooster, Chick
+    this.shown = {card: cardOf(m.kind, def, g.inspect.mobLine(m), m.name ?? "", realRules(g)), mob: m, t: CARD_SECONDS};
     g.sound("ui_open", m.body.x, m.body.y, m.body.z, {volume: CARD_VOLUME});
     return true;
   }
@@ -70,7 +72,8 @@ export class Farm {
   /** Query. Words for what a creature is now (saddled, ridden). */
   statesOf(m) {
     const t = this.g.mobs.time;
-    return [m.baby && "Baby", m.saddled && "Saddled", m.ridden && "Ridden", m.shorn && "Sheared", m.lead && "On a lead", m.loveUntil > t && "Ready to breed"].filter(Boolean);
+    const bird = isBird(m) && m.needs;
+    return [m.baby && "Baby", m.saddled && "Saddled", m.ridden && "Ridden", m.shorn && "Sheared", m.lead && "On a lead", m.loveUntil > t && "Ready to breed", bird && hungerWord(m.needs.hunger), bird && m.needs.sitting && "Sitting on eggs"].filter(Boolean);
   }
 
   /** Query. What the HUD shows while riding: the mount's name and its numbers, or null. */
@@ -192,7 +195,7 @@ export class Farm {
     return {
       kind: m.kind, variant: {...m.variant}, x: b.x, y: b.y, z: b.z, yaw: m.yaw, name: m.name ?? null, saddled: !!m.saddled,
       baby: !!m.baby, growIn: m.baby ? left(m.growAt) : 0, shorn: !!m.shorn, woolIn: m.shorn ? left(m.woolAt) : 0, milkIn: left(m.milkAt), breedIn: left(m.bredUntil), layIn: m.layAt === undefined ? null : left(m.layAt),
-      lead: m.lead ? {...m.lead} : null,
+      lead: m.lead ? {...m.lead} : null, needs: needsRecord(m),
     };
   }
 
@@ -207,6 +210,7 @@ export class Farm {
     if (r.shorn) { m.shorn = true; m.woolAt = t + r.woolIn; showShorn(m, true); }
     m.milkAt = t + r.milkIn; m.bredUntil = t + r.breedIn;
     if (r.layIn !== null) m.layAt = t + r.layIn;
+    if (r.needs) { restoreNeeds(m, r.needs, worldDays(this.g)); if (m.variant.young) setSize(m, BABY_SCALE); } // a kept bird (farm/flock.js)
     if (r.lead) attach(this, m, r.lead);
     this.own(m);
     return m;

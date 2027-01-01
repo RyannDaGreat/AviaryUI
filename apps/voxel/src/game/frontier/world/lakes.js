@@ -74,23 +74,27 @@ export const roadPoints = roads => roads.flatMap(r => r.segs.flatMap(s => {
 export function lakesOf(plan, salt) {
   const towns = plan.towns, roads = roadPoints(plan.roads);
   const mx = towns.reduce((a, t) => a + t.cx, 0) / towns.length, mz = towns.reduce((a, t) => a + t.cz, 0) / towns.length;
+  const placed = []; // the lakes of the towns before this one: a pond keeps clear of them (two ponds side by side left a town's bait patch under the water of the other: fishSite threw)
   return towns.map(t => {
     const h = hash3(salt, t.id, 41, 7), seed = rand01(h) * 100;
     if (t.biome === "coast") {
       const dx = t.cx - mx, dz = t.cz - mz, len = Math.hypot(dx, dz) || 1, far = t.reach + COAST_LAKE.gap + COAST_LAKE.radius;
-      return {x: t.cx + dx / len * far, z: t.cz + dz / len * far, r: COAST_LAKE.radius, depth: 5, seed, town: t.id};
+      placed.push({x: t.cx + dx / len * far, z: t.cz + dz / len * far, r: COAST_LAKE.radius, depth: 5, seed, town: t.id});
+      return placed.at(-1);
     }
     const r = POND.radiusMin + rand01(hash3(salt, t.id, 42, 7)) * (POND.radiusMax - POND.radiusMin), far = t.reach + POND.gap + r;
     const clearance = (x, z) => Math.min(
       ...towns.filter(o => o.id !== t.id).map(o => Math.hypot(x - o.cx, z - o.cz) - o.reach - r * (1 + SHORE_WOBBLE)),
-      ...roads.map(p => Math.hypot(x - p[0], z - p[1]) - r * (1 + SHORE_WOBBLE)));
+      ...roads.map(p => Math.hypot(x - p[0], z - p[1]) - r * (1 + SHORE_WOBBLE)),
+      ...placed.map(l => Math.hypot(x - l.x, z - l.z) - (l.r + r) * (1 + SHORE_WOBBLE)));
     const first = rand01(hash3(salt, t.id, 43, 7)) * 2 * Math.PI;
     let best = null;
     for (let i = 0; i < POND_DIRECTIONS; i++) {
       const a = first + i / POND_DIRECTIONS * 2 * Math.PI, x = t.cx + Math.cos(a) * far, z = t.cz + Math.sin(a) * far, c = Math.min(clearance(x, z), WANTED_CLEARANCE);
       if (!best || c > best.c) best = {x, z, c};
     }
-    return {x: best.x, z: best.z, r, depth: Math.round(2 + r * POND.depthPerRadius), seed, town: t.id};
+    placed.push({x: best.x, z: best.z, r, depth: Math.round(2 + r * POND.depthPerRadius), seed, town: t.id});
+    return placed.at(-1);
   });
 }
 

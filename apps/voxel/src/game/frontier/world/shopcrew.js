@@ -14,7 +14,7 @@ import {slotOf as heapSlot, heapOf, heapShown, postOf, INPUT_SIDE, OUTPUT_SIDE} 
 import {PlanBuilder, planChainSeconds} from "./shopplans.js";
 import {TRADES} from "./shoptrades.js";
 import {rankSlot} from "./schedule.js";
-import {CHILD_AGE, RETIRED_AGE} from "./schedule.js";
+import {WORK_FROM, RETIRED_AGE} from "./schedule.js";
 import {ROUND_WALK_SPEED} from "./rounds.js";
 import {heightOf, GOOD_MODELS} from "./goodsmodels.js";
 import {levelOf} from "./paint.js";
@@ -34,7 +34,7 @@ const RETURN_MARGIN = 0, ROUTE_SLACK = 1.2, HANG_SECONDS = 1.5;
  * @example crewOf([{job: "smith", age: 30}, {job: "baker", age: 30}], {lots: [{kind: "workplace:smith"}]}, "smith").length // 1
  * @example crewOf([{job: "smith", age: 70}], {lots: [{kind: "workplace:smith"}]}, "smith").length // 0 (retired)
  */
-export const crewOf = (people, town, job) => town.lots.some(l => l.kind === "workplace:" + job) ? people.filter(p => p.job === job && p.age >= CHILD_AGE && p.age < RETIRED_AGE) : [];
+export const crewOf = (people, town, job) => town.lots.some(l => l.kind === "workplace:" + job) ? people.filter(p => p.job === job && p.age >= WORK_FROM && p.age < RETIRED_AGE) : [];
 
 export class ShopCrew {
   /** @param {import("./shops.js").Shops} shops @param {object} trade */
@@ -55,9 +55,33 @@ export class ShopCrew {
     const key = `${townId}:${lot.x0},${lot.z0}:${turn}`;
     if (!this.places.has(key)) {
       const ground = levelOf(lot) + 1, station = this.trade.station(lot, turn);
-      this.places.set(key, {ground, station, post: postOf(lot, turn, ground), inHeap: heapOf(lot, INPUT_SIDE, ground), outHeap: heapOf(lot, OUTPUT_SIDE, ground)});
+      const free = this.heapGround(townId, ground);
+      this.places.set(key, {ground, station, post: postOf(lot, turn, ground), inHeap: heapOf(lot, INPUT_SIDE, ground, free), outHeap: heapOf(lot, OUTPUT_SIDE, ground, free)});
     }
     return this.places.get(key);
+  }
+
+  /**
+   * Query. The test of which ground cells a heap of this town may cover: not inside any lot of the town (another lot's building and yard) and not a rock or pit more than one step off the heap's
+   * ground (a body must walk to it). A heap's block skips cells that fail, so every piece keeps a real place.
+   * @param {number} townId @param {number} ground - y of the heap's ground @returns {(x: number, z: number) => boolean} x, z = world point of the cell
+   */
+  heapGround(townId, ground) {
+    const lots = this.view.rt.plan.towns.find(t => t.id === townId).lots;
+    return (x, z) => {
+      const cx = Math.floor(x), cz = Math.floor(z);
+      return !lots.some(l => cx >= l.x0 && cx <= l.x1 && cz >= l.z0 && cz <= l.z1) && Math.abs(this.groundAt(x, z) - ground) <= 1;
+    };
+  }
+
+  /**
+   * Query (fills a cache in `pl`). The place where piece `n` of a heap lies: shopplaces.js slotOf, worked out once for a piece number and kept with the lot's places (a piece's pose depends only on the
+   * heap, the piece's kind and n: the heap's pieces do not move, so the pose is not made again every frame).
+   * @param {object} pl - placesFor result @param {"in"|"out"} side @param {number} n - 0-based slot @returns {{pos: number[], rot: number[]}}
+   */
+  slotPlace(pl, side, n) {
+    const slots = ((pl.slots ??= {in: [], out: []})[side]);
+    return slots[n] ??= heapSlot(side === "in" ? pl.inHeap : pl.outHeap, n, side === "in" ? this.pieceIn : this.pieceOut).place;
   }
 
   /** Query. Where a worker begins a stretch: at the post where the tool is kept, facing the peg. @returns {{stand: number[], face: number[]}} */
@@ -223,8 +247,8 @@ export class ShopCrew {
       });
       shops.forEach((lot, k) => {
         const pl = this.placesFor(id, lot, 0), nIn = heapShown(led.inHeld(k, this.trade.perPiece) - this.takenIn(id, k)), nOut = heapShown(led.outHeld(k));
-        for (let n = 0; n < nIn; n++) stage.lay(`in:${job}:${id}:${k}:${n}`, this.pieceIn.model, heapSlot(pl.inHeap, n, this.pieceIn).place);
-        for (let n = 0; n < nOut; n++) stage.lay(`out:${job}:${id}:${k}:${n}`, this.pieceOut.model, heapSlot(pl.outHeap, n, this.pieceOut).place);
+        for (let n = 0; n < nIn; n++) stage.lay(`in:${job}:${id}:${k}:${n}`, this.pieceIn.model, this.slotPlace(pl, "in", n));
+        for (let n = 0; n < nOut; n++) stage.lay(`out:${job}:${id}:${k}:${n}`, this.pieceOut.model, this.slotPlace(pl, "out", n));
         for (const f of this.trade.fixtures?.(lot, pl.ground) ?? []) stage.lay(`fix:${job}:${id}:${k}:${f.key}`, f.model, f.place);
       });
     }

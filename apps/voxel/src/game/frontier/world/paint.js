@@ -16,9 +16,10 @@ import {paintWall} from "./walls.js";
 import {laneCells} from "./streets.js";
 import {lakesOf, depthAt, shoreNoise} from "./lakes.js";
 import {paletteOf} from "./palette.js";
-import {paintBuilding, paintShed, paintTradeMarks, HALL_H, LIBRARY_H, TAVERN_H, TAVERN_CHIMNEY_RISE, SMITH_OPEN_HALF, CHIMNEY_RISES} from "./buildings.js";
+import {paintBuilding, paintShed, paintTradeMarks, HALL_H, LIBRARY_H, TAVERN_H, TAVERN_CHIMNEY_RISE, CHIMNEY_RISES} from "./buildings.js";
 import {grovesOf, groveCovers} from "./woods.js";
 import {workshopPlaces, paintPlaces} from "./places.js";
+import {kilnFire} from "../../actor/kilnfire.js";
 
 /** The flat level (y of the top block) every town stands on; hills rise from it away from the towns. */
 export const GROUND_Y = 40;
@@ -36,7 +37,7 @@ const BORDER_WOBBLE = 30, BORDER_SCALE = 90;
 const ROAD_HALF = 1;
 export const ROAD_STOP = 2;
 /** The worn edge of a town lane: the four sides a lane cell is edged on, the block, the share (0 to 1) of edge cells that get it and the hash seed. Invented, not approved by owner. */
-const VERGE_SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]], VERGE_BLOCK = "gravel", VERGE_SHARE = 0.55, VERGE_SEED = 7331;
+const VERGE_SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]], VERGE_SHARE = 0.55, VERGE_SEED = 7331;
 /** A staked (planned, not yet built) road stretch has a fence post every STAKE_EVERY blocks along its middle. */
 const STAKE_EVERY = 6;
 /** Soil blocks under the top block before stone. */
@@ -70,6 +71,31 @@ const STYLE = {
 };
 /** Top and soil block per biome. */
 const GROUND = {plains: ["grass", "dirt"], forest: ["grass", "dirt"], hills: ["grass", "dirt"], coast: ["sand", "sand"], desert: ["sand", "sandstone"], snow: ["snowdirt", "dirt"]};
+/** Pure function. The top block of a biome's ground ("grass", "sand", "snowdirt"). @example groundTop("desert") // "sand" */
+export const groundTop = biome => GROUND[biome][0];
+/** Pure function. The wild cover a field left fallow carries on ground that does not grow grass: dry brush in a desert, none elsewhere. @example wildCover("desert") // "dry_brush" @example wildCover("coast") // null */
+export const wildCover = biome => (biome === "desert" ? "dry_brush" : null);
+/** What feet make of each kind of ground, and the worn edge a lane keeps on it (null: that ground needs none). Invented, not approved by owner: earth packs to the Trodden Path with gravel scattered beside it, sand to trodden sand, snow to packed snow. */
+const SURFACE_STEP = {grass: {trodden: "path", verge: "gravel"}, dirt: {trodden: "path", verge: "gravel"}, sand: {trodden: "path_sand", verge: null}, snowdirt: {trodden: "packedsnow", verge: null}};
+/**
+ * Pure function. What a cell of a ground block becomes where people walk it every day: the path look of that surface (the same block the player makes with a shovel).
+ * @param {string} groundKey - block key of the ground ("grass", "dirt", "sand", "snowdirt")
+ * @returns {{fresh: string, trodden: string}}
+ * @throws {Error} for a ground with no entry
+ * @example surfaceStep("sand") // {fresh: "sand", trodden: "path_sand"}
+ * @example surfaceStep("grass") // {fresh: "grass", trodden: "path"}
+ */
+export function surfaceStep(groundKey) {
+  const s = SURFACE_STEP[groundKey];
+  if (!s) throw new Error(`frontier paint: no trodden look for ground "${groundKey}"`);
+  return {fresh: groundKey, trodden: s.trodden};
+}
+/** Pure function. The path block of a biome's ground. @example trodden("desert") // "path_sand" @example trodden("plains") // "path" */
+export const trodden = biome => surfaceStep(groundTop(biome)).trodden;
+/** Pure function. The worn-edge block of a biome's lanes, or null. @example vergeOf("plains") // "gravel" @example vergeOf("desert") // null */
+export const vergeOf = biome => SURFACE_STEP[groundTop(biome)].verge;
+/** Pure function. Whether a block id is one of the trodden path blocks (SURFACE_STEP). @example isTrodden(idOf("path_sand")) // true @example isTrodden(idOf("grass")) // false */
+export const isTrodden = id => Object.values(SURFACE_STEP).some(s => idOf(s.trodden) === id);
 /**
  * Workshops by job: wall and roof override the biome style, `yard` blocks stack by the door (what the trade makes), `chimney` puts a
  * smoking block on the roof, `kind` picks a special shape (field, shed, pit, tower). Every v3 job has a row: an unknown job throws.
@@ -77,10 +103,11 @@ const GROUND = {plains: ["grass", "dirt"], forest: ["grass", "dirt"], hills: ["g
 export const WORKSHOP = {
   farmer: {kind: "field", yard: "hay_bale"}, fisher: {kind: "shed", yard: "barrel", props: [{u: 1, v: 3, key: "barrel"}, {u: 2, v: 3, key: "barrel"}, {u: 4, v: 3, key: "crate"}, {u: 5, v: 3, key: "crate"}]}, baker: {wall: "stone_brick", roof: "shingle_red", yard: "crate", chimney: "campfire", station: {key: "kiln"}},
   woodcutter: {kind: "shed", yard: "oak_log", station: {key: "oak_log", h: 2}}, sawyer: {kind: "shed", yard: "oak_planks", station: {key: "oak_planks_slab"}},
-  quarrier: {kind: "pit", yard: "cobble", station: {key: "stone", h: 3}}, miner: {kind: "pit", yard: "iron_ore", station: {key: "iron_ore", h: 3}},
+  quarrier: {kind: "pit", yard: "cobble", station: {key: "stone", h: 3}}, miner: {kind: "pit", yard: "rubble", station: {key: "stone", h: 3}},
   smith: {wall: "stone_brick", roof: "basalt_brick", yard: "anvil", chimney: "smokestack", station: {key: "stone_brick_slab"}}, papermaker: {roof: "thatch", yard: "crate", station: {key: "cauldron"}},
   scribe: {yard: "bookshelf", station: {key: "desk_oak"}}, pyrotechnist: {wall: "sandstone_brick", yard: "lantern_paper_red", station: {key: "cauldron"}}, builder: {yard: "scaffold", station: {key: "fletch_bench"}},
   trader: {yard: "crate", station: {key: "counter_oak"}}, guard: {kind: "tower", yard: "cobble"},
+  hunter: {yard: "crate"}, gatherer: {yard: "hay_bale"}, fletcher: {yard: "crate", station: {key: "fletch_bench"}}, bowyer: {yard: "crate", station: {key: "fletch_bench"}}, pieman: {wall: "stone_brick", roof: "shingle_red", yard: "crate", chimney: "campfire", station: {key: "kiln"}}, // town7: the hunt trades (huntjob1: the v9 hunt switch); a pieman bakes like a baker, a fletcher and a bowyer work at a fletching bench
   musician: {yard: "bell"}, idle: {},
 };
 
@@ -170,21 +197,34 @@ export const spreadCols = (cols, n) => (n >= cols.length ? cols : Array.from({le
  * in front and faces the object.
  *
  * @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot @param {string} job
- * @returns {{blocks: Array<{cell: number[], y: number, h: number, key: string}>, spots: Array<{stand: number[], target: number[]}>}} blocks: y = height above the floor level, h = how many blocks high;
+ * @returns {{blocks: Array<{cell: number[], y: number, h: number, key: string}>, spots: Array<{stand: number[], target: number[]}>, cols: number[]}} blocks: y = height above the floor level, h = how many blocks high;
  *   spots: block cells [x, z]. Empty for a job with no work object (farmers have a field, guards a tower door).
  * @example stationsOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, "smith").spots[0] // {stand: [1, 2], target: [1, 1]}
  * @example stationsOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, "farmer").spots // []
  */
 export function stationsOf(lot, job) {
   const w = WORKSHOP[job], station = w?.station, f = lotFrame(lot), cols = Array.from({length: f.w - 2}, (_, i) => i + 1);
-  if (!station) return {blocks: [], spots: []};
+  if (!station) return {blocks: [], spots: [], cols: []};
   const stationCols = spreadCols(cols, STATIONS[job] ?? Infinity);
   const at = (cs, v, key, h = 1, y = 1) => cs.map(u => ({cell: f.at(u, v), y, h, key})), spot = (stand, target) => stationCols.map(u => ({stand: f.at(u, stand), target: f.at(u, target)}));
   switch (w.kind ?? "house") {
-    case "shed": return {blocks: [...at(stationCols, 3, station.key, station.h), ...at(cols, 4, w.yard, 2)], spots: spot(2, 3)};
-    case "pit": return {blocks: at(stationCols, f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2)};
-    default: return {blocks: at(stationCols, f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2)};
+    case "shed": return {blocks: [...at(stationCols, 3, station.key, station.h), ...at(cols, 4, w.yard, 2)], spots: spot(2, 3), cols: stationCols};
+    case "pit": return {blocks: at(stationCols, f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2), cols: stationCols};
+    default: return {blocks: at(stationCols, f.d - 2, station.key, station.h), spots: spot(f.d - 3, f.d - 2), cols: stationCols};
   }
+}
+
+/**
+ * Pure function. The cells along a workshop's street wall (u, as in lotFrame) that stay open so a passer-by on the lane sees the work: the cell in line with each station (the worker stands behind it, facing in) and the doorway.
+ * Empty for a trade with no station.
+ * @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot @param {string} job
+ * @returns {Set<number>}
+ * @example [...openFrontOf({x0: 0, z0: 0, x1: 10, z1: 6, face: "s"}, "sawyer")] // [1, 3, 5, 7, 9]
+ * @example openFrontOf({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, "farmer").size // 0
+ */
+export function openFrontOf(lot, job) {
+  const {cols} = stationsOf(lot, job);
+  return new Set(cols.length ? [...cols, (lotFrame(lot).w - 1) >> 1] : []);
 }
 
 /** Beds the sim gives a house (v7 HOUSE_BEDS): bedSlots always answers this many places to lie down, indexed by the sim's bed slot. */
@@ -273,7 +313,8 @@ export function squareSpots(town, goods) {
   const {cx, cz} = town, stalls = stallsOf(cx, cz), benches = benchesOf(cx, cz);
   const north = [-8, -6, -4, -2, 0, 2, 4].map(dx => ({at: [cx + dx, cz - 8], sign: [cx + dx, cz - 7], face: "s"}));
   const west = [-6, -4, -2, 0, 2].map(dz => ({at: [cx - 8, cz + dz], sign: [cx - 7, cz + dz], face: "e"}));
-  const spots = [...north, ...west];
+  const south = [-8, -6, -4, -2].map(dx => ({at: [cx + dx, cz + 6], sign: [cx + dx, cz + 5], face: "n"})); // the v9 hunt switch makes 16 goods (town7): a fourth row, behind the south stalls' sellers (z + 4), west of the sign and the board
+  const spots = [...north, ...west, ...south];
   if (goods.length > spots.length) throw new Error(`frontier paint: ${goods.length} goods but only ${spots.length} pile spots on a square`);
   return {stalls, benches, sign: [cx + 4, cz + 6], board: [cx + 1, cz + 6], fire: [cx - 1, cz - 1], lamps: [[cx - 9, cz - 9], [cx + 6, cz - 9], [cx - 9, cz + 6], [cx + 6, cz + 6]],
     piles: goods.map((good, i) => ({good, ...spots[i]}))};
@@ -282,8 +323,9 @@ export function squareSpots(town, goods) {
 /**
  * Pure function. Text of a town sign.
  * @example townSignLines({name: "Coldfield", stage: "city", pop: 99, treasury: 1234}) // ["COLDFIELD", "CITY, 99 PEOPLE", "TREASURY 1234"]
+ * @example townSignLines({name: "Coldfield", stage: "city", pop: 99, treasury: null}) // ["COLDFIELD", "CITY, 99 PEOPLE"] (a sim with no treasury: no third line)
  */
-export const townSignLines = t => [t.name.toUpperCase(), `${t.stage.toUpperCase()}, ${t.pop} PEOPLE`, `TREASURY ${Math.round(t.treasury)}`];
+export const townSignLines = t => [t.name.toUpperCase(), `${t.stage.toUpperCase()}, ${t.pop} PEOPLE`, ...(t.treasury == null ? [] : [`TREASURY ${Math.round(t.treasury)}`])];
 
 /**
  * Pure function. Text of a bounty board.
@@ -340,15 +382,16 @@ export function makeGround(plan, land = null) {
   // pads: flat ground made later for a town founded after the plan (live.js): [x0, z0, x1, z1] rectangles, flat at GROUND_Y over the natural land
   const pads = [], onPad = (x, z) => pads.some(p => x >= p[0] && x <= p[2] && z >= p[1] && z <= p[3]);
   const heightAt = (x, z) => (onPad(x, z) ? GROUND_Y : naturalHeightAt(x, z));
-  /** Command. Makes the rectangle [x0, z0, x1, z1] flat ground (heightAt answers GROUND_Y there from now on). */
-  const addPad = rect => { pads.push(rect); };
+  let revision = 0; // counts the changes of roads and heights (addPad, addRoad): a memo of what treeCandidate said (treesquares.js) is good only for the revision it was made at
+  /** Command. Makes the rectangle [x0, z0, x1, z1] flat ground (heightAt answers GROUND_Y there from now on). Mutates the pads and `revision`. */
+  const addPad = rect => { pads.push(rect); revision++; };
 
   // roads: cells within ROAD_HALF of each segment's line, outside every town's reach (+ ROAD_STOP); built if any road there is built
   const cells = new Map(), segs = new Map();
   const key = (x, z) => `${x},${z}`;
   const roadBounds = [Infinity, Infinity, -Infinity, -Infinity]; // [x0, z0, x1, z1] of every road cell: `road` skips the string key for land beyond it (the far view asks for millions of columns)
   /** Command. Makes the cells of road `r` (index `ri`; its segments are ri:0, ri:1, ...) except round the towns of `around` (the plan's own towns unless a founded town's road is added). */
-  const addRoad = (r, ri, around = towns) => r.segs.forEach((s, si) => {
+  const addRoad = (r, ri, around = towns) => { revision++; r.segs.forEach((s, si) => {
     const list = [], len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0), steps = Math.max(1, Math.ceil(len * 2));
     for (let k = 0; k <= steps; k++) {
       const px = s.x0 + (s.x1 - s.x0) * k / steps, pz = s.z0 + (s.z1 - s.z0) * k / steps;
@@ -363,13 +406,13 @@ export function makeGround(plan, land = null) {
       }
     }
     segs.set(`${ri}:${si}`, [...new Set(list)]);
-  });
+  }); };
   plan.roads.forEach((r, ri) => addRoad(r, ri));
   /** Query. The road cell at (x, z) or undefined. */
   const road = (x, z) => (x < roadBounds[0] || x > roadBounds[2] || z < roadBounds[1] || z > roadBounds[3] ? undefined : cells.get(key(x, z)));
   /** Query. Road cells of segment si of road ri: [{x, z, built, stake, roads}]. */
   const segCells = (ri, si) => (segs.get(`${ri}:${si}`) ?? []).map(k => cells.get(k));
-  const ground = {heightAt, naturalHeightAt, addPad, addRoad, biomeAt, waterAt, waterY, road, segCells, nearTown, nearTownWithin, lakes, shoreWobble: wobble, land}; // land: the varied land (null on the flat Frontier)
+  const ground = {heightAt, naturalHeightAt, addPad, addRoad, biomeAt, waterAt, waterY, road, segCells, nearTown, nearTownWithin, lakes, shoreWobble: wobble, land, get revision() { return revision; }}; // land: the varied land (null on the flat Frontier)
   ground.groves = grovesOf(plan, ground, SALT); // the woods of each town (woods.js), out in the landscape
   return ground;
 }
@@ -406,7 +449,7 @@ export function paintPadColumn(put, ground, x, z, biome, level = GROUND_Y) {
 export function paintRoadCell(put, ground, cell, built, work = null) {
   const {x, z} = cell, h = ground.heightAt(x, z), water = ground.waterAt(x, z), [top, soil] = GROUND[ground.biomeAt(x, z)];
   if (water) { const wy = ground.waterY(x, z); put(x, wy, z, built ? idOf("oak_planks") : idOf("water_8")); put(x, wy + 1, z, 0); return; }
-  put(x, h, z, built ? idOf("path") : work === "levelled" ? idOf(soil) : idOf(top));
+  put(x, h, z, built ? idOf(trodden(ground.biomeAt(x, z))) : work === "levelled" ? idOf(soil) : idOf(top));
   put(x, h + 1, z, !built && !work && cell.stake ? idOf("fence") : 0);
 }
 
@@ -434,17 +477,30 @@ export function paintGround(c, ground, cover = null) {
   const g0x = Math.floor((c.x0 - LEAF_R) / TREE_GRID), g1x = Math.floor((c.x1 + LEAF_R) / TREE_GRID);
   const g0z = Math.floor((c.z0 - LEAF_R) / TREE_GRID), g1z = Math.floor((c.z1 + LEAF_R) / TREE_GRID);
   for (let gz = g0z; gz <= g1z; gz++) for (let gx = g0x; gx <= g1x; gx++) {
-    const h0 = hash3(SALT, gx, 1, gz), x = gx * TREE_GRID + (h0 % TREE_GRID), z = gz * TREE_GRID + ((h0 >>> 8) % TREE_GRID);
-    const biome = ground.biomeAt(x, z), roll = rand01(hash3(SALT, gx, 2, gz));
-    if (ground.nearTown(x, z).out < TREE_CLEAR || ground.waterAt(x, z) || ground.road(x, z) || groveCovers(ground.groves, x, z)) continue;
-    const h = ground.heightAt(x, z);
-    if (biome === "desert") { if (roll < CACTUS_CHANCE) c.set(x, h + 1, z, idOf("cactus_barrel")); continue; }
-    if (roll >= TREE_CHANCE[biome]) continue;
-    const trunk = TRUNK[0] + (hash3(SALT, gx, 3, gz) % (TRUNK[1] - TRUNK[0] + 1)), leaves = idOf(biome === "snow" ? "oak_leaves_deep" : "oak_leaves");
-    c.ball(x, h + trunk, z, LEAF_R + 0.5, leaves);
-    c.box(x, h + 1, z, x, h + trunk, z, idOf("oak_log"));
+    const t = treeCandidate(ground, gx, gz);
+    if (!t) continue;
+    if (t.biome === "desert") { c.set(t.x, t.h + 1, t.z, idOf("cactus_barrel")); continue; }
+    c.ball(t.x, t.h + t.trunk, t.z, LEAF_R + 0.5, idOf(t.biome === "snow" ? "oak_leaves_deep" : "oak_leaves"));
+    c.box(t.x, t.h + 1, t.z, t.x, t.h + t.trunk, t.z, idOf("oak_log"));
   }
 }
+
+/**
+ * Query (reads the ground). The tree (or desert cactus) that grows in one TREE_GRID square of the landscape, or null: the one rule the painter and the woodcutter's search share.
+ * @param {object} ground - makeGround result @param {number} gx @param {number} gz - square numbers (x / TREE_GRID) @returns {{x: number, z: number, h: number, trunk: number, biome: string}|null} h = ground height under the trunk (the first log is at h + 1)
+ * @example treeCandidate(ground, 3, 4) // {x: 23, z: 31, h: 40, trunk: 5, biome: "forest"} or null
+ */
+export function treeCandidate(ground, gx, gz) {
+  const h0 = hash3(SALT, gx, 1, gz), x = gx * TREE_GRID + (h0 % TREE_GRID), z = gz * TREE_GRID + ((h0 >>> 8) % TREE_GRID);
+  const biome = ground.biomeAt(x, z), roll = rand01(hash3(SALT, gx, 2, gz));
+  if (ground.nearTown(x, z).out < TREE_CLEAR || ground.waterAt(x, z) || ground.road(x, z) || groveCovers(ground.groves, x, z)) return null;
+  if (biome === "desert") return roll < CACTUS_CHANCE ? {x, z, h: ground.heightAt(x, z), trunk: 1, biome} : null;
+  if (roll >= TREE_CHANCE[biome]) return null;
+  return {x, z, h: ground.heightAt(x, z), trunk: TRUNK[0] + (hash3(SALT, gx, 3, gz) % (TRUNK[1] - TRUNK[0] + 1)), biome};
+}
+
+/** Size of one square of the landscape's trees (blocks): the woodcutter's search walks these squares outward. */
+export const TREE_SQUARE = TREE_GRID;
 
 /** The far land's water surface sits this far under the top of the water block (lod/mesh.js WATER_TOP: the same 0.9 as the home world's sea). */
 const FAR_WATER_TOP = 0.9;
@@ -525,21 +581,22 @@ export function yardCell(lot) {
 }
 
 /** Command. A workshop of `job` on its lot (see WORKSHOP). */
-function workshop(put, lot, style, job) {
+function workshop(put, lot, style, job, biome) {
   const w = WORKSHOP[job];
   if (!w) throw new Error(`frontier paint: no workshop drawing for job "${job}"`);
   const G = GROUND_Y, {x0, z0, x1, z1} = lot;
   if (w.kind === "field") {
     shell(put, x0, G + 1, z0, x1, G + 1, z1, idOf("fence"));
-    for (let z = z0 + 1; z < z1; z++) box(put, x0 + 1, G, z, x1 - 1, G, z, idOf((z - z0) % 2 ? "dirt" : "grass"));
-    for (let z = z0 + 2; z < z1; z += 2) box(put, x0 + 1, G + 1, z, x1 - 1, G + 1, z, idOf("grass_tall"));
+    for (let z = z0 + 1; z < z1; z++) box(put, x0 + 1, G, z, x1 - 1, G, z, idOf((z - z0) % 2 ? "dirt" : groundTop(biome))); // rows of the town's own ground and rows of soil (history: the soil was carried there on sand)
+    const cover = groundTop(biome) === "grass" ? "grass_tall" : wildCover(biome);
+    if (cover) for (let z = z0 + 2; z < z1; z += 2) box(put, x0 + 1, G + 1, z, x1 - 1, G + 1, z, idOf(cover));
     const {door} = doorOf(lot);
     put(door[0], G + 1, door[1], 0);
-    put(x0 + 1, G + 1, z0 + 1, idOf(w.yard)); put(x0 + 1, G + 2, z0 + 1, idOf(w.yard));
+    put(x0, G + 1, z0, idOf(w.yard)); put(x0, G + 2, z0, idOf(w.yard)); // the hay stack stands in the fence corner: the first furrow cell inside (x0 + 1, z0 + 1) is a farmer's work place (schedule.js fieldSpot)
     return;
   }
   if (w.kind === "shed") {
-    paintShed(put, lot, {roof: "oak_planks", wall: "oak_planks"}); // posts, beams and a plank gable roof: open at the sides
+    paintShed(put, lot, {roof: "oak_planks", wall: "oak_planks"}, openFrontOf(lot, job)); // posts, beams and a plank gable roof: open at the sides, and no post in line with a station
     stationBlocks(put, lot, job);
     paintTradeMarks(put, lot, job);
     paintPlaces(put, workshopPlaces(lot, job)); // the tool post and the input stack at the door
@@ -561,16 +618,24 @@ function workshop(put, lot, style, job) {
     put((x0 + x1) >> 1, G + 9, (z0 + z1) >> 1, idOf("torch"));
     return;
   }
-  paintBuilding(put, lot, {...style, wall: w.wall ?? style.wall}, {chimney: w.chimney ?? null, wideChimney: job === "smith", openFront: job === "smith", openHalf: job === "smith" ? SMITH_OPEN_HALF : undefined, chimneyRise: CHIMNEY_RISES[job], bulge: job === "baker"});
+  paintBuilding(put, lot, {...style, wall: w.wall ?? style.wall}, {chimney: w.chimney ?? null, wideChimney: job === "smith", openFront: openFrontOf(lot, job).size ? openFrontOf(lot, job) : undefined, chimneyRise: CHIMNEY_RISES[job], bulge: job === "baker"});
   stationBlocks(put, lot, job);
   paintTradeMarks(put, lot, job); // what the trade does shows at its door (buildings.js)
   paintPlaces(put, workshopPlaces(lot, job)); // the tool post and the input stack at the door
   yard(put, lot, JOB_GOOD[job] ? PLINTH_BLOCK : w.yard ?? "crate"); // a trade that makes a good shows it on a plinth in its yard (goodsshow.js)
 }
 
+/**
+ * Query (reads the switch kilnFire). The block key painted for a station of a workshop: with the switch on, a bakery's kiln is an oven (the baker bakes batches in it, homebake.js ovenCellOf); else the station's own key. The plan (stationsOf: cells, spots) is the same either way.
+ * @param {string} job @param {string} key
+ * @example stationKey("baker", "kiln") // "kiln" (switch off); "oven" with kilnFire on
+ * @example stationKey("smith", "anvil") // "anvil"
+ */
+export const stationKey = (job, key) => (kilnFire.enabled && job === "baker" && key === "kiln" ? "oven" : key);
+
 /** Command. Puts the work objects of a workshop room (stationsOf) on its floor. */
 function stationBlocks(put, lot, job) {
-  for (const {cell, y, h, key} of stationsOf(lot, job).blocks) for (let k = 0; k < h; k++) put(cell[0], GROUND_Y + y + k, cell[1], idOf(key));
+  for (const {cell, y, h, key} of stationsOf(lot, job).blocks) for (let k = 0; k < h; k++) put(cell[0], GROUND_Y + y + k, cell[1], idOf(stationKey(job, key)));
 }
 
 /** Command. A ruin: broken stumps of wall (some blocks kept, one or two high), rubble on the floor, no roof. */
@@ -597,19 +662,20 @@ export function paintLot(put, town, lot, ground = null, laid) {
   if (lot.y !== undefined) { // a lot at its own level is drawn flat at GROUND_Y and lifted: every painter, the scaffold and the build order keep working in the flat frame
     const {y, ...flat} = lot;
     if (ground) for (let z = lot.z0 - 1; z <= lot.z1 + 1; z++) for (let x = lot.x0 - 1; x <= lot.x1 + 1; x++) paintPadColumn(put, ground, x, z, town.biome, y);
-    paintLot(y === GROUND_Y ? put : shiftPut(put, y - GROUND_Y), town, flat, null, laid);
+    const dy = y - GROUND_Y; // laid as blocks (the builders' order) are in the world's cells: back to the flat frame
+    paintLot(y === GROUND_Y ? put : shiftPut(put, dy), town, flat, null, Array.isArray(laid) ? laid.map(b => [b[0], b[1] - dy, b[2], b[3]]) : laid);
     return;
   }
   const G = GROUND_Y, {x0, z0, x1, z1} = lot, style = STYLE[town.biome], [kind, what, stage] = lot.kind.split(":");
   const pal = paletteOf({name: town.name ?? "the town", biome: town.biome, stock: town.stock, lots: town.lots}, {tier: 1, distance: Infinity, kind: lot.kind}); // the town's own palette for its public buildings and workshops
   box(put, x0 - 1, G + 1, z0 - 1, x1 + 1, G + LOT_TOP, z1 + 1, 0); // the margin holds the yard stack (yard): lanes are two wide, so a neighbour's margin never overlaps
   box(put, x0 - 1, G, z0 - 1, x1 + 1, G, z1 + 1, idOf(GROUND[town.biome][0]));
-  if (kind !== "plot" && kind !== "ruin") { const [ox, oz] = doorOf(lot).out; put(ox, G, oz, idOf("path")); } // the doorstep
+  if (kind !== "plot" && kind !== "ruin") { const [ox, oz] = doorOf(lot).out; put(ox, G, oz, idOf(trodden(town.biome))); } // the doorstep
   if (kind === "plot") return; // a free plot is open ground: nobody made anything there, so nothing is drawn (a project staked on it is an "underway" lot)
   if (kind === "house") { paintHome(put, paletteOf({name: town.name ?? "the town", biome: town.biome, stock: town.stock, lots: town.lots}, {tier: lot.home?.tier ?? 1, residents: lot.home?.people.length, distance: town.cx === undefined ? Infinity : Math.hypot((lot.x0 + lot.x1) / 2 - town.cx, (lot.z0 + lot.z1) / 2 - town.cz)}), lot); return; }
   if (kind === "ruin") { ruin(put, lot); return; }
   if (kind === "underway") { paintUnderway(put, town, lot, what, Number(stage ?? 0), laid); return; }
-  if (kind === "workplace") { workshop(put, lot, pal, what); return; }
+  if (kind === "workplace") { workshop(put, lot, pal, what, town.biome); return; }
   if (kind === "library") { paintBuilding(put, lot, {...pal, wall: "stone_brick", roof: CIVIC_ROOFS.library, footing: null},{height: LIBRARY_H, tallWindows: true, portico: true}); box(put, x0 + 1, G + 1, z0 + 1, x0 + 1, G + LIBRARY_H - 1, z1 - 1, idOf("bookshelf")); return; }
   if (kind === "venue") {
     const hall = what === "hall";
@@ -658,11 +724,11 @@ function doorPaths(put, town, hits, ground) {
     const {cells, lane: [x, z]} = route;
     cells.forEach(([px, pz], i) => {
       if (!hits(px, pz, px, pz)) return;
-      if (!leveled) { put(px, GROUND_Y, pz, idOf("path")); return; }
+      if (!leveled) { put(px, GROUND_Y, pz, idOf(trodden(town.biome))); return; }
       const from = levelOf(lot), y = from + Math.round((ground.heightAt(x, z) - from) * (i + 1) / (cells.length + 1));
       if (ground.waterAt(px, pz)) return;
       paintPadColumn(put, ground, px, pz, town.biome, y);
-      put(px, y, pz, idOf("path"));
+      put(px, y, pz, idOf(trodden(town.biome)));
     });
   }
 }
@@ -732,14 +798,15 @@ export function paintTown(put, sign, town, ground, hits) {
     }
     const y = !leveled ? G : inSquare(x, z) ? S : ground.heightAt(x, z);
     if (onLane && leveled) for (let up = 1; up <= TREE_ROOM; up++) put(x, y + up, z, 0); // the trees of the natural ground do not grow in a lane
-    if (onLane) put(x, y, z, idOf("path"));
+    if (onLane) put(x, y, z, idOf(trodden(town.biome)));
     for (const [dx, dz] of VERGE_SIDES) { // the worn edge of the lane: gravel on the bare ground beside it, here and there (a ragged verge, not a kerb)
       const nx = x + dx, nz = z + dz;
       if (laneSet.has(nx + "," + nz) || inSquare(nx, nz) || !hits(nx, nz, nx, nz) || rand01(hash3(VERGE_SEED, nx, 0, nz)) >= VERGE_SHARE) continue;
       if (town.lots.some(l => nx >= l.x0 - 1 && nx <= l.x1 + 1 && nz >= l.z0 - 1 && nz <= l.z1 + 1)) continue; // a lot paints its own margin
-      if (!leveled) { put(nx, G, nz, idOf(VERGE_BLOCK)); continue; }
+      const verge = vergeOf(town.biome); if (!verge) continue;
+      if (!leveled) { put(nx, G, nz, idOf(verge)); continue; }
       const ny = ground.heightAt(nx, nz);
-      if (!ground.waterAt(nx, nz) && Math.abs(ny - y) <= 1) put(nx, ny, nz, idOf(VERGE_BLOCK)); // not over a cliff edge or into water
+      if (!ground.waterAt(nx, nz) && Math.abs(ny - y) <= 1) put(nx, ny, nz, idOf(verge)); // not over a cliff edge or into water
     }
   }
   for (const b of benchesOf(town.cx, town.cz)) if (hits(b.at[0], b.at[1], b.at[0], b.at[1])) flat(...spotY(b.at, G + 1), idOf("bench_oak"));

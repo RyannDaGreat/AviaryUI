@@ -159,3 +159,15 @@ export function registerSundryBlocks({def, registerTile}, ID) {
   def("syrup_block", "Syrup Block", "syrup_block", {...root, hardness: 0.3, tool: "any", sound: "mud", color: "#d89a3a", opaque: false, alpha: "blend", lightBlock: 1, slow: SYRUP_SLOW, cushion: true,
     cat: "function", desc: "Sticky berry syrup. Slows you down and breaks any fall."});
 }
+
+/**
+ * Command. Registers the blocks of the sundries that were added after the first ones (appends to the registry). blocks.js calls this after
+ * EVERY other registration (not with registerSundryBlocks, which sits in the middle of blocks.js): a block registered there shifts every later id.
+ * Its item comes from `registerLateSundryItems` (items.js side, last).
+ *
+ * @param {{def: Function}} api - blocks.js helpers
+ */
+export function registerLateSundryBlocks({def}) {
+  def("path_sand", "Trodden Sand", {top: "path_sand", bottom: "sand", side: "path_sand"}, {late: true, noItem: true, shape: "box", boxes: [[0, 0, 0, C, 15, C]], opaque: false, lightBlock: 0,
+    hardness: 0.5, tool: "spade", sound: "sand", color: "#c9b784", cat: "nature", drop: "sand", desc: "Sand packed by feet. Use a shovel on sand to make it."});
+}

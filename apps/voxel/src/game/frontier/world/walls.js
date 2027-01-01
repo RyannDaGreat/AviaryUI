@@ -9,7 +9,7 @@
  *    no footing course over the rest of the ring, timber scaffolding at the work face. Without a builder count (the world generator) the ring project's percent says how many are laid.
  *  - Roads reach the wall by a path from where the road stops (outside the town's reach) to the gate.
  */
-import {GROUND_Y, idOf} from "./paint.js";
+import {GROUND_Y, idOf, trodden} from "./paint.js";
 import {kindOf, partsOf} from "../../multiblock/define.js";
 import {paintWallScaffold, wallBayFits} from "./scaffold.js";
 
@@ -166,7 +166,7 @@ export function paintWall(put, town, ground, {gatesOpen = true, hits = () => tru
     const {cells, out} = gateCells(town, gt);
     placeDoor(put, cells, G + 1, out, gatesOpen && manned);
     const step = [[0, -1], [1, 0], [0, 1], [-1, 0]][out];
-    for (const [x, z] of cells) for (let d = -THICKNESS; d <= APPROACH; d++) { put(x + step[0] * d, G, z + step[1] * d, idOf("path")); }
+    for (const [x, z] of cells) for (let d = -THICKNESS; d <= APPROACH; d++) { put(x + step[0] * d, G, z + step[1] * d, idOf(trodden(town.biome))); }
   }
   if (manned) paintWalkAccess(put, town, g, gates);
 }

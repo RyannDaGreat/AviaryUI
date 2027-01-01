@@ -13,6 +13,7 @@ import {makeGround} from "../src/game/frontier/world/paint.js";
 import {fishSite} from "../src/game/frontier/world/sites.js";
 import {Avatars} from "../src/game/frontier/world/life.js";
 import {DAY_SECONDS} from "../src/game/frontier/world/travel.js";
+const NO_WORLD = {getBlock: () => -1}; // nothing is loaded: bodies keep the plan's spots (these tests are about the day, not the ground); Bodies needs a world to listen to
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
@@ -31,7 +32,7 @@ function placeEveryone(days) {
   const PLAN = PLANS[DEMO.iteration], ground = makeGround(PLAN), goods = Object.keys(PLAN.towns[0].stock);
   const sim = iterations[DEMO.iteration].create(DEMO.seed), perYear = sim.snapshot().daysPerYear;
   sim.step(DEMO.years * perYear);
-  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: null, goods, ground: {road: (x, z) => !!ground.road(x, z)}, sitesOf: town => ({fish: fishSite(town, ground)})}, av = new Avatars(rt);
+  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}, world: NO_WORLD}, state: null, goods, ground: {road: (x, z) => !!ground.road(x, z)}, sitesOf: town => ({fish: fishSite(town, ground)})}, av = new Avatars(rt);
   let signaturePrev = null, unplaced = 0, placed = 0;
   for (let d = 0; d <= days; d++) {
     if (d) sim.step(1);

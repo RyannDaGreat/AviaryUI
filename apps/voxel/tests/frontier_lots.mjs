@@ -9,6 +9,7 @@ import {fishSite} from "../src/game/frontier/world/sites.js";
 import {Avatars} from "../src/game/frontier/world/life.js";
 import {DAY_SECONDS} from "../src/game/frontier/world/travel.js";
 import {assignLots, classOf, lotIds, stateOf} from "../src/game/frontier/world/lotledger.js";
+const NO_WORLD = {getBlock: () => -1}; // nothing is loaded: bodies keep the plan's spots (these tests are about the day, not the ground); Bodies needs a world to listen to
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
@@ -68,7 +69,7 @@ for (const simId of SIMS) {
   const PLACE_YEARS = Number(process.env.PLACE_YEARS ?? 3), TOD_STEP = 0.1, simId = DEMO.iteration, PLAN = PLANS[simId], ground = makeGround(PLAN), goods = Object.keys(PLAN.towns[0].stock);
   const sim = iterations[simId].create(DEMO.seed), perYear = sim.snapshot().daysPerYear, ledgers = new Map();
   sim.step(DEMO.years * perYear);
-  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: null, goods, ground: {road: (x, z) => !!ground.road(x, z)}, sitesOf: town => ({fish: fishSite(town, ground)})}, av = new Avatars(rt);
+  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}, world: NO_WORLD}, state: null, goods, ground: {road: (x, z) => !!ground.road(x, z)}, sitesOf: town => ({fish: fishSite(town, ground)})}, av = new Avatars(rt);
   av.stayPlace = (e, error) => { throw error; }; av.report = () => {}; // a resident whose day throws is not hidden by the fallback here: it is counted as not placed below
   let sigPrev = null, unplaced = 0, placed = 0;
   for (let d = 0; d <= PLACE_YEARS * perYear; d++) {

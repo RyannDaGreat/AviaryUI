@@ -10,7 +10,7 @@
  */
 import {foundedItems, foundedRoadItems} from "./founded.js";
 import {paintWall} from "./walls.js";
-import {paintLot, paintPile, paintRoadCell, pileHeight, stepOf, squareSpots, spotY, idOf, levelOf, onGround} from "./paint.js";
+import {isTrodden, paintLot, paintPile, paintRoadCell, pileHeight, stepOf, squareSpots, spotY, idOf, levelOf, onGround} from "./paint.js";
 import {layOrder, stageOf} from "./roadwork.js";
 import {homeSig} from "./layout.js";
 
@@ -185,7 +185,7 @@ export class LiveWorld {
    * `onRoadDamaged(roadIndex, segmentIndex)` tells the sim (the world's own repaints are not damage).
    */
   blockChanged(x, y, z, old, id) {
-    if (this.painting || !this.livePlan || old !== idOf("path") || id === old) return;
+    if (this.painting || !this.livePlan || !isTrodden(old) || id === old) return;
     const cell = this.ground.road(x, z);
     if (!cell || y !== this.ground.heightAt(x, z)) return;
     for (const [ri, si] of cell.roads) {

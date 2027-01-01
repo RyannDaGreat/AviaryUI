@@ -17,6 +17,16 @@ tests/frontier_v6.mjs
 tests/frontier_v7.mjs
 tests/frontier_v8.mjs
 tests/frontier_world.mjs
+tests/frontier_demosim.mjs
+tests/frontier_ledger.mjs
+tests/frontier_commitments.mjs
+tests/frontier_estates.mjs
+tests/frontier_stallsync.mjs
+tests/frontier_custody.mjs
+tests/frontier_packs.mjs
+tests/frontier_packdesk.mjs
+tests/frontier_stall.mjs
+tests/frontier_stall_sim.mjs
 tests/frontier_play.mjs
 tests/actor.mjs
 tests/actor_walk.mjs

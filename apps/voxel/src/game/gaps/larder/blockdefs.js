@@ -15,7 +15,7 @@ const STAGE_HEIGHTS = [5, 9, 12];
 /** The crops this group adds: item key (also the block key stem), name, the colour of a ripe plant. */
 const CROPS = [{key: "carrot", name: "Carrot", color: "#e0802a"}, {key: "potato", name: "Potato", color: "#7aa050"}];
 /** Grass blocks that now drop Wheat Seeds now and then (the grass of the old meadows and of the nature blocks). */
-const SEED_GRASSES = ["tallgrass", "grass_short", "grass_tall", "grass_dry", "grass_lush"];
+export const SEED_GRASSES = ["tallgrass", "grass_short", "grass_tall", "grass_dry", "grass_lush"];
 /** Chance one broken grass block also drops a seed, and the chance a broken ripe wheat plant does (young wheat always returns its seed). */
 export const GRASS_SEED_CHANCE = 0.08, WHEAT_SEED_CHANCE = 0.9;
 /** Chance a broken cake slice drops anything: none (a cake is worth taking only whole, and a slice dropping a whole cake would make cakes from nothing). */

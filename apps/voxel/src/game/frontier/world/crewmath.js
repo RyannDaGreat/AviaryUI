@@ -1,28 +1,8 @@
 /**
- * The arithmetic of the builders' crews (crew.js), with no world and no three.js in it: which sim good a block is made of, how much of a job the labour has paid for, how many trips to start,
+ * The arithmetic of the builders' crews (crew.js), with no world and no three.js in it: which sim good a block is made of, how much of a job the labour has paid for (the far side only),
  * where a builder can stand. Every number here is invented, not approved by owner.
  */
 import {builderShare} from "./roadwork.js";
-
-/**
- * Pure function. How long a lift and a set take so that a crew keeps the sim's pace: the crew owes `owed` blocks for the day (what the day's labour pays for, less what is laid) and has `secondsLeft` of working
- * time left, so it has secondsLeft / owed seconds for each block. Blocks are set one at a time (the ops of a job are laid in order), so a set takes at most that long; and each builder, who lays one block in `crew`,
- * has crew * that long for their own round of each block: the walk to the pile and back and the lift (`overhead`, a share of them for each block of the armful) and the set. Never longer than the natural times
- * (a builder does not dawdle to make the day last). A crew that is behind (a late start, a day skipped in view) works faster until it has caught up.
- *
- * @param {{owed: number, secondsLeft: number, crew: number, overhead: number, lift: number, set: number}} a - lift, set: the natural seconds; overhead: seconds of walking and lifting for each block, for a builder
- * @returns {{lift: number, set: number}} seconds
- * @example paceTiming({owed: 31, secondsLeft: 230, crew: 1, overhead: 1.4, lift: 1.6, set: 2.4}) // {lift: 1.6, set: 2.4} (7 s a block: the natural times fit)
- * @example paceTiming({owed: 31, secondsLeft: 87, crew: 1, overhead: 1.4, lift: 1.6, set: 2.4}).set // 1.4 (2.8 s a block, 1.4 of it walking: a quick hammer)
- * @example paceTiming({owed: 94, secondsLeft: 100, crew: 3, overhead: 1.4, lift: 1.6, set: 2.4}).set // 1.06 (three builders: a block every 1.06 s)
- */
-export function paceTiming({owed, secondsLeft, crew, overhead, lift, set}) {
-  const each = secondsLeft / Math.max(1, owed), own = each * Math.max(1, crew);
-  return {lift: Math.min(lift, Math.max(MIN_SWING, own)), set: Math.min(set, Math.max(MIN_SWING, Math.min(each, own - overhead)))};
-}
-
-/** Seconds of the shortest swing: one frame at 60 per second (a shorter one is never drawn, and the poses divide by it). */
-export const MIN_SWING = 1 / 60;
 
 /**
  * Pure function. The blocks one trip carries: the first block of the queue, and while they are blocks to set (not to take out) and of the same good, the blocks after it, up to `most`. A block to take out
@@ -42,14 +22,14 @@ export function chunkOps(queue, most, goodOf) {
 }
 
 /**
- * Pure function. How many blocks a trip takes now: a full armful when the labour has paid for that many, fewer only when the day's labour will pay for no more than that (the last blocks of the day).
- * @param {number} available - blocks the labour has paid for and nobody has taken up @param {number} most - the arms' hold @param {boolean} lastOfDay - the day's labour pays for no more than `available`
+ * Pure function. How many blocks a trip takes now: what the labour has paid for and nobody has taken up, as many as the pack holds (the game's inventory rules, crewstock.js roomFor); never ahead of the labour.
+ * @param {number} available - blocks the labour has paid for and nobody has taken up @param {number} most - what the pack can hold of the item
  * @returns {number} 0..most
- * @example tripSize(6, 4, false) // 4
- * @example tripSize(3, 4, false) // 0 (wait for a full armful)
- * @example tripSize(3, 4, true) // 3
+ * @example tripSize(6, 4) // 4
+ * @example tripSize(3, 64) // 3 (a builder does not wait for a full pack)
+ * @example tripSize(-1, 64) // 0
  */
-export const tripSize = (available, most, lastOfDay) => (available >= most ? most : lastOfDay ? Math.max(0, available) : 0);
+export const tripSize = (available, most) => Math.max(0, Math.min(available, most));
 
 
 /**
@@ -91,16 +71,6 @@ export function labourShare(project, pct, crew, dayFrac) {
 export const blocksAllowed = (total, share) => Math.floor(total * share + 1e-9);
 
 /**
- * Pure function. Trips to start now: the blocks the labour will have paid for by the time a trip started now ends (`shareAhead` = the share a trip's length ahead), less those put back and those
- * being carried, but never more than free builders can take.
- * @param {{total: number, placed: number, inFlight: number, shareAhead: number, free: number}} a
- * @returns {number}
- * @example tripsToStart({total: 10, placed: 2, inFlight: 0, shareAhead: 0.5, free: 2}) // 2
- * @example tripsToStart({total: 10, placed: 4, inFlight: 1, shareAhead: 0.5, free: 2}) // 0
- */
-export const tripsToStart = ({total, placed, inFlight, shareAhead, free}) => Math.max(0, Math.min(free, blocksAllowed(total, shareAhead) - placed - inFlight));
-
-/**
  * Pure function. The nearest cell (by distance) within a radius that a person can stand on: walkable in the town's sense and with air at the feet and the head.
  * @param {(x: number, z: number) => boolean} open @param {(x: number, z: number) => boolean} clear - air at the feet and head of the cell @param {number[]} p - [x, z] @param {number} radius
  * @returns {number[]|null} [x, z] cell centre, null when there is none
@@ -114,4 +84,16 @@ export function standNear(open, clear, p, radius) {
     if (d < bd && open(cx + dx, cz + dz) && clear(cx + dx, cz + dz)) { bd = d; best = [cx + dx + 0.5, cz + dz + 0.5]; }
   }
   return best;
+}
+
+/**
+ * Pure function. A trip's timeline with the seconds of every walk replaced: the time a body's own route takes (day/walktime.js routeSeconds: the surface of each cell counts, a made path is faster)
+ * instead of the length over one flat speed. The acts keep their seconds; the sums are made again.
+ * @param {{segs: object[], preCount: number}} timeline - rounds.js roundTimeline result (once-only part only: no loop) @param {(walk: object) => number} secondsOf - seconds a walk segment takes
+ * @returns {{segs: object[], preCount: number, preSeconds: number, loopSeconds: number}}
+ * @example retimeWalks({segs: [{kind: "walk", seconds: 10}, {kind: "act", seconds: 2}], preCount: 2}, w => w.seconds / 2).preSeconds // 7 (the walk is twice as fast, the act stays 2)
+ */
+export function retimeWalks(timeline, secondsOf) {
+  const segs = timeline.segs.map(s => (s.kind === "walk" ? {...s, seconds: secondsOf(s)} : s));
+  return {...timeline, segs, preSeconds: segs.slice(0, timeline.preCount).reduce((a, s) => a + s.seconds, 0), loopSeconds: segs.slice(timeline.preCount).reduce((a, s) => a + s.seconds, 0)};
 }

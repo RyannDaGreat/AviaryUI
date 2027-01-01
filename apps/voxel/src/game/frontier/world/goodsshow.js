@@ -74,7 +74,7 @@ export class GoodsShow {
     for (const town of this.rt.plan.towns) {
       if (Math.hypot(b.x - town.cx, b.z - town.cz) > SHOW_NEAR + town.reach) continue;
       for (const p of squareSpots(town, Object.keys(town.stock)).piles) {
-        const key = `${town.id}:${p.good}`, units = town.stock[p.good] ?? 0;
+        const key = `${town.id}:${p.good}`, units = this.rt.stallsOn ? this.rt.stalls.shownUnits(town.id, p.good) : town.stock[p.good] ?? 0; // a sim with stalls: what the keepers' packs hold (stallsale.js shownUnits), not the town's number
         wanted.add(key);
         this.show(key, {...p, level: levelOf(town)}, units);
       }

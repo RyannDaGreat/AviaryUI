@@ -7,7 +7,7 @@
  * Glossary: label = one DOM element; pool = the elements made so far, reused (a frame that needs fewer hides the rest).
  */
 import * as THREE from "three";
-import {labelOf} from "./peoplecard.js";
+import {labelOf, bodyDoing} from "./peoplecard.js";
 import {JOB_TUNIC} from "./goods.js";
 import {OPAQUE} from "../../blocks.js";
 
@@ -95,14 +95,16 @@ export class Labels {
   /** Command. Draws the label of each resident near the player (or hides them all when the toggle is off): nearest first, a tag behind a wall is left out, and one that would land on a nearer tag (or on the corner panel) is left out too. */
   updatePeople() {
     const av = this.rt.avatars, b = this.g.player.body, tod = this.rt.timeOfDay(); let used = 0;
-    if (this.on) {
-      const near = [...av.entries.values()].filter(e => e.mob).map(e => ({e, dist: Math.hypot(e.mob.body.x - b.x, e.mob.body.z - b.z)})).filter(({dist}) => dist <= PEOPLE_RADIUS).sort((x, y) => x.dist - y.dist), taken = [this.wherePanelRect()];
+    const picked = this.rt.story.selected ?? (this.rt.story.follow.active ? this.rt.story.follow.id : null); // the person whose card is up: their tag shows even with the tags off, and first, so the card says which villager on screen it is about
+    if (this.on || picked !== null) {
+      const near = [...av.entries.values()].filter(e => e.mob && (this.on || e.person.id === picked)).map(e => ({e, dist: e.person.id === picked ? -1 : Math.hypot(e.mob.body.x - b.x, e.mob.body.z - b.z)})).filter(({dist}) => dist <= PEOPLE_RADIUS).sort((x, y) => x.dist - y.dist), taken = this.hudRects();
       for (const {e} of near) {
-        const l = labelOf(e.person, e.chat ? `is talking with ${e.chat.with.person.name}` : e.mob.doing ?? av.placeAt(e, tod).doing);
+        const plan = e.chat || e.mob.doing ? null : av.placeAt(e, tod); // the words follow the body, not the plan's leg name (peoplecard.js bodyDoing)
+        const l = labelOf(e.person, e.chat ? `is talking with ${e.chat.with.person.name}` : e.mob.doing ?? bodyDoing(plan.doing, plan, e.mob.body).doing);
         const label = (this.people[used] ??= makeLabel(this.host)); used++;
         const at = [e.mob.body.x, e.mob.body.y + PEOPLE_HEIGHT, e.mob.body.z];
-        const rect = this.seen(at) ? this.place(label, at[0], at[1], at[2], JOB_TUNIC[l.job] ?? "#8a8f98", l.job === "idle" ? IDLE_CHIP : l.job[0].toUpperCase(), `${e.person.name.split(" ")[0]}: ${l.text}`) : null;
-        if (rect && taken.some(r => rectsOverlap(r, rect))) label.box.style.display = "none";
+        const rect = e.person.id === picked || this.seen(at) ? this.place(label, at[0], at[1], at[2], JOB_TUNIC[l.job] ?? "#8a8f98", l.job === "idle" ? IDLE_CHIP : l.job[0].toUpperCase(), `${e.person.name.split(" ")[0]}: ${l.text}`) : null;
+        if (rect && e.person.id !== picked && taken.some(r => rectsOverlap(r, rect))) label.box.style.display = "none";
         else if (rect) taken.push(rect);
         else label.box.style.display = "none";
       }
@@ -127,6 +129,16 @@ export class Labels {
   }
 
   /**
+   * Query (reads layout). The screen rectangles a tag must stay off: the corner panel and the game's toast (the Field Guide line, a camera mode: it stands at the top centre for a few seconds).
+   * @returns {Array<{left: number, top: number, right: number, bottom: number}>}
+   */
+  hudRects() {
+    const box = this.g.canvas.getBoundingClientRect();
+    const toasts = [...document.querySelectorAll(".hud-top .hud-pill")].map(el => { const r = el.getBoundingClientRect(); return {left: r.left - box.left, top: r.top - box.top, right: r.right - box.left, bottom: r.bottom - box.top}; });
+    return [this.wherePanelRect(), ...toasts];
+  }
+
+  /**
    * Query (reads layout). Where the game's own corner panel ("On the road, ..." / the town the player is in) stands, in canvas pixels, so a town tag never lands on it.
    * @returns {{left: number, top: number, right: number, bottom: number}}
    */
@@ -140,7 +152,7 @@ export class Labels {
    * a label that would land on a nearer one is left out, so two towns in the same direction do not print over each other.
    */
   updateTowns() {
-    const desk = this.rt.story, here = this.rt.townHere(), cam = this.g.renderer.camera.position, eye = [cam.x, cam.y, cam.z], now = performance.now() / 1000, taken = [this.wherePanelRect()];
+    const desk = this.rt.story, here = this.rt.townHere(), cam = this.g.renderer.camera.position, eye = [cam.x, cam.y, cam.z], now = performance.now() / 1000, taken = this.hudRects();
     const drawn = this.g.renderer.fog.far; // past this the land fades to pure fog: a tag there would hang over ground nobody can see, and no town stands under it
     const towns = this.rt.plan.towns.filter(t => desk.card(t.id) && !(here.inside && here.town.id === t.id)).map(t => ({t, dist: Math.hypot(t.cx - cam.x, t.cz - cam.z)})).filter(({dist}) => dist <= drawn).sort((a, b) => a.dist - b.dist);
     let used = 0;

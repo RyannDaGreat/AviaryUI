@@ -166,7 +166,7 @@ export function entry(kind, {def, model, ai, anim, variant, hurt, death, tint}) 
     death: (mobs, m) => { bonusDrops(mobs, m); death?.(mobs, m); },
     anim: anim && ((m, pose) => { m.bst ??= {}; anim(m, pose); }),
     raw: v => model(v ?? {}), // the parts before `bake` folds the decorations in (tests/flat_detail.mjs reads them)
-    model: v => bake(kind, v?.hue ?? "-", model(v ?? {})),
+    model: v => bake(kind, `${v?.hue ?? "-"}${v?.sex ? `|${v.sex}` : ""}${v?.young ? "|young" : ""}`, model(v ?? {})), // the cache key holds all that changes the parts: look, sex, and a young one (it grows up in place, farm/flock.js)
     ai: a => {
       const {m, mobs} = a, b = m.body;
       m.bst ??= {}; // the bestiary's own state of the creature (mobs.js sets the field to null: every creature keeps one shape)

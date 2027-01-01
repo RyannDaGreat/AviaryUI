@@ -17,6 +17,14 @@ export const DEFAULT_DURATION = 0.25;
 
 /** Query. What a block id is in a multiblock: null or {kind: key, part: [i, j, m], pi, facing, variant, open}. */
 export const multiblockInfo = id => PART_INFO[id] ?? null;
+
+/**
+ * Query. Whether a block id is a part of a construct that moves (a door, a gate, a hatch): the test of the Frontier bodies' `doorAt` (a walker opens it) on a bare block grid with no multiblock manager.
+ * @param {number} id @returns {boolean}
+ * @example isMovingPart(0) // false (air)
+ * @example isMovingPart(blocks.find(b => b.key.startsWith("door_oak:")).id) // true (a part of an oak door)
+ */
+export const isMovingPart = id => { const info = multiblockInfo(id); return !!info && !!KINDS.get(info.kind).moves; };
 /** Query. A kind by key; throws for an unknown key. */
 export function kindOf(key) {
   const k = KINDS.get(key);

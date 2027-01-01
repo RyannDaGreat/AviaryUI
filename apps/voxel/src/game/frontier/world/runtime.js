@@ -8,15 +8,19 @@
  * Not saved: the world comes back from the demo's seed and plan, and the sim starts again from its pre-sim (a demo is a fresh visit).
  */
 import {AgeRuntime} from "../../ages/mech/base.js";
+import {townOf} from "./townof.js";
 import {SimClient} from "./simclient.js";
 import {FrontierHud} from "./hud.js";
-import {calendar, dateText, yearText, timeOfDay, nextDawn} from "./calendar.js";
+import {stepSpeed, calendar, dateText, yearText, timeOfDay, nextDawn, displayDay} from "./calendar.js";
 import {DEMO, foundedOf} from "./age.js";
+import {setBodySettings, demoSettingsOf, planModeOf, startPlanWords} from "./demosim.js";
 import {thoughtOf, addLives} from "./thoughts.js";
 import {worldPlan, withGravestones, homeSig} from "./layout.js";
+import {ledgersOfBaked} from "./flatplan.js";
 import {LiveWorld} from "./live.js";
 import {Avatars} from "./life.js";
-import {townSignLines, stockSignLines, priceRatios} from "./diagnose.js";
+import {townSignLines, stockSignLines, standSignLines, priceRatios} from "./diagnose.js";
+import {askWords} from "../v9/lots.js";
 import {boardLines} from "./paint.js";
 import {JOB_GOOD} from "./goods.js";
 import {Player} from "./player.js";
@@ -37,6 +41,18 @@ import {bindingLabel} from "../../input.js";
 import {nearestToAim, AIM_TOLERANCE} from "./aim.js";
 import {Mender} from "./mend.js";
 import {ActorWork} from "./actorwork.js";
+import {StallDesk, hasStalls} from "./stallsale.js";
+import {addMarketDuties} from "./stallduty.js";
+import {mendDuty} from "./mendduty.js";
+import {burialDuty} from "./burial.js";
+import {ShopDesk, hasShopping} from "./stallbuy.js";
+import {UnfedDesk} from "./day/unfed.js";
+import {BakeDesk} from "./homebake.js";
+import {BakerDesk} from "./bakerwork.js";
+import {SellDesk, hasSelling} from "./stallsell.js";
+import {hasTabs} from "./tabdesk.js";
+import {PackDesk, hasPacks} from "./packdesk.js";
+import {FieldWork} from "./fieldwork.js";
 import {SiteCrews} from "./crew.js";
 import {squareSpots, spotY, pileHeight, levelOf, levelLots} from "./paint.js";
 import {Works} from "./works.js";
@@ -50,12 +66,16 @@ import {GoodsShow} from "./goodsshow.js";
 import {FarmFx} from "./farmfx.js";
 import {WorkView} from "./workview.js";
 import {RigStage} from "./rigstage.js";
-import {runSteps} from "./systems.js";
+import {runSteps, reportLoudly} from "./systems.js";
+import {syncNearMarks, nearMarksOf} from "../match/nearwork.js";
+import {planStaleness, staleWords} from "./planstale.js";
 
 /** Longest animation step (seconds): the quickest stroke (mining, 0.9 s a swing) must still show four frames, or a big step skips it and the tool jumps instead of moving. */
 const ANIM_STEP_MAX = 0.25;
 /** Seconds between looks for who has seen a hole in a building or the wall (mend.js notice). Invented, not approved by owner. */
 const MEND_NOTICE_SECONDS = 1;
+/** Real seconds between looks at who has a body (and so is marked near in the sim: syncNearMarks); invented, not approved by the owner. */
+const NEAR_MARK_SECONDS = 1;
 /** Days in a year when the sim has not spoken yet (v3..v7 all have 12). */
 const FALLBACK_DAYS_PER_YEAR = 12;
 /** Blocks from the player within which a resident has a figure to aim at (the same number as life.js HIDE_RADIUS: a resident past it is not drawn); the range of aimedResident. */
@@ -80,11 +100,16 @@ export class FrontierRuntime extends AgeRuntime {
     this.base = game.world.terrain.frontierPlan; // the plan the world was drawn from (its own sim's year-100 state); the sim to run is that plan's
     this.site = game.world.terrain.frontierSite; // layout.js worldPlan's ground hook (undefined on the plain Frontier)
     this.simId = this.base.sim;
+    this.demo = demoSettingsOf(this.simId, location.search); // ?hunger= ?packs= ?emergent= (v9 worlds): one set for the sim (the worker gets it in start) and the bodies (demosim.js)
+    setBodySettings(this.simId, this.demo); // before any body is made
     this.signs = new Map(); // "x,y,z" of every sign and board of every town -> {town id, tab the panel opens on} (useBlock)
     for (const t of this.base.towns) { const s = squareSpots(t, Object.keys(t.stock)); for (const [at, tab] of [[s.sign, "town"], [s.board, "board"], ...s.piles.map(p => [p.sign, "store"])]) this.signs.set(spotY(at, levelOf(t) + 1).join(","), {town: t.id, tab}); }
     this.hud = new FrontierHud(game);
+    const drawnBase = game.world.terrain.seed.split(":")[2], // the plan base: the seed's third part ("v9~real"; the varied land adds ":land" after it)
+ planWords = startPlanWords(drawnBase, planModeOf(this.simId, location.search), location.search); // the plan this start lives on (demosettings.js) against the plan the land was drawn from
+    if (planWords) { console.error("frontier: " + planWords); this.hud.warn(planWords); }
     this.ground = game.world.terrain.frontierGround;
-    this.goods = Object.keys(this.base.towns[0].stock); this.plan = this.base; this.planSig = null; this.ledgers = new Map(); // town id -> its lot ledger (lotledger.js): which parcel each building stands on, so no building ever moves
+    this.goods = Object.keys(this.base.towns[0].stock); this.plan = this.base; this.planSig = null; this.ledgers = ledgersOfBaked(this.base); // (the baked plan's graveyards: a world whose lakes chase the plan round in a circle has its graveyards kept by the bake, flatplan.js) town id -> its lot ledger (lotledger.js): which parcel each building stands on, so no building ever moves
     this.failedSystems = new Set(); // causes of failed systems already reported (systems.js runSteps)
     this.siteCache = new Map(); // town id -> outdoor sites (sites.js), found once: the ground does not change
     this.live = new LiveWorld(game, this.ground, this.goods, this.base, foundedOf(location.search));
@@ -99,6 +124,14 @@ export class FrontierRuntime extends AgeRuntime {
     this.avatars = new Avatars(this);
     this.works = new Works(this); this.live.works = this.works; this.wallDesigns = new Map(); // the builders' works: lots and wall under way, changes of houses (works.js); the wall designs held (wallstick.js)
     this.actors = new ActorWork(this); // villagers as actors: the player's verbs on the real world, errands on the frame clock (actorwork.js)
+    this.stalls = new StallDesk(this); // a stall sells only while its seller stands at it (stallsale.js)
+    this.unfed = new UnfedDesk(this); // the hungry with no food: the way to food, step by step (day/unfed.js)
+    this.shop = new ShopDesk(this);// villagers buy at a stall with their own body and coin (stallbuy.js); asleep unless the sim lists the shop commands and the pack commands
+    this.bakes = new BakeDesk(this); // a buyer of wheat bakes it at the baker's kiln before taking it home (homebake.js)
+    this.bakers = new BakerDesk(this); // a baker whose body works his trade draws the wheat of his store and bakes it (bakerwork.js)
+    this.sells = new SellDesk(this); // the player sells goods to a villager who wants them (stallsell.js); needs the shop commands and player_sell
+    this.packs = new PackDesk(this); // tells a sim with pack commands what a villager's body carries (packdesk.js); asleep on every other sim
+    this.fieldwork = new FieldWork(this); // farmers worked by their actors: the fields the old painters leave alone (fieldwork.js)
     this.mender = new Mender(this); // real block loss in a building becomes sim damage; mended blocks come back (mend.js)
     this.fishLife = new FishLife(this); this.goodsShow = new GoodsShow(this);
     this.bandits = new Bandits(this);
@@ -117,9 +150,15 @@ export class FrontierRuntime extends AgeRuntime {
       onState: s => this.take(s),
       onError: text => { this.failed = text; this.hud.fail(text); console.error("frontier sim:", text); },
     });
-    this.sim.start(this.simId, DEMO.seed, DEMO.years, this.base.simOptions).then(s => { // simOptions: the varied land plan carries the sites its sim stands on
+    this.sim.start(this.simId, DEMO.seed, DEMO.years, this.base.simOptions, this.demo).then(s => { // simOptions: the varied land plan carries the sites its sim stands on
       this.presimMs = s.presimMs;
       this.check(s.snap);
+      this.tellStalePlan();
+      addMarketDuties(this, {shopping: this.shoppingOn, stalls: this.stallsOn}); // the baker's draw, bake, stow, the unfed, the shop trip, then the stall (stallduty.js: the order is the rule); the stall duty: only a person with goods of their own to sell stands; it also drops the clock's market leg from sellers' days (body rule)
+      this.avatars.emergent.addDuty(mendDuty(this));
+      this.avatars.emergent.addDuty(burialDuty(this)); // the kin of the dead bury them (burial.js)
+      this.avatars.emergent.addDuty(this.actors.trades.toolDuty()); // the woodcutter's next axe in the evening, before this one breaks (tradeerrands.js)
+      this.player.changeBrass(); // a sim with stalls pays in copper: the kit's brass is changed once, here (player.js); the older sims keep brass and the town store
       this.ready = true; this.hud.ready(); this.g.emit("frontier-ui", true);
       console.log(`frontier: sim ${this.simId}, pre-sim of ${DEMO.years} years took ${Math.round(s.presimMs)} ms`);
     });
@@ -127,10 +166,40 @@ export class FrontierRuntime extends AgeRuntime {
     (game.listeners.sleep ??= []).push(this.onSleep);
   }
 
+  /**
+   * Query. Whether the running sim has stalls: it lists both stall_open and stall_close in `state.capabilities` (v9). False before the first state and for v3 to v8, which keep the old town store
+   * (the player's Buy and Sell, brass coin) and no stall desk. @returns {boolean}
+   * @example rt.stallsOn // false on the default demo (v7), true on v9
+   */
+  get stallsOn() { return hasStalls(this.state?.capabilities); }
+  /** Query. Whether the running sim lets villagers shop: stalls, the shop commands and the pack commands (v9 with the packs switch). */
+  get shoppingOn() { return this.stallsOn && hasShopping(this.state?.capabilities) && hasPacks(this.state?.capabilities); }
+  /** Query. Whether the player can sell to a villager: shopping is on and the sim lists player_sell (stallsell.js). */
+  get sellingOn() { return this.shoppingOn && hasSelling(this.state?.capabilities); }
+  /** Query. Whether a sale under a copper goes on a tab: the sim lists the tab commands (v9 with the switch tabs; tabdesk.js). */
+  get tabsOn() { return hasTabs(this.state?.capabilities); }
+
+  /** Query. Whether the running sim has packs: it lists pack_up, pack_down and pack_give (v9 with the packs switch). False before the first state and for every other sim. */
+  get packsOn() { return hasPacks(this.state?.capabilities); }
+
   /** Query. Throws unless the sim's towns at the start are exactly the towns the world was drawn with, by id and name (plan.js is stale: run tests/frontier_world.mjs --write). */
   check(snap) {
     const mine = this.base.towns.map(t => `${t.id}:${t.name}`), theirs = snap.towns.filter(t => t.alive !== false && t.pop > 0).map(t => `${t.id}:${t.name}`);
     if (mine.join() !== theirs.join()) throw new Error(`frontier: the world was drawn from ${mine.join()} but sim ${this.simId} has ${theirs.join()} (run tests/frontier_world.mjs --write)`);
+  }
+
+  /**
+   * Command. Compares the lots of the live plan (this.plan, from the first state) with the plan the land was built from (this.base). Sets `planStale` ({differ, total, towns}, planstale.js), and when they differ says so
+   * once: a console error and a line of the town log (`events`, kind "stale_plan"). Never throws: the page runs on with the stale plan.
+   */
+  tellStalePlan() {
+    if (!this.state) { console.error("frontier: the plan check ran before the first state of the sim"); return; }
+    this.planStale = planStaleness(this.base, this.plan);
+    const words = staleWords(this.planStale);
+    if (!words) return;
+    console.error("frontier: " + words);
+    this.hud.warn(words); // on the screen too: a stale plan is a world whose people have no houses
+    this.events.push({kind: "stale_plan", day: this.state.snap.day ?? 0, town: this.plan.towns[0].id, actors: [], text: words});
   }
 
   /** Command. Takes a new state from the worker: the live plan, the repaints and the sign texts that follow from it. */
@@ -139,7 +208,7 @@ export class FrontierRuntime extends AgeRuntime {
     this.state = s;
     for (const e of s.events) this.events.push(e); // not push(...s.events): a long jump brings more events than the call stack can take as arguments
     if (s.lives) this.lives = s.lives; else addLives(this.lives, s.events); // the first state brings every person's story so far
-    const planned = worldPlan(s.snap, this.base.paths, this.site, this.ledgers), stuck = stickWalls(this.wallDesigns, planned.towns, id => s.snap.towns[id]?.buildings.rings ?? 0, this.base.towns); // the varied land's routed road paths (undefined on the plain Frontier); a wall keeps the size and gates it was drawn with
+    const planned = worldPlan(s.snap, this.base.paths, this.site, this.ledgers), stuck = stickWalls(this.wallDesigns, planned.towns, id => townOf(s.snap, id).buildings.rings ?? 0, this.base.towns); // the varied land's routed road paths (undefined on the plain Frontier); a wall keeps the size and gates it was drawn with
     this.wallDesigns = stuck.held; this.plan = {...planned, towns: stuck.towns};
     if (this.ground.land) levelLots(this.plan, this.ground); // the new plan stands on the land at its own levels, as the base plan does
     this.works.sync(this.plan, s.snap); // before the repaints: a lot or the wall under way is drawn as the builders have laid it
@@ -147,9 +216,9 @@ export class FrontierRuntime extends AgeRuntime {
     // the plan signature holds where each lot stands, so avatars re-read their walkable cells when a lot is laid elsewhere (lots no longer move: lotledger.js; this keeps the cache honest if one ever does)
     const sig = JSON.stringify([this.plan.towns.map(t => [t.id, t.lots.map(l => `${l.kind}@${l.x0},${l.z0}${l.home ? homeSig(l.home) : ""}`), t.wall, t.wallUnderway, t.wallPct, Object.values(t.stock).map(pileHeight)]), this.plan.roads.map(r => r.segs.map(g => g.built).join(""))]);
     if (sig !== this.planSig) { this.planSig = sig; this.avatars.planChanged(); this.live.setPlan(this.plan); }
-    if (s.events.some(e => e.kind === "died") || !this.gravesDrawn) { this.gravesDrawn = true; this.live.setGraves(graveItems(this.plan, this.events, this.ground)); } // a headstone for every death the sim logged
+    if (s.events.some(e => e.kind === "died") || !this.gravesDrawn) { this.gravesDrawn = true; this.drawGraves(); } // a headstone for every death the sim logged
     this.work.take(s.snap);
-    this.live.setFields(fieldItems(this.plan, s.snap, s.people, this.farm.overridesFor(s.snap.day))); // the crop cycle of every field for this sim day (farming.js, fieldpaint.js)
+    this.live.setFields(fieldItems(this.plan, s.snap, s.people, this.farm.overridesFor(s.snap.day)).filter(i => !this.fieldwork.holds(i.id))); // the crop cycle of every field for this sim day (farming.js, fieldpaint.js)
     this.bandits.setSnapshot(s.snap, this.live);
     this.wayfarers.take(s);
     this.roadcrews.take(s);
@@ -157,11 +226,32 @@ export class FrontierRuntime extends AgeRuntime {
     this.live.setSigns(this.plan, t => this.signTexts(t, s.snap));
   }
 
+  /** Command. Draws the headstones of the dead who are buried: every death the sim logged except the bodies that still lie in the near world (deaths.js: unburied, no grave yet). Called when a death arrives and when a burial is done. */
+  drawGraves() {
+    const awaiting = new Set([...this.avatars.deaths.corpses.values()].filter(c => c.buriedAt === null).map(c => c.e.person.id));
+    for (const ev of this.events) if (ev.kind === "died" && this.avatars.entries.get(ev.actors?.[0])?.mob) awaiting.add(ev.actors[0]); // a death whose body the player can see lying (the corpse is made when the avatars next select)
+    this.live.setGraves(graveItems(this.plan, this.events, this.ground, awaiting));
+  }
+
   /** Query. The texts of a town's signs from the snapshot: its sign (with the diagnosis), its board, and one stock sign per good. */
   signTexts(planTown, snap) {
-    const t = snap.towns[planTown.id], ratio = priceRatios(t, snap.towns);
+    const t = townOf(snap, planTown.id), ratio = priceRatios(t, snap.towns);
     return {sign: townSignLines(t, snap), board: boardLines(t.bounties),
-      piles: Object.fromEntries(this.goods.map(g => [g, stockSignLines(g, t.stock[g], t.price[g], ratio[g])]))};
+      piles: Object.fromEntries(this.goods.map(g => [g, this.stallsOn ? standSignLines(g, this.standsOf(planTown.id, g)) : stockSignLines(g, t.stock[g], t.price[g], ratio[g])]))}; // with stalls (v9) there is no town store: a sign says who stands there and their price, nothing when nobody does
+  }
+
+  /** Query. The keepers standing at a stall of a good in a town now (their open stall, not a door sale): {name, price in words}. @param {number} townId @param {string} good @returns {{name: string, price: string}[]} */
+  standsOf(townId, good) {
+    return [...this.stalls.open.values()].filter(rec => rec.town === townId && rec.good === good && !rec.door).map(rec => ({name: rec.entry.person.name, price: askWords(rec.ask)}));
+  }
+
+  /** Command. Writes the stall signs again when a keeper has opened or left a stall since the last look (each frame; the sign texts are cheap to compare). */
+  updateStallSigns() {
+    if (!this.state || !this.stallsOn) return;
+    const key = [...this.stalls.open.values()].filter(rec => !rec.door).map(rec => `${rec.town}:${rec.good}:${rec.entry.person.id}:${rec.ask}`).sort().join("|");
+    if (key === this.signKey) return;
+    this.signKey = key;
+    this.live.setSigns(this.plan, t => this.signTexts(t, this.state.snap));
   }
 
   /** Query. The outdoor work sites of a town (sites.js), found in the ground once and kept. @param {{id: number, cx: number, cz: number}} town @returns {{fish: object|null}} */
@@ -175,7 +265,7 @@ export class FrontierRuntime extends AgeRuntime {
     const f = mob.frontier, snap = this.state?.snap;
     if (!f || !snap) return null;
     const person = this.state.people[f.town]?.find(p => p.id === f.id);
-    return person ? {name: person.name, job: person.job, line: thoughtOf(person, {town: snap.towns[f.town], snap, events: this.events, jobGood: JOB_GOOD, lives: this.lives, folk: this.state.people[f.town], doing: mob.doing}), heard: this.avatars.entries.get(f.id)?.heard ?? null, doing: mob.doing} : null;
+    return person ? {name: person.name, job: person.job, line: thoughtOf(person, {town: townOf(snap, f.town), snap, events: this.events, jobGood: JOB_GOOD, lives: this.lives, folk: this.state.people[f.town], doing: mob.doing}), heard: this.avatars.entries.get(f.id)?.heard ?? null, doing: mob.doing} : null;
   }
 
   /** Command. Right click on a block: a sign or board of a town opens its panel. Returns whether it did. */
@@ -195,7 +285,7 @@ export class FrontierRuntime extends AgeRuntime {
   talk(mob) {
     if (mob.frontierCamp !== undefined) { // a bandit: the story of its camp from the sim's events
       const snap = this.state.snap, member = snap.camps.find(c => c.edge === mob.frontierCamp)?.members?.find(x => x.id === mob.frontierMember);
-      if (member) { this.g.say(banditLine(member, snap.towns[member.fromTown].name)); return true; }
+      if (member) { this.g.say(banditLine(member, townOf(snap, member.fromTown).name)); return true; }
       const story = campStory(mob.frontierCamp, this.events, snap.daysPerYear, snap.camps.find(c => c.edge === mob.frontierCamp)?.strength);
       this.g.say(story ?? "A bandit of a camp whose beginning the sim did not record.");
       return true;
@@ -203,7 +293,7 @@ export class FrontierRuntime extends AgeRuntime {
     const card = this.wayfarers.cardOf(mob) ?? this.roadcrews.cardOf(mob) ?? this.sitecrews.cardOf(mob); // a traveller on the road: who, from where to where, carrying what, why
     if (card) { this.g.say(`${card.lines[0]}. ${card.lines.slice(1).join(" ")}`); return true; }
     if (this.armedTool()?.aim === "person" && mob.frontier) { this.useGod(this.armedTool(), mob); return true; }
-    if (mob.frontier && this.state) return this.pick(mob); // the same card as the left click (storydesk.js)
+    if (mob.frontier && this.state) return this.stallsOn ? this.openMenu(mob) : this.pick(mob); // a sim with stalls: the person menu (Buy at an open stall or door, Sell food, Story, Follow); the old sims keep the card of the left click (storydesk.js) and the old Store tab
     return this.speakTo(mob);
   }
 
@@ -231,12 +321,18 @@ export class FrontierRuntime extends AgeRuntime {
 
   /** Command. One frame: tells the interface who a click would meet (the prompt "Meet Name" over the crosshair), only when it changes. */
   updateMeetHint() {
-    const near = this.g.interact?.mobTarget?.mob, mob = this.story.follow.active ? null : near?.frontier ? near : !near && this.state && this.armedTool() === undefined ? this.aimedResident(this.g.player.eye, this.g.player.dir) : null;
+    const near = this.g.interact?.mobTarget?.mob, mob = this.story.follow.active || this.story.selected !== null ? null : near?.frontier ? near : !near && this.state && this.armedTool() === undefined ? this.aimedResident(this.g.player.eye, this.g.player.dir) : null;
     const id = mob ? mob.frontier.id : null;
     if (id === this.meetId) return;
     this.meetId = id;
     this.g.emit("meet-hint", id === null ? null : {picture: MEET_PICTURE, word: `Meet ${this.story.find(id)?.person.name ?? "them"}`, key: bindingLabel("Mouse0")});
   }
+
+  /**
+   * Command. The person menu of a resident (ui/FrontierPerson.svelte, opened by App.svelte on the game event "frontier-person"): Buy when they stand at an open stall, Sell food when they want it, and the ways to know them. Returns true (the click is ours).
+   * @param {{frontier: {id: number}}} mob @returns {boolean}
+   */
+  openMenu(mob) { this.g.emit("frontier-person", {id: mob.frontier.id, mob}); return true; }
 
   /** Command. A plain click (left button) on a creature: a resident's card goes up (storydesk.js pick). Returns whether it was one of ours, so the click does not strike them. @param {object} mob */
   pick(mob) { return !!this.state && !this.armedTool() && this.story.pick(mob); }
@@ -246,6 +342,7 @@ export class FrontierRuntime extends AgeRuntime {
     const s = this.speech(mob);
     if (!s) return false;
     this.g.say(`${s.name}, ${s.job}: "${s.line}"${s.heard ? ` ${s.heard.from} told them: "${s.heard.text}"` : ""}`);
+    if (this.stalls.lends) this.stalls.sayDebt(mob.frontier.id); // what the player owes them, when anything (the tab)
     return true;
   }
 
@@ -283,11 +380,24 @@ export class FrontierRuntime extends AgeRuntime {
   /** Command. Sets the clock speed (game days per day of play; 0 pauses). @param {number} speed */
   setSpeed(speed) { this.speed = speed; }
 
+  /** Command. One rung faster or slower on the ladder (calendar.js stepSpeed; the keys of the time control). @param {-1|1} direction */
+  stepSpeed(direction) { this.setSpeed(stepSpeed(this.speed, direction)); }
+
+  /**
+   * Command. Asks the worker for whole sim days. Every open stall is closed first (stallsale.js closeAll: the sim cannot book a sale after its keeper's death, and a keeper can only die in a step);
+   * the closings go to the worker before the step, so it applies them first. A failed closing is reported loudly.
+   * @param {number} days whole days
+   */
+  stepSim(days) {
+    for (const p of this.stalls.closeAll()) p.catch(error => reportLoudly("stalls", error));
+    this.sim.step(days);
+  }
+
   /** Command. Lets years pass at once: the clock moves on and the worker is asked for the days. @param {number} years whole years, 0 or more */
   jump(years) {
     const days = Math.floor(years) * this.state.snap.daysPerYear;
     if (!(days > 0)) return;
-    this.clock += days; this.asked += days; this.sim.step(days);
+    this.clock += days; this.asked += days; this.stepSim(days);
   }
 
   /** Query. How far through the Frontier's year it is, 0..1 (0 = first day of spring; the pre-sim is whole years), for the game's season clock (seasonclock.js): winter snows, spring and autumn are wetter. */
@@ -325,7 +435,7 @@ export class FrontierRuntime extends AgeRuntime {
    * Query. Whether a point is where the sim lets a tornado happen: near one of the plains towns (the sim only sends tornadoes to plains towns). The game's storm rule reads it (Weather.stormCountry).
    * @param {number} x @param {number} z @returns {boolean}
    */
-  stormCountryAt = (x, z) => this.plan.towns.some(p => this.state.snap.towns[p.id].biome === "plains" && Math.hypot(p.cx - x, p.cz - z) < STORM_DISC);
+  stormCountryAt = (x, z) => this.plan.towns.some(p => townOf(this.state.snap, p.id).biome === "plains" && Math.hypot(p.cx - x, p.cz - z) < STORM_DISC);
 
   seasonPhase() { return (this.clock / (this.state?.snap.daysPerYear ?? FALLBACK_DAYS_PER_YEAR)) % 1; }
 
@@ -356,7 +466,7 @@ export class FrontierRuntime extends AgeRuntime {
   lines() {
     const s = this.state?.snap;
     if (!s) return {where: ""};
-    const {town, inside, out} = this.townHere(), t = s.towns[town.id];
+    const {town, inside, out} = this.townHere(), t = townOf(s, town.id);
     return {where: inside ? `${t.name}: ${t.stage}, ${t.pop} people` : `On the road, ${Math.round(out)} blocks from ${t.name}`};
   }
 
@@ -366,7 +476,7 @@ export class FrontierRuntime extends AgeRuntime {
    */
   timeView() {
     const s = this.state?.snap;
-    return s ? {...dateText(calendar(s.day, s.daysPerYear), this.speed), paused: this.speed === 0, rate: this.speed, tod: this.timeOfDay(), year: yearText(this.speed, s.daysPerYear, this.g.ages.daySeconds), god: this.godList()} : null;
+    return s ? {...dateText(calendar(displayDay(s.day, this.timeOfDay()), s.daysPerYear), this.speed), paused: this.speed === 0, rate: this.speed, tod: this.timeOfDay(), year: yearText(this.speed, s.daysPerYear, this.g.ages.daySeconds), god: this.godList()} : null;
   }
 
   /** Command. Advances the clock by game time and asks the worker for the whole days that passed. */
@@ -378,12 +488,14 @@ export class FrontierRuntime extends AgeRuntime {
     if (this.g.weather.running) { this.weatherT0 ??= this.g.weather.t - this.clock * DAY_SECONDS; this.g.weather.t = this.weatherT0 + this.clock * DAY_SECONDS; } // the weather runs on the world's clock, so a jump or a faster clock carries it along
     if (this.spellEnds !== undefined && this.clock >= this.spellEnds) { this.spellEnds = undefined; this.g.weather.set("auto"); }
     const due = Math.floor(this.clock) - this.asked; // whole days the worker has not been asked for yet
-    if (due > 0) { this.asked += due; this.sim.step(due); }
+    if (due > 0) { this.asked += due; this.stepSim(due); }
     runSteps([ // one system throwing must not stop the ones after it: each failure is reported once (systems.js), the frame goes on
+      ["nearMarksMade", () => this.makeNearMarks()], // FIRST: the avatars (and the bakers' guard, bakerwork.js worksBread) read rt.nearMarks, which syncNear used to make only after them and after NEAR_MARK_SECONDS (a baker's step at boot threw)
       ["scenes", () => this.scenes.update(dt)],
       ["births", () => this.births.update()],
       ["honours", () => this.honours.update()],
       ["racks", () => this.racks.update()],
+      ["actors", () => this.actors.frame(dt, this.speed)], // game seconds (dt * speed), as the bodies; BEFORE the avatars: an errand asks its body to walk and the body walks in the same frame (the errands run after the bodies, a walk cost a frame more; actorwork.js bodyWalker)
       ["avatars", () => this.avatars.update(dt)],
       ["fishLife", () => this.fishLife.update(dt)], ["goodsShow", () => this.goodsShow.update(dt)], ["work", () => { this.work.update(dt); this.work.crew.draw(); this.work.shops.draw(); this.work.farmers.draw(); this.work.pits.crew.draw(); this.work.fishers.draw(); this.rig.sweep(); }],
       ["bandits", () => this.bandits.update()],
@@ -393,19 +505,43 @@ export class FrontierRuntime extends AgeRuntime {
       ["chat", () => this.chat.update(dt)],
       ["meet", () => this.updateMeetHint()],
       ["live", () => this.live.update()],
-      ["actors", () => this.actors.update(dt)],
+      ["fieldwork", () => this.fieldwork.update(dt)],
+      ["stalls", () => { if (this.state) for (const p of this.stalls.update()) p.catch(error => reportLoudly("stalls", error)); }],
+      ["stallsigns", () => this.updateStallSigns()],
+      ["bakers", () => { if (this.state && this.shoppingOn) { for (const p of this.bakers.update()) p.catch(error => reportLoudly("bakers", error)); this.bakes.update(); } }],
+      ["shoppers", () => { if (this.state && this.shoppingOn) for (const p of this.shop.update()) p.catch(error => reportLoudly("shoppers", error)); }],
       ["mender", () => this.noticeMends(dt)],
+      ["nearMarks", () => this.syncNear(dt)], // a person with a body is marked near in the sim (it feeds and works for him no more), unmarked when the body goes (match/nearwork.js)
       ["sitecrews", () => { if (this.state) this.sitecrews.update(dt); }],
       ["hud", () => this.hud.update(dt, this.lines())],
       ["panel", () => this.panel.update(dt)],
       ["story", () => this.story.update(dt)],
-    ], this.failedSystems);
+    ], this.failedSystems, (name, error) => { reportLoudly(name, error); this.hud.systemFailed(name, error); }); // the console, the page error handler, and a red line on the player's panel
   }
 
   /** Command. Counts the time since the last look at the world's damage and starts the next look when it is due (mender.js). @param {number} dt real seconds */
   noticeMends(dt) {
     this.mendT = (this.mendT ?? 0) + dt;
     if (this.mendT >= MEND_NOTICE_SECONDS && this.state && !this.noticing) { this.mendT = 0; this.noticing = true; this.mender.notice().catch(e => { throw e; }).finally(() => { this.noticing = false; }); } // rethrown: a failed look is an unhandled rejection, never silent
+  }
+
+  /**
+   * Command. Makes the near-marks state (match/nearwork.js nearMarksOf) the frame the sim's state is open on a world with `near`, before any avatar steps. Entries (and so bodies, bakers) are made from the state, so no avatar can step before this.
+   * The state made here is the true state of the sim then: no body exists yet, so nobody is marked near; syncNear fills it (marks on) when bodies appear. A baker is "not near" until then, as in every frame between his body's arrival and the next sync; "never made" stays the loud error of worksBread.
+   * Mutates `this.nearMarks` once. @example makeNearMarks() // this.nearMarks is {work: Set {}, eat: Set {}, day: -1} on a near world with a state; nothing on a world without near or before the state
+   */
+  makeNearMarks() { if (this.demo.near && this.state) nearMarksOf(this); }
+
+  /**
+   * Command. Counts the time since the last look at who has a body and starts the next sync of the sim's near marks when it is due (match/nearwork.js syncNearMarks: near_eat for a household with a body, near_work for a real trade errand, near_food before a mark comes off).
+   * Only on a world whose demo settings have `near` (demosim.js), never while the worker steps days (the commands wait behind the step: the marks would be sent after it with a stale body list), one at a time. A refused command is rethrown: a loud unhandled rejection.
+   * Mutates `this.nearMarks`. @param {number} dt real seconds
+   */
+  syncNear(dt) {
+    this.nearT = (this.nearT ?? 0) + dt;
+    if (!this.demo.near || this.nearT < NEAR_MARK_SECONDS || !this.state || this.sim.busy || this.syncingNear) return;
+    this.nearT = 0; this.syncingNear = true;
+    syncNearMarks(this, nearMarksOf(this)).catch(e => { throw e; }).finally(() => { this.syncingNear = false; });
   }
 
   /**

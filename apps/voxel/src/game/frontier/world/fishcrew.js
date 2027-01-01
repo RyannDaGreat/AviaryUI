@@ -63,6 +63,9 @@ export class FishCrew {
   /** Query. The ledger of a town's fish (made on first need). @param {number} townId @returns {Ledger} */
   ledger(townId) { if (!this.ledgers.has(townId)) this.ledgers.set(townId, new FishLedger()); return this.ledgers.get(townId); }
 
+  /** Command. The town is near (near.js): its fish are watched. @param {number} townId */
+  watchTown(townId) { const led = this.ledgers.get(townId); if (led) led.watched = this.view.now; }
+
   /** Command. Whether a town has fishers on the rig: a lake with spots, a fisher workshop and a landing for the catch (found, and its absence told, by landingFor; the first call per town may add a town-log line). @param {number} townId */
   has(townId) { const t = this.townOf(townId); return !!this.siteOf(townId) && t.lots.some(l => l.kind === "workplace:" + FISH_JOB) && !!this.landingFor(townId); }
 

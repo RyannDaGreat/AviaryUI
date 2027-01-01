@@ -20,7 +20,7 @@ import {fetchPlan, strikePlan, shiftPlan, haulPlan, returnPlan, restPlan, basket
 import {digFace, pickStand, columnAt, FIRST_COLUMN, GALLERY_LIFT, STROKES_PER_BLOCK, hauledTarget, ladderStand} from "./pits.js";
 import {doorOf} from "./paint.js";
 import {ROUND_WALK_SPEED} from "./rounds.js";
-import {CHILD_AGE, RETIRED_AGE} from "./schedule.js";
+import {WORK_FROM, RETIRED_AGE} from "./schedule.js";
 
 /** What the card of a miner says while the sim has nothing for them to dig and the pick hangs on the rail (peoplecard.js knows the words). */
 export const REST_DOING = "rests at the pit";
@@ -57,7 +57,7 @@ export const climbHook = ({s, u, x, z}) => {
  * @example crewOf([{job: "miner", age: 30}, {job: "smith", age: 30}], {lots: [{kind: "workplace:miner"}]}, "miner").length // 1
  * @example crewOf([{job: "miner", age: 30}], {lots: []}, "miner").length // 0 (no pit: they have no work)
  */
-export const crewOf = (people, town, job) => town.lots.some(l => l.kind === `workplace:${job}`) ? people.filter(p => p.job === job && p.age >= CHILD_AGE && p.age < RETIRED_AGE) : [];
+export const crewOf = (people, town, job) => town.lots.some(l => l.kind === `workplace:${job}`) ? people.filter(p => p.job === job && p.age >= WORK_FROM && p.age < RETIRED_AGE) : [];
 
 export class MineCrew {
   /** @param {import("./pitview.js").PitView} view */

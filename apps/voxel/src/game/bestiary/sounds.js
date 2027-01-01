@@ -138,7 +138,9 @@ export function registerBestiarySfx(sfx, {tone, noise, grains, modal}) {
   sfx("bst_cow_moo", v => { tone(v, {f: 140, f1: 110, glide: 1.0, a: 0.15, d: 1.2, g: 0.4, type: "sawtooth", vib: [4, 3], filt: ["bandpass", 420, 1.4, 650]}); tone(v, {f: 280, f1: 220, glide: 1.0, a: 0.15, d: 1.1, g: 0.08, type: "square", filt: ["lowpass", 800, 1]}); }, 0.2);
   sfx("bst_chicken_cluck", v => [0, 0.12, 0.24, 0.46].forEach((at, i) => tone(v, {f: i === 3 ? 900 : 620, f1: i === 3 ? 1200 : 520, glide: 0.06, at, d: i === 3 ? 0.18 : 0.07, g: 0.22, type: "square", filt: ["bandpass", 1100, 2]})), 0.1);
   sfx("bst_chicken_squawk", v => { tone(v, {f: 900, f1: 1500, glide: 0.15, a: 0.01, d: 0.35, g: 0.3, type: "sawtooth", vib: [30, 60], filt: ["bandpass", 1400, 1.5]}); noise(v, {color: "pink", d: 0.3, g: 0.12, filt: [["bandpass", 2500, 2]]}); }, 0.15);
-  sfx("bst_llama_hum", v => tone(v, {f: 230, f1: 260, glide: 0.5, a: 0.1, d: 0.7, g: 0.2, type: "triangle", vib: [5, 6], filt: ["lowpass", 900, 1]}), 0.15);
+  // the rooster's crow: a short rising note, two clipped ones, then a long falling one (a hen only clucks)
+  sfx("bst_rooster_crow", v => [[0, 520, 760, 0.16], [0.2, 640, 860, 0.12], [0.36, 700, 960, 0.12], [0.55, 1000, 560, 0.7]].forEach(([at, f, f1, d]) => tone(v, {f, f1, glide: d * 0.8, at, a: 0.01, d, g: 0.3, type: "sawtooth", vib: [14, 10], filt: ["bandpass", 1500, 1.4]})), 0.3);
+  sfx("bst_llama_hum",v => tone(v, {f: 230, f1: 260, glide: 0.5, a: 0.1, d: 0.7, g: 0.2, type: "triangle", vib: [5, 6], filt: ["lowpass", 900, 1]}), 0.15);
   sfx("bst_llama_spit", v => { noise(v, {a: 0.005, d: 0.25, g: 0.4, filt: [["bandpass", 2200, 1.5, 900]]}); tone(v, {f: 300, f1: 120, glide: 0.1, d: 0.1, g: 0.15, type: "square", filt: ["lowpass", 900, 1]}); }, 0.1);
   sfx("bst_duck_quack", v => [0, 0.22].forEach(at => tone(v, {f: 520, f1: 380, glide: 0.15, at, a: 0.01, d: 0.17, g: 0.3, type: "sawtooth", filt: ["bandpass", 1000, 3]})), 0.1);
   // wild animals: the rabbit's foot thump, the fox's yip, the wolf's huff, growl, snap and howl, the bear's huff and roar, the boar, the moose

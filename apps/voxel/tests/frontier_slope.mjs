@@ -4,7 +4,7 @@
 //  - the lot is the flat drawing lifted: its blocks are the flat painter's, shifted by (level - GROUND_Y), above the footing;
 //  - every lane cell lies on the ground;
 //  - every door path steps by at most one block from cell to cell (a villager can walk it).
-import {makeGround, paintTown, paintLot, levelLots, doorRoute, laneSetOf, idOf, GROUND_Y} from "../src/game/frontier/world/paint.js";
+import {makeGround, paintTown, paintLot, levelLots, doorRoute, laneSetOf, idOf, isTrodden, GROUND_Y} from "../src/game/frontier/world/paint.js";
 import {LAND_PLANS} from "../src/game/frontier/world/land/plan.js";
 import {LAND_DATA} from "../src/game/frontier/world/land/data.js";
 import {createLand} from "../src/game/frontier/world/land/land.js";
@@ -24,7 +24,7 @@ for (const [sim, plan] of Object.entries(LAND_PLANS)) {
     paintTown((x, y, z, id) => cells.set(`${x},${y},${z}`, id), () => {}, town, ground, () => true);
     const solidUnder = (x, z, level, what) => {
       if (ground.waterAt(x, z)) return;
-      const cutByPath = [...Array(level).keys()].some(y => cells.get(`${x},${y},${z}`) === idOf("path")); // a door path of a lower lot is cut through this margin: its own ground, not a hollow
+      const cutByPath = [...Array(level).keys()].some(y => isTrodden(cells.get(`${x},${y},${z}`))); // a door path of a lower lot is cut through this margin: its own ground, not a hollow
       for (let y = ground.naturalHeightAt(x, z) + 1; y <= level && !cutByPath; y++) if (!cells.get(`${x},${y},${z}`)) { fail(`${sim} ${town.name} ${what} column ${x},${z} has no ground at y ${y} (level ${level})`); return; }
     };
     for (let z = town.square[1]; z <= town.square[3]; z++) for (let x = town.square[0]; x <= town.square[2]; x++) solidUnder(x, z, town.y, "square");
@@ -51,7 +51,7 @@ for (const [sim, plan] of Object.entries(LAND_PLANS)) {
       doorPaths++;
       let prev = lot.y;
       for (const [x, z] of [...route.cells, route.lane]) {
-        const top = [...Array(WORLD_HEIGHT).keys()].filter(yy => cells.get(`${x},${yy},${z}`) === idOf("path")).pop();
+        const top = [...Array(WORLD_HEIGHT).keys()].filter(yy => isTrodden(cells.get(`${x},${yy},${z}`))).pop();
         if (top === undefined) { if (!ground.waterAt(x, z) && !town.lots.some(l => x >= l.x0 - 1 && x <= l.x1 + 1 && z >= l.z0 - 1 && z <= l.z1 + 1)) fail(`${sim} ${town.name} lot ${lot.kind} door path has no path block at ${x},${z}`); break; }
         const step = Math.abs(top - prev); prev = top; worstSteps = Math.max(worstSteps, step);
         if (step > MAX_STEP) { stepsOver++; fail(`${sim} ${town.name} lot ${lot.kind} door path steps ${step} blocks at ${x},${z}`); break; }

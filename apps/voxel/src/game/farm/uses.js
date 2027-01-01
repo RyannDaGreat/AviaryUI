@@ -17,6 +17,7 @@
  *   tag      true: a Name Tag gives it a name.
  *   tame     item keys that make a wild one your friend (dogs).
  *   baby     seconds a baby takes to grow up.
+ *   keep     true: under the real rules (numbers.js) it has a sex, a hunger bar, fertile eggs and chicks (flock.js); feed it Wheat or Wheat Seeds.
  */
 import {DANGER, MAX_DANGER} from "../bestiary/zones.js";
 
@@ -45,7 +46,7 @@ export const USES = {
   pig: {...FARM, breed: ["wheat", "apple"]},
   capback: {shear: "capwool", regrow: [WORLD_DAY, WORLD_DAY]}, // the Moon Meadow deer (bestiary/underground/meadow.js)
   llama: {...FARM, shear: "wool_white", ride: {speed: 5.4, jump: 8.2, seat: 1.05, back: 1.38, saddle: [0.56, 0.46]}, breed: ["wheat"]},
-  chicken: {...FARM, breed: ["wheat"], lay: [180, 300]},
+  chicken: {...FARM, breed: ["wheat"], lay: [180, 300], keep: true},
   duck: {...FARM, breed: ["wheat"], lay: [300, 480]},
   deer: {...FARM, breed: ["apple"]},
   dog: {...FARM, tame: ["bone", "chop", "grilled_chop"]},
@@ -105,20 +106,25 @@ const itemList = keys => keys.map(k => ITEM_WORDS[k] ?? k).join(" or ");
  *
  * @param {string} kind
  * @param {{buddy?: object, hostile?: boolean, boss?: boolean, trainer?: boolean, dummy?: boolean}} def
+ * @param {boolean} [real] - the real rules of keeping animals are on (numbers.js): a chicken is fed and hatches chicks instead of breeding on Wheat
  * @returns {string[]} each line starts with a short verb and a colon
  *
  * @example canDo("horse", {}).includes("Ride: put a Saddle on it, then right click it. Shift gets off.") // true
  * @example canDo("sheep", {}).includes("Shear: right click with Shears. The wool grows back.") // true
  * @example canDo("zombie", {hostile: true}) // ["Catch: throw an empty ball at it."]
+ * @example canDo("chicken", {}, true).some(l => l.startsWith("Feed:")) // true (real rules: a hunger bar)
+ * @example canDo("chicken", {}, false).some(l => l.startsWith("Breed:")) // true (today: wheat breeds two)
  */
-export function canDo(kind, def) {
+export function canDo(kind, def, real = false) {
   const u = USES[kind] ?? {}, out = [];
   if (u.ride) out.push("Ride: put a Saddle on it, then right click it. Shift gets off.");
   if (u.shear) out.push("Shear: right click with Shears. The wool grows back.");
   if (u.milk) out.push("Milk: right click with a Bucket.");
   if (u.tame) out.push(`Tame: hold ${itemList(u.tame)} close to a wild one.`);
-  if (u.breed) out.push(`Breed: feed two adults ${itemList(u.breed)}. The baby grows up.`);
-  if (u.lay) out.push("Eggs: it lays an egg now and then.");
+  if (u.keep && real) out.push("Feed: right click with Wheat or Wheat Seeds, or scatter it on the ground. A hungry bird stops laying; a starving one dies.");
+  if (u.breed && !(u.keep && real)) out.push(`Breed: feed two adults ${itemList(u.breed)}. The baby grows up.`);
+  if (u.lay && u.keep && real) out.push("Eggs: a hen lays them (not in winter). With a rooster near they are fertile: leave them under the hen and chicks hatch.");
+  else if (u.lay) out.push("Eggs: it lays an egg now and then.");
   if (u.lead) out.push("Lead: right click with a Lead, then click a fence to tie it.");
   if (u.tag) out.push("Name: right click with a Name Tag.");
   if (!def.boss && !def.trainer && !def.dummy) out.push("Catch: throw an empty ball at it.");
@@ -132,6 +138,7 @@ export function canDo(kind, def) {
  * @param {{name: string, hostile?: boolean, danger?: number}} def - mobs.js KINDS entry
  * @param {string|null} flavour - the Field Guide line of the kind (inspect/), or null
  * @param {string} [given] - the creature's own name (a Name Tag, a dog), or ""
+ * @param {boolean} [real] - the real rules of keeping animals are on (numbers.js)
  * @returns {{title: string, temper: string, temperWord: string, temperNote: string, danger: string, flavour: string, uses: string[]}}
  *
  * @example cardOf("sheep", {name: "Sheep"}, "It chews.").temperWord // "Passive"
@@ -139,9 +146,9 @@ export function canDo(kind, def) {
  * @example cardOf("lion", {name: "Lion", danger: 2}, null).danger // "Danger 2 of 5: Wild"
  * @example cardOf("x", {name: "X"}, null).uses // ["Catch: throw an empty ball at it."]
  */
-export function cardOf(kind, def, flavour, given = "") {
+export function cardOf(kind, def, flavour, given = "", real = false) {
   const temper = temperOf(kind, def), words = TEMPER_WORDS[temper];
-  return {title: given ? `${given}, ${def.name}` : def.name, temper, temperWord: words.word, temperNote: words.note, danger: dangerLine(def), flavour: flavour ?? "", uses: canDo(kind, def)};
+  return {title: given ? `${given}, ${def.name}` : def.name, temper, temperWord: words.word, temperNote: words.note, danger: dangerLine(def), flavour: flavour ?? "", uses: canDo(kind, def, real)};
 }
 
 /**

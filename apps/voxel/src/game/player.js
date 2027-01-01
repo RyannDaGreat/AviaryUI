@@ -3,16 +3,16 @@
  * and fall damage. Reads input each frame; reports sounds and hurt events through `emit`.
  */
 import {walkAxis} from "./input.js";
-import {moveBody, surroundings, fitsAt} from "./physics.js";
-import {clamp} from "./noise.js";
+import {moveBody, surroundings} from "./physics.js";
 import {eyeDropOf, standUp} from "./furniture/sit.js";
 import {glide, hang, BOOST_TIME, HANG_TURN_RATE, HANG_LAUNCH_SPEED} from "./glide.js";
 import {SPECTATOR, SPECTATOR_START_SPEED, spectatorStep} from "./spectator.js";
-import {SWIM, updateSwim, swimWish, swimVelocity, swimBob, lyingFlat} from "./swim.js";
+import {SWIM, POOL_EXIT, updateSwim, swimWish, swimVelocity, swimBob, lyingFlat, approachVelocity, treadVy, canPullOut} from "./swim.js";
 import {NO_MOVE_GEAR, moveMultipliers, iceAccel, fallCap, clawGrips, clawSpeed} from "./gaps/movegear/rules.js";
 import {newAirState, walkOnWater, settleOnWater, stepAirGear} from "./gaps/movegear/body.js";
 import {takeoffSpeed} from "./jumpfloor.js";
 import {FLIP_RATE, flipBody, mirrorWorld, mirrorInput, eyeOver} from "./gravity/flip.js";
+import {isPathKey} from "./pathblocks.js";
 import {EXHAUSTION, START_SATURATION, FAST_COST, SLOW_COST, REGEN, regenMode, regenPeriod, fedHunger, fedSaturation, drainedHunger, drainedSaturation} from "./saturation.js";
 
 /** Worn armour effects when nothing is worn (armor/catalog.js wornEffects of an empty set). */
@@ -34,6 +34,11 @@ export const PLAYER = {
   stepDistance: 2.1, safeFall: 3.2, maxHealth: 20, maxHunger: 20, maxBreath: 14,
   doubleTap: 0.4, stepHeight: 0.6,
 };
+/**
+ * Relative speed of a made path (pathblocks.js) under the feet of any walker, villager or player: the sprint speed over the walking speed (6.6 / 4.4 = 1.5), so on a path a walker goes as fast as a sprint and pays the cost of a walk;
+ * no speed is above the player's sprint. The one surface rule. Not approved by owner.
+ */
+export const PATH_BONUS = PLAYER.sprint / PLAYER.walk;
 
 /** Pure function. Gravity of a world as a share of the usual (the Moon's is 0.3: space/worlds.js, read through the terrain). @example gravityOf({terrain: {}}) // 1 */
 export const gravityOf = world => world.terrain?.gravityScale ?? 1;
@@ -53,12 +58,8 @@ const GLIDE_LANDING_KEEP = 0.4, GLIDE_HARD_LANDING = 12;
 /** A rigged hang glider opens once you have fallen this many blocks (a stair or a ramp step down is less, so running down a ramp does not spend the wing). */
 const HANG_OPEN_FALL = 2;
 
-/** Swimming up against a bank: a block this high above the feet (and a little ahead) with room above it, you are pulled out with this upward speed. Enough for a jump of a bit over a block. */
-const POOL_EXIT_RISE = 1.05, POOL_EXIT_REACH = 0.3, POOL_EXIT_SPEED = 9;
 /** Seconds after the feet clear the surface in which a swimmer can still pull out (the head of a swimmer rises a little above the water). */
 const SWIM_GRACE = 0.4;
-/** Treading water while holding sneak: sinking speed (blocks per second; without sneak it is 1.8). */
-const SINK_SPEED = 3.6;
 /** Seconds after the last ladder cell in which holding jump or forward carries you over the top (a ladder ends at the wall top). */
 const TOP_OUT_TIME = 0.25;
 /** How quickly the eye height follows sneaking, per second. */
@@ -238,12 +239,13 @@ export class Player {
     let speed = this.flying ? (this.sprinting ? PLAYER.flySprint : PLAYER.fly) : this.sneaking || flat ? PLAYER.sneak : this.sprinting ? PLAYER.sprint : PLAYER.walk; // flat on land (a low gap): a crawl
     if (env.water || env.lava) speed = PLAYER.swim * (env.lava ? 0.6 : 1 + this.gear.swim);
     speed *= env.slow < 1 && !this.flying ? Math.max(env.slow, 0.3) : 1;
+    speed *= b.onGround && !this.flying && !this.sprinting && !env.water && !env.lava && isPathKey(env.under?.key) ? PATH_BONUS : 1; // a made path under the feet: a walk is as fast as a sprint, a sprint is not faster (the one surface rule; the villagers' bodies have it too)
     const move = moveMultipliers(this.gear, b.onGround && !!env.under?.slip); // speed boots, jump boots, skates (gaps/movegear/rules.js)
     speed *= (1 + this.speedBoost) * this.speedScale * this.curseSpeed * move.speed;
     let accel = this.flying ? 40 : b.onGround ? (env.under?.slip ? iceAccel(this.gear, PLAYER.iceAccel, len > 0) : PLAYER.groundAccel) : PLAYER.airAccel;
     if (env.water || env.lava) accel = PLAYER.waterAccel;
     else if (this.flung && !b.onGround && !this.flying) accel = FLUNG_AIR_ACCEL;
-    const approach = (v, target) => v + clamp(target - v, -accel * dt, accel * dt);
+    const approach = (v, target) => approachVelocity(v, target, accel, dt);
     const carry = b.onGround && !this.flying && env.carry; // escalator steps move whoever stands on them
     const stream = !this.flying && env.stream; // running water carries a swimmer (rapids, the foot of a fall)
     if (!this.gliding && !this.swimming) { b.vx = approach(b.vx, wx * speed + (carry ? carry[0] : 0) + (stream ? stream[0] : 0)); b.vz = approach(b.vz, wz * speed + (carry ? carry[1] : 0) + (stream ? stream[1] : 0)); }
@@ -275,8 +277,7 @@ export class Player {
       this.climbAcc += Math.abs(b.vy) * dt;
       if (this.climbAcc > CLIMB_STEP) { this.climbAcc = 0; ctx.emit("step", {material: env.climbBlock.sound ?? "wood", def: env.climbBlock}); } // a rung or a handful of vine
     } else if (env.water || env.lava) {
-      const target = jumpDown ? 3.2 : this.sneaking ? -SINK_SPEED : -1.8; // treading water: jump rises, sneak sinks faster
-      b.vy += clamp(target - b.vy, -26 * dt, 26 * dt);
+      b.vy = treadVy(b.vy, jumpDown, this.sneaking, dt); // treading water: jump rises, sneak sinks faster (swim.js, the rule the villagers' bodies use too)
       if (env.water) this.fallDistance = 0;
     } else {
       const jumping = b.onGround && jumpDown, before = jumping ? takeoff : b.vy; // a jump starts at jump speed and falls like any other frame
@@ -286,11 +287,11 @@ export class Player {
     }
     stepAirGear(this, env, {press: jumpEdge, held: jumpDown, jumpSpeed: takeoff, dt}); // extra jump, rocket burst, umbrella fall, gear sounds (gaps/movegear/body.js)
     // pull out of the water onto a bank: swimming up against a block whose top is within reach, with room above it
-    if (!this.flying && this.swimTimer > 0 && (jumpDown || this.swimming && !this.underwater && fwd > 0) && b.hitWall && (wx || wz) && fitsAt(world, b, wx * POOL_EXIT_REACH, POOL_EXIT_RISE, wz * POOL_EXIT_REACH)) { b.vy = POOL_EXIT_SPEED; b.onGround = false; }
+    if (!this.flying && this.swimTimer > 0 && (jumpDown || this.swimming && !this.underwater && fwd > 0) && b.hitWall && (wx || wz) && canPullOut(world, b, wx, wz)) { b.vy = POOL_EXIT.speed; b.onGround = false; }
     if (this.external) { b.vx += this.external.vx; b.vy += this.external.vy; b.vz += this.external.vz; this.external = null; b.onGround = false; }
     if (this.hookVel) { [b.vx, b.vy, b.vz] = this.hookVel; this.fallDistance = 0; }
     const wasGround = b.onGround, vyBefore = b.vy, moveVy = meanVy !== null && b.vy === endVy ? meanVy : b.vy; // a glider, a push or a hook changed vy: move by that instead
-    this.landedVy = 0;
+    this.landedVy = 0; const yBefore = b.y;
     moveBody(world, b, b.vx * dt, moveVy * dt, b.vz * dt, {edgeGuard: this.sneaking && !this.flying && wasGround, step: this.flying ? 0 : PLAYER.stepHeight});
     settleOnWater(this); // water walking: the surface is the floor (gaps/movegear/body.js)
     if (b.hitX) b.vx = 0; // only the blocked axis stops, so you slide along a wall at any frame rate
@@ -300,7 +301,7 @@ export class Player {
     // landing: a glider lands with a skid
     // (the glide is not a fall: fallDistance stops growing while the wings are open, and a glide landing never hurts)
     if (this.gliding && b.onGround) { const hard = -vyBefore > GLIDE_HARD_LANDING; b.vx *= GLIDE_LANDING_KEEP; b.vz *= GLIDE_LANDING_KEEP; this.stopGliding(ctx); ctx.emit("land", {hard, material: env.under?.sound, def: env.under, fall: this.fallDistance}); this.fallDistance = 0; }
-    if (!b.onGround && b.vy < 0 && !this.gliding) this.fallDistance += -b.vy * dt;
+    if (!this.gliding && !(wasGround && b.onGround) && b.y < yBefore) this.fallDistance += yBefore - b.y; // the blocks the body really dropped this frame, landing frame included (not -vy * dt: that is the end speed times the frame, twice the distance in a 0.5 s frame that starts a fall)
     if (b.onGround && !wasGround) {
       this.landedVy = Math.min(vyBefore, 0);
       const lift = env.under?.steamLift ?? 0; // a steam vent (ages/blocks.js): landing on it never hurts, nor does the landing after its lift

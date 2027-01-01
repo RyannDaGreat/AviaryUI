@@ -8,11 +8,12 @@ import {items, ITEM} from "../items.js";
 import {blocks} from "../blocks.js";
 import {resolveShortcut} from "../shortcuts.js";
 import {PORTAL_REACH_SLACK} from "../portals.js";
-import {AMMO, GUNS, ammoOrder, coneDirection, currentSpread, isHeadshot, pelletDamage, reloadAmount, reloadTime, viewAxes} from "./data.js";
+import {AMMO, GUNS, ammoOrder, coneDirection, currentSpread, pelletDamage, reloadAmount, reloadTime, viewAxes} from "./data.js";
+import {MUZZLE, STAGGER, ARROW_LOOK, ARROW_AT_FEET, landingPoint, flyFrame, blowDamage, knockOf} from "./arrowflight.js"; // the flight and the blow, shared with the villagers' bows (actor/arrows.js)
 import {aimPoint, ballisticAim, muzzleAt} from "../arsenal/sights.js";
 import {heldPoint, shotLook} from "../arsenal/gunsmith.js";
 import {playReload, stopReload} from "../sfx/gunwire.js";
-import {reloadCost, shellIsFree} from "../weapons/pouch.js";
+import {reloadCost, shellIsFree, spentRound} from "../weapons/pouch.js";
 import {SKINS, skinLook, wearsSkin} from "../weapons/skins.js";
 import {Mastery, nextSkin} from "../weapons/mastery.js";
 import {HitFeed, hitKind, screenPercent} from "../weapons/hitfeed.js";
@@ -30,12 +31,6 @@ const DEG = Math.PI / 180;
 const KICK_CAMERA = 0.6, KICK_RISE = 0.25, KICK_SIDE = 0.6;
 /** While aiming down the sights: spread multiplier (see data.js currentSpread `scoped`), kick multiplier, view narrowing for guns without a scope. */
 const ADS_KICK = 0.7, ADS_ZOOM = 0.88, ADS_RATE = 10;
-/** Muzzle when no gun is drawn (the scope view): where the bullet visibly leaves, relative to the eye (blocks forward, right, down); raised it moves onto the view axis (arsenal/sights.js). A drawn gun uses its model's muzzle (arsenal/gunsmith.js). */
-const MUZZLE = {forward: 0.9, right: 0.24, down: 0.2};
-/** Headshot damage factor. */
-const HEAD_BONUS = 2;
-/** A creature that takes a hit cannot attack for this long (seconds). */
-const STAGGER = 0.45;
 /** Spread bloom falls off at this rate per second (rapid fire widens the cone, a pause closes it). */
 const BLOOM_DECAY = 4;
 /** Fire rounds: seconds of burning, damage per tick, tick spacing. */
@@ -45,11 +40,9 @@ const HIT_MARK_TIME = 0.14;
 /** Seconds for a minigun to spin up is `gun.spin`; below this share of the spin it does not fire. */
 const SPIN_READY = 1;
 /** Projectile body colours and sizes: [colour, x, y, z size in blocks]. */
-const PROJECTILE_LOOK = {flare: [0xff5a3a, 0.1, 0.1, 0.1], grenade: [0x587a3a, 0.16, 0.16, 0.16], rocket: [0xd6dade, 0.14, 0.14, 0.5], plasma: [0x6af0ff, 0.22, 0.22, 0.22], arrow: [0xc8b080, 0.07, 0.07, 0.6]};
+const PROJECTILE_LOOK = {flare: [0xff5a3a, 0.1, 0.1, 0.1], grenade: [0x587a3a, 0.16, 0.16, 0.16], rocket: [0xd6dade, 0.14, 0.14, 0.5], plasma: [0x6af0ff, 0.22, 0.22, 0.22], arrow: ARROW_LOOK};
 /** The look (combat.js LOOKS) another player sees for each kind of projectile launched here. */
 const GHOST_LOOK = {flare: "glow", grenade: "shell", rocket: "shell", plasma: "glow", arrow: "glow"};
-/** Projectile step length (blocks) for hit tests, so a fast rocket does not skip a thin wall. */
-const PROJECTILE_STEP = 0.5;
 /** Pure function. @example blockIsGlass({key: "glass"}) // true */
 export const blockIsGlass = def => /glass|window|pane/.test(def.key);
 
@@ -75,7 +68,7 @@ export class Guns {
   gunOf(key) { return this.levels.gunOf(key); }
 
   /** Query. The magazine of a gun kind: {ammo: kind key, n: rounds}. */
-  mag(gunKey) { return this.mags[gunKey] ??= {ammo: GUNS[gunKey].ammo[0], n: 0}; }
+  mag(gunKey) { return this.mags[gunKey] ??= {ammo: GUNS[gunKey].ammo[0], n: 0, free: 0}; } // free: of the n rounds, how many cost the pack nothing (a pouch's saving)
 
   /** Query. Rounds of an ammo kind in the pack (infinite in creative mode). */
   reserve(kind) { return this.g.player.mode === "creative" ? Infinity : this.g.inventory.count(kind); }
@@ -151,7 +144,7 @@ export class Guns {
       return;
     }
     this.shots[held.gun] = (this.shots[held.gun] ?? 0) + 1;
-    if (!isFreeShot(gun, this.shots[held.gun])) mag.n -= 1;
+    const spent = spentRound(mag, isFreeShot(gun, this.shots[held.gun])); // true: a round paid from the pack left the gun, so a spent arrow may land
     if (!creative) g.interact.wearHeld(1);
     const ammo = withPerk(gun, AMMO[mag.ammo]), eye = p.eye, {right, up} = viewAxes(p.yaw, p.pitch);
     const scoped = this.scope > 0.7;
@@ -164,7 +157,7 @@ export class Guns {
     const pellets = gun.proj ? 1 : ammo.pellets ?? gun.pellets;
     for (let k = 0; k < pellets; k++) {
       const dir = coneDirection(aim, right, up, cone, Math.random() * 2 - 1, Math.random() * 2 - 1);
-      if (gun.proj) this.launch(gun, ammo, muzzle, dir);
+      if (gun.proj) this.launch(gun, ammo, muzzle, dir, spent ? mag.ammo : null);
       else this.trace(eye, muzzle, dir, gun, ammo);
     }
     this.bloom += gun.bloom ?? 0;
@@ -253,10 +246,10 @@ export class Guns {
 
   /** Command. A bullet lands on a creature: damage with falloff, headshot bonus, knockback, stagger, blood, sounds, fire. `keep` is the share of damage left after walls and bounces (weapons/ballistics.js). */
   hitMob(mob, point, distance, from, gun, ammo, keep = 1) {
-    const g = this.g, b = mob.body, head = isHeadshot(b.y, point[1], b.h);
-    const damage = pelletDamage(gun, ammo, distance) * (head ? gun.perk?.headBonus ?? HEAD_BONUS : 1) * keep;
+    const g = this.g, hit = blowDamage(gun, ammo, distance, point, mob.body), head = hit.head;
+    const damage = hit.damage * keep;
     mob.hitHead = head; // read by the armour of a soldier (front/plates.js): a head hit goes past the plate
-    g.damageMob(mob, damage, from, 1.5 + damage * 0.12);
+    g.damageMob(mob, damage, from, knockOf(damage));
     mob.hitHead = false;
     this.levels.gain(gun.key, hitXp(damage, gun.dmg, {head, killed: mob.health <= 0}));
     mob.cooldown = Math.max(mob.cooldown, STAGGER);
@@ -328,15 +321,18 @@ export class Guns {
       r.shellAt -= dt;
       while (r.shellAt <= 0 && r.shells > 0) {
         r.shellAt += gun.reload; r.shells -= 1;
-        if (mag.n > 0 && mag.ammo !== r.kind) mag.n = 0;
+        if (mag.n > 0 && mag.ammo !== r.kind) { mag.n = 0; mag.free = 0; }
         mag.ammo = r.kind; mag.n += 1; r.fed = (r.fed ?? 0) + 1;
-        if (g.player.mode !== "creative" && !shellIsFree(r.fed, g.inventory.count("ammo_pouch") > 0)) g.inventory.remove(r.kind, 1);
+        if (g.player.mode === "creative") mag.free += 1;
+        else if (shellIsFree(r.fed, g.inventory.count("ammo_pouch") > 0)) mag.free += 1;
+        else g.inventory.remove(r.kind, 1);
         g.sound("mil_shell_in");
       }
     } else if (r.left <= 0) {
-      if (mag.ammo !== r.kind) mag.n = 0;
+      if (mag.ammo !== r.kind) { mag.n = 0; mag.free = 0; }
       mag.ammo = r.kind; mag.n += r.n;
-      if (g.player.mode !== "creative") g.inventory.remove(r.kind, reloadCost(r.n, g.inventory.count("ammo_pouch") > 0));
+      if (g.player.mode === "creative") mag.free += r.n;
+      else { const cost = reloadCost(r.n, g.inventory.count("ammo_pouch") > 0); g.inventory.remove(r.kind, cost); mag.free += r.n - cost; }
       if (!this.reloadSfx?.length) g.sound("mil_mag_in"); // a gun without a reload script
       this.reloadSfx = null;
     }
@@ -355,11 +351,11 @@ export class Guns {
   /* ---------------- projectile guns ---------------- */
 
   /** Command. Fires a flare, a grenade or a rocket from the muzzle. */
-  launch(gun, ammo, muzzle, dir) {
+  launch(gun, ammo, muzzle, dir, key = null) {
     const g = this.g, spec = gun.proj, [color, sx, sy, sz] = PROJECTILE_LOOK[spec.kind];
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshBasicMaterial({color}));
     this.fx.group.add(mesh);
-    const p = {kind: spec.kind, spec, gun, pos: [...muzzle], vel: dir.map(v => v * spec.speed), age: 0, mesh, light: spec.light ?? 0, stuck: false, fuse: spec.fuse ?? 0, ammo};
+    const p = {kind: spec.kind, spec, gun, pos: [...muzzle], vel: dir.map(v => v * spec.speed), age: 0, mesh, light: spec.light ?? 0, stuck: false, fuse: spec.fuse ?? 0, ammo, key};
     mesh.position.set(...p.pos);
     this.projectiles.push(p);
     g.net?.online?.shared?.fx.shot({look: GHOST_LOOK[spec.kind], pos: p.pos, vel: p.vel, gravity: spec.gravity}); // the others see it fly (net/sync.js)
@@ -373,21 +369,13 @@ export class Guns {
       p.age += dt;
       p.sweepFrom = [...p.pos]; p.bounceAt = null; // where it was last frame, and where it bounced this frame (projectileStrike): the streak is the longer leg
       if (p.stuck) { if (p.age > p.spec.life) this.removeProjectile(p); continue; }
-      p.vel[1] -= p.spec.gravity * dt;
-      const speed = Math.hypot(...p.vel), steps = Math.max(1, Math.ceil(speed * dt / PROJECTILE_STEP)), h = dt / steps;
-      let done = false;
-      for (let s = 0; s < steps && !done; s++) {
-        const len = speed * h, dir = p.vel.map(v => v / (speed || 1));
-        const block = g.rayShot(p.pos, dir, len), mob = g.mobs.rayHit(p.pos, dir, block ? Math.min(len, block.t) : len);
-        if (g.portals.carryShot(p, dir, len, Math.min(block ? block.t : len, mob ? mob.t : len))) continue; // through an open portal (portals.js)
-        if (mob && p.kind !== "flare") { p.pos = p.pos.map((v, i) => v + dir[i] * mob.t); done = this.projectileStrike(p, null, mob.mob); }
-        else if (mob) { g.damageMob(mob.mob, p.gun.dmg, p.pos, 2); this.ignite(mob.mob, BURN_TIME * 2); done = true; }
-        else if (block) { p.pos = p.pos.map((v, i) => v + dir[i] * block.t); done = this.projectileStrike(p, block, null); }
-        else p.pos = p.pos.map((v, i) => v + dir[i] * len);
-      }
+      const done = flyFrame(p, dt, {rayShot: (o, d, l) => g.rayShot(o, d, l), rayHit: (o, d, l) => g.mobs.rayHit(o, d, l), carry: (q, d, l, reach) => g.portals.carryShot(q, d, l, reach)}, { // through an open portal (portals.js)
+        onMob: (q, mob, dir) => q.kind !== "flare" ? this.projectileStrike(q, null, mob.mob) : (g.damageMob(mob.mob, q.gun.dmg, q.pos.map((v, i) => v - dir[i] * mob.t), 2), this.ignite(mob.mob, BURN_TIME * 2), true), // a flare hurts from where it was, and sets alight
+        onBlock: (q, block) => this.projectileStrike(q, block, null),
+      });
       if (done && !p.stuck) { this.removeProjectile(p); continue; }
       if (p.kind === "grenade") { p.fuse -= dt; if (p.fuse <= 0) { this.detonate(p); continue; } }
-      if (p.age > (p.spec.life ?? 30)) { this.removeProjectile(p); continue; }
+      if (p.age > (p.spec.life ?? 30)) { if (p.kind === "arrow") this.landArrow(p, p.pos); this.removeProjectile(p); continue; }
       p.mesh.position.set(...p.pos);
       const streaks = sweepMesh(p.mesh, streakLeg(p.sweepFrom, p.bounceAt, p.pos), p.pos, PROJECTILE_LOOK[p.kind][3], g.settings.fxStreaks && !p.stuck);
       if (p.kind === "arrow") {
@@ -425,11 +413,22 @@ export class Guns {
    * Returns true when it is finished.
    */
   arrowStrike(p, block, mob) {
-    if (mob) { this.hitMob(mob, p.pos, p.age * p.spec.speed, p.sweepFrom, p.gun, p.ammo); return true; }
+    if (mob) { this.hitMob(mob, p.pos, p.age * p.spec.speed, p.sweepFrom, p.gun, p.ammo); if (!p.ammo.blast) this.landArrow(p, [mob.body.x, mob.body.y + ARROW_AT_FEET, mob.body.z]); return true; }
     if (p.ammo.blast) { this.g.explode(p.pos[0], p.pos[1], p.pos[2], p.ammo.blast, {owner: "player", damage: p.gun.dmg}); return true; }
     this.g.sound("mil_metal_hit", p.pos[0], p.pos[1], p.pos[2], {volume: 0.3, pitch: 1.6});
-    p.stuck = true; p.age = 0; p.vel = [0, 0, 0];
-    return false;
+    this.landArrow(p, landingPoint(p.pos, block)); // it stuck in the wall: it lies at the wall's face
+    return true;
+  }
+
+  /**
+   * Command. A spent arrow becomes a real item lying where it came down (a drop that can be picked up again), in survival only (creative has no pack to lose it from). A blast arrow is gone in its burst.
+   * (Before, it stuck 25 s and vanished, or the creature ate it: not approved by the owner.)
+   *
+   * @param {{key?: string}} p - the arrow in flight; `key` is the arrow item
+   * @param {number[]} at - [x, y, z]
+   */
+  landArrow(p, at) {
+    if (p.key && this.g.player.mode === "survival") this.g.drop(p.key, 1, at[0], at[1], at[2]);
   }
 
   /** Command. A rocket or grenade blows up: block sphere and damage (combat.js `explodeAt`). */
@@ -485,6 +484,6 @@ export class Guns {
     this.mastery.fromJSON(spec?.mastery, key => !!GUNS[key]);
     this.skins = Object.fromEntries(Object.entries(spec?.skins ?? {}).filter(([key, name]) => wearsSkin(items[ITEM[key]]) && SKINS[name]));
     this.mags = {};
-    for (const [key, m] of Object.entries(spec?.mags ?? {})) if (GUNS[key] && AMMO[m.ammo]) this.mags[key] = {ammo: m.ammo, n: m.n};
+    for (const [key, m] of Object.entries(spec?.mags ?? {})) if (GUNS[key] && AMMO[m.ammo]) this.mags[key] = {ammo: m.ammo, n: m.n, free: m.free ?? m.n}; // a save from before `free` counts every loaded round as free: no arrow can be made from it
   }
 }

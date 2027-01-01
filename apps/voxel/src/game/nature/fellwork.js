@@ -41,17 +41,31 @@ export function footOf(get, log, rules) {
  * bestFall(get, [[0, 1, 0]], rules, () => false) // {dir: [1, 0], angle: 1.5707963267948966, stand: [-0.5, 0.5]}
  */
 export function bestFall(get, foot, rules, stops) {
+  const sides = fallSides(get, foot, rules, stops);
+  return sides.why ? sides : sides[0];
+}
+
+/**
+ * Query. Every side a tree can be cut from, best first: the four compass directions the tree can fall to, each with the angle it turns and the cell its cutter stands on (one block behind the last foot log),
+ * ordered by the angle, largest first; equal angles keep the order of the directions. A woodcutter whose best side cannot be reached tries the next (the player may fell from any side).
+ *
+ * @param {(x: number, y: number, z: number) => number} get
+ * @param {number[][]} foot - [x, y, z] cells of the foot (footOf)
+ * @param {object} rules
+ * @param {(x: number, y: number, z: number) => boolean} stops - whether a cell stops a falling log (Felling.stops)
+ * @returns {Array<{dir: number[], angle: number, stand: number[]}>|{why: string}} the four sides, best first (see bestFall for the fields); or why the cut would not fell
+ * @example // open ground: every direction is free, they keep the order of the directions
+ * fallSides(get, [[0, 1, 0]], rules, () => false).map(s => s.dir.join()) // ["1,0", "-1,0", "0,1", "0,-1"]
+ */
+export function fallSides(get, foot, rules, stops) {
   const cut = foot[foot.length - 1], isFoot = (x, y, z) => foot.some(p => p[0] === x && p[1] === y && p[2] === z);
   const tree = severedTree((x, y, z) => (isFoot(x, y, z) ? 0 : get(x, y, z)), cut, rules);
   if (tree.why) return tree;
   const own = new Set(tree.logs.map(p => p.join(",")));
-  let best = null;
-  for (const dir of DIRECTIONS) {
+  return DIRECTIONS.map(dir => {
     const {angle} = tipLimit(tree.logs, hingeOf(cut, dir), dir, (x, y, z) => stops(x, y, z) && !own.has(`${x},${y},${z}`) && !isFoot(x, y, z)); // the foot logs are about to be cut: not in the way
-    if (!best || angle > best.angle) best = {dir, angle, stand: [cut[0] + 0.5 - dir[0], cut[2] + 0.5 - dir[1]]};
-    if (angle === QUARTER_TURN) break;
-  }
-  return best;
+    return {dir, angle, stand: [cut[0] + 0.5 - dir[0], cut[2] + 0.5 - dir[1]]};
+  }).sort((p, q) => q.angle - p.angle); // Array sort is stable: ties keep the order of DIRECTIONS
 }
 
 /**

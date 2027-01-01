@@ -2,7 +2,7 @@
 // flow of the Mender against a fake runtime, and an untouched world (sim and Mender) that reports zero damage over a simulated year. Run: node tests/frontier_mend.mjs
 import {Mender, pairBuildings, mendPercent, blockChanged, repairOrder, cellKey} from "../src/game/frontier/world/mend.js";
 import {canSee, lineClear, firstWitness, SIGHT_RANGE, GUARD_FACTOR} from "../src/game/frontier/world/sight.js";
-import {goodForName, labourShare, blocksAllowed, tripsToStart, standNear} from "../src/game/frontier/world/crew.js";
+import {goodForName, labourShare, blocksAllowed, standNear} from "../src/game/frontier/world/crew.js";
 import {modelOf} from "../src/game/frontier/world/underway.js";
 import {iterations} from "../src/game/frontier/index.js";
 import {repairWords} from "../src/game/frontier/world/diagnose.js";
@@ -35,13 +35,17 @@ check(!canSee({x: 0.5, y: 41, z: 0.5}, [SIGHT_RANGE + 5, 42, 0], lit, clear), "s
 check(canSee({x: 0.5, y: 41, z: 0.5, guard: true}, [SIGHT_RANGE + 5, 42, 0], lit, clear) && SIGHT_RANGE * GUARD_FACTOR > SIGHT_RANGE + 5, "sight: a guard on watch sees further");
 check(!canSee({x: 0.5, y: 41, z: 0.5}, [10, 42, 0], () => NIGHT, clear), "sight: not seen in the dark");
 check(!lineClear([0.5, 1.5, 0.5], [5.5, 1.5, 0.5], (x, y) => x === 3 && y === 1), "sight: a wall block in the way hides the hole");
+const hole = [10, 42, 0], darkHole = (x, y, z) => (x === hole[0] && y === hole[1] && z === hole[2] ? 0.12 : 1), onlyHole = (x, y, z) => (x === hole[0] && y === hole[1] && z === hole[2] ? 1 : 0.1);
+check(canSee({x: 0.5, y: 41, z: 0.5}, hole, darkHole, clear), "sight: a hole dark in its own cell (a wall line under a roof) is seen by the light of the face the viewer looks at");
+check(!canSee({x: 0.5, y: 41, z: 0.5}, hole, () => 0.12, clear), "sight: dark on the viewer's side and behind the hole: not seen");
+check(canSee({x: 0.5, y: 41, z: 0.5}, hole, (x, y, z) => (x > hole[0] ? 1 : 0.1), clear), "sight: seen from inside by the daylight coming in through the hole (the cell past it is lit)");
+check(!canSee({x: 0.5, y: 41, z: 0.5}, hole, onlyHole, clear), "sight: a lit hole cell with dark light on the viewer's side is not what is read");
 check(firstWitness([{id: 4, x: 90, y: 41, z: 0}, {id: 7, x: 0.5, y: 41, z: 0.5}], [[3, 42, 0]], lit, clear)?.id === 7 && firstWitness([], [[3, 42, 0]], lit, clear) === null, "firstWitness: the first who sees, null when nobody does");
 
 // repair arithmetic
 check(goodForName("stone_brick") === "stone" && goodForName("planks_oak") === "plank" && goodForName("door_oak_a") === "plank", "goodForName");
 check(labourShare(null, 100, 0, 0.3) === 1 && labourShare({daysDone: 0, daysTotal: 2, stalled: "no stone"}, 0, 1, 0.9) === 0 && labourShare({daysDone: 1, daysTotal: 2, stalled: null}, 50, 1, 0) === 0.5, "labourShare: done, stalled, half");
 check(blocksAllowed(10, 0.37) === 3 && blocksAllowed(10, 1) === 10 && blocksAllowed(10, 0) === 0, "blocksAllowed");
-check(tripsToStart({total: 10, placed: 2, inFlight: 0, shareAhead: 0.5, free: 2}) === 2 && tripsToStart({total: 10, placed: 4, inFlight: 1, shareAhead: 0.5, free: 2}) === 0, "tripsToStart: never more than free builders or than the labour pays");
 check(standNear(() => true, x => x !== 3, [3.5, 2.5], 3)?.join() === "2.5,2.5" && standNear(() => false, () => true, [0, 0], 3) === null, "standNear: nearest standable cell, null when none");
 
 // the Mender against a fake runtime: a forced hole, a witness who sees it, the tell, the command
@@ -53,28 +57,28 @@ const rt = {
   clock: 100.4, timeOfDay: () => 0.4, ground: {heightAt: () => cell[1] - 1}, plan: {towns: [TOWN]},
   g: {world: {on: (e, f) => listeners.push(f), getBlock: () => 0}},
   live: {fill: () => {}}, state: {people: {0: [person]}}, works: {works: new Map()},
-  avatars: {notes, acts: {lightAt: () => 1}, entry: () => ({}), placeAt: () => ({x: cell[0] - 4, z: cell[2], hidden: false})},
+  avatars: {notes, acts: {lightAt: () => 1, seeLightAt: () => 1}, entry: () => ({}), placeAt: () => ({x: cell[0] - 4, z: cell[2], hidden: false})},
   sim: {command: async c => { sent.push(c); building.damage = c.lost; return true; }},
 };
 const mender = new Mender(rt);
-mender.refresh({towns: [TOWN]}, {towns: [{buildings: {list: [building], progress: []}}]});
+mender.refresh({towns: [TOWN]}, {towns: [{id: 0, buildings: {list: [building], progress: []}}]});
 for (const f of listeners) f(cell[0], cell[1], cell[2], cell[3], 0, false);
 await mender.notice(); check(sent.length === 0 && mender.untold().length === 0, "Mender: a painter's removal makes no hole and sends nothing");
 for (const f of listeners) f(cell[0], cell[1], cell[2], cell[3], 0, true);
 check(mender.untold().length === 1, "Mender: a forced removal is a hole the town does not know yet");
 check(rt.live.keeps(cell[0], cell[1], cell[2]) === true && rt.live.keeps(cell[0] + 1, cell[1], cell[2]) === false, "Mender: painters are told to leave an open hole alone (a repaint must not mend it for free)");
 const other = {id: 9, kind: "house", job: null, damage: 0};
-mender.refresh({towns: [TOWN]}, {towns: [{buildings: {list: [other, building], progress: []}}]});
+mender.refresh({towns: [TOWN]}, {towns: [{id: 0, buildings: {list: [other, building], progress: []}}]});
 check(mender.untold()[0].pair.building.id === 7, "Mender: the hole stays with the building it was found at when the sim's list order changes");
 await mender.notice(); check(mender.untold()[0].witness?.name === "Edda Carter" && sent.length === 0 && /on the way to tell/.test(notes.get(11) ?? ""), "Mender: a resident who sees it becomes the witness and carries the news (card says so), the sim is not told yet");
 rt.clock = 101.1; await mender.notice();
 check(sent.length === 1 && sent[0].kind === "damage_building" && sent[0].by === 11 && sent[0].id === 7 && sent[0].lost > 0 && !notes.has(11), "Mender: the next morning the witness tells the town: damage_building names the witness");
-mender.refresh({towns: [TOWN]}, {towns: [{buildings: {list: [building], progress: [{kind: "repair", mend: 7, daysDone: 0, daysTotal: 2, stalled: null}]}}]});
+mender.refresh({towns: [TOWN]}, {towns: [{id: 0, buildings: {list: [building], progress: [{kind: "repair", mend: 7, daysDone: 0, daysTotal: 2, stalled: null}]}}]});
 const job = mender.jobs();
 check(job.length === 1 && job[0].remaining().length === 1 && job[0].remaining()[0].join() === cell.join() && job[0].project.daysTotal === 2, "Mender.jobs: one job with the told hole and the sim's project");
-mender.refresh({towns: [TOWN]}, {towns: [{buildings: {list: [], progress: []}}]});
+mender.refresh({towns: [TOWN]}, {towns: [{id: 0, buildings: {list: [], progress: []}}]});
 check([...mender.structs.values()].some(s => s.holes.size === 1) && rt.live.keeps(cell[0], cell[1], cell[2]) === true, "Mender.refresh: a lot that lost its building in the pairing for a day keeps its hole (a hole is never lost with the pairing)");
-mender.refresh({towns: [TOWN]}, {towns: [{buildings: {list: [building], progress: [{kind: "repair", mend: 7, daysDone: 0, daysTotal: 2, stalled: null}]}}]});
+mender.refresh({towns: [TOWN]}, {towns: [{id: 0, buildings: {list: [building], progress: [{kind: "repair", mend: 7, daysDone: 0, daysTotal: 2, stalled: null}]}}]});
 mender.place(job[0].s, cell);
 check(job[0].s.holes.size === 0 && job[0].s.placedN === 1 && mender.jobs().length === 0 && rt.live.keeps(cell[0], cell[1], cell[2]) === false, "Mender.place: the block is back, the job is done, the cell is open to painters again");
 

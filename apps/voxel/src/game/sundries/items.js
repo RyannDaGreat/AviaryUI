@@ -107,3 +107,15 @@ export function registerSundryItems(item, R, blocks, ITEM) {
   R("jelly_block", 1, [["jelly", 9]]);
   R("jelly", 9, [["jelly_block", 1]]);
 }
+
+/**
+ * Command. Registers the block items of the sundries added after the first ones (blockdefs.js `registerLateSundryBlocks`). summon/register.js
+ * calls this after every other item registration, so no recorded item id moves.
+ *
+ * @param {Function} item - items.js `item(key, name, kind, options)`
+ * @param {Array<object>} blocks - the block registry
+ */
+export function registerLateSundryItems(item, blocks) {
+  const b = blocks.find(block => block.key === "path_sand");
+  item(b.key, b.name, "block", {block: b.id, cat: b.cat, desc: b.desc});
+}

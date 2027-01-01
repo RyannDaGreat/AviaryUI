@@ -28,5 +28,7 @@ export const JOB_ROLE = {
   farmer: "farmer", fisher: "fisher", baker: "baker", woodcutter: "carpenter", sawyer: "carpenter", quarrier: "miner", miner: "miner", smith: "blacksmith",
   papermaker: "artist", pyrotechnist: "tinker", scribe: "scholar", builder: "builder", trader: "merchant", guard: "guard", musician: "bard",
 };
-/** Brass coin item key (the game's gnome currency; the Frontier's sim coin is paid out in it). */
-export const COIN_ITEM = "gnome_coin";
+/** The coin item the player is paid in and the panel counts in a sim WITH stalls (v9): copper (frontier/coins.js; 1 sim coin = 1 copper coin; 100 copper = 1 silver). The brass `gnome_coin` (BRASS_ITEM) of the gnome traders is the coin of the sims without stalls: the player's brass is changed to copper one for one when a world with stalls opens (player.js changeBrass). */
+export const COIN_ITEM = "copper_coin";
+/** The brass coin of the gnome traders: the coin of the sims without stalls (v3 to v8, the old town store). */
+export const BRASS_ITEM = "gnome_coin";

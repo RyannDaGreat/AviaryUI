@@ -10,6 +10,7 @@
  *   draw(site, w, gen)       draws every block of the site that falls in the writer w (kit.js columnWriter: one column, one y range)
  *   top(site, x0, z0)        optional: the highest y the site needs in the surface band of the column at (x0, z0), or 0
  *   forcedKind, forced(gen, req)   optional: a structure request of the world spec ({kind: forcedKind, x, z, ...}, demos) places a site too
+ *   zone(gen, ix, iz) -> [x0, z0, x1, z1] | null   optional: a rectangle the whole site lies in, a pure function of the seed (no terrain): a column that misses it never asks for the site (reserve first, design later: coasters/plan.js UNDERWORLD)
  *
  * Generation is a pure function of position: a deep slab and a surface column draw only their own cells, so they never depend on each other.
  */
@@ -25,10 +26,10 @@ import {SEAM} from "../liminal/seam.js";
 import {DUNGEON} from "../dungeons/kind.js";
 import {BEANSTALK} from "../giants/kind.js";
 import {FRONT_SITE} from "../front/site.js";
-import {HELL} from "./hell/kind.js";
+import {HELL, HELL_UNDERWORLD} from "./hell/kind.js";
 
 /** Every kind, in drawing order (a later kind draws over an earlier one where they meet, which their grids make rare). */
-export const KINDS = [UNDERMERE, SILO, SHIP, ANNEX, DUNGEON, FIELD_STAIR, SEAM, BEANSTALK, FRONT_SITE, HELL]; // the dungeons: dungeons/; the field stair mall and the seams into the Yellow Rooms: liminal/
+export const KINDS = [UNDERMERE, SILO, SHIP, ANNEX, DUNGEON, FIELD_STAIR, SEAM, BEANSTALK, FRONT_SITE, HELL, HELL_UNDERWORLD]; // the dungeons: dungeons/; the field stair mall and the seams into the Yellow Rooms: liminal/
 
 /** How many rings of cells a "nearest site" search walks out from the asking point's cell. */
 const NEAREST_RINGS = 3;
@@ -64,10 +65,12 @@ export function createVast(seed, gen) {
   }
 
   /** Query. The sites of every kind whose box touches a column (in KINDS order), then those of the structure requests. */
-  function sitesOfColumn(cx, cz, extras = []) {
+  function sitesOfColumn(cx, cz, extras = [], designZones = true) {
     const x0 = cx * CS, z0 = cz * CS, rect = [x0, z0, x0 + CS - 1, z0 + CS - 1], out = [];
     for (const k of KINDS) {
-      const s = site(k.name, Math.floor(x0 / k.cell), Math.floor(z0 / k.cell)); // a column never straddles a cell: cells are multiples of CS
+      const ix = Math.floor(x0 / k.cell), iz = Math.floor(z0 / k.cell), zone = k.zone?.(gen, ix, iz);
+      if (k.zone && !(designZones && zone && boxesTouch(zone, rect))) continue; // a kind with a zone (the Underworld coaster: reserve first, design later) is not asked for its site by a column that misses the zone
+      const s = site(k.name, ix, iz); // a column never straddles a cell: cells are multiples of CS
       if (s && boxesTouch(s.box, rect)) out.push([k, s]);
     }
     for (const req of extras) for (const k of KINDS) {
@@ -123,9 +126,9 @@ export function createVast(seed, gen) {
       const k = kindOf(name), s = site(name, Math.floor(x / k.cell), Math.floor(z / k.cell));
       return s && x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3] && (y === undefined || (y >= s.box[4] && y <= s.box[5])) ? s : null;
     },
-    /** Query. Every site [kindName, site] whose box holds the world point (x, z) (and y when given); `extras` are the world's structure requests, whose sites count too (a demo's forced coaster). */
+    /** Query. Every site [kindName, site] whose box holds the world point (x, z) (and y when given); `extras` are the world's structure requests, whose sites count too (a demo's forced coaster). The sites of a kind with a `zone` are left out: this is a question of the page's thread (the mobs, the calm places), which must not design a course (seconds); the workers that draw the columns design it. */
     sitesAt(x, z, y, extras = []) {
-      return sitesOfColumn(Math.floor(x / CS), Math.floor(z / CS), extras).filter(([, s]) => x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3] && (y === undefined || (y >= s.box[4] && y <= s.box[5]))).map(([k, s]) => [k.name, s]);
+      return sitesOfColumn(Math.floor(x / CS), Math.floor(z / CS), extras, false).filter(([, s]) => x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3] && (y === undefined || (y >= s.box[4] && y <= s.box[5]))).map(([k, s]) => [k.name, s]);
     },
   };
 }

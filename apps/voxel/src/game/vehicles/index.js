@@ -3,13 +3,14 @@
  * comes near, brings saved ones back, lets the player get in and out (right click the console, or the C key beside one), fills tanks from fuel cans
  * and reads out the dashboard for the Hud.
  */
-import {NATURAL, planAt, cellsAround} from "../structures.js";
+import {NATURAL, cellsAround} from "../structures.js";
 import {blocks} from "../blocks.js";
 import {buildVehicle, FUEL_FULL} from "./drive.js";
 import {VEHICLES} from "./models.js";
 import {FUEL_CAN} from "../military/items.js";
 import {Traffic} from "./traffic.js";
 import {Citizens} from "./citizens.js";
+import {cardLead} from "../structures/cards.js";
 import {takeNearest} from "../hijack/index.js";
 import {jackCar} from "./carjack.js";
 
@@ -96,20 +97,32 @@ export class Vehicles {
     if (next) this.load(next);
   }
 
+  /** Command (sends questions to the planner worker for cells it does not know). Asks the cards of the cells around the player a card's time ahead of the scan radius, so the cell is answered by the time the player is within it: no vehicle appears late on ground in view. Also called while the world loads (game.js), so the spawn area's cards are there when the loading screen ends. */
+  askCards() {
+    const g = this.g, [px, pz] = [g.player.body.x, g.player.body.z], lead = SCAN_RADIUS + cardLead(g.world.topSpeed ?? 0);
+    for (const name of PLACE_KINDS) g.world.scout.plans(name, [px - lead, pz - lead, px + lead, pz + lead]);
+  }
+
   /** Command. Queues the plans of the cells near the player that carry vehicles. */
   scan() {
-    const g = this.g, terrain = g.world.terrain, [px, pz] = [g.player.body.x, g.player.body.z];
+    const g = this.g, [px, pz] = [g.player.body.x, g.player.body.z];
+    Vehicles.prototype.askCards.call(this); // (by prototype: tests/vehicle_cards.mjs runs scan on a stand-in)
     for (const name of PLACE_KINDS) {
       const kind = NATURAL.find(k => k.name === name);
       for (const [ix, iz] of cellsAround(kind, [px - SCAN_RADIUS, pz - SCAN_RADIUS, px + SCAN_RADIUS, pz + SCAN_RADIUS])) {
-        if (!this.pending.some(p => p.name === name && p.ix === ix && p.iz === iz) && !this.seen?.has(`${name}:${ix},${iz}`)) this.pending.push({name, ix, iz, terrain});
+        if (!this.pending.some(p => p.name === name && p.ix === ix && p.iz === iz) && !this.seen?.has(`${name}:${ix},${iz}`)) this.pending.push({name, ix, iz});
       }
     }
   }
 
-  /** Command. Reads one plan and spawns the vehicles that are not in the world yet. */
-  load({name, ix, iz, terrain}) {
-    const plan = planAt(terrain, name, ix, iz);
+  /**
+   * Command. Reads one plan and spawns the vehicles that are not in the world yet. The plan comes as a plan card from the planner worker (structures/cards.js: the data of the
+   * plan, which is all this reads); planning a cold cell on the page's thread took up to a second of one frame. A cell the worker has not answered for goes back to the end of the queue.
+   */
+  load(item) {
+    const {name, ix, iz} = item, answer = this.g.world.scout.cells(name, [[ix, iz]]);
+    if (!answer) { this.pending.push(item); return; }
+    const [plan] = answer;
     (this.seen ??= new Set()).add(`${name}:${ix},${iz}`);
     for (const [n, v] of (plan?.vehicles ?? []).entries()) {
       const key = spawnKey(name, ix, iz, n);

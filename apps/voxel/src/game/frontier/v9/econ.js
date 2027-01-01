@@ -1,7 +1,8 @@
 // Frontier v4 (copied from v3; v4 adds the blight factor) production function, shared by world creation (starting size) and the day step (job board, work).
-import {G, JOBS, JOB, SITE_K, POOR_SITE, WORKPLACE_MULT, WORKPLACE_SLOTS, TOOL_BONUS, GOOD, MEALS, GOODS_RICH_POWER, GOODS_SITES, GOODS_SITE_K, GUILD_GAIN,
-  GUILD_HALF, GUILD_JOBS, FOOD_WORKS, ID} from "./data.js";
+import {G, mealsPerUnit, JOBS, JOB, SITE_K, POOR_SITE, WORKPLACE_MULT, WORKPLACE_SLOTS, TOOL_BONUS, GOOD, MEALS, GOODS_RICH_POWER, GOODS_SITES, GOODS_SITE_K, GUILD_GAIN,
+  GUILD_HALF, GUILD_JOBS, FOOD_WORKS, ID, J, FARM_V2, CELLS_PER_RICHNESS} from "./data.js";
 import {baseOf} from "./rates.js";
+import {expectedChop} from "./hunt.js";
 
 /**
  * Pure function. Site yield factor of a job in a town: richness (0 under SITE_MIN: no such site, no such work; else at least POOR_SITE), raised to GOODS_RICH_POWER on forest, stone and ore sites; 1 for workshop jobs.
@@ -44,10 +45,16 @@ export function guild(j, L) { return GUILD_JOBS.includes(JOBS[j]) ? 1 + GUILD_GA
 export function output(t, j, L) {
   if (L <= 0) return 0;
   const spec = JOB[JOBS[j]], rich = richness(t, j);
+  if (spec.herd) return expectedChop(t.herd, L); // hunt.js: a hunter's chop is what the town's herd gives, not a site rate: no deer, no chop
+  if ((ID.v9.farmLand || ID.v9.farmFlat) && ID.v9.farmV2 && !ID.v9.farmOldRate && j === J.farmer) { // farmLand: the crop is the game's, the same on every arable cell; richness only counts the cells in reach, shared by the farmers
+    // farmRF1 drops foodMult (FOOD_WORKS mill 1.3, irrigation 1.5, plough teams 1.5): the near has no mill, irrigation or plough; when one is built near and measured, its term returns
+    const blightK = t.blight * (ID.v9.farmRF1 ? 1 : t.foodMult), held = ID.v9.farmFlat ? 1 : Math.min(1, rich * CELLS_PER_RICHNESS / (FARM_V2.cellsInTime * L)); // held: each farmer's cells as a share of the cells their time can hold
+    return L * baseOf(JOBS[j]) * held * blightK;
+  }
   const fall = spec.site ? 1 / (1 + L / (GOODS_SITES.includes(spec.site) ? GOODS_SITE_K : SITE_K)) : 1;
   const slots = (t.workplaces[j] || 0) * WORKPLACE_SLOTS;
   const wp = (Math.min(L, slots) * WORKPLACE_MULT + Math.max(0, L - slots)) / L;
-  const tools = spec.tools && t.stock[G.tools] > 0 ? TOOL_BONUS : 1;
+  const tools = spec.tools && t.stock[G.tools] > 0 && !(ID.v9.farmV2 && j === J.farmer) ? TOOL_BONUS : 1; // farmV2: a farmer's tool is their own (mind.js toolK), not the town's stock
   const blight = spec.site === "fertile" || spec.site === "fish" ? t.blight * t.foodMult : 1; // v4: a blight cuts farm and fishing yields for a while; v5: food works raise them
   return L * baseOf(JOBS[j]) * rich * fall * wp * tools * guild(j, L) * blight;
 }
@@ -73,7 +80,7 @@ export function foodCapacity(t) {
   const equipped = {res: t.res, workplaces: {[JOBS.indexOf("farmer")]: Infinity, [JOBS.indexOf("fisher")]: Infinity}, stock: new Array(Object.keys(G).length).fill(1), blight: 1, foodMult: 1}; // blight 1: no blight (v4); no food works (v5)
   const meals = L => {
     let best = 0;
-    for (let a = 0; a <= L; a++) best = Math.max(best, output(equipped, JOBS.indexOf("farmer"), a) * GOOD.grain.food + output(equipped, JOBS.indexOf("fisher"), L - a) * GOOD.fish.food);
+    for (let a = 0; a <= L; a++) best = Math.max(best, output(equipped, JOBS.indexOf("farmer"), a) * mealsPerUnit(G.grain) + output(equipped, JOBS.indexOf("fisher"), L - a) * GOOD.fish.food);
     return best;
   };
   let best = 0;

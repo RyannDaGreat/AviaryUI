@@ -3,6 +3,7 @@
  * recipes. Registered last in items.js, so saved item ids never move.
  */
 
+import {ROAST_CHICKEN_HUNGER} from "./numbers.js";
 /** Hunger points (20 = full bar) of a bucket of milk and a fried egg. */
 export const HUNGER = {milk_pail: 4, fried_egg: 5};
 /** Uses one pair of Shears gives (the same as an iron tool of the same weight, items.js TIERS). */
@@ -36,4 +37,17 @@ export function registerFarmItems(item, R) {
   R("fiber", 1, [["wheat", 1]]);
   for (const [look, , , fluff] of WOOLS) R(fluff, 1, [[`wool_${look}`, 1]]);
   R("fried_egg", 1, [["egg", 1]], "kiln");
+}
+
+/**
+ * Command. Registers the items of keeping birds (farm1): the fertile egg, raw chicken and roast chicken, with the kiln recipe. Called at the very end of items.js so no older item id moves.
+ *
+ * @param {Function} item - items.js `item(key, name, kind, options)`
+ * @param {Function} R - items.js recipe function `R(out, n, ins, station)`
+ */
+export function registerHusbandryItems(item, R) {
+  item("fertile_egg", "Fertile Egg", "material", {icon: {kind: "egg", c1: "#e6c48a"}, desc: "From a hen with a rooster near. Kept under a hen, it hatches."});
+  item("raw_chicken", "Raw Chicken", "material", {icon: {kind: "chop", c1: "#eab8a8"}, desc: "Plucked bird meat. Cook it at a kiln."});
+  item("roast_chicken", "Roast Chicken", "food", {hunger: ROAST_CHICKEN_HUNGER, icon: {kind: "roast_chop", c1: "#c98a3a"}, desc: "A roasted bird. Fills the hunger bar well."});
+  R("roast_chicken", 1, [["raw_chicken", 1]], "kiln");
 }

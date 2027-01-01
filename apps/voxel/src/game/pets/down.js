@@ -172,7 +172,7 @@ export function sayGoodbye(mobs, m, player) {
  */
 export function downPose(m, g) {
   const [width, height] = m.def.size, side = m.id % 2 ? 1 : -1, shift = side * height / 2; // a quarter turn about the feet puts the body beside them: slide it back under the pet and down
-  g.rotation.z = side * Math.PI / 2 + Math.sin(m.age * BREATH_RATE) * BREATH;
+  g.rotation.z = side * Math.PI / 2 + (m.carcass ? 0 : Math.sin(m.age * BREATH_RATE) * BREATH); // a carcass does not breathe
   g.position.y += width / 2;
   g.position.x += Math.cos(m.yaw) * shift; g.position.z -= Math.sin(m.yaw) * shift;
 }

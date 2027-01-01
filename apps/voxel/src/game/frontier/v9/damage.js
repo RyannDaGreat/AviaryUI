@@ -1,7 +1,8 @@
 // Play-god and block-loss damage to one building (v7 bf61a0b95, ported to v8): the demo's mend.js sends damage_building when real blocks of a house are gone.
 // mend1: the town wall (a "ring" building) can be damaged too, and the command may name the person who saw the damage (the event then says who noticed it).
-import {JOBS, BUILD, REPAIR_SHARE, RING_COST} from "./data.js";
+import {ID, JOBS, BUILD, REPAIR_SHARE, RING_COST} from "./data.js";
 import {log, addProject, houseSpec, scaled, nameOf} from "./sim.js";
+import * as bl from "./buildings.js";
 
 /**
  * Pure function. What mending a share of a town's wall costs: stone and labor of a new ring (its cost grows with the ring's number, sim.js wallOrClearing) times the share.
@@ -45,9 +46,12 @@ export function damageBuilding(w, t, id, lost, by) {
   if (!ruinable && !ring) throw new Error("frontier v9: the sim cannot damage a " + b.kind + " yet (only houses, workplaces, the venue and the town wall)");
   const witness = by === undefined ? null : w.npcs[by];
   if (by !== undefined && !witness) throw new Error("frontier v9: damage_building names a witness " + by + " who is not a person");
+  const was = bl.stateOf(b);
   b.damage = Math.min(1, (b.damage || 0) + lost);
+  bl.damaged(w, t, b, was, "damage"); // buildings.js: the items the building no longer holds are destroyed (a damage of 1 holds what a ruin does)
   const subject = ring ? "the wall of " + t.name : "a " + (b.kind === "workplace" ? JOBS[b.job] + "s' workshop" : b.kind) + " in " + t.name;
   const ev = log(w, "hazard", t.id, witness ? [witness.id] : [], -1, damageText(subject, b.damage, witness ? nameOf(witness) : null), {hazard: "damage", building: id, damage: b.damage, ...(ring ? {wall: true} : {}), ...(witness ? {witness: witness.id} : {})});
+  for (const p of t.projects) if (p.mend === id) bl.dropped(w, t, p); // buildings.js: what was laid in the replaced mend is lost
   t.projects = t.projects.filter(p => p.mend !== id); // an older mend of this building is replaced by one for the new total
   if (ring) {
     const ordinal = t.built.filter(x => x.kind === "ring" && !x.ruined).indexOf(b) + 1;
@@ -55,8 +59,9 @@ export function damageBuilding(w, t, id, lost, by) {
     return b;
   }
   const what = b.kind === "workplace" ? "workplace" : b.kind === "house" ? "house" : "venue";
+  const household = ID.v9.mendUpkeep && b.kind === "house" ? {household: true} : {}; // mendUpkeep: a hole in a house is the household's to mend (sim.js householdMend), as in the near
   const specOf = k => b.kind === "house" ? houseSpec(t, k) : scaled(b.kind === "workplace" ? BUILD.workplace : BUILD[t.venue], k);
-  if (b.damage < 1) { addProject(t, {kind: "repair", what, job: b.job, mend: id, urgent: true, cause: ev}, specOf(REPAIR_SHARE * b.damage)); return b; }
+  if (b.damage < 1) { addProject(t, {kind: "repair", what, job: b.job, mend: id, urgent: true, cause: ev, ...household}, specOf(REPAIR_SHARE * b.damage)); return b; }
   b.damage = 0; b.ruined = true; // fully lost: the ordinary ruin path (a full repair project)
   if (b.kind === "house") { t.houses--; t.ruinedHouses++; }
   else if (b.kind === "workplace") { t.workplaces[b.job]--; t.ruinedWork[b.job] = (t.ruinedWork[b.job] || 0) + 1; }

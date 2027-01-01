@@ -88,7 +88,7 @@ export const ENEMY_ANIM = table(e => (m, c) => {
 });
 
 /** Query. The variant of an enemy (its crystal colour), or {} for kinds without one. @param {string|undefined} given - a colour key to keep */
-export const enemyVariant = (kind, given) => ENEMIES[kind]?.variant ? ENEMIES[kind].variant(given?.hue) : {};
+export const enemyVariant = (kind, given) => ENEMIES[kind]?.variant ? ENEMIES[kind].variant(given?.hue, given) : {};
 
 /** Command. Armour and weak points: the damage after the creature's own rule (called by mobs.js `hurt`). @returns {number} damage to apply */
 export const enemyHurt = (mobs, m, amount, fromX, fromZ) => ENEMIES[m.kind]?.hurt ? ENEMIES[m.kind].hurt(m, amount, fromX, fromZ, mobs) : amount;

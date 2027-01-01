@@ -18,7 +18,7 @@ const MAX_STEP = 0.4;
 /** Highest ledge (blocks) a body walks up without jumping: a slab (0.5) is a step, a full block (1) is not. Roads and paths build their rises from slabs and stairs (structures/roads.js). */
 export const STEP_UP = 0.6;
 /** Share of the body height at which water counts as up to the chest: from there on the body swims. A one-block-deep pond is only wading. */
-const CHEST_HEIGHT = 0.6;
+export const CHEST_HEIGHT = 0.6;
 /** Cell id returned by the world for blocks of columns that are not loaded: treated as a solid wall. */
 const UNLOADED = -1;
 /** Cells below a region that are read too: fences, rails and walls have boxes 1.5 blocks tall, so the cell under the lowest one can hold the upper half of a box. */

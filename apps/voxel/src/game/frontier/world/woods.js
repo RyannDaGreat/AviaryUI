@@ -255,13 +255,14 @@ export function grovesOf(plan, ground, salt) {
     const far = t.reach + GROVE.gap + r, first = rand01(hash3(salt, t.id, 64, 7)) * 2 * Math.PI;
     const clearance = (x, z) => Math.min(...plan.towns.filter(o => o.id !== t.id).map(o => Math.hypot(x - o.cx, z - o.cz) - o.reach - r), ...roads.map(p => Math.hypot(x - p[0], z - p[1]) - r),
       ...ground.lakes.map(l => Math.hypot(x - l.x, z - l.z) - l.r * 1.3 - r));
-    let best = null;
-    for (let i = 0; i < GROVE_DIRECTIONS; i++) {
-      const a = first + i / GROVE_DIRECTIONS * 2 * Math.PI, x = Math.round(t.cx + Math.cos(a) * far), z = Math.round(t.cz + Math.sin(a) * far), c = Math.min(clearance(x, z), GROVE.clearance);
-      if (!best || c > best.c) best = {x, z, c};
+    const spots = Array.from({length: GROVE_DIRECTIONS}, (_, i) => {
+      const a = first + i / GROVE_DIRECTIONS * 2 * Math.PI, x = Math.round(t.cx + Math.cos(a) * far), z = Math.round(t.cz + Math.sin(a) * far);
+      return {x, z, c: Math.min(clearance(x, z), GROVE.clearance), i};
+    }).sort((p, q) => q.c - p.c || p.i - q.i); // most free land first; ties keep the first direction round the town
+    for (const spot of spots) { // the freest direction whose ground holds enough trees (a town with water or hills in the freest direction is not left without a grove)
+      const trees = treesOf({x: spot.x, z: spot.z, r}, t, ground, salt, t.biome);
+      if (trees.length >= MIN_TREES) { out.push({town: t.id, x: spot.x, z: spot.z, r, trees}); break; }
     }
-    const trees = treesOf({x: best.x, z: best.z, r}, t, ground, salt, t.biome);
-    if (trees.length >= MIN_TREES) out.push({town: t.id, x: best.x, z: best.z, r, trees});
   }
   return out;
 }

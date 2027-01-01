@@ -82,6 +82,15 @@ check("limitCatchUp: rail ending within the margin leaves none", limitCatchUp(9.
   check("setting off: a corridor that is loaded and safe lets the cart leave although the first stretch is not drawn", streamAhead(withCorridor(true), held, net, 0, false) === undefined);
   check("setting on: the same cart still waits for the first stretch (the old rule)", streamAhead(withCorridor(true), held, net, 0, true) === 0);
   check("setting off: a corridor that is not safe still holds the cart", streamAhead(withCorridor(false), held, net, 0, false) === 0);
+  // a stop in the middle of the ride (the grotto and the forge hall of the Spiral Hell Coaster: playtest8 saw 16 s and 18 s at them; 12 s and 20 s of that is the designed dwell): the land is late, the cart leaves after its dwell
+  check("mid-ride stop, setting off: the cart is not held for land (leaves at its dwell), even with no corridor, an unsafe corridor or a first stretch not drawn", streamAhead(world, held, net, 0, false, false) === undefined && streamAhead(withCorridor(false), held, net, 0, false, false) === undefined && streamAhead(withCorridor(true), held, net, 0, false, false) === undefined);
+  check("mid-ride stop, setting on: held for land as before", streamAhead(world, held, net, 0, true, false) === 0 && streamAhead(withCorridor(false), held, net, 0, true, false) === 0);
+  check("the boarding station is unchanged (the default): held with the setting on or off", streamAhead(world, held, net, 0, false, true) === 0 && streamAhead(world, held, net, 0, true, true) === 0);
+  const stopped = () => { const c = new Cart({track: tracks[0], s: 6, v: 0}); c.rider = true; c.station = {zone: {dwell: 0.2}, track: tracks[0], hold: 0.2, dir: 1}; return c; }, DWELL_STEPS = 10, DT = 0.05;
+  const leaves = slow => { const c = stopped(); for (let i = 0; i < DWELL_STEPS; i++) c.step(DT, net, {cap: streamAhead(world, c, net, 0, slow, false)}); return c.station === null; };
+  check("mid-ride stop: with late land the cart leaves after its dwell with the setting off and stays with it on", leaves(false) === true && leaves(true) === false);
+  const before = world.asked.length; streamAhead(world, held, net, 0, false, false);
+  check("mid-ride stop: the land after it is still asked for ahead (the route is known)", world.asked.length === before + 1);
 }
 
 /* ---- rails load by ride time ---- */

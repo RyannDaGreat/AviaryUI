@@ -8,7 +8,9 @@
  * cache); shown = the entry has a creature in the world (residents far from the player, asleep or on a trip have none).
  * Every number here is invented, not approved by owner.
  */
-import {LEGS, hash01, legAt, placesOf, whereIn, dayCtx, visitsOn, townOpen, workFaceOf, spreadOut, separate, UNSNAPPED_PLACES, ownTime, alarmOf, alarmOn, alarmPlace, backSince, responseSince, lotsOf, homeOf, callsOf, outsideDoor, CHILD_AGE, doorRoute} from "./schedule.js";
+import {LEGS, hash01, legAt, placesOf, whereIn, dayCtx, visitsOn, townOpen, workFaceOf, spreadOut, separate, UNSNAPPED_PLACES, ownTime, alarmOf, alarmOn, alarmPlace, backSince, responseSince, lotsOf, homeOf, callsOf, outsideDoor, KID_AGE, doorRoute, hasWork} from "./schedule.js";
+import {seatPeople} from "./seating.js";
+import {PLAYER} from "../../player.js";
 import {classOf, parentOf, parentsFromEvents} from "./ages.js";
 import {kidOrbit} from "./kids.js";
 import {episodeOf, wetDoing, wetKind, OUTDOOR_JOBS, LOOK_STEP} from "./shelter.js";
@@ -18,42 +20,58 @@ import {standLevel, squareSpots} from "./paint.js";
 import {JOB_ROLE} from "./goods.js";
 import {figureAppearance} from "../../people/index.js";
 import {Activities} from "./activities.js";
-import {Bodies, goIntent, goResult} from "./bodies.js";
+import {Bodies, goIntent, goResult, startSpot} from "./bodies.js";
 import {Performances, PLAYS_DOING} from "./performances.js";
 import {occasionOn, attends, ringAround, OCCASION_DOING, DANCING_DOING, WATCHING_DOING, FACING} from "./occasions.js";
 import {pickGround, bestField, pairUnits, launchSpot, roofFree, programOf, phaseAt, dances, occasionTime, EVENING_LEG, LIGHT_REACH} from "./gathering.js";
 import {venueFloor, placesOf as lotPlacesOf} from "./places.js";
+import {wordsOfBody, standingWord} from "./peoplecard.js";
+import {Evening} from "./evening.js";
 import {songFor} from "../../performers/repertoire.js";
 import {FestivalSky} from "./festivalsky.js";
+import {WALK_SPEED} from "./walkspeed.js";
 import {roundTimeline, roundAt, lapsAt, ROUND_WALK_SPEED} from "./rounds.js";
 import {planOfTimeline} from "./farmplans.js";
 import {homeSite} from "./meals/homesite.js";
-import {mealRound, arrivalOrder, bitesOf, soloMealSeconds, stepOf, MEAL_S} from "./meals/script.js";
+import {mealRound, householdArrivals, standIntervals, arrivalOrder, bitesOf, soloMealSeconds, stepOf, MEAL_S} from "./meals/script.js";
 import {mealKind, MEAL_KINDS} from "./meals/choice.js";
 import {packKindOf, ringCentres, ringSlots, roomSlots, picnicSteps, setDownSteps, pickUpStep, takeStep, putBackStep, secondsToEnd, PACK_S} from "./meals/pack.js";
 import {doorOf} from "./paint.js";
 import {START_TIME} from "./calendar.js";
+import {standNear, swimsAt} from "./stand.js";
 import {dishFor, COOKED} from "./dishfx.js";
 import {EmergentDays} from "./day/emergent.js";
+import {Deaths} from "./deaths.js";
+import {townIsNear} from "./near.js"; // the one rule of which towns are near (also workview.js)
 import {guarded, reportLoudly} from "./systems.js";
+import {edgeBodiesOn, rangeOf} from "./edgebodies.js"; // edge1: the loaded land is the radius of the near (switch edgeBodies, default 0)
+import {entryPerson} from "./bakerwork.js";
 
-/** Walking pace (blocks per second) and the longest a resident waits at the start of a leg before setting off (seconds), so a town does not move as one. */
-export const WALK_SPEED = 1.7, MAX_START_DELAY = 25;
+/** The one walking speed (blocks per second at pace 1: walkspeed.js), and the longest a resident waits at the start of a leg before setting off (seconds), so a town does not move as one. */
+export {WALK_SPEED};
+export const MAX_START_DELAY = 25;
 /** When the bell rings for the dead: the residents leave at once (the share of their usual start delay, so each still starts a moment apart) and run (times the walking pace). Invented, not approved by owner. */
 const PANIC_DELAY_SHARE = 0.12, FLEE_PACE = 2;
 /** Seconds after the meal hour begins that a household starts its meal, all together (a household does not set out one by one like workers do): up to this, by the house. Not approved by owner. */
 const MAX_MEAL_DELAY = 6;
-const INSIDE_WALK = 4; // INSIDE_WALK: seconds from the door (or the bed) to the larder, invented
 /** Seconds of the dance cycle that one guest's steps are moved on by (their own hash): the crowd keeps the song's time and is not a machine; salt of the hash and the spread (the dance cycle is 3.2 s: activities.js CYCLE.dance; invented, not approved by owner). */
 const DANCE_PHASE_SALT = 53, DANCE_PHASE_SPREAD = 0.4;
 /** A resident gets a creature within SHOW_RADIUS blocks of the player and loses it past HIDE_RADIUS (performance: each is an animated model; the gap stops flicker at the edge). */
 export const SHOW_RADIUS = 90, HIDE_RADIUS = 110;
-/** Towns are looked at while the player is within this many blocks of their centre (their reach plus the show radius). */
-const TOWN_REACH_PLUS = 140;
 /** Health a resident's creature gets, so a swing does not kill them (the sim cannot hear about it). */
 const HEALTH = 1e9;
 /** A resident stops walking when the player is closer than this (blocks), so they never walk through the player. */
 const PLAYER_ROOM = 1.3;
+
+/**
+ * Pure function. Whether the player stands in a resident's room, so the resident stops rather than walk through him: within PLAYER_ROOM blocks on the ground plane AND overlapping in height (feet within the player's height of each other). A player flying 20 blocks above
+ * a villager does not hold him (v9page: a farmer stood 305 s on one cell with the player's flying body 20 blocks over his head).
+ * @param {{x: number, y: number, z: number}} player - the player's body (feet) @param {{x: number, y: number, z: number}} body - the resident's body (feet) @returns {boolean}
+ * @example inPlayersRoom({x: 0, y: 60, z: 0}, {x: 0.5, y: 40, z: 0}) // false (20 blocks overhead)
+ * @example inPlayersRoom({x: 0, y: 40, z: 0}, {x: 0.5, y: 40, z: 0}) // true
+ * @example inPlayersRoom({x: 0, y: 40, z: 0}, {x: 3, y: 40, z: 0}) // false (3 blocks away)
+ */
+export const inPlayersRoom = (player, body) => Math.hypot(player.x - body.x, player.z - body.z) < PLAYER_ROOM && Math.abs(player.y - body.y) < PLAYER.height;
 /** Seconds a creature shows the red flash of a blow (mobs.js sets 0.22). */
 const HURT_FLASH = 0.22;
 /** Seconds between looks at which residents to show (the per-frame work is only moving the shown ones). */
@@ -159,6 +177,17 @@ export function routeBetween(open, was, now) {
   return findPath(open, was.spot, now.spot) ?? [now.spot];
 }
 
+/**
+ * Pure function. Whether two entries of one resident stand in the same places (what a plan change must compare before it throws an entry away).
+ *
+ * @param {{places: object, workFace: *}} a - the entry he has
+ * @param {{places: object, workFace: *}} b - a fresh entry made from the plan now
+ * @returns {boolean}
+ * @example samePlaces({places: {home: [1, 2]}, workFace: null}, {places: {home: [1, 2]}, workFace: null}) // true
+ * @example samePlaces({places: {home: [1, 2]}, workFace: null}, {places: {home: [1, 3]}, workFace: null}) // false
+ */
+export const samePlaces = (a, b) => JSON.stringify([a.places, a.workFace]) === JSON.stringify([b.places, b.workFace]);
+
 export class Avatars {
   /** @param {object} rt - the FrontierRuntime (plan, state, clock, ground, game) */
   constructor(rt) {
@@ -167,19 +196,30 @@ export class Avatars {
     this.notes = new Map(); // resident id -> words that replace what they are doing (news of damage on its way, mend.js)
     this.opens = new Map(); // town id -> open(x, z) of the live plan
     this.selectT = 0; this.version = 0; this.settled = new Map();
+    /** The farmers' seats by town id: Map(town id -> Map(person id -> index of the field he holds)), kept while this object lives (the town going far and near again leaves it alone). A save and load does NOT keep it: the sim world carries no seat yet, so a load seats once in id order (seating.js). */
+    this.seated = new Map();
     this.acts = new Activities(rt);
+    this.evening = new Evening(this); // the evening at the house lot: the lantern, the bench (evening.js)
     this.bodies = new Bodies(rt); // the real bodies of the shown residents (bodies.js)
     this.emergent = new EmergentDays(this); // the day as tasks the body carries out (day/emergent.js); off until switched on
+    this.edgeBodies = edgeBodiesOn(); // edge1 (not approved by the owner): on, a resident has a body wherever the land is loaded (no SHOW_RADIUS / HIDE_RADIUS), walks a leg to unloaded land as far as the edge and is handed over there (edgebodies.js)
+    this.deaths = new Deaths(this, HIDE_RADIUS); // a body whose person the sim logged dead falls and lies, its pack beside it (deaths.js)
     this.kept = new Map(); this.pass = 0; // resident id -> where the body was when it was dropped (and in which select pass): a body made again in that pass starts there
     this.perf = new Performances(rt);
     this.occasions = new Map(); // town id -> {key, occasion}
     this.evenings = new Map(); // town id -> {key, evening}: the program of the occasion of the day (eveningOf)
     this.sky = new FestivalSky(rt, town => this.eveningOf(town));
     this.reported = new Set(); // ids of residents already reported by reportNoCreature
+    this.passing = false; this.deferred = []; this.faults = new Set(); // drops that wait for the end of the update pass (drop); causes of resident faults already reported (update)
     this.failedPlaces = new Set(); this.report = reportLoudly; // causes of residents whose day could not be worked out, already reported (placeAt); how a new cause is reported (tests replace it)
     this.wx = new Map(); // town id -> {step, alarm}: the weather episode of a town at one look step
     this.homes = new Map(); // town id -> {key, map}: who lives in each house (householdsOf)
     this.bornAt = -1; this.bornMap = new Map(); // parents of the babies, from the sim's birth events (rebuilt when events came)
+    this.stands = new Map(); // "x,z,floor" of a plan spot -> where a body stands for it (stand.js standNear) or null; emptied when any block changes
+    this.noBody = new Set(); // ids of residents already told to the town as having no body (no place for their feet in the world)
+    this.noStand = new Set(); // ids of residents already told to the town as having a spot with nowhere to stand
+    this.openDoors = (x, y, z) => !!this.bodies.doorAt(x, y, z); // a door leaf is no block to stand in: the body opens it on its way (walk.js standLevels skip)
+    this.g.world.on?.("block", () => this.stands.clear());
   }
 
   /** Query. Who the sim says the parents of each newborn are (ages.js parentsFromEvents), kept until the event list grows. */
@@ -206,18 +246,45 @@ export class Avatars {
     return this.opens.get(town.id);
   }
 
-  /** Query. A resident's entry, made on first need; it is made again when the resident's job changed or the plan did (their places follow both). */
+  /** Query. A resident's entry, made on first need; it is made again (the creature goes) when the resident's job changed, the plan did or the builder's muster did; when only the town's crowd changed the places are made again and the creature and the day under way stay. */
   entry(person, town) {
     let e = this.entries.get(person.id);
     const musterKey = person.job === "builder" ? this.rt.sitecrews?.musterKey(town, person.id) ?? "" : ""; // a builder's day follows the town's work: it changes when they are given work or lose it
-    if (!e || e.planVersion !== this.version || e.person.job !== person.job || e.crowd !== this.rt.state.people[town.id].length || e.musterKey !== musterKey) {
+    const crowd = this.rt.state.people[town.id].length;
+    let remade = !e || e.person.job !== person.job || e.musterKey !== musterKey, fresh = null;
+    if (e && !remade && (e.planVersion !== this.version || e.crowd !== crowd)) { // the plan or the crowd changed: his places are made again and compared; only a resident whose own places differ loses his entry
+      fresh = this.freshEntry(person, town, crowd, musterKey);
+      if (samePlaces(e, fresh)) Object.assign(e, {crowd, planVersion: this.version}); // nothing of his changed: body, day, paths and meal plans stay
+      else if (e.planVersion !== this.version) remade = true;
+      else Object.assign(e, {crowd, places: fresh.places, workFace: fresh.workFace, paths: fresh.paths}); // the town grew or shrank: the houses are shared out anew, the body and the day under way carry on
+    }
+    if (remade) {
+      const bar = e?.bar; // his hunger is his body's, not his job's or the plan's: a fresh entry has none and the day's begin() would make it full (mind14: a job change at the day step filled the bar of 20 of 44 Glenrock adults in 7 days at hunger rate 3)
       if (e) this.drop(e);
-      const open = this.openOf(town), places = Object.fromEntries(Object.entries(placesOf(town, person, this.rt.state.people[town.id], this.born, this.rt.sitesOf(town))).map(([k, spot]) => [k, UNSNAPPED_PLACES.test(k) ? spot : spot && nearestOpen(open, spot)]));
-      e = {crowd: this.rt.state.people[town.id].length, person, town, places, workFace: workFaceOf(town, person), paths: new Map(), mob: null, delay: hash01(person.id, 9) * MAX_START_DELAY, planVersion: this.version, musterKey};
+      e = fresh ?? this.freshEntry(person, town, crowd, musterKey);
+      if (bar) e.bar = bar;
       this.entries.set(person.id, e);
     }
-    e.person = person; e.town = town; // age and trips change daily; the places do not
+    e.person = entryPerson(this.rt, person); // a baker's wheat want is capped at his plan, read live (bakerwork.js)
+    e.town = town; // a working baker's wheat want is capped at his plan (bakerwork.js viewOf); age and trips change daily; the places do not
     return e;
+  }
+
+  /**
+   * Command (writes `seated`, the same result for the same people). The seats of a town's farmers: the field each holds (seating.js seatPeople, from the seats held before: nobody who keeps his field moves when another farmer joins or leaves).
+   * @param {object} town - plan town @returns {Map<number, number>} person id -> field index (the town's `workplace:farmer` lots in order)
+   */
+  farmSeats(town) {
+    const crew = (this.rt.state.people[town.id] ?? []).filter(p => p.job === "farmer" && hasWork(town, p)).map(p => p.id), fields = town.lots.filter(l => l.kind === "workplace:farmer").length;
+    const seats = seatPeople(this.seated.get(town.id) ?? new Map(), crew, fields);
+    this.seated.set(town.id, seats);
+    return seats;
+  }
+
+  /** Query. A new entry of a resident: their places in the town, no creature yet. @param {object} person @param {object} town @param {number} crowd - the town's people now @param {string} musterKey @returns {object} entry */
+  freshEntry(person, town, crowd, musterKey) {
+    const open = this.openOf(town), places = Object.fromEntries(Object.entries(placesOf(town, person, this.rt.state.people[town.id], this.born, this.rt.sitesOf(town), this.farmSeats(town))).map(([k, spot]) => [k, UNSNAPPED_PLACES.test(k) ? spot : spot && nearestOpen(open, spot)]));
+    return {crowd, person, town, places, workFace: workFaceOf(town, person), paths: new Map(), mob: null, delay: hash01(person.id, 9) * MAX_START_DELAY, planVersion: this.version, musterKey};
   }
 
   /**
@@ -233,9 +300,9 @@ export class Avatars {
     const key = `${town.id}|${group}|${this.version}|${this.rt.state.snap.day}`;
     if (!this.settled.has(key)) {
       const open = this.openOf(town), who = [], spots = [];
-      const people = this.rt.state.people[town.id];
+      const people = this.rt.state.people[town.id], seats = this.farmSeats(town);
       for (const one of people) { // from the plan and the people alone (never from the entries, which exist only for those near the player): the same on any run
-        const places = placesOf(town, one, people, this.born, this.rt.sitesOf(town)), p = whereIn(places, group === "home" ? "home" : leg, one.away, visitsOn(one, this.rt.state.snap.day), dayCtx(this.rt.state.snap.day, LEGS.find(l => l.name === leg)));
+        const places = placesOf(town, one, people, this.born, this.rt.sitesOf(town), seats), p = whereIn(places, group === "home" ? "home" : leg, one.away, visitsOn(one, this.rt.state.snap.day), dayCtx(this.rt.state.snap.day, LEGS.find(l => l.name === leg)));
         if (!p.route && !p.hidden) { who.push(one.id); spots.push(p.spot); }
       }
       let pts = spots;
@@ -256,7 +323,32 @@ export class Avatars {
    * @returns {{x: number, z: number, dx: number, dz: number, moving: boolean, hidden: boolean, doing: string, lift: number}} lift = blocks above the ground (a sleeper on a bed)
    */
   placeAt(e, tod, alarm) {
-    return guarded(`avatar ${e.person.job}`, () => this.dayPlace(e, tod, alarm ?? this.alarmOf(e.town)), this.failedPlaces, error => this.stayPlace(e, error), this.report);
+    const w = guarded(`avatar ${e.person.job}`, () => this.dayPlace(e, tod, alarm ?? this.alarmOf(e.town)), this.failedPlaces, error => this.stayPlace(e, error), this.report);
+    return this.standable(e, w);
+  }
+
+  /**
+   * Query (fills the `stands` cache; tells the town once through `rt.events` when a spot has nowhere to stand: mutates `noStand`). The plan place with its spot moved to where a body can stand: a person who works at the forge
+   * stands at the forge, not in it (stand.js standNear). Left as the plan gave it: a place not stood at (hidden, carried, on a ladder, a rest pose on a bed or bench) and a place whose column is not loaded.
+   * @param {object} e - entry @param {object} w - placeAt-shaped result @returns {object} w, or a copy with x and z of the stand
+   * @example avatars.standable(smithEntry, {x: 596.6, z: 465.0, moving: false, doing: "works"}) // {x: 596.5, z: 466.5, ...}: the forge's cell is a block, the nearest cell to stand in
+   */
+  standable(e, w) {
+    if (w.hidden || w.parent || w.climb || w.carrier || (w.lift ?? 0) > 0) return w;
+    if (!this.bodies.loaded(w.x, 0, w.z)) return w; // a chunk is loaded whole: its lowest block says so
+    const floorY = this.standY(e, w.x, w.z), world = this.g.world, key = `${Math.floor(w.x)},${Math.floor(w.z)},${floorY}`;
+    if (!this.stands.has(key)) this.stands.set(key, standNear(world, w.x, w.z, floorY, undefined, this.openDoors));
+    const stand = this.stands.get(key);
+    if (!stand) { if (!swimsAt(world, Math.floor(w.x), Math.floor(w.z), floorY)) this.tellNoStand(e, w); return w; } // a spot in a lake is swum to: no news
+    return stand.moved ? {...w, x: stand.x, z: stand.z} : w;
+  }
+
+  /** Command. Tells the town, once for each resident, that a place of their day has nowhere to stand (inside a wall) within reach: a town-log line with what they do there. Mutates `noStand` and `rt.events`. @param {object} e @param {object} w */
+  tellNoStand(e, w) {
+    if (this.noStand.has(e.person.id)) return;
+    this.noStand.add(e.person.id);
+    const round = v => Math.round(v * 10) / 10, snap = this.rt.state?.snap;
+    this.rt.events.push({kind: "stuck", day: snap?.day ?? 0, town: e.town.id, actors: [e.person.id], text: `${e.person.name} has nowhere to stand within reach of the place the day sends them (${w.doing}): the place is inside a block`, body: true, at: {spot: [round(w.x), round(w.z)]}});
   }
 
   /**
@@ -407,9 +499,9 @@ export class Avatars {
     const people = this.rt.state.people[e.town.id], parent = parentOf(e.person, people, this.born);
     if (!parent) return {x: e.town.cx, z: e.town.cz, dx: 0, dz: 1, moving: false, hidden: true, doing: "is carried", lift: 0};
     // the parent's entry as it is: entry() rebuilds a stale one and would drop the parent's body in the middle of the frame
-    const p = this.placeAt(this.entries.get(parent.id) ?? this.entry(parent, e.town), tod, alarm), len = Math.hypot(p.dx, p.dz) || 1;
-    // the parent's own act, goods and round are the parent's: a baby only lies in the arms (it must not repeat the parent's swing on top of them)
-    return {...p, x: p.x + p.dx / len * CARRY_REACH, z: p.z + p.dz / len * CARRY_REACH, moving: false, doing: "is carried", lift: (p.lift || CARRY_LIFT), parent: parent.name, act: undefined, actT: undefined, carry: null, laps: 0, round: false, farm: null};
+    const pe = this.entries.get(parent.id), p = this.placeAt(pe ?? this.entry(parent, e.town), tod, alarm), len = Math.hypot(p.dx, p.dz) || 1;
+    // the parent's own act, goods, round and rig plan are the parent's (a baby posed on the farm plan failed "no hold of a sheaf (two_hands) is within reach of this body": tests/frontier_babyrig.mjs): a baby only lies in the arms (it must not repeat the parent's swing on top of them)
+    return {...p, x: p.x + p.dx / len * CARRY_REACH, z: p.z + p.dz / len * CARRY_REACH, moving: false, doing: "is carried", lift: (p.lift || CARRY_LIFT), parent: parent.name, act: undefined, actT: undefined, carry: null, laps: 0, round: false, farm: null, rig: null, carrier: pe?.mob ? {body: pe.mob.body, reach: CARRY_REACH} : null}; // carrier: the parent's own body, when it has one: the baby's body rides it (bodies.js ride)
   }
 
   /** Query. The alarm a town is in now (schedule.js alarmOf, from the sim's events and the one clock), or null. */
@@ -459,7 +551,7 @@ export class Avatars {
    * @param {object} e - entry @param {number} idx - LEGS index @param {object} [town] - the live plan's town (settle: never the one a stale entry remembers; default: the entry's own, right for the caller's own entry) @returns {object} place (whereIn shape; `picnic: true` for the picnic)
    */
   whereLeg(e, idx, town = e.town) {
-    const day = this.rt.state.snap.day, at = i => this.settle(town, e.person, whereIn(e.places, LEGS[i].name, e.person.away, this.visits(e), dayCtx(day, LEGS[i])), LEGS[i].name);
+    const day = this.rt.state.snap.day, at = i => { const name = this.emergent.legName(e, LEGS[i].name); return this.settle(town, e.person, whereIn(e.places, name, e.person.away, this.visits(e), dayCtx(day, LEGS[i])), name); }; // the clock's walk home after dark is not part of an emergent day (emergent.js legName)
     const pk = idx === MARKET_LEG || idx === LUNCH_LEG ? this.packDay(e) : null;
     if (!pk) return at(idx);
     return idx === MARKET_LEG ? at(MORNING_LEG) : {spot: pk.put.at, hidden: false, doing: MEAL_KINDS.picnic.doing, meal: true, picnic: true};
@@ -567,7 +659,8 @@ export class Avatars {
 
   /** Query. The cached timeline (rounds.js) of a worker's round in a working stretch: it starts from where they were in the stretch before. */
   roundTimelineOf(e, idx, was, from = null) {
-    const rounds = e.places.workRound, day = this.rt.state.snap.day, pk = idx === MORNING_LEG || idx === MARKET_LEG ? this.packDay(e) : null, key = "round" + idx + (from ? "e" : "") + (pk ? "pk" : "") + (rounds.byDay ? "d" + day : ""); // a round with byDay (a farmer's) is the work of that sim day
+    // The round of the place he is on: the town grew or shrank under a day under way and his places were made again (entry(): crowd changed), a farmer's new places may hold no round, and his stretch goes on with the one it began with (Dunfell, page v9 sim, day 5: TypeError reading null.byDay).
+    const rounds = was.round ?? e.places.workRound, day = this.rt.state.snap.day, pk = idx === MORNING_LEG || idx === MARKET_LEG ? this.packDay(e) : null, key = "round" + idx + (from ? "e" : "") + (pk ? "pk" : "") + (rounds.byDay ? "d" + day : ""); // a round with byDay (a farmer's) is the work of that sim day
     if (rounds.byDay) for (const k of [...e.paths.keys()]) if (k.startsWith("round") && /d\d+$/.test(k) && !k.endsWith("d" + day)) e.paths.delete(k); // the days before are over
     if (!e.paths.has(key)) {
       const before = from ? {spot: from} : pk ? {spot: pk.dry.at} : this.whereLeg(e, (idx + LEGS.length - 1) % LEGS.length), open = this.openOf(e.town); // a worker with a pack begins the morning's round where they set it down
@@ -602,6 +695,27 @@ export class Avatars {
   }
 
   /**
+   * Query. When housemates of ANOTHER shift (ownTime: the baker's day runs ahead) hold the larder stand during the meal of `e` in leg `idx`. A housemate who starts a meal earlier (by the clock, no wrap: so nobody waits on
+   * someone who waits on them) is at the stand in his own plan; the later starter's takes and put-backs wait for it. Housemates of the same shift and leg are in one round (mealRound queues them) and are not listed.
+   * @param {object} e - entry @param {number} idx - LEGS index of the meal leg @param {object} f - homeFacts of e
+   * @returns {number[][]} [from, to] seconds from the start of e's meal
+   */
+  standBusy(e, idx, f) {
+    const secs = this.g.ages.daySeconds, startOf = (p, m) => (LEGS[m].from - ownTime(p, 0) + 1) % 1, mine = startOf(e.person, idx), busy = [];
+    for (const q of f.members) {
+      if (q.id === e.person.id) continue;
+      const eq = this.entryOf(q, e.town);
+      LEGS.forEach((leg, m) => {
+        const s = startOf(q, m);
+        if (s > mine || (s === mine && (m === idx || q.id > e.person.id)) || !this.whereLeg(eq, m, e.town).meal) return;
+        const plan = this.mealPlan(eq, m);
+        if (plan?.site && plan.timeline) for (const [a, b] of standIntervals(plan.timeline)) busy.push([a + (s - mine) * secs, b + (s - mine) * secs]);
+      });
+    }
+    return busy;
+  }
+
+  /**
    * Query. How a resident takes a meal in a leg (meals/choice.js), with the timeline of it: at the table of their house with the household (meals/script.js), or the picnic with the workmates when
    * their work keeps them out (packDay). No meal is cut to fit a window: a meal starts when the resident gets there and lasts as long as it lasts (`total`); the next leg waits for it (lagOf).
    * Kept for the sim day: it depends on the household, the town's food in store and where the resident was.
@@ -622,15 +736,16 @@ export class Avatars {
       timeline = roundTimeline({pre: [...exitStep, ...picnicSteps(pk, meal, bitesOf(e.person.id)).steps], loop: []}, was.spot, pathOf);
     } else if (f.site && f.dish && f.hasSeat) {
       const occupied = arrivalOrder(f.site).filter(i => i < f.seated), pool = f.members.filter(p => !this.isFar(this.entryOf(p, e.town)));
-      const cook = pool.find(p => p.job === "baker") ?? pool.find(p => p.age >= CHILD_AGE) ?? pool[0] ?? f.members[0], cooked = f.members.some(p => COOKED.has(dishFor(p, e.town.stock)));
-      const arrivalOf = p => { // when a member of the household gets to the larder: the walk home from where their last leg left them
-        const ep = this.entryOf(p, e.town), w = this.whereLeg(ep, prevIdx, e.town), pkp = idx === SUPPER_LEG ? this.packDay(ep) : null; // a packer first picks the empty pack up from where it lies
-        if (w.hidden || (w.route && idx === 0)) return INSIDE_WALK;
-        return INSIDE_WALK + (p.id === cook.id && cooked && !pkp ? MEAL_S.stir : 0) + (pkp ? walkSeconds(pathHome(open, w, pkp.put.at)) + PACK_S.pick_up + walkSeconds(pathHome(open, {spot: pkp.put.at}, f.site.out)) : walkSeconds(pathHome(open, w, f.site.out)));
+      const cook = pool.find(p => p.job === "baker") ?? pool.find(p => p.age >= KID_AGE) ?? pool[0] ?? f.members[0], cooked = f.members.some(p => COOKED.has(dishFor(p, e.town.stock)));
+      const startOf = (p, seatIx) => { // how a member of the household starts the meal, the same for the person and the others: the arrival at the larder is worked out from this
+        const ep = this.entryOf(p, e.town), own = p.id === e.person.id, w = own ? was : this.whereLeg(ep, prevIdx, e.town), pkp = idx === SUPPER_LEG && !(own && from) ? this.packDay(ep) : null; // a packer first picks the empty pack up from where it lies
+        return {seatIx, cooks: p.id === cook.id, from: w.spot, fromBed: !!w.route && idx === 0, bedWay: w.route && idx === 0 ? w.route.slice(3, -1).reverse() : [], exit: w.route && idx !== 0 ? [...w.route.slice(0, -1)].reverse() : [],
+          pack: pkp ? {before: [pickUpStep(pkp.put, {kind: "pack", dish: pkp.dish, packKind: pkp.kind})], carryIn: "pack_empty"} : idx === SUPPER_LEG && this.packDay(ep) ? {carryIn: "pack_empty"} : {}};
       };
-      const larder = f.site.larder, anyPack = f.members.some(m => this.packDay(this.entryOf(m, e.town))), mine = !pk ? {} : idx === 0 ? {after: [takeStep(larder, meal)], carryOut: "pack"} : idx === SUPPER_LEG ? {before: [pickUpStep(pk.put, meal)], carryIn: "pack_empty", atLarder: [putBackStep(larder, meal)]} : {};
+      const arrivals = householdArrivals({site: f.site, cooked, pathOf, members: occupied.map(s => startOf(f.members[s], s))}); // the real arrivals: each member's own walk, so nobody's take falls into another's turn at the larder stand
+      const larder = f.site.larder, anyPack = f.members.some(m => this.packDay(this.entryOf(m, e.town))), mine = !pk ? {} : idx === 0 ? {after: [takeStep(larder, meal)], carryOut: "pack"} : idx === SUPPER_LEG ? {...(from ? {} : {before: [pickUpStep(pk.put, meal)]}), carryIn: "pack_empty", atLarder: [putBackStep(larder, meal)]} : {};
       const pack = {...mine, ...(anyPack && idx === 0 ? {leaveGap: PACK_S.take} : {}), ...(anyPack && idx === SUPPER_LEG ? {takeGap: PACK_S.put_back} : {})}; // the household leaves the larder more slowly when someone takes a pack there, and takes more slowly when one puts a pack back
-      const round = mealRound({site: f.site, seatIx: f.rank, order: occupied.indexOf(f.rank), cooks: cook.id === e.person.id, cooked, bites: bitesOf(e.person.id), people: occupied.length, arrivals: occupied.map(s => arrivalOf(f.members[s])), from: was.spot, fromBed: !!was.route && idx === 0, exit, end: now.spot, pathOf, pack});
+      const round = mealRound({site: f.site, seatIx: f.rank, order: occupied.indexOf(f.rank), cooks: cook.id === e.person.id, cooked, bites: bitesOf(e.person.id), people: occupied.length, arrivals, from: was.spot, fromBed: !!was.route && idx === 0, bedWay: was.route && idx === 0 ? was.route.slice(3, -1).reverse() : [], exit, end: now.spot, pathOf, pack, busy: this.standBusy(e, idx, f)});
       timeline = roundTimeline(round, was.spot, pathOf);
     }
     const total = timeline ? timeline.segs.reduce((t, s) => t + s.seconds, 0) : 0;
@@ -690,7 +805,7 @@ export class Avatars {
     const isPack = step?.meal?.kind === "pack" || /pack/.test(phase ?? ""); // leave_pack and the carries are the pack's, whatever record they come in
     const meal = phase ? {...(step?.meal ?? {seat: plan.seat}), phase, dur: step?.dur ?? 0, lot: plan.lot, dish: plan.dish, ...(isPack ? {kind: "pack", packKind: plan.packKind} : {})} : null;
     const side = r.moving && !plan.site?.contains(r.x, r.z) ? (hash01(e.person.id, 71) - 0.5) * LANE_WIDTH : 0; // out of doors each walks a little to one side of the path, like every other walker
-    return {x: r.x - r.dz * side, z: r.z + r.dx * side, dx: r.dx, dz: r.dz, moving: r.moving, hidden: false, doing: plan.doing ?? now.doing, lift: 0, exact: !!plan.site?.contains(r.x, r.z), act: step?.act === "stir" ? "stir" : null, actT: r.t, meal};
+    return {x: r.x - r.dz * side, z: r.z + r.dx * side, dx: r.dx, dz: r.dz, moving: r.moving, hidden: false, doing: standingWord(plan.doing ?? now.doing, r.moving, step?.meal?.phase), lift: 0, exact: !!plan.site?.contains(r.x, r.z), act: step?.act === "stir" ? "stir" : null, actT: r.t, meal};
   }
 
   /**
@@ -699,6 +814,8 @@ export class Avatars {
    * @param {object} e - entry @param {number} tod @returns {{slot: object, full: boolean}|null}
    */
   packOnGround(e, tod) {
+    const emergent = this.emergent.packOnGround(e); // undefined: not an emergent day (the clock says); null or a place: the runner's state says
+    if (emergent !== undefined) return emergent;
     const pk = this.isFar(e) ? this.packDay(e) : null;
     if (!pk) return null;
     tod = ownTime(e.person, tod);
@@ -724,6 +841,8 @@ export class Avatars {
     let now = now0, was = was0;
     const t = tod < LEGS[0].from ? tod + 1 : tod, raw = (t - leg.from) * this.g.ages.daySeconds, held = this.lagOf(e, idx);
     if (held && raw < held.lag) return this.planPlace(held.plan, held.offset + raw - held.plan.delay, held.now, e); // still at the meal of the leg before
+    const evening = this.evening.place(e, idx, raw); // the evening at the house lot (evening.js): null when the sim's old ways of the evening hold
+    if (evening) return evening;
     let elapsed = raw - Math.max(e.delay, held?.lag ?? 0);
     if (idx === AFTERNOON_LEG && !held) { const early = this.earlyBack(e); if (early > 0) elapsed = raw + early; } // the afternoon work began in the lunch leg when the meal was over
     const carry = this.carryOf(e, prevIdx, was); // a worker leaving a round takes their basket along
@@ -740,7 +859,7 @@ export class Avatars {
     const morning = idx === MORNING_LEG || idx === MARKET_LEG ? this.morningRun(e) : null; // a worker with a pack sets it down at the workshop first, then goes on to the work from there
     if (morning) {
       const since = (idx === MORNING_LEG ? 0 : this.legSeconds(MORNING_LEG)) + raw - morning.delay; // seconds since their morning began (the next leg carries on from the one before)
-      if (since <= 0) return {...this.planPlace(morning, 0, now, e), moving: false}; // waiting to set off with the pack in the hand
+      if (since <= 0) { const waiting = this.planPlace(morning, 0, now, e); return {...waiting, moving: false, doing: standingWord(waiting.doing, false, null)}; } // waiting to set off with the pack in the hand: the word says so (the plan's "is walking" was shown for the whole start delay)
       if (since < morning.total) return this.planPlace(morning, since, now, e);
       elapsed = since - morning.total; was = {spot: morning.slot.at, hidden: false, doing: "is walking"};
     } else if (elapsed <= 0) return stand();
@@ -789,21 +908,59 @@ export class Avatars {
    */
   standY(e, x, z) { return standLevel(this.rt.plan.towns.find(t => t.id === e.town.id), this.rt.ground, x, z) + 1; }
 
+  /**
+   * Query. The y a new body's feet start at over (x, z): a level the world really has there (walk.js standLevels through stand.js standNear), nearest the plan's floor (standY), never inside the ground.
+   * The plan's floor alone is not enough: a lot only the live plan has is levelled to the median natural height under it, and the land there was never built to that level. A cell in a lake keeps the plan's floor
+   * (bodies swim there). Null when the world has no level to stand at the cell.
+   * @param {object} e - entry @param {{x: number, z: number}} at @returns {number|null}
+   * @example avatars.spawnY(entry, {x: 808.5, z: 447.5}) // 41 over flat ground whose top block is at y 40; null over a column the plan levels at 38 and the world raised to 42
+   */
+  spawnY(e, at) {
+    const floorY = this.standY(e, at.x, at.z), world = this.g.world, stand = standNear(world, at.x, at.z, floorY, 0, this.openDoors); // radius 0: this cell only (the place was already moved to a stand by `standable`)
+    if (stand) return stand.y;
+    return swimsAt(world, Math.floor(at.x), Math.floor(at.z), floorY) ? floorY : null;
+  }
+
+  /** Command. Tells the town, once for each resident, that they have no body because the world has no place for their feet where the day puts them: a town-log line. Mutates `noBody` and `rt.events`. @param {object} e @param {{x: number, z: number}} at */
+  tellNoBody(e, at) {
+    if (this.noBody.has(e.person.id)) return;
+    this.noBody.add(e.person.id);
+    const round = v => Math.round(v * 10) / 10, snap = this.rt.state?.snap;
+    this.rt.events.push({kind: "stuck", day: snap?.day ?? 0, town: e.town.id, actors: [e.person.id], text: `${e.person.name} has no body: the world has no place to stand at ${round(at.x)},${round(at.z)} where the day puts them (the plan's floor there is not in the land), so they stay with the far side`, body: true, at: {spot: [round(at.x), round(at.z)]}});
+  }
+
   /** Command. Gives an entry its creature, drawn at the resident's age (ages.js): the figure of the class's look, sized by the class, and remembered in `e.cls` so growing up draws it again. */
   show(e, where) {
     const p = e.person, mobs = this.g.mobs, cls = classOf(p.age), ages = [cls.look];
-    const kept = this.kept.get(p.id), inside = e.indoors ? this.indoorCell(e) : null, at = kept?.pass === this.pass ? kept : inside ? {x: inside[0], z: inside[1]} : where; // made again in the same pass it was dropped in (the plan changed): where the body was; coming out of the house: just inside its door
+    const kept = this.kept.get(p.id), inside = e.indoors ? this.indoorCell(e) : null, at = startSpot(where, kept?.pass === this.pass ? kept : inside ? {x: inside[0], z: inside[1]} : where); // a carried child starts in its carrier's arms (bodies.js startSpot); made again in the same pass it was dropped in (the plan changed): where the body was; coming out of the house: just inside its door
+    const feetY = at.y ?? this.spawnY(e, at);
+    if (feetY === null) { this.tellNoBody(e, at); return; } // no place of the resident's is in the world: no body (they stay with the far side)
     e.indoors = false;
-    const m = mobs.spawn("gnome", at.x, at.y ?? this.standY(e, at.x, at.z), at.z, {home: [at.x, at.z], spawnKey: "frontier:" + p.id, ages, appearance: workerAppearance(p.job, p.id, ages)});
+    const m = mobs.spawn("gnome", at.x, feetY, at.z, {home: [at.x, at.z], spawnKey: "frontier:" + p.id, ages, appearance: workerAppearance(p.job, p.id, ages)});
     m.puppet = true; m.job = null; m.health = HEALTH; m.gnomeName = p.name; m.frontier = {id: p.id, town: e.town.id};
     if (cls.scale !== 1) m.model.group.scale.setScalar(cls.scale); // motion.js applyScale leaves a scale that is not 1 to its owner
     e.mob = m; e.cls = cls.name;
   }
 
-  /** Command. Takes an entry's creature out of the world. */
+  /**
+   * Command. Takes an entry's creature out of the world. While the update pass walks its list of shown residents the drop waits for the end of the pass (flushDrops): the pass lists a resident with a creature at its top, and every
+   * later part of the pass (a day that asks another resident's place, a remade entry) may ask for a drop; a drop in the middle left the listed resident with no creature (page 2.3.x: 72 "listed as shown ... has no creature" at once, then a stop of the whole avatars pass).
+   * Mutates `this.deferred` while a pass runs, else the entry and the world's creatures.
+   * @param {object} e - the entry
+   */
   drop(e) {
+    if (this.passing) { this.deferred.push(e); return; }
+    this.dropNow(e);
+  }
+
+  /** Command. The drops the pass waited for (drop), made now that the pass is over. Mutates the entries, `this.deferred`. */
+  flushDrops() { for (const e of this.deferred.splice(0)) this.dropNow(e); }
+
+  /** Command. Takes an entry's creature out of the world now (drop says when). Mutates the entry, the kept places, the world's creatures. @param {object} e */
+  dropNow(e) {
     this.perf.stop(e);
     if (!e.mob) return;
+    this.evening.release(e); // a lantern in the pack goes back to its crate (evening.js)
     if (!e.indoors) this.emergent.handOver(e); // the rest of the day goes to the aggregate (a resident gone in at their door keeps their day)
     const b = e.mob.body; this.kept.set(e.person.id, {x: b.x, y: b.y, z: b.z, pass: this.pass});
     this.g.mobs.remove(e.mob); e.mob = null; e.bd = null;
@@ -845,18 +1002,30 @@ export class Avatars {
     const rt = this.rt, b = this.g.player.body, tod = rt.timeOfDay(), live = new Set();
     this.pass++;
     for (const town of rt.plan.towns) {
-      if (Math.hypot(b.x - town.cx, b.z - town.cz) > TOWN_REACH_PLUS + town.reach) continue;
+      if (!townIsNear(b.x, b.z, town)) continue;
       for (const person of rt.state.people[town.id] ?? []) {
         const e = this.entry(person, town), where = this.placeAt(e, tod), d = Math.hypot(b.x - where.x, b.z - where.z);
+        this.evening.sync(e, where);
         live.add(person.id);
         const crewHidden = rt.wayfarers.hides(person.id) || rt.roadcrews.hides(person.id) || rt.sitecrews.hides(person.id), hidden = where.hidden || crewHidden; // an escort or a household on the road is drawn there (wayfarers.js)
         const dBody = e.mob ? Math.hypot(b.x - e.mob.body.x, b.z - e.mob.body.z) : Infinity; // a body that has not caught up with the plan is drawn while it is near, wherever the plan has it (a body is never made to vanish in view: bodies.js)
-        const walksIn = !!e.mob && !!where.hidden && !crewHidden && !e.indoors && this.canEnter(e, where) && Math.min(d, dBody) <= HIDE_RADIUS; // the day sends them indoors: they walk in at the door and are gone behind it (update), not at once where they stand
-        if (e.mob && ((hidden && !walksIn) || Math.min(d, dBody) > HIDE_RADIUS || e.cls !== classOf(person.age).name)) this.drop(e); // a resident who has grown into the next age class is drawn again at the new age
-        else if (!e.mob && !hidden && d < SHOW_RADIUS) this.show(e, where);
+        const walksIn = !!e.mob && !!where.hidden && !crewHidden && !e.indoors && this.canEnter(e, where) && Math.min(d, dBody) <= rangeOf(this.edgeBodies, HIDE_RADIUS); // the day sends them indoors: they walk in at the door and are gone behind it (update), not at once where they stand
+        if (e.mob && ((hidden && !walksIn) || Math.min(d, dBody) > rangeOf(this.edgeBodies, HIDE_RADIUS) || !this.bodies.loaded(e.mob.body.x, e.mob.body.y, e.mob.body.z) || e.cls !== classOf(person.age).name)) this.drop(e); // a body whose column left the world's memory is given back to the plan (it is not set to a spot: bodies.js) // a resident who has grown into the next age class is drawn again at the new age
+        else if (!e.mob && !hidden && d < rangeOf(this.edgeBodies, SHOW_RADIUS) && !this.emergent.heldNow(e) && this.bodies.loaded(where.x, this.standY(e, where.x, where.z), where.z)) this.show(e, where); // no body where the world has no column: a body there could not stand
       }
     }
-    for (const e of this.entries.values()) if (!live.has(e.person.id)) this.drop(e);
+    this.release(live);
+  }
+
+  /**
+   * Command. The residents that are not in `live` (the pass saw no such person in a near town) go: a resident the sim logged dead keeps their body, which falls where it stands (deaths.js); any other leaves the circle (creature removed). Mutates the entries.
+   * @param {Set<number>} live - ids of the people the pass saw
+   */
+  release(live) {
+    for (const e of this.entries.values()) {
+      if (live.has(e.person.id) || e.dying) continue;
+      if (e.mob && this.deaths.diedIn(e.person.id)) this.deaths.begin(e); else this.drop(e);
+    }
   }
 
   /**
@@ -877,9 +1046,10 @@ export class Avatars {
   showPacks(tod) {
     const b = this.g.player.body, packs = this.acts.meals.packs;
     for (const e of this.entries.values()) {
+      if (e.dying) continue;
       const lie = this.packOnGround(e, tod);
       if (!lie || Math.hypot(b.x - lie.slot.pack[0], b.z - lie.slot.pack[1]) > SHOW_RADIUS) continue;
-      const [x, z] = lie.slot.pack, y = this.standY(e, x, z), pk = this.packDay(e);
+      const [x, z] = lie.slot.pack, y = this.standY(e, x, z), pk = this.emergent.pkOf(e); // the pack of the day the pack lies in: an emergent day keeps the one it began with (packDay is asked again when the sim day turns, and may then have no dish: null)
       packs.draw(e.person.id, {kind: pk.kind, dish: pk.dish}, {at: [x, y, z], open: false, portion: lie.full ? 1 : 0, visible: true}, this.acts.lightAt(x, y, z), Math.atan2(-lie.slot.face[0], -lie.slot.face[1]));
     }
   }
@@ -888,12 +1058,23 @@ export class Avatars {
   update(dt) {
     const rt = this.rt, game = rt.animStep(dt);
     this.acts.tick(game);
+    this.deaths.update(game);
     this.selectT -= dt;
     if (this.selectT <= 0) { this.selectT = SELECT_EVERY; this.select(); }
-    const tod = rt.timeOfDay(), p = this.g.player.body, shown = [];
+    this.passing = true; // from here to the end of the pass nothing drops a listed resident's creature (drop)
+    try { this.walkShown(dt, game); } finally { this.passing = false; this.flushDrops(); }
+  }
+
+  /**
+   * Command. The pass over the shown residents of one update: their places, the day's words, the shows and every body's step. A resident whose step throws is reported loudly (named, once per cause) and the others go on.
+   * @param {number} dt - real seconds @param {number} game - the animation step (rt.animStep)
+   */
+  walkShown(dt, game) {
+    const rt = this.rt, tod = rt.timeOfDay(), p = this.g.player.body, shown = [];
     for (const e of this.entries.values()) {
-      if (!e.mob) continue;
-      shown.push({e, w: e.chat ? {...e.chat, moving: false, doing: `is talking with ${e.chat.with.person.name}`} : this.placeAt(e, tod)});
+      if (!e.mob || e.dying) continue; // a dying body is deaths.js's
+      const w = e.chat ? {...e.chat, moving: false, doing: `is talking with ${e.chat.with.person.name}`} : this.placeAt(e, tod);
+      this.evening.sync(e, w); shown.push({e, w});
     }
     for (const s of shown) if (s.e.goTo) s.w = goIntent(s.w, s.e.goTo); // asked to go somewhere (an errand, a task list): the request is the intent while it is set, BEFORE anything reads the day's meal, door or orbit (an errand has no meal frame)
     for (const s of shown) if (s.w.hidden && this.canEnter(s.e, s.w)) s.w = this.intoHouse(s.e, s.w); // the day sends them indoors (hidden): they walk in at the door (select keeps their creature until they are in)
@@ -912,23 +1093,33 @@ export class Avatars {
     const full = dt * rt.speed; // the bodies live in game time: at x100 a frame is many seconds of walking (bodies.js takes it in sub-steps), where the animations are capped at `game`
     this.bodies.frame(full);
     for (const e of this.entries.values()) if (!e.mob) this.emergent.idle(e, full); // a sleeper behind their door has no creature but their day goes on
-    for (let {e, w} of shown) {
-      const m = e.mob;
-      if (!m) { this.reportNoCreature(e, "update"); continue; } // listed with a creature at the top of the frame, none now: skipped so the frame goes on, and reported
-      if (w.farm) { rt.farm.progress(e, w.farm.key, w.farm.timeline, w.farm.elapsed); rt.work?.farmers.note(w); } // the cells the farmer has worked by now are worked (farmfx.js)
-      const near = Math.hypot(p.x - m.body.x, p.z - m.body.z) < PLAYER_ROOM, floorY = this.standY(e, w.x, w.z);
-      const r = w.scene ? this.bodies.place(e, w, full) : this.bodies.step(e, {...w, needs: w.needs ?? standNeeds(w, floorY)}, full, paceOf(e.person), this.emergent.walkSpeed(w, WALK_SPEED), near, floorY); // the body is real (bodies.js): the day's place is its intent
-      if (e.goTo) e.goResult = goResult(r, r.y, e.goTo); // the answer to the request: arrived / blocked (bodies.js goResult)
-      this.emergent.after(e, w, r, full); // the body's result ends or does not end the task
-      w = {...w, x: r.x, z: r.z, dx: r.dx, dz: r.dz, moving: r.moving}; // what the figure does is done where the body is
-      m.yaw = Math.atan2(-w.dx, -w.dz); m.state = w.moving ? "wander" : "idle";
-      m.doing = this.notes.get(e.person.id) ?? w.doing; // a resident carrying news of damage says so (mend.js)
-      m.flash = w.scene?.flash ? HURT_FLASH : 0; // the blow's red flash, on the frame the scene says
-      this.g.mobs.animate(m, game);
-      const lift = m.model.group.position.y - m.body.y; // the figure's own offset over its body (squash, lying)
-      if (w.scene) rt.scenes.pose(e, w); else this.acts.apply(e, w, game);
-      if (!w.scene) { Object.assign(m.body, {x: r.x, y: r.y, z: r.z}); m.model.group.position.set(r.x, r.y + lift, r.z); } // the rig poses the limbs from the plan but the PLACE is the body's: it must not carry a body through blocks (rigstage.js apply writes the plan's place)
-      if (w.entering && Math.hypot(r.x - w.x, r.z - w.z) < INSIDE_REACHED) { e.indoors = true; this.drop(e); } // gone in: out of view behind the door
-    }
+    shown.sort((a, b) => !!a.w.carrier - !!b.w.carrier); // the carriers step first: a carried child rides the body that has already moved this frame
+    for (const s of shown) guarded(`avatar ${s.e.person.name} (${s.e.person.id})`, () => this.stepShown(s, p, full, game), this.faults, () => null);
+  }
+
+  /**
+   * Command. One shown resident's step: the body's walk to the day's place, the words, the figure and the pose. Mutates the body, the creature and the entry.
+   * @param {{e: object, w: object}} s - the entry and its intent @param {object} p - the player's body @param {number} full - game seconds @param {number} game - animation seconds
+   */
+  stepShown({e, w}, p, full, game) {
+    const rt = this.rt;
+    const m = e.mob;
+    if (!m) { this.reportNoCreature(e, "update"); return; } // listed with a creature at the top of the frame, none now: skipped so the frame goes on, and reported
+    if (w.farm && !rt.fieldwork.works(e)) { rt.farm.progress(e, w.farm.key, w.farm.timeline, w.farm.elapsed); rt.work?.farmers.note(w); } // the cells the farmer has worked by now are worked (farmfx.js)
+    const near = inPlayersRoom(p, m.body), floorY = this.standY(e, w.x, w.z);
+    const r = w.scene ? this.bodies.place(e, w, full) : this.bodies.step(e, {...w, needs: w.needs ?? standNeeds(w, floorY)}, full, paceOf(e.person), this.emergent.walkSpeed(w, WALK_SPEED), near, floorY); // the body is real (bodies.js): the day's place is its intent
+    if (e.goTo) e.goResult = goResult(r, r.y, e.goTo); // the answer to the request: arrived / blocked (bodies.js goResult)
+    this.emergent.after(e, w, r, full); // the body's result ends or does not end the task
+    const said = wordsOfBody(w, {x: r.x, z: r.z, moving: r.moving, resting: !!e.bd?.resting}, !!e.goTo, r.interrupt, r.stuckReason); // the words follow the body: a body still on its way to the plan's place is walking, never "eating at home" 40 blocks away (peoplecard.js)
+    w = {...w, x: r.x, z: r.z, dx: r.dx, dz: r.dz, moving: r.moving}; // what the figure does is done where the body is
+    m.body.moving = r.moving; // by displacement (bodies.js step): the card words read it (peoplecard.js bodyDoing); the body's velocity says "moving" for a body that pushes at a wall
+    m.yaw = Math.atan2(-w.dx, -w.dz); m.state = w.moving ? "wander" : "idle";
+    m.doing = this.notes.get(e.person.id) ?? said; // a resident carrying news of damage says so (mend.js)
+    m.flash = w.scene?.flash ? HURT_FLASH : 0; // the blow's red flash, on the frame the scene says
+    this.g.mobs.animate(m, game);
+    const lift = m.model.group.position.y - m.body.y; // the figure's own offset over its body (squash, lying)
+    if (w.scene) rt.scenes.pose(e, w); else this.acts.apply(e, w, game);
+    if (!w.scene) { Object.assign(m.body, {x: r.x, y: r.y, z: r.z}); m.model.group.position.set(r.x, r.y + lift, r.z); } // the rig poses the limbs from the plan but the PLACE is the body's: it must not carry a body through blocks (rigstage.js apply writes the plan's place)
+    if (w.entering && Math.hypot(r.x - w.x, r.z - w.z) < INSIDE_REACHED) { e.indoors = true; this.drop(e); } // gone in: out of view behind the door
   }
 }

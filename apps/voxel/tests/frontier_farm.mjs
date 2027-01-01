@@ -89,7 +89,7 @@ check([...keys].every(k => ID[k] !== undefined), "every block key the field pain
 
 // the live items: one per field, a new picture each day, paints through put
 const plan = {towns: [{id: 0, biome: "plains", lots: [{kind: "house"}, {...lot, kind: "workplace:farmer"}]}]};
-const peopleOf = {0: [{job: "farmer", age: 30}]}, snapAt = day => ({day, towns: [{blightUntil: -1}]});
+const peopleOf = {0: [{job: "farmer", age: 30}]}, snapAt = day => ({day, towns: [{id: 0, blightUntil: -1}]});
 const a = fieldItems(plan, snapAt(100), peopleOf), b = fieldItems(plan, snapAt(100), peopleOf), c = fieldItems(plan, snapAt(101), peopleOf);
 check(a.length === 1 && a[0].sig === b[0].sig && a[0].sig !== c[0].sig, "a field has one repaint item; its picture is the same within a day and new the next");
 let writes = 0; a[0].paint(() => { writes++; });

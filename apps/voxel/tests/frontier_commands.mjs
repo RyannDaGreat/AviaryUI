@@ -5,13 +5,18 @@ import fs from "node:fs";
 import {iterations} from "../src/game/frontier/index.js";
 import {SIM_CHOICES} from "../src/game/frontier/world/age.js";
 import {capabilityReason} from "../src/game/frontier/world/godtools.js";
+import {ID, G, Q} from "../src/game/frontier/v9/data.js";
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
 
 const SEED = "frontier-commands", TOWNS = 3, WARMUP_YEARS = 8, EXTRA_YEARS = 3, QUARTER = 0.25, MEND_DAYS = 480, MISSING_ID = 999999, WORLD_DIR = new URL("../src/game/frontier/world/", import.meta.url);
 /** Every command kind the demo sends (found in world/*.js, see the source scan below): what each sim must do with it is tested in `sendAll`. */
-const SIM_COMMANDS = ["walked"]; // commands the sim takes that the demo may or may not send yet (paths: the world layer sends "walked" once a month): covered below, and the source scan lets the demo send them
+const SWITCHED_COMMANDS = ["pack_up", "shop_open", "stall_deal", "shop_close", "stall_put", "stall_take", "take_back"]; // v9 only, behind the switches packs (pack_up) and stallSync + packs (the other three): refused as unknown while the switches are off, round trip with them on (the switched block below)
+const SIM_COMMANDS = ["walked", "stall_open", "stall_close", "tab_owes", "tab_ask", ...SWITCHED_COMMANDS]; // tab_owes and tab_ask: v9 queries behind the tabs switch / the tab_ask capability, tested in frontier_tabsell.mjs and frontier_errand.mjs E6; // stall_open and stall_close: v9 only, behind the stallSync switch, tested in frontier_stallsync.mjs; commands the sim takes that the demo may or may not send yet (paths: the world layer sends "walked" once a month): covered below, and the source scan lets the demo send them
+const PACK_QUERIES = ["crate_stock", "estate_of", "wants_of"]; // v9 queries behind the switch packs (crate_stock, estate_of: the pack desk's household crates and estates, kernel13) and wantsHeld (wants_of, shopsync.js): checked in the switched block below
+SIM_COMMANDS.push(...PACK_QUERIES);
+SIM_COMMANDS.push("tab_settle"); // v9 behind the tabs switch: a whole-copper settlement between households; its round trip is tested in frontier_tabs (TB1, TB4) and frontier_tabbuy (B3)
 const DEMO_COMMANDS = ["player_trade", "player_pay", "player_fill_bounty", "player_clear_camp", "hazard", "damage_road", "damage_building", "sicken"];
 const HAZARD_KINDS = ["tornado", "storm"];
 
@@ -58,6 +63,8 @@ function sendAll(id, sim) {
     check(/count of 0 or more/.test(refusal(sim, {kind: "walked", town: town.id, crossings: [[1, 1, -1]]})), name("walked with a negative count throws"));
     check(/list of \[x, z, count\]/.test(refusal(sim, {kind: "walked", town: town.id})), name("walked with no crossings list throws"));
   } else check(/unknown command/.test(refusal(sim, {kind: "walked", town: town.id, crossings: []})), name("walked: not listed in capabilities, refused as an unknown command"));
+
+  for (const kind of SWITCHED_COMMANDS) check(caps.includes(kind) || /unknown command|switch \w+ is off|no purse is open/.test(refusal(sim, {kind, town: town.id, person: sim.people(town.id)[0].id})), name(kind + ": not listed in capabilities (its switch is off), refused loudly (unknown command; v9: the switch named as off, or for shop_close with stallSync on and packs off, no purse is open)"));
 
   if (caps.includes("sicken")) {
     const person = sim.people(town.id)[0];
@@ -144,6 +151,52 @@ for (const id of SIM_CHOICES) {
   sim.step(EXTRA_YEARS * perYear);
   check(sim.hash() !== hash && sim.snapshot().day === day + EXTRA_YEARS * perYear, id + ": steps " + EXTRA_YEARS + " more years after the commands");
 }
+
+/** Command. The four switched commands on a v9 sim with the switches on: listed in capabilities, accepted once, and a bad call throws the documented error. Mutates the global switches ID.v9 and puts them back. */
+function switchedCommands() {
+  const was = {stallSync: ID.v9.stallSync, packs: ID.v9.packs}, STOCK_UNITS = 10, BOUGHT = 2, PRICE = 1, PACK_UNITS = 1, TAKEN_BACK = 2; // TAKEN_BACK: the stone taken back from the keeper's listing into his store; PACK_UNITS: the one stone the keeper takes into his pack with pack_up below
+  Object.assign(ID.v9, {stallSync: 1, packs: 1});
+  const sim = iterations.v9.create(SEED, {towns: TOWNS}), w = sim.world, t = w.towns[0], name = what => "v9 with the switches on: " + what;
+  const [keeper, buyer] = w.living.filter(p => p.town === t.id && p.alive && p.job >= 0), stone = G.stone;
+  t.claims[stone] = t.claims[stone].filter(c => c[0] !== keeper.id); t.claims[stone].push([keeper.id, STOCK_UNITS * Q, 1]); t.stock[stone] += STOCK_UNITS * Q; buyer.coin = PRICE; keeper.hold[stone] += Q;
+  check(SWITCHED_COMMANDS.every(k => sim.capabilities.includes(k)), name("capabilities list " + SWITCHED_COMMANDS.join(", ")));
+  const holdBefore = keeper.hold[stone] / Q;
+  check(/listing of this good holds less/.test(refusal(sim, {kind: "take_back", person: keeper.id, good: "stone", qty: STOCK_UNITS + 1})), name("take_back of more than the listing holds throws"));
+  check(sim.command({kind: "take_back", person: keeper.id, good: "stone", qty: TAKEN_BACK}).units === holdBefore + TAKEN_BACK && t.claims[stone].find(c => c[0] === keeper.id)[1] === (STOCK_UNITS - TAKEN_BACK) * Q, name("take_back moves " + TAKEN_BACK + " stone from the keeper's listing into his store"));
+  const up = sim.command({kind: "pack_up", person: keeper.id, good: "stone", qty: 1, from: "store"});
+  check(up.units === 1, name("pack_up takes a whole unit from the keeper store into the pack"));
+  check(/no such stall|has no such stall/.test(refusal(sim, {kind: "stall_deal", town: t.id, keeper: keeper.id, buyer: buyer.id, good: "stone", units: BOUGHT, coin: PRICE})) , name("stall_deal with no stall open throws"));
+  check(/no open stall/.test(refusal(sim, {kind: "stall_put", person: keeper.id, good: "stone", qty: 1})), name("stall_put with no stall open throws"));
+  const opened = sim.command({kind: "stall_open", town: t.id, person: keeper.id, good: "stone"});
+  check(/pack holds less/.test(refusal(sim, {kind: "stall_put", person: keeper.id, good: "stone", qty: PACK_UNITS + 1})), name("stall_put of more than the pack holds throws"));
+  check(/another good|no open stall/.test(refusal(sim, {kind: "stall_put", person: keeper.id, good: "bread", qty: 1})), name("stall_put of a good other than the stall's throws"));
+  const put = sim.command({kind: "stall_put", person: keeper.id, good: "stone", qty: PACK_UNITS}), crateUnits = opened.units + PACK_UNITS;
+  check(/crate holds less/.test(refusal(sim, {kind: "stall_take", person: keeper.id, good: "stone", qty: crateUnits + 1})), name("stall_take of more than the crate holds throws"));
+  const took = sim.command({kind: "stall_take", person: keeper.id, good: "stone", qty: PACK_UNITS});
+  check(took.units === crateUnits - PACK_UNITS && sim.world.packs[keeper.id][stone] === PACK_UNITS * Q, name("stall_take moves " + PACK_UNITS + " stone from the stall crate back into the keeper's pack (the crate holds " + (crateUnits - PACK_UNITS) + ")"));
+  sim.command({kind: "stall_put", person: keeper.id, good: "stone", qty: PACK_UNITS}); // back in the crate: the checks below are the same as without the take
+  check(put.units === crateUnits && sim.world.packs[keeper.id]?.[stone] === undefined, name("stall_put moves " + PACK_UNITS + " stone from the keeper's pack into the stall crate (the crate holds " + crateUnits + ", the pack none)"));
+  check(sim.command({kind: "shop_open", town: t.id, person: buyer.id}).coin === PRICE, name("shop_open puts the buyer's coin in a purse"));
+  check(/already has a purse/.test(refusal(sim, {kind: "shop_open", town: t.id, person: buyer.id})), name("shop_open twice throws"));
+  check(refusal(sim, {kind: "stall_deal", town: t.id, keeper: keeper.id, buyer: keeper.id, good: "stone", units: BOUGHT, coin: PRICE}) !== null, name("stall_deal with the keeper as the buyer throws"));
+  const deal = sim.command({kind: "stall_deal", town: t.id, keeper: keeper.id, buyer: buyer.id, good: "stone", units: BOUGHT, coin: PRICE});
+  check(deal.units === BOUGHT && deal.coin === PRICE, name("stall_deal moves " + BOUGHT + " stone and " + PRICE + " coin"));
+  check(refusal(sim, {kind: "shop_close", town: t.id, person: buyer.id, coin: PRICE + 1}) !== null, name("shop_close with the wrong coin throws"));
+  check(sim.command({kind: "shop_close", town: t.id, person: buyer.id, coin: 0}).coin === 0, name("shop_close hands back the coin left in the purse"));
+  sim.command({kind: "stall_close", town: t.id, person: keeper.id, good: "stone", units: crateUnits - BOUGHT, coin: opened.coin + PRICE, from: {units: crateUnits - BOUGHT, coin: opened.coin + PRICE}});
+  check(!(sim.world.stalls ?? []).some(s => s.person === keeper.id), name("stall_close takes the stone put by stall_put back with the rest and the stall is gone"));
+  const stocked = sim.command({kind: "crate_stock", members: [keeper.id, buyer.id]});
+  check(typeof stocked.shares === "object" && Array.isArray(stocked.gone) && Array.isArray(stocked.away), name("crate_stock answers shares, gone and away for the members of a house"));
+  const buyerNpc = sim.world.npcs[buyer.id], townBefore = buyerNpc.town; buyerNpc.town = -1; // kernel16: a bandit on the road is alive and lives in no town; his food went with his store (Ashglade Edda 443 joined the bandits at the day-5 turn: the desk kept her crate share and threw "the books drifted")
+  check(sim.command({kind: "crate_stock", members: [keeper.id, buyer.id], town: t.id}).away.includes(buyer.id), name("crate_stock names a bandit (alive, in no town) in away so the crate shares of his food are released"));
+  check(sim.command({kind: "crate_stock", members: [], former: [buyer.id, keeper.id], town: t.id}).awayFormer.join() === String(buyer.id), name("crate_stock names a bandit who held a crate as awayFormer (kernel17: Ashglade 443 at 7.007, the desk kept her house crate and a housemate's put threw); the keeper, alive in the town, is not")); // fails on the old code: awayFormer needed livesIn !== null
+  buyerNpc.town = townBefore;
+  check(refusal(sim, {kind: "estate_of", person: MISSING_ID}) !== null, name("estate_of a person who does not exist throws"));
+  check(!sim.capabilities.includes("wants_of") || typeof sim.command({kind: "wants_of", person: keeper.id}) === "object", name("wants_of (listed only with the switch wantsHeld) answers an object"));
+  check(Number.isInteger(sim.hash()), name("the world still hashes"));
+  Object.assign(ID.v9, was);
+}
+switchedCommands();
 
 console.log(failed ? failed + " FAILED" : "all frontier command checks pass");
 process.exit(failed ? 1 : 0);

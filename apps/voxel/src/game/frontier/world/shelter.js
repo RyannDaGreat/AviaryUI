@@ -18,8 +18,8 @@ export const LOOK_STEP = 0.02, LOOKBACK = 0.5, DRY_GAP = 0.04, RETURN_TAIL = 0.1
 const ADULT_IN_SHARE = 0.7;
 /** Of those who go in, the shares who pick the tavern or hall (adults, when the town has one) and the library (when it has one); the rest go home. */
 const TAVERN_SHARE = 0.4, LIBRARY_SHARE = 0.25;
-/** Ages: under CHILD_AGE a child, from OLD_AGE old (both always go in). */
-const CHILD_AGE = 14, OLD_AGE = 60;
+/** The shelter rule's own ages, not the sim's (the sim's are WORK_AGE 16 to 70 and ELDER_AGE 55; invented, not approved by the owner): under SHELTER_KID_AGE a child, from SHELTER_OLD_AGE old (both always go in). */
+const SHELTER_KID_AGE = 14, SHELTER_OLD_AGE = 60;
 /** Jobs whose work is outdoors: they carry on in the rain (wet, slower). The others work under a roof already. */
 export const OUTDOOR_JOBS = new Set(["farmer", "fisher", "woodcutter", "quarrier", "miner", "builder", "guard"]);
 /** Doings that are outdoors with no reason to stay there (so rain sends them in): a game, a chore, a stroll, the market, a bench, the doorstep. */
@@ -72,7 +72,7 @@ export function episodeOf(sample, clock) {
  */
 export function shelterPlace(places, person, alarm, doing) {
   if (!FREE.test(doing) || !places.homeIn) return null;
-  const child = person.age < CHILD_AGE, old = person.age >= OLD_AGE, pick = hash01(person.id, alarm.id);
+  const child = person.age < SHELTER_KID_AGE, old = person.age >= SHELTER_OLD_AGE, pick = hash01(person.id, alarm.id);
   if (!child && !old && pick >= ADULT_IN_SHARE) return null; // some adults stay out under a hood
   const why = alarm.wetKind === "snow" ? "heavy snow" : "rain", roll = hash01(person.id, alarm.id + 1);
   if (!child && places.venueIn && roll < TAVERN_SHARE) return {spot: places.venueIn.at(-1), hidden: true, doing: `is in the tavern out of the ${why}`, route: places.venueIn};

@@ -32,6 +32,7 @@ import {understory} from "./nature/understory.js";
 import {terrainOf as frontTerrainOf} from "./front/site.js";
 import {withInteriors} from "./tardis/sites.js";
 import {TARDIS_ID} from "./tardis/catalog.js";
+import {oreVeins, VEIN_HOSTS} from "./oreveins.js";
 import {fillAt, FILL_WATER, FILL_LAVA, FILL_NONE, settleColumnLiquids} from "./fluidgen.js";
 import {moonCover, mushroomTree, moonTreeKind, MOON_TREE_DENSITY, MOON_REACH, caveSurface2, decorateCaveCell, decorateLakeBed, decorateCrystalCell, decorateCrystalWall, roomForBig, placeGeode, zoneHues, HUE_ZONE, REGION, LUSH_Y, ICE_Y} from "./biomes2/worldgen.js";
 
@@ -971,29 +972,14 @@ function makeTerrain(seedValue, era, shaping = null) {
 
   /** Command. Ore veins: short random walks per column, replacing stone-like blocks only. */
   function scatterOres(out, cx, cz) {
-    const ORES = [
-      {id: ID.coal_ore, veins: 16, size: 7, lo: 8, hi: 100},
-      {id: ID.copper_ore, veins: 9, size: 6, lo: 6, hi: 70},
-      {id: ID.iron_ore, veins: 7, size: 5, lo: 5, hi: 52},
-      {id: ID.sunstone_ore, veins: 2, size: 4, lo: 3, hi: 20},
-      {id: ID.frostgem_ore, veins: 2, size: 4, lo: 4, hi: 44},
-    ];
-    const hosts = new Set([ID.stone, ID.deepstone, ID.basalt, ID.slate, ID.chalk, ID.rustrock]);
-    ORES.forEach((ore, oi) => {
-      const rnd = rng(hash3(seed, cx, cz, 900 + oi));
-      for (let v = 0; v < ore.veins; v++) {
-        let x = Math.floor(rnd() * CS), z = Math.floor(rnd() * CS), y = ore.lo + Math.floor(rnd() * (ore.hi - ore.lo));
-        const size = 2 + Math.floor(rnd() * ore.size);
-        for (let s = 0; s < size; s++) {
-          if (x >= 0 && x < CS && z >= 0 && z < CS && y > 1 && y < colH) {
-            const i = colIndex(x, y, z);
-            if (hosts.has(out[i])) out[i] = ore.id;
-          }
-          const d = Math.floor(rnd() * 6);
-          if (d === 0) x++; else if (d === 1) x--; else if (d === 2) z++; else if (d === 3) z--; else if (d === 4) y++; else y--;
-        }
+    const hosts = new Set(VEIN_HOSTS.map(k => ID[k]));
+    for (const vein of oreVeins(seed, cx, cz)) {
+      for (const [x, y, z] of vein.cells) {
+        if (x < 0 || x >= CS || z < 0 || z >= CS || y <= 1 || y >= colH) continue;
+        const i = colIndex(x, y, z);
+        if (hosts.has(out[i])) out[i] = ID[vein.key];
       }
-    });
+    }
   }
 
   /** Query. Share of tree attempts that plant at (wx, wz): the biome density, thickened inside copses on open land (copse noise squared, so groves are distinct). */

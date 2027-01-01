@@ -8,7 +8,7 @@ const kin = {kin: {parents: [{id: 1, name: "Ann", alive: false}], spouse: [], ch
 
 const v7 = tiesOf(kin, {mind: {friend: {id: 2, name: "Bo Fry", trust: 0.62}, ties: 4}});
 check(v7.friends.length === 1 && v7.friends[0].friend && !v7.complete, "v7: one closest tie, a friend at trust 0.62, not the whole list");
-check(friendsText(v7) === "Closest friend: Bo Fry (trust 0.62). The sim keeps only the closest of their 4 ties.", `v7 wording (${friendsText(v7)})`);
+check(friendsText(v7) === "Closest friend: Bo Fry (trust 0.62).", `v7 wording (${friendsText(v7)})`);
 check(v7.kin.map(k => k.label).join() === "Parents,Children", "kin: parents and children listed, the empty partner left out");
 check(tiesOf(kin, {mind: {friend: {id: 3, name: "Cy", trust: 0.1}, ties: 1}}).friends[0].friend === false, "a tie under the friend line is an acquaintance");
 check(friendsText(tiesOf(undefined, {mind: {friend: null, ties: 0}})) === "No friends: they know nobody well yet.", "no tie: says so");

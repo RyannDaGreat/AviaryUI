@@ -5,6 +5,7 @@
  * Every number here is invented, not approved by owner.
  */
 import {calendar, SPEEDS} from "./calendar.js";
+import {townOf} from "./townof.js";
 import {mindLine} from "./diagnose.js";
 import {SIM_CHOICES} from "./age.js";
 
@@ -35,7 +36,7 @@ export function inspectText(t) {
   const jobs = Object.entries(t.jobs).map(([j, n]) => `${j} ${n}`).join(", ") || "none";
   const stock = Object.keys(t.stock).map(g => `${g} ${Math.floor(t.stock[g])} at ${t.price[g].toFixed(2)}`);
   const bounties = t.bounties.map(b => `bounty: ${b.text} (${Math.round(b.reward)} coin)`);
-  return [`${t.name}, ${t.stage}, ${t.pop} people, treasury ${Math.round(t.treasury)}`, `jobs: ${jobs}`, ...stock, ...bounties].join("\n");
+  return [`${t.name}, ${t.stage}, ${t.pop} people${t.treasury == null ? "" : `, treasury ${Math.round(t.treasury)}`}`, `jobs: ${jobs}`, ...stock, ...bounties].join("\n");
 }
 
 /**
@@ -111,7 +112,7 @@ export class FrontierPanel {
       this.select.value = this.town;
     }
     for (const [s, b] of this.buttons) b.style.outline = s === this.rt.speed ? "2px solid var(--accent, #c8a96a)" : "none";
-    this.inspect.textContent = [inspectText(snap.towns[this.town]), mindsText(this.rt.state.people[this.town] ?? [], this.rt.events)].filter(Boolean).join("\n");
+    this.inspect.textContent = [inspectText(townOf(snap, this.town)), mindsText(this.rt.state.people[this.town] ?? [], this.rt.events)].filter(Boolean).join("\n");
     this.feed.textContent = this.rt.events.slice(-FEED_LINES).reverse().map(e => eventLine(e, snap.daysPerYear)).join("\n");
   }
 

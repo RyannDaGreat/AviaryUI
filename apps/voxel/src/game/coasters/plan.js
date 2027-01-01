@@ -11,25 +11,26 @@
  * function of the seed and the cell (course.js), so every chunk column and the main thread agree.
  */
 import {SEA} from "../constants.js";
+import {SPAWN_SEARCH} from "../spawn.js";
 import {ID} from "../blocks.js";
 import {BIOME} from "../biomes.js";
 import {hash3, rng} from "../noise.js";
 import {Track} from "../rails/track.js";
-import {rectsOverlap} from "../structures/kit.js";
+import {rectsOverlap, growRect} from "../structures/kit.js";
 import {STEP, STATION, LEVEL_STEPS, STYLES, BRAKE, routeWaypoints, profileOf, fly, chainZones, varyStyle} from "./course.js";
 import {SKY, pickChain, skyCourse, flyPath, varySky} from "./sky.js";
-import {carve, drawStation, stationZones} from "./tunnels.js";
+import {carve, drawStation, stationZones, postsOf, roofOver} from "./tunnels.js";
 import {drawHoops} from "./glow.js";
 import {CROSSABLE, collides, boreReach, sealBuildings, inExemptStrip} from "./fit.js";
 import {PLATEAU, BLEND, planCity} from "../structures/city.js";
-import {atLeast, ERA_COASTER_FIT, ERA_HELL, ERA_SPIRAL, ERA_VARIETY} from "../world/era.js";
+import {atLeast, ERA_COASTER_FIT, ERA_HELL, ERA_SPIRAL, ERA_VARIETY, ERA_UNDERWORLD} from "../world/era.js";
 import {supportsFor} from "./supports.js";
 import {bodyUp} from "./body.js";
-import {hellCourseOf} from "./hell.js";
-import {spiralCourseOf} from "./spiral.js";
+import {hellCourseOf, HELL} from "./hell.js";
+import {spiralCourseOf, DESIGN_RANGES} from "./spiral.js";
 import {rideCheck, HELL_CLEAR} from "./ridecheck.js"; // a cycle with this file (ridecheck.js uses segmentData): both only call each other's functions after loading
 import {hellScene, setSceneOf} from "./hell_draw.js";
-import {returnGatesOf, drawReturnGate, gateRect, RETURN_TOP} from "./returns.js";
+import {returnGatesOf, drawReturnGate, gateRect, RETURN_TOP, RETURN_SIDE, PAD_HALF} from "./returns.js";
 
 /** The grid of the kind: cell size, the margin the course keeps from the cell edge (the course may stray up to STRAY past the margin), chance of a coaster in a cell, tries at a start, hash salt. */
 export const GRID = {cell: 2048, margin: 300, chance: 0.9, tries: 8, salt: 8300};
@@ -77,8 +78,8 @@ const rides = (gen, course) => !atLeast(gen, ERA_VARIETY) || rideCheck(packCours
 
 /** A bore this many blocks under the ground (or deeper) is clear of every foundation, a tunnel's lining and a house's cellar included (the deepest cellar of the planner's kinds is under 12). */
 const SURFACE_BAND = 12;
-/** Where the deep samples of `surfaceOnly` go: far from every structure (blocks). */
-const FAR = 1e9;
+/** Where the deep samples of `surfaceOnly` go: nowhere (NaN). A far point was tried first (1e9) and it was a bug: structures are everywhere, a village stood at 1e9, so every course with a deep sample hit it. */
+const DEEP = NaN;
 /** Blocks a shrine island's footprint is kept clear by the islands a sky coaster stops at. */
 const SHRINE_CLEAR = 6;
 /** Where the visitor stands at a Places visit, blocks behind the start of the first station: on a ridge course, and on a sky course (the island under the station is small). */
@@ -145,8 +146,8 @@ function flightClear(gen, track, exempt) {
  * @param {object} gen @param {{x: number, z: number, heading: number, style: string, steps: number, box: number[], blocked: Function, salt: number, chain?: object[], islands?: object[]}} o
  * @returns {{track: Track, style: string, length: number, zones: object[], way: number[][]}|null}
  */
-export function courseOf(gen, {x, z, heading, style, steps, box, blocked, salt, chain, islands, lead, city, spiral, variant, accept}) {
-  if (style === "hell") return spiral ? spiralCourseOf(gen, {x, z, heading, variant, accept}) : hellCourseOf(gen, {x, z, heading}); // spiral: the Spiral Hell Coaster (spiral.js), new worlds only // the Sky to Hell and Back coaster flies its own legs (hell.js)
+export function courseOf(gen, {x, z, heading, style, steps, box, blocked, salt, chain, islands, lead, city, spiral, variant, accept, designs, fits, early, only}) {
+  if (style === "hell") return spiral ? spiralCourseOf(gen, {x, z, heading, variant, accept, designs, fits, early, only}) : hellCourseOf(gen, {x, z, heading}); // spiral: the Spiral Hell Coaster (spiral.js), new worlds only // the Sky to Hell and Back coaster flies its own legs (hell.js)
   const rnd = rng(hash3(gen.seed, x, z, salt)), s = atLeast(gen, ERA_VARIETY) && style !== "sky" ? varyStyle(STYLES[style], rng(hash3(gen.seed, x, z, salt + VARY_SALT))) : STYLES[style]; // a world of ERA_VARIETY draws the style's numbers from the seed (own stream: the walk and the profile keep theirs)
   const sky = atLeast(gen, ERA_VARIETY) ? varySky(rng(hash3(gen.seed, x, z, salt + VARY_SALT))) : SKY; // a sky coaster of ERA_VARIETY draws its arches, lifts, crazy legs, loops and tunnels from the seed
   const shape = style === "sky" ? skyCourse(gen, chain, islands, rnd, blocked, sky) : groundCourse(gen, {x, z, heading, s, steps, rnd, box, blocked, lead, city});
@@ -214,7 +215,7 @@ export function segmentData({h, zones, P, U}, a, b) {
 }
 
 /** Pure function. The bounding rectangle [x0, z0, x1, z1] of samples a..b of a track, grown by REACH. */
-function rectOf(track, a, b) {
+export function rectOf(track, a, b) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (let i = a; i <= b; i++) { const p = track.P[i]; x0 = Math.min(x0, p[0]); z0 = Math.min(z0, p[2]); x1 = Math.max(x1, p[0]); z1 = Math.max(z1, p[2]); }
   return [Math.floor(x0 - REACH), Math.floor(z0 - REACH), Math.ceil(x1 + REACH), Math.ceil(z1 + REACH)];
@@ -226,7 +227,7 @@ export const HOOPS_RUN = {at: 0.35, count: 16, gap: 10, radius: 4, blocks: [ID.m
 /**
  * Query. The plan of a course: its segments as parts that draw their own stretch, the Places view at the start station, and the run time data.
  *
- * @param {object} gen @param {ReturnType<typeof courseOf>} course @param {{hoops?: boolean, gates?: boolean}} [opts] - hoops: a run of glowing rings along the course (a forced request asks for them); gates: the return gates (returns.js), also in a world older than ERA_SPIRAL (a forced coaster, a demo)
+ * @param {object} gen @param {ReturnType<typeof courseOf>} course @param {{hoops?: boolean, gates?: boolean, claim?: number[][]}} [opts] - hoops: a run of glowing rings along the course (a forced request asks for them); gates: the return gates (returns.js), also in a world older than ERA_SPIRAL (a forced coaster, a demo); claim: the rectangles the plan claims (structures/claims.js), when not every part (the Underworld course claims its surface part)
  * @returns {object} {kind, rect, centre, parts, coaster: {course, segments, id, style, length}, view}
  */
 export function planOfCourse(gen, course, opts = {}) {
@@ -268,13 +269,14 @@ export function planOfCourse(gen, course, opts = {}) {
     kind: "greatcoaster", rect: whole, centre: [Math.floor(p[0]), Math.floor(p[2])], parts, view,
     coaster: {course: packed, ranges, id: track.id, style: course.style, spiral: !!course.spiral, length: Math.round(track.length), gates},
     ...(hell ? {hell: hell.data} : {}),
+    ...(opts.claim ? {claim: opts.claim} : {}),
   };
   if (hell) setSceneOf(plan, hell); // the vast/ kind that draws the rows under y 1 finds the scene by the plan (a card holds only plain data)
   return plan;
 }
 
 /** Query. Whether the ground at a start is dry, level and ordinary: a strip of the first station (and across it) varies at most FLAT_RANGE. */
-function startFits(gen, x, z, heading) {
+export function startFits(gen, x, z, heading) {
   const ys = [];
   for (let a = -3; a <= STATION + 3; a += 5) for (let w = -3; w <= 3; w += 3) {
     const sx = Math.round(x + Math.cos(heading) * a - Math.sin(heading) * w), sz = Math.round(z + Math.sin(heading) * a + Math.cos(heading) * w), p = gen.profile(sx, sz);
@@ -290,10 +292,11 @@ function startFits(gen, x, z, heading) {
  *
  * @param {object} gen @param {import("../rails/track.js").Track} track @param {Function} near - (kind, rect) => plans @param {() => string[]} fitKinds
  */
-function keepsClear(gen, track, near, fitKinds) {
+export function keepsClear(gen, track, near, fitKinds) {
   if (!atLeast(gen, ERA_COASTER_FIT)) return true;
   const kinds = fitKinds().filter(kind => !CROSSABLE.has(kind)), reach = Math.ceil(boreReach(track)), tiles = new Map();
   const partsAt = (x, z) => {
+    if (Number.isNaN(x)) return []; // a sample surfaceOnly took out (deep in the ground): no structure to hit
     const tx = Math.floor(x / 16), tz = Math.floor(z / 16), key = `${tx},${tz}`;
     if (!tiles.has(key)) {
       const rect = [tx * 16 - reach, tz * 16 - reach, tx * 16 + 16 + reach, tz * 16 + 16 + reach];
@@ -302,6 +305,64 @@ function keepsClear(gen, track, near, fitKinds) {
     return tiles.get(key).filter(e => !(e.corridor && inExemptStrip(e.corridor, x, z))).map(e => e.r); // a city's own corridor is no trespass (a district's plan lists its corridor)
   };
   return collides(track, partsAt).length === 0;
+}
+
+/** How tall a standing structure of a kind is over its ground (blocks), used only when its plan or part carries no `top` (surveyed on seed 1: only shrine, library and testlab plans carry one; no kind publishes a depth or a floor). Every number here is INVENTED, not approved by the owner. */
+export const STANDING_HEIGHT = {village: 45, town: 80, city: 250, tower: 70, library: 50, bridge: 40, ruin: 30, farm: 6, camp: 12, homestead: 20, pier: 12, shrine: 25, keep: 70, bandit_camp: 15, army_camp: 15, pirate_cove: 30, gun_shop: 20, police_station: 25, testlab: 30, wonder: 60, works: 40, gate_ruin: 30, secret: 15, vignette: 15, story: 15, wizard: 30, portal_shrine: 30, dragon_crag: 60, beacon: 60, stormwork: 30, dinoland: 40, safari: 15, giantland: 80, luckymile: 40, airport: 30, checkpoint: 12, kyoto: 100, tokyo: 250, themepark: 60, funfair: 50};
+/** The kinds whose plans cost seconds over a zone (measured, cold, seed 1 cell 0,0: gate_ruin 17 s, themepark 16 s, pier 10 s, funfair 7 s, library 5 s, bandit_camp 4 s; most hold no plan there). A candidate is checked against them last, only when it passed every other check, so a failing candidate never pays for their plans. */
+export const COSTLY_KINDS = ["gate_ruin", "themepark", "funfair", "pier", "library", "bandit_camp"];
+/** The kinds an Underworld design keeps its tube and posts clear of: all of STANDING_HEIGHT. */
+export const STANDING_KINDS = Object.keys(STANDING_HEIGHT);
+const QUICK_KINDS = STANDING_KINDS.filter(kind => !COSTLY_KINDS.includes(kind));
+/** The height for a kind not in the table. INVENTED, not approved by the owner. */
+const STANDING_HEIGHT_OTHER = 40;
+/** Blocks added on every side of a structure's footprint and over its top before the track's tube or a post may touch it. INVENTED, not approved by the owner. */
+const STANDING_MARGIN = 2;
+/** How far under the rails the clearance tube reaches (the cart's body and the ties). INVENTED, not approved by the owner. */
+const TUBE_BELOW = 3;
+
+/**
+ * Query. The 3D check of a coaster against standing structures (the ruling: a track high over a farm or a ruin is fine; its tube or a post cutting the volume is not). Per 16-block tile the plans
+ * of `kinds` are looked up once (plan-view cull). A structure's volume is its footprint grown by STANDING_MARGIN, from the lowest ground of the footprint minus the margin up to its `top` (parts of tall kinds)
+ * or its highest ground plus STANDING_HEIGHT plus the margin. The tube of a sample is the bore reach round it, from TUBE_BELOW under the rails to roofOver over them; a post is a column [x, z, bottom..top] (tunnels.js postsOf).
+ * Underground rooms (mines, vaults, lattices) are NOT tested: plans hold no depth for them, and testing the deep samples against their footprints rejected nearly every candidate (measured, seed 1 and 2: 3 of 4 cells found no course).
+ *
+ * Query. (untested apart from the audits in tests/underworld.mjs)
+ * @param {object} gen @param {import("../rails/track.js").Track} track - the whole course @param {Function} near - (kind, rect) => plans @param {string[]} kinds @param {Map} [tiles] - the plans per tile, shared between calls of one design (the volumes depend on the land, not on the track) @param {boolean} [first] - stop at the first conflict (a yes-or-no check)
+ * @returns {{conflicts: {kind: string, what: "tube"|"post"}[], over: string[]}} the conflicts (empty = clear) and the kinds the track passes over (its tube stays above the volume)
+ * @example clearanceIn3d(gen, trackAt60BlocksOverAFarm, near, ["farm"]) // {conflicts: [], over: ["farm"]} (the farm is 6 blocks tall: the tube passes over it)
+ * @example clearanceIn3d(gen, trackThroughAVillage, near, ["village"]).conflicts[0] // {kind: "village", what: "tube"} (untested: needs a world, covered by tests/underworld.mjs and the 20-seed audit)
+ */
+export function clearanceIn3d(gen, track, near, kinds, tiles = new Map(), first = false) {
+  const reach = Math.ceil(boreReach(track)), roof = roofOver(track), seen = new Set(), over = new Set(), conflicts = [];
+  const volume = (kind, part, rect, plan) => {
+    const g = [[rect[0], rect[1]], [rect[2], rect[1]], [rect[0], rect[3]], [rect[2], rect[3]], [(rect[0] + rect[2]) >> 1, (rect[1] + rect[3]) >> 1]].map(([x, z]) => gen.surfaceY(x, z));
+    return {kind, rect: [rect[0] - STANDING_MARGIN, rect[1] - STANDING_MARGIN, rect[2] + 1 + STANDING_MARGIN, rect[3] + 1 + STANDING_MARGIN], low: Math.min(...g) - STANDING_MARGIN, high: part.top || plan.top || Math.max(...g) + (STANDING_HEIGHT[kind] ?? STANDING_HEIGHT_OTHER) + STANDING_MARGIN};
+  };
+  const volumesAt = (x, z) => {
+    const tx = Math.floor(x / 16), tz = Math.floor(z / 16), key = `${tx},${tz}`;
+    if (!tiles.has(key)) {
+      const area = [tx * 16 - reach, tz * 16 - reach, tx * 16 + 16 + reach, tz * 16 + 16 + reach];
+      tiles.set(key, kinds.flatMap(kind => near(kind, area).flatMap(plan => (plan.parts?.length ? plan.parts : [plan]).filter(p => p.rect && rectsOverlap(p.rect, area)).map(p => ({p, kind, plan})))).map(({p, kind, plan}) => ({...volume(kind, p, p.rect, plan), corridor: plan.corridor})));
+    }
+    return tiles.get(key);
+  };
+  for (let i = 0; i < track.n; i += Math.max(1, Math.round(2 / track.h))) {
+    if (first && conflicts.length) return {conflicts, over: []};
+    const [x, y, z] = track.P[i];
+    if (y < gen.surfaceY(Math.floor(x), Math.floor(z)) - SURFACE_BAND) continue; // in the ground: no standing structure is there (rooms under the ground are not tested, see above)
+    for (const v of volumesAt(x, z)) {
+      if (v.corridor && inExemptStrip(v.corridor, x, z)) continue;
+      if (x + reach < v.rect[0] || x - reach > v.rect[2] || z + reach < v.rect[1] || z - reach > v.rect[3]) continue;
+      if (y + roof >= v.low && y - TUBE_BELOW <= v.high) conflicts.push({kind: v.kind, what: "tube"}); else seen.add(v.kind);
+    }
+  }
+  if (first && conflicts.length) return {conflicts, over: []};
+  for (const [x, z, top, bottom] of postsOf(track, (px, pz) => gen.surfaceY(px, pz))) {
+    for (const v of volumesAt(x, z)) if (x >= v.rect[0] && x <= v.rect[2] && z >= v.rect[1] && z <= v.rect[3] && top >= v.low && bottom <= v.high) conflicts.push({kind: v.kind, what: "post"});
+  }
+  for (const k of seen) over.add(k);
+  return {conflicts, over: [...over]};
 }
 
 /**
@@ -386,22 +447,278 @@ export function planHellCoaster(gen, ix, iz, near, blocked, box, fitKinds) {
   return null;
 }
 
+/** The version of the designer: bump it with every change that makes a recipe (x, z, k, design) fly another course (UNDERWORLD numbers, the search, spiral.js designOf/flySpiral, the ranking of designs), so a recipe a page saved (world/designstore.js) is never replayed by a designer that would fly it differently. */
+export const DESIGN_VERSION = 1;
+
+/**
+ * The Underworld grid (a world of ERA_UNDERWORLD): its own natural kind "underworld", one coaster to a cell of 8192 blocks (four coaster cells; not approved by the owner).
+ * RESERVE FIRST, DESIGN LATER. Each cell holds a ZONE (a square of `zone` blocks) and, inside it, a STATION SQUARE of `station` blocks. Where they lie is a pure function of the seed and the cell (underworldZone: no terrain, no flight), and that is all the world has
+ * to know at its start. The station square is the ground the tower, the two stations and the return gates of the course will stand on, so every other kind gives way to the station square as a plain known rectangle (structures/claims.js CLAIM_RANK_FIRST), which keeps their "blocked"
+ * test the cheap one. The whole course (surface and rock) will lie inside the zone, so no chunk column whose rectangle misses the zone ever asks for the cell's plan (structures.js cellsAround, vast/index.js sitesOfColumn read `kind.zoneAt` first). The COURSE is designed later, only when a
+ * chunk column touching the zone is generated or Places asks (planUnderworldCoaster): a Spiral Hell Coaster from the first tower site in the station square and heading that fits the land, whose tube and posts keep clear of the standing volume (3D, clearanceIn3d: a track high over a farm is fine) of every structure of STANDING_KINDS the other kinds planned there (the
+ * kinds ask only for the station square, never for the course, so the course is a function of the seed, the terrain and those plans, and every asker gets the same one, whoever asks first) and that the cart rides. What lies in the rock claims nothing and is not tested (no depth data).
+ * A zone whose search finds no course stays empty ground and is no Places row.
+ * `step`: blocks between two tower sites the search tries (two tower reaches: the station square holds about 190 sites, and a flat dry patch is not common). `headings`: the directions tried at a site. `salt`: the hash salt of its random streams.
+ * `zone`: the side of the zone, blocks. The whole course must lie inside, and the designs are up to 2700 blocks across (measured over 25 designs), so a design that does not fit is skipped and the search takes another.
+ * `station`: the side of the station square, blocks (see STATION_REACH for what stands in it). `lead`: blocks between the zone's edge on the sides toward the origin and the station square: the course is designed when a column touches the zone, so the player is about `lead` blocks from the tower then.
+ * `scatter`: the most blocks a seeded push moves a zone from the corner of its cell nearest the world origin, on each axis. `keep`: blocks round the origin that no zone enters (the settlement the player starts beside stands there: measured, in 20 of 20 seeds the nearest settlement part is
+ * within 170 blocks of the origin and the spawn search goes out to SPAWN_SEARCH), and the first chunks of a world are generated there, so no design starts at the world's start. None of these numbers is approved by the owner.
+ * `budget`: the most candidate courses that pass the quick 3D check and are then ride-checked (about 0.2 s of CPU each, measured) a cell tries before it stays empty ground. Technical reason: the design runs in the page's design worker (planner.js PlanScout designs: the cells the player can reach are designed ahead; the chunk workers replay the recipe, replayUnderworldCoaster), so the budget bounds how long a cell takes and how far ahead the player must be; the flights (0.3 s a candidate) and the one-time planning of the places along the course (20 to 25 s) come on top (measured: a cell that spends the budget costs 70 s of CPU median, 212 s at most); a count and not a clock, so every machine gives the same answer. INVENTED, not approved by the owner.
+ */
+export const UNDERWORLD = {budget: 100, cell: 4 * GRID.cell, step: 2 * TOWER_REACH, headings: 8, salt: GRID.salt + 73, zone: 3000, station: 400, lead: 700, scatter: 500, keep: SPAWN_SEARCH + 200};
+
+/**
+ * Pure function. The zone and the station square of the Underworld cell (ix, iz): the zone is a square of `zone` blocks at the corner of the cell nearest the world origin, moved inward on each axis, on one axis (chosen by `pick`) by `keep` plus 0 to `scatter`
+ * blocks, on the other by 0 to `scatter`; the station square (`station` blocks) lies `lead` blocks inside the zone's corner that is nearest the origin. So the zone of a cell beside the origin lies outside the square of half-side `keep` round the origin, and its place differs by seed.
+ *
+ * @param {number} ix @param {number} iz - the cell @param {{cell: number, zone: number, station: number, lead: number, keep: number, scatter: number}} o @param {number[]} f - [fKeep, fOther, pick], each 0..1 (seeded)
+ * @returns {{rect: number[], square: number[]}} rect: the zone [x0, z0, x1, z1]; square: the station square
+ * @example underworldZone(0, 0, {cell: 8192, zone: 3000, station: 400, lead: 300, keep: 600, scatter: 500}, [0, 0, 0]) // {rect: [600, 0, 3599, 2999], square: [900, 300, 1299, 699]} (the keep on the x axis)
+ * @example underworldZone(0, 0, {cell: 8192, zone: 3000, station: 400, lead: 300, keep: 600, scatter: 500}, [1, 1, 1]).rect // [500, 1100, 3499, 4099] (the keep on the z axis)
+ * @example underworldZone(-1, -1, {cell: 8192, zone: 3000, station: 400, lead: 300, keep: 600, scatter: 500}, [0, 0, 0]) // {rect: [-3600, -3000, -601, -1], square: [-1300, -700, -901, -301]} (the cell west and north: inward is negative)
+ */
+export function underworldZone(ix, iz, {cell, zone, station, lead, keep, scatter}, [fKeep, fOther, pick]) {
+  const keepOff = Math.round(keep + fKeep * scatter), otherOff = Math.round(fOther * scatter), [ox, oz] = pick < 0.5 ? [keepOff, otherOff] : [otherOff, keepOff];
+  const axis = (i, off) => { const lo = i >= 0 ? i * cell + off : (i + 1) * cell - off - zone; return [[lo, lo + zone - 1], i >= 0 ? [lo + lead, lo + lead + station - 1] : [lo + zone - lead - station, lo + zone - 1 - lead]]; };
+  const [[xa, xb], [xc, xd]] = axis(ix, ox), [[za, zb], [zc, zd]] = axis(iz, oz);
+  return {rect: [xa, za, xb, zb], square: [xc, zc, xd, zd]};
+}
+
+/**
+ * Pure function. The sites [[x, z], ...] of a square lattice of `step` blocks through `middle` that lie in a rectangle, the nearest to the middle first.
+ *
+ * @param {number[]} middle - [x, z] @param {number[]} rect - [x0, z0, x1, z1] @param {number} step
+ * @example sitesByDistance([0, 0], [-10, -10, 10, 10], 10).slice(0, 3) // [[0, 0], [-10, 0], [0, -10]] (the middle, then the neighbours)
+ * @example sitesByDistance([0, 0], [-10, -10, 10, 10], 10).length // 9
+ */
+export function sitesByDistance([mx, mz], [x0, z0, x1, z1], step) {
+  const sites = [];
+  for (let x = mx - Math.floor((mx - x0) / step) * step; x <= x1; x += step) for (let z = mz - Math.floor((mz - z0) / step) * step; z <= z1; z += step) sites.push([x, z]);
+  return sites.sort((a, b) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(b[0] - mx, b[1] - mz));
+}
+
+/** The zones of each generator (underworldZoneAt), cell key to {rect, square, claim} or null. */
+const zoneMemo = new WeakMap();
+
+/**
+ * Query (memoized per generator and cell; a pure function of the seed, no terrain read). The zone of an Underworld cell: {rect, square, claim: [square]} (underworldZone), or null before ERA_UNDERWORLD (older worlds keep their ground).
+ * `claim` is the station square, what every other kind gives way to; the same object each time (footprintOf memoizes by it). It exists whether or not a course can be designed in the zone (then it stays empty ground).
+ *
+ * @param {object} gen - needs seed and era @param {number} ix @param {number} iz
+ * @returns {{rect: number[], square: number[], claim: number[][]}|null}
+ */
+export function underworldZoneAt(gen, ix, iz) {
+  if (!atLeast(gen, ERA_UNDERWORLD)) return null;
+  const memo = zoneMemo.get(gen) ?? zoneMemo.set(gen, new Map()).get(gen), key = `${ix},${iz}`;
+  if (!memo.has(key)) {
+    const r = rng(hash3(gen.seed, ix, iz, UNDERWORLD.salt + 2)), {rect, square} = underworldZone(ix, iz, UNDERWORLD, [r(), r(), r()]);
+    memo.set(key, {rect, square, claim: [square]});
+  }
+  return memo.get(key);
+}
+
+/** Pure function. Whether rectangle `inner` lies wholly inside `outer`. @example within([1, 1, 5, 5], [0, 0, 9, 9]) // true @example within([1, 1, 10, 5], [0, 0, 9, 9]) // false */
+export const within = (inner, outer) => inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
+
+/** Pure function. A rectangle [x0, z0, x1, z1] moved in by `by` blocks on every side. @example shrink([0, 0, 99, 49], 10) // [10, 10, 89, 39] */
+export const shrink = (r, by) => [r[0] + by, r[1] + by, r[2] - by, r[3] - by];
+
+/** Pure function. The bounding rectangle [x0, z0, x1, z1] of the points [x, y, z], grown by REACH (as rectOf does for a track). @example boundsOf([[0, 9, 0], [10, 9, 4]]) // [-5, -5, 15, 9] */
+export const boundsOf = pts => {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; // a loop: a course has tens of thousands of points, too many to spread into Math.min
+  for (const [x, , z] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  return [Math.floor(x0 - REACH), Math.floor(z0 - REACH), Math.ceil(x1 + REACH), Math.ceil(z1 + REACH)];
+};
+
+/**
+ * Pure function. `count` headings (radians) round the circle, the first one `toward` and then alternately to either side of it, so the ones that point inward come first.
+ *
+ * @param {number} toward - radians @param {number} count
+ * @example headingsToward(0, 4).map(h => Math.round(h * 180 / Math.PI)) // [0, 90, -90, 180]
+ */
+export const headingsToward = (toward, count) => Array.from({length: count}, (_, k) => toward + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 2 * Math.PI / count);
+
+/** Blocks round a tower site that the station square must hold, so the ground the start of the course stands on is claimed: the tower (TOWER_REACH), the station, the straight that leaves it, the return gate beside the deck and its pad, and two blocks of room. The END station is not here: it lies up to 280 blocks from the tower (measured over 17 designs, agents/.scratchpad/coaster5/sweep2.mjs), so the design keeps it clear of the settlements as it does the rest of the surface part. */
+export const STATION_REACH = TOWER_REACH + STATION + HELL.leave + RETURN_SIDE + PAD_HALF + 2;
+
+
+/**
+ * Query. STAGE TWO, the design: the Underworld coaster of a cell as a plan, or null (never before ERA_UNDERWORLD). Looks for a tower site on the lattice of `step` blocks inside the station square, the ones nearest a seeded corner of it first, at each of `headings`
+ * directions, the ones toward the middle of the zone first; the first course (spiral.js: the designs drawn from the seed and the site) whose whole lies inside the zone, that fits the land, that the cart rides (ridecheck.js) and whose surface part keeps clear of every standing structure
+ * of the other kinds (clearanceIn3d: `near` asks their plans, which ask the claims, that is the station square, never the course) is the plan, and it claims the station square. Costs seconds (flights, ride checks, the plans of the zone): the generator calls it only for a chunk column or a Places search that touches the zone.
+ *
+ * @param {object} gen @param {number} ix @param {number} iz @param {(kind: string, rect: number[]) => object[]} near - the plans of a kind that overlap a rectangle
+ */
+export function planUnderworldCoaster(gen, ix, iz, near) {
+  const zone = underworldZoneAt(gen, ix, iz), root = rootOf(gen), table = designTables.get(root), key = `${ix},${iz}`;
+  if (!zone) return null;
+  if (table?.has(key)) return replayUnderworldCoaster(gen, ix, iz, table.get(key)); // designed ahead (the planner's design worker handed the recipe over): no search
+  if (!table) return designUnderworldCoaster(gen, ix, iz, near);
+  if (neverDesigns.has(root)) {
+    neverDesigns.get(root)?.(ix, iz); // the planner's design worker is asked for the cell now: the next frame that asks finds it designed (about a design's time later)
+    throw new Error(`underworld: the cell ${key} is not designed yet, and this generator (the page's thread) never designs; asked from ${callerOf(new Error().stack)}. The design worker has been asked for it: it answers in about a design's time, and the same question works then`);
+  }
+  const t0 = performance.now(), plan = designUnderworldCoaster(gen, ix, iz, near); // a worker that holds a table was asked for a cell the page did not design ahead: it designs here, and says so (designedHere)
+  designedHere.ms += performance.now() - t0; designedHere.cells.push(key);
+  return plan;
+}
+
+/**
+ * Pure function. The generator at the end of a prototype chain. A wrapper made with Object.create(terrain) (tardis/sites.js withInteriors, which createTerrain applies to every world)
+ * is a different object from the `terrain` its own closures use (the vast sites, the structure plans of a column), so the design table is kept on the root: the wrapper and
+ * the inside then share it.
+ *
+ * @param {object} gen
+ * @example const inner = {}; rootOf(Object.create(inner)) === inner // true
+ * @example rootOf({}) // the same object
+ */
+export const rootOf = gen => { let g = gen; for (let p = Object.getPrototypeOf(g); p && p !== Object.prototype; p = Object.getPrototypeOf(g)) g = p; return g; };
+
+/** The recipes of the courses designed ahead, per generator: cell key "ix,iz" to a recipe or null (the cell stays empty ground). Set by setUnderworldDesigns. */
+const designTables = new WeakMap();
+
+/** What a worker that holds a design table designed itself because the table lacked the cell: {ms, cells}. Zero in a world that designs ahead well; the page adds it up (world.js stats). */
+export const designedHere = {ms: 0, cells: []};
+
+/**
+ * Command (resets the counter). What this thread designed itself since the last call, for the reply of a worker job: {ms, cells}, or null when nothing.
+ *
+ * @example takeDesignedHere() // null (a thread that never designed in place)
+ */
+export function takeDesignedHere() {
+  if (!designedHere.cells.length) return null;
+  const taken = {ms: Math.round(designedHere.ms), cells: designedHere.cells.splice(0)};
+  designedHere.ms = 0;
+  return taken;
+}
+
+/** The generators that must never design a course (the page's: a design takes seconds and would freeze the frame). A cell missing from their table is an error, not a search. */
+const neverDesigns = new WeakMap(); // generator -> the function called with (ix, iz) for a cell it was asked for and lacks
+
+/**
+ * Pure function. The first line of a stack that is not in this file or planAt's memo: who asked.
+ *
+ * @param {string} stack - an Error's stack
+ * @returns {string} e.g. "siteAt (vast/index.js:120:20)"
+ * @example callerOf("Error\n    at planUnderworldCoaster (coasters/plan.js:1:1)\n    at planAt (structures.js:113:5)\n    at siteAt (vast/index.js:120:20)") // "siteAt (vast/index.js:120:20)"
+ */
+export function callerOf(stack) {
+  const lines = stack.split("\n").slice(1).map(l => l.trim().replace(/^at /, ""));
+  return lines.find(l => !/coasters\/plan\.js|\bplanAt\b|structures\.js|structures\/kinds\.js|callerOf/.test(l)) ?? "an unknown caller";
+}
+
+/**
+ * Command (gives the generator an empty table and marks it). From now on the generator replays the courses of its table and throws for a cell the table lacks,
+ * where without this call it would design the cell itself (planUnderworldCoaster). For the generator of the page's thread, which asks the planner's design worker instead.
+ *
+ * @param {object} gen
+ * @param {(ix: number, iz: number) => void} [ask] - called for each cell asked and missing, to have the design worker design it
+ * @example neverDesignHere(gen); planAt(gen, "underworld", 0, 0) // throws "underworld: the cell 0,0 is not designed yet ..." unless a recipe for "0,0" was set
+ */
+export function neverDesignHere(gen, ask) {
+  const root = rootOf(gen);
+  neverDesigns.set(root, ask);
+  if (!designTables.has(root)) designTables.set(root, new Map());
+}
+
+/**
+ * Command (adds to the generator's table; a generator with a table never searches, it replays). Hands a generator the recipes of finished designs.
+ *
+ * @param {object} gen @param {{[cell: string]: {x: number, z: number, k: number, design: number}|null}} designs - cell key "ix,iz" to its recipe (plan.recipe of the designing thread), or null for a cell that stays empty
+ * @example setUnderworldDesigns(gen, {"0,0": null}) // planAt(gen, "underworld", 0, 0) is then null without a search
+ */
+export function setUnderworldDesigns(gen, designs) {
+  const root = rootOf(gen), table = designTables.get(root) ?? designTables.set(root, new Map()).get(root);
+  for (const [key, recipe] of Object.entries(designs)) table.set(key, recipe);
+}
+
+/**
+ * Pure function (of the seed, the cell and the site; no terrain read). The arguments of courseOf for the course the Underworld cell (ix, iz) flies from the tower site (x, z) at the k-th heading: the one place both the search and the replay take them from.
+ *
+ * @param {object} gen - needs seed @param {{rect: number[]}} zone @param {number} ix @param {number} iz @param {number} x @param {number} z @param {number} k - index in headingsToward
+ */
+function underworldCourseArgs(gen, zone, ix, iz, x, z, k) {
+  const {rect} = zone, middle = [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2], whole = pts => within(boundsOf(pts), rect);
+  const heading = headingsToward(Math.atan2(middle[1] - z, middle[0] - x), UNDERWORLD.headings)[k];
+  return {x, z, heading, style: "hell", salt: hash3(ix, iz, k, GRID.salt), spiral: true, variant: rng(hash3(gen.seed, x, z, UNDERWORLD.salt + 1 + k)), fits: whole, early: whole};
+}
+
+/**
+ * Query. The plan of a designed Underworld course made again from its recipe: the same flight (spiral.js `only`), with no search, no ride check, no clearance check and no ranking of the places along it (the seconds a design costs), so a chunk worker has the plan in a fraction of a second.
+ * Equal to the designed plan (same rects, same parts) because the flight is a function of the seed, the site, the heading and the design; tests/underworld_ahead.mjs.
+ *
+ * @param {object} gen @param {number} ix @param {number} iz @param {{x: number, z: number, k: number, design: number}|null} recipe - plan.recipe; null: the cell stays empty
+ * @returns {object|null}
+ */
+export function replayUnderworldCoaster(gen, ix, iz, recipe) {
+  if (!recipe) return null;
+  const zone = underworldZoneAt(gen, ix, iz), course = courseOf(gen, {...underworldCourseArgs(gen, zone, ix, iz, recipe.x, recipe.z, recipe.k), only: recipe.design});
+  if (!course) throw new Error(`replayUnderworldCoaster: the recipe of cell ${ix},${iz} no longer flies (${JSON.stringify(recipe)})`);
+  const plan = planOfCourse(gen, course, {claim: zone.claim});
+  plan.recipe = recipe;
+  return plan;
+}
+
+/** Query. The design itself (the search of the doc comment of planUnderworldCoaster), always from nothing. A plan carries its `recipe`. */
+function designUnderworldCoaster(gen, ix, iz, near) {
+  const zone = underworldZoneAt(gen, ix, iz);
+  const {square} = zone, pick = rng(hash3(gen.seed, ix, iz, UNDERWORLD.salt + 3)), corner = [pick() < 0.5 ? square[0] : square[2], pick() < 0.5 ? square[1] : square[3]];
+  let tried = 0;
+  const quickTiles = new Map(), costlyTiles = new Map();
+  const clearOf = (course, kinds, tiles) => clearanceIn3d(gen, course.track, near, kinds, tiles, true).conflicts.length === 0;
+  // cheapest check first, the ride check (about 0.2 s) second, the kinds whose plans cost seconds last: a count, not a clock, so the same cell gives the same answer on every machine
+  const accept = course => tried < UNDERWORLD.budget && clearOf(course, QUICK_KINDS, quickTiles) && (tried++, ridable(course)) && clearOf(course, COSTLY_KINDS, costlyTiles);
+  for (const [x, z] of sitesByDistance(corner, shrink(square, STATION_REACH), UNDERWORLD.step)) {
+    if (!towerFits(gen, x, z)) continue;
+    for (let k = 0; k < UNDERWORLD.headings; k++) {
+      const args = underworldCourseArgs(gen, zone, ix, iz, x, z, k);
+      if (!startFits(gen, x, z, args.heading)) continue;
+      const course = courseOf(gen, {...args, accept});
+      if (course) {
+        const plan = planOfCourse(gen, course, {claim: zone.claim});
+        plan.recipe = {x, z, k, design: course.design}; // plain data: the other threads replay the plan from it (replayUnderworldCoaster)
+        return plan;
+      }
+      if (tried >= UNDERWORLD.budget) return null; // the budget is spent: the cell stays empty ground
+    }
+  }
+  return null;
+}
+
 /** Query. Whether the ground under a tower's footprint (the square round the start) is level within HELL_FLAT and dry. */
-function towerFits(gen, x, z) {
+export function towerFits(gen, x, z) {
   const ys = [];
   for (let dx = -TOWER_REACH; dx <= TOWER_REACH; dx += 5) for (let dz = -TOWER_REACH; dz <= TOWER_REACH; dz += 5) ys.push(gen.surfaceY(x + dx, z + dz));
   return Math.min(...ys) >= SEA + 2 && Math.max(...ys) - Math.min(...ys) <= HELL_FLAT;
 }
 
 /**
- * Pure function. The track of a course as the building check should see it: the samples in the ground deeper than SURFACE_BAND are moved far away, so only the part in the air (its posts stand on the
+ * Pure function. The track of a course as the building check should see it: the samples in the ground deeper than SURFACE_BAND are moved nowhere (x and z NaN, which keepsClear skips), so only the part in the air (its posts stand on the
  * ground under it) and the part near the surface (its bore runs under a foundation) can collide. A bore deep under a town harms nothing.
  *
  * @param {{n: number, h: number, P: number[][], flags?: object}} track @param {(x: number, z: number) => number} surfaceY
  * @returns {{n: number, h: number, P: number[][], flags?: object}}
- * @example surfaceOnly({n: 2, h: 1, P: [[0, 50, 0], [1, -300, 0]], flags: {}}, () => 40).P[1][0] // 1e9 (the second sample is deep)
+ * @example surfaceOnly({n: 2, h: 1, P: [[0, 50, 0], [1, -300, 0]], flags: {}}, () => 40).P[1][0] // NaN (the second sample is deep)
  */
-export const surfaceOnly = (track, surfaceY) => ({...track, P: track.P.map(p => p[1] < surfaceY(Math.floor(p[0]), Math.floor(p[2])) - SURFACE_BAND ? [FAR, p[1], FAR] : p)});
+export const surfaceOnly = (track, surfaceY) => ({...track, P: track.P.map(p => p[1] < surfaceY(Math.floor(p[0]), Math.floor(p[2])) - SURFACE_BAND ? [DEEP, p[1], DEEP] : p)});
+
+/**
+ * Query (memoized per 16 block tile). The `blocked(x, z)` lookup of a planner: 1 where a structure of the `steer` kinds stands (a town with TOWN_CLEAR round it, any other with KEEP_CLEAR), LANDMARK_COST of that over a landmark mountain (a tunnel through one is fine), else 0.
+ *
+ * @param {object} gen @param {Function} near - (kind, rect) => plans @param {string[]} steer - kind names
+ * @returns {(x: number, z: number) => number}
+ */
+function blockedLookup(gen, near, steer) {
+  const memo = new Map();
+  return (x, z) => {
+    const key = `${x >> 4},${z >> 4}`;
+    if (!memo.has(key)) {
+      const room = kind => kind === "town" ? TOWN_CLEAR : KEEP_CLEAR, rectFor = kind => [(x >> 4) * 16 - room(kind), (z >> 4) * 16 - room(kind), (x >> 4) * 16 + 16 + room(kind), (z >> 4) * 16 + 16 + room(kind)];
+      memo.set(key, steer.some(kind => near(kind, rectFor(kind)).some(plan => standsIn(plan, rectFor(kind)))) ? 1 : gen.profile(x, z).lm ? LANDMARK_COST : 0);
+    }
+    return memo.get(key);
+  };
+}
 
 /**
  * Query. The natural coaster plan of a grid cell, or null: a hashed chance, then tries of a start, a heading and a style until a course fits (the path
@@ -414,16 +731,7 @@ export function planNaturalCoaster(gen, ix, iz, near, blockers, fitKinds = () =>
   const rnd = rng(hash3(gen.seed, ix, iz, GRID.salt));
   if (rnd() >= GRID.chance) return null;
   const x0 = ix * GRID.cell + GRID.margin, z0 = iz * GRID.cell + GRID.margin, span = GRID.cell - 2 * GRID.margin, box = [x0, z0, x0 + span, z0 + span];
-  const memo = new Map(), steer = atLeast(gen, ERA_COASTER_FIT) ? fitKinds().filter(kind => !CROSSABLE.has(kind)) : blockers; // era 14: the walk steers round every structure the finished course must not touch
-  const blocked = (x, z) => { // 1 where a structure stands, LANDMARK_COST of that over a landmark mountain (a tunnel through one is fine), else 0
-
-    const key = `${x >> 4},${z >> 4}`;
-    if (!memo.has(key)) {
-      const room = kind => kind === "town" ? TOWN_CLEAR : KEEP_CLEAR, rectFor = kind => [(x >> 4) * 16 - room(kind), (z >> 4) * 16 - room(kind), (x >> 4) * 16 + 16 + room(kind), (z >> 4) * 16 + 16 + room(kind)];
-      memo.set(key, steer.some(kind => near(kind, rectFor(kind)).some(plan => standsIn(plan, rectFor(kind)))) ? 1 : gen.profile(x, z).lm ? LANDMARK_COST : 0);
-    }
-    return memo.get(key);
-  };
+  const blocked = blockedLookup(gen, near, atLeast(gen, ERA_COASTER_FIT) ? fitKinds().filter(kind => !CROSSABLE.has(kind)) : blockers); // era 14: the walk steers round every structure the finished course must not touch
   if (atLeast(gen, ERA_HELL)) { const hell = planHellCoaster(gen, ix, iz, near, blocked, box, fitKinds); if (hell) return hell; } // new worlds only (world/era.js)
   const sky = planSkyCoaster(gen, ix, iz, near, blocked, box, fitKinds);
   if (sky) return sky;
@@ -487,4 +795,7 @@ function forcedSkyCoaster(gen, req) {
 }
 
 /** Query. The natural kind of the coasters, for structures/kinds.js. @param {string[]} blockers - kinds the course steers clear of @param {() => string[]} fitKinds - the names of all natural kinds (a function: the list is not built yet when this is called) */
-export const coasterKinds = (blockers, fitKinds) => [{name: "greatcoaster", cell: GRID.cell, tall: true, plan: (gen, ix, iz, near) => planNaturalCoaster(gen, ix, iz, near, blockers, fitKinds)}];
+export const coasterKinds = (blockers, fitKinds) => [
+  {name: "greatcoaster", cell: GRID.cell, tall: true, plan: (gen, ix, iz, near) => planNaturalCoaster(gen, ix, iz, near, blockers, fitKinds)},
+  {name: "underworld", cell: UNDERWORLD.cell, tall: true, plan: (gen, ix, iz, near) => planUnderworldCoaster(gen, ix, iz, near), zoneAt: underworldZoneAt}, // its own grid, after the other coasters: no older plan moves (ERA_UNDERWORLD)
+];

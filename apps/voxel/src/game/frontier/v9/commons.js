@@ -6,16 +6,16 @@
 //   price of a service day (builder, guard, scribe): the midpoint of what the worker asks (what else they could earn: the best other trade they believe in, at least a day's meals) and everything the subscribers would give that day; the work is done only if they give at least the ask.
 // What happens to what nobody wants enough to pay for (a wall in a town with no fear, a road nobody trades on) is simply that it is not built: the free-rider outcome is the result, not a bug, and is not tuned around.
 // Every number is in ID.v9 (invented, NOT approved by owner).
-import {ID, G, GOODS, FOODS, GOOD, J, FOOD_WORKS, COMFORT_BUFFER, SHOW_FIREWORKS, ADULT_AGE, Q, BREAD_TASTE, MIND} from "./data.js";
-import {log, nameOf} from "./sim.js";
-import {mealFloor} from "./hire.js";
+import {ID, G, GOODS, FOODS, GOOD, mealCostOf, J, FOOD_WORKS, COMFORT_BUFFER, SHOW_FIREWORKS, ADULT_AGE, Q, BREAD_TASTE, MIND} from "./data.js";
+import {log, nameOf, handUnits, HAND_MAKER} from "./sim.js";
+import {mealFloor, dayValue} from "./hire.js";
 import {knows, split} from "./beliefs.js";
 import {coinOf, payFromAdults, splitCapped, midpoint, believed} from "./economy.js";
 
 const E = ID.v9;
 
 /** Pure function. Coin per meal of the cheapest food at a town's prices. @example cheapestMeal({price: [2, 3, 6]}) // 2 */
-export function cheapestMeal(t) { return Math.min(...FOODS.map(g => t.price[g] / GOOD[GOODS[g]].food / (g === G.bread ? BREAD_TASTE : 1))); }
+export function cheapestMeal(t) { return Math.min(...FOODS.map(g => mealCostOf(t.price[g], g))); }
 
 /**
  * Pure function. Coin a household has free to give to common work this month: ID.v9.subscribeShare of what its adults hold above ID.v9.keepMonths of its cheapest meals, less what it has already given this step (pool.pledged).
@@ -42,7 +42,7 @@ export function interestOf(key, p, pool, ctx) {
     case "workplace": { const k = ofJob(p.job); return gain(k, k + " of them work in that trade"); }
     case "tavern": case "hall": case "venue": { const k = adults.filter(x => x.coin > COMFORT_BUFFER / 2).length + ofJob(J.musician); return gain(k, k + " of them would go to it or play in it"); }
     case "library": { const k = adults.filter(x => x.job !== J.idle && ctx.bookAbove(x)).length; return gain(k, k + " of them could learn from a book"); }
-    case "scribe": { const k = adults.filter(x => x.job !== J.idle && ctx.bookAbove(x)).length + 0.1 * adults.length; return gain(k, "books would teach " + k.toFixed(1) + " of them"); }
+    case "scribe": { const k = adults.filter(x => x.job !== J.idle && ctx.bookAbove(x)).length + (E.scribeReal ? 0 : 0.1 * adults.length); return gain(k, "books would teach " + k.toFixed(1) + " of them"); }
     case "ring": case "guard": { const k = fear + count(x => x.job === J.trader); return gain(k, "their fear adds up to " + fear.toFixed(2) + " and " + count(x => x.job === J.trader) + " of them trade"); }
     case "road": { const k = count(x => x.job === J.trader); return gain(k, k + " of them trade on the road"); }
     case "clearing": case "works": { return gain(food, food + " of them make food"); }
@@ -65,7 +65,7 @@ function ctxOf(w, t) {
  * @param {string} key as interestOf @param {object|null} p the project
  */
 export function fundersOf(w, t, pools, key, p) {
-  if (p && p.owner !== undefined) { // a person's own workshop (projects.js payWorkshop): only they fund it, up to its price
+  if (p && p.owner !== undefined && !E.shop) { // (switch shop: off here, an owned workshop is funded like any workplace) a person's own workshop (projects.js payWorkshop): only they fund it, up to its price
     const pool = pools.of.get(p.owner), head = p.owner, free = pool ? Math.max(0, Math.min(coinOf(pool.adults), p.price - ((p.gave || {})[head] || 0))) : 0;
     return free > 0 && pool.adults.length ? [{pool, head, weight: 1, why: "it is their own workshop (price " + p.price + ")", free, own: true, limit: p.price}] : [];
   }
@@ -81,11 +81,34 @@ export function fundersOf(w, t, pools, key, p) {
 /** Pure function. What a funder can still give now: a household's pledge room (capOf), or for a person's own workshop what is left of its price (and of their coin). */
 function capFor(f, cheapest) { return f.own ? Math.max(0, Math.min(coinOf(f.pool.adults), f.free - (f.paidNow || 0))) : capOf(f.pool, cheapest); }
 
+/**
+ * Pure function. What a group of funders is willing to pay per unit of the materials a project still needs (switch matBid): `share` of the coin they can give this month, spread over the units still missing. 0 when nothing is missing.
+ * @example willingPerUnit(30, 18, 0.5) // 0.83 (30 coin to give, 18 units missing: half of it is 0.83 a unit)
+ * @example willingPerUnit(30, 0, 0.5) // 0
+ */
+export function willingPerUnit(room, unitsMissing, share) { return unitsMissing > 0 ? share * room / unitsMissing : 0; }
+
 /** Pure function. Mean of the funders' belief about good g, weighted by interest (the group's bid per unit: they pay up to what they believe it costs). */
 function groupBelief(funders, g) {
   let s = 0, k = 0;
   for (const f of funders) { const h = f.pool.adults[0]; s += f.weight * believed(h, g); k += f.weight; }
   return k > 0 ? s / k : 0;
+}
+
+/**
+ * Query (reads the funders' days and hands). The buyer's CEILING per unit of material g (theory1 spec 3.3, switch ceiling): what the funders would pay at most, the cost of doing the work themselves, a day's value of their time over the units their own hands make in a day (sim.js handUnits), weighted by interest.
+ * Funders with no site to make it on (no units a day) do not count; null when none can (the caller falls back on the funders' belief). Not bounded by the last ask, so a pile that finds no buyer cannot drag the bid down.
+ * @example ceilingPerUnit(w, t, funders, G.stone) // 1.5 when a funder's day is worth 3 coin and their hands dig 2 stone a day
+ */
+export function ceilingPerUnit(w, t, funders, g) {
+  const maker = HAND_MAKER[GOODS[g]];
+  if (!maker) return null;
+  let s = 0, k = 0;
+  for (const f of funders) {
+    const h = f.pool.adults[0], units = handUnits(w, t, h, maker);
+    if (units > 0) { s += f.weight * dayValue(h, t) / units; k += f.weight; }
+  }
+  return k > 0 ? s / k : null;
 }
 
 /** Command. A funder pays `coin` toward a thing: the household's adults pay `payee` (the richest first), the pledge counts against its month, the project (or the town's subscription books) remember who gave how much, and the first gift is an event "subscribed" with its reason. Returns coin paid. */
@@ -113,9 +136,11 @@ export function reserveDay(n, t) {
 /**
  * Command. Person n works a day of service (builder on project p, guard, scribe) for those who want it: the subscribers pay at the midpoint of the worker's ask and what they would all give that day, and only if they would give at least the ask.
  * Returns the coin paid, or -1 when nobody would pay the ask (the worker does not work: unpaid labour is not offered).
+ * With ID.v9.payService 0 this formula is off: it collects and pays nothing and returns -1 at once (no pledge, no wage row, no unfunded count).
  * @param {string} key "builder" | "guard" | "scribe" (the thing paid for) @param {string} interest the interestOf key of the funders @param {number} ts the share of a day worked
  */
 export function payService(w, t, n, pools, key, interest, p, ts) {
+  if (!E.payService) return -1;
   const funders = fundersOf(w, t, pools, interest, p), ask = Math.ceil(reserveDay(n, t) * ts), cheapest = cheapestMeal(t);
   const offer = funders.reduce((s, f) => s + capFor(f, cheapest), 0);
   if (offer < ask || offer <= 0) { t.mk.unfunded[key] = (t.mk.unfunded[key] || 0) + 1; return -1; }
@@ -134,10 +159,10 @@ export function payService(w, t, n, pools, key, interest, p, ts) {
 export function projectOrders(w, t, pools, g) {
   const name = GOODS[g], out = [];
   const make = (key, p, q, take, what) => {
-    const funders = fundersOf(w, t, pools, key, p);
+    const funders = fundersOf(w, t, pools, key, p).filter(f => E.payProjects || f.own); // payProjects 0: no coded pledge pays for materials, works upkeep or fireworks; a person buying for his own workshop (f.own) is his own act and stays
     if (!funders.length || q <= 0) return;
     const cheapest = cheapestMeal(t), caps = () => funders.map(f => capFor(f, cheapest));
-    out.push({payers: [], holder: funders[0].pool.adults[0], g, q, bid: groupBelief(funders, g), kind: what, funders, take, begin() {}, budget: () => caps().reduce((s, c) => s + c, 0),
+    out.push({payers: [], holder: funders[0].pool.adults[0], g, q, bid: Math.max(E.ceiling && ceilingPerUnit(w, t, funders, g) !== null ? ceilingPerUnit(w, t, funders, g) : groupBelief(funders, g), E.matBid.on && p ? willingPerUnit(caps().reduce((s, c) => s + c, 0), Object.values(p.need).reduce((s, x) => s + Math.max(0, x), 0) / Q, E.matBid.share) : 0), kind: what, project: p, funders, take, begin() {}, budget: () => caps().reduce((s, c) => s + c, 0),
       paid(coin, payee, units) { const shares = splitCapped(coin, funders.map((f, i) => ({weight: f.weight, cap: caps()[i]}))); funders.forEach((f, i) => giveTo(w, t, f, payee, shares[i], what, key, p, i === 0 ? units : 0)); },
       why: {funders: funders.length, weights: +funders.reduce((s, f) => s + f.weight, 0).toFixed(1)}});
   };

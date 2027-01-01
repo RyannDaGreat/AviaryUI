@@ -8,6 +8,7 @@
  * camp that stands, abandoned = the ashes of one that was cleared.
  */
 import {MAP_SCALE} from "./layout.js";
+import {townOf} from "./townof.js";
 import {idOf} from "./paint.js";
 
 /** Blocks from the road's middle to the camp's centre (the camp sits beside the road, not on it). */
@@ -31,7 +32,7 @@ export const SPAWN_RADIUS = 70;
  * @example campSite({towns: [{x: 0, z: 0}, {x: 1000, z: 0}], edges: [{id: 3, a: 0, b: 1}]}, 3, () => false) // {edge: 3, x: 200, z: 6}
  */
 export function campSite(snap, edgeId, wet) {
-  const e = snap.edges.find(x => x.id === edgeId), A = snap.towns[e.a], B = snap.towns[e.b];
+  const e = snap.edges.find(x => x.id === edgeId), A = townOf(snap, e.a), B = townOf(snap, e.b);
   const ax = A.x * MAP_SCALE, az = A.z * MAP_SCALE, bx = B.x * MAP_SCALE, bz = B.z * MAP_SCALE, len = Math.hypot(bx - ax, bz - az) || 1;
   for (const t of ALONG) {
     const x = Math.round(ax + (bx - ax) * t - (bz - az) / len * OFF_ROAD), z = Math.round(az + (bz - az) * t + (bx - ax) / len * OFF_ROAD);

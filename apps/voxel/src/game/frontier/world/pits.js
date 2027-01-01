@@ -17,8 +17,8 @@ export const UNITS_PER_BLOCK = 1;
 export const STROKES_PER_BLOCK = 3;
 /** The sim good each pit job digs. */
 export const PIT_GOOD = {quarrier: "stone", miner: "ore"};
-/** The block a broken block leaves lying: stone breaks to cobble, ore stays ore. */
-export const RUBBLE_KEY = {quarrier: "cobble", miner: "iron_ore"};
+/** The block a broken block leaves lying: stone breaks to cobble, the miner's dig to rubble (the yard and station of a mine are rock, never ore: ore is only in the ground's veins, minevein.js). */
+export const RUBBLE_KEY = {quarrier: "cobble", miner: "rubble"};
 /** Solid blocks left between the lot's floor and the gallery's roof (the floor block itself and two more): the town above stands on rock. */
 export const ROOF_BLOCKS = 3;
 /** World height of a column's lower and upper block. */
@@ -221,19 +221,60 @@ export const isLampColumn = (dx, dz) => ((dx % PILLAR_EVERY) + PILLAR_EVERY) % P
  * @example galleryRings([10, 10], 1, [9])[2].rubble // [[11, 36, 8]]
  */
 export function galleryRings(origin, blocks, rubbleCols) {
-  const lastColumn = blocks > 0 ? FIRST_COLUMN + Math.floor((blocks - 1) / 2) : FIRST_COLUMN - 1, rings = [], rubble = new Set(rubbleCols);
-  for (let r = 0; r <= columnAt(lastColumn).r; r++) {
-    const dug = [], rub = [], lamps = [];
-    if (r === 0) for (let y = GROUND_Y; y > LOWER_Y + 1; y--) dug.push([origin[0], y, origin[1]]); // the shaft through the floor and the roof
-    ringColumns(r).forEach(([dx, dz], k) => {
-      const c = columnsUpTo(r - 1) + k;
-      for (const [layer, y] of [[0, LOWER_Y], [1, UPPER_Y]]) if (c < FIRST_COLUMN || 2 * (c - FIRST_COLUMN) + layer < blocks) dug.push([origin[0] + dx, y, origin[1] + dz]);
-      if (rubble.has(c)) rub.push([origin[0] + dx, LOWER_Y, origin[1] + dz]);
-      if (isLampColumn(dx, dz) && (c < FIRST_COLUMN || 2 * (c - FIRST_COLUMN) + 1 < blocks)) lamps.push([origin[0] + dx, UPPER_Y + 1, origin[1] + dz]);
-    });
-    rings.push({r, dug, rubble: rub, lamps, ladder: r === 0 ? ladderCells(origin) : []});
-  }
+  const sig = `${blocks}|${rubbleCols.join(",")}`, answer = answerKept.get(`${origin[0]},${origin[1]}`);
+  if (answer?.sig === sig) return answer.rings; // nothing changed since the last paint: the same rings (the join of the rubble columns is far cheaper than finding each one's ring)
+  const rings = ringsOf(origin, blocks, rubbleCols);
+  answerKept.set(`${origin[0]},${origin[1]}`, {sig, rings});
   return rings;
+}
+
+/** The last answer of galleryRings for each origin. */
+const answerKept = new Map();
+
+/**
+ * Query (keeps the rings it built, see ringKept). galleryRings without the whole-answer keep: the ring of each rubble column is found, each ring is the kept one or built again.
+ * @param {number[]} origin @param {number} blocks @param {number[]} rubbleCols @returns {object[]} the rings, as galleryRings
+ */
+function ringsOf(origin, blocks, rubbleCols) {
+  const lastColumn = blocks > 0 ? FIRST_COLUMN + Math.floor((blocks - 1) / 2) : FIRST_COLUMN - 1, lastRing = columnAt(lastColumn).r, rubbleOf = new Map();
+  for (const c of rubbleCols) { const r = columnAt(c).r; rubbleOf.set(r, [...(rubbleOf.get(r) ?? []), c]); } // the rubble columns by ring
+  return Array.from({length: lastRing + 1}, (_, r) => ringKept(origin, r, blocks, rubbleOf.get(r) ?? []));
+}
+
+/** The last ring built for each (origin, ring r): a ring whose dug blocks and rubble did not change is the same object, so the view finds it painted already (pitview.js items). */
+const lastRingOf = new Map();
+
+/**
+ * Query (keeps the last ring built for each origin and ring, in `lastRingOf`). One ring of galleryRings: the one kept when what decides it is the same (the blocks of the ring dug so far and its rubble columns), else built again.
+ * @param {number[]} origin - [x, z] @param {number} r - ring @param {number} blocks - broken in all @param {number[]} rubbleCols - this ring's columns with rubble
+ * @returns {{r: number, dug: number[][], rubble: number[][], lamps: number[][], ladder: number[][]}}
+ * @example ringKept([10, 10], 3, 500, []) === ringKept([10, 10], 3, 501, []) // true when ring 3 was whole before block 500 (same object)
+ */
+export function ringKept(origin, r, blocks, rubbleCols) {
+  const first = columnsUpTo(r - 1), end = first + ringColumns(r).length, lo = 2 * (first - FIRST_COLUMN), hi = 2 * (end - FIRST_COLUMN); // blocks before lo: none of the ring is dug; from hi on: all of it is
+  const sig = `${Math.min(Math.max(blocks, lo), hi)}|${rubbleCols.join(",")}`, key = `${origin[0]},${origin[1]},${r}`, kept = lastRingOf.get(key);
+  if (kept?.sig === sig) return kept.ring;
+  const ring = buildRing(origin, r, blocks, new Set(rubbleCols));
+  lastRingOf.set(key, {sig, ring});
+  return ring;
+}
+
+/**
+ * Pure function. One ring of the gallery built from nothing (see galleryRings, which keeps the rings it built).
+ * @param {number[]} origin - [x, z] @param {number} r - ring @param {number} blocks - broken in all @param {Set<number>} rubble - column indexes with rubble
+ * @returns {{r: number, dug: number[][], rubble: number[][], lamps: number[][], ladder: number[][]}}
+ * @example buildRing([10, 10], 0, 0, new Set()).dug.length // 5
+ */
+export function buildRing(origin, r, blocks, rubble) {
+  const dug = [], rub = [], lamps = [];
+  if (r === 0) for (let y = GROUND_Y; y > LOWER_Y + 1; y--) dug.push([origin[0], y, origin[1]]); // the shaft through the floor and the roof
+  ringColumns(r).forEach(([dx, dz], k) => {
+    const c = columnsUpTo(r - 1) + k;
+    for (const [layer, y] of [[0, LOWER_Y], [1, UPPER_Y]]) if (c < FIRST_COLUMN || 2 * (c - FIRST_COLUMN) + layer < blocks) dug.push([origin[0] + dx, y, origin[1] + dz]);
+    if (rubble.has(c)) rub.push([origin[0] + dx, LOWER_Y, origin[1] + dz]);
+    if (isLampColumn(dx, dz) && (c < FIRST_COLUMN || 2 * (c - FIRST_COLUMN) + 1 < blocks)) lamps.push([origin[0] + dx, UPPER_Y + 1, origin[1] + dz]);
+  });
+  return {r, dug, rubble: rub, lamps, ladder: r === 0 ? ladderCells(origin) : []};
 }
 
 /** The ladder block of the shaft: it stands against the shaft cell's east wall (blocks.js ladder_w: the plate on the east side, pointing west), so the climber is in the cell, facing east. */

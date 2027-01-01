@@ -20,6 +20,9 @@ export class Shops {
     this.crews = new Map([...TRADES.values()].map(trade => [trade.job, new ShopCrew(this, trade)]));
   }
 
+  /** Command. The town is near (near.js): every trade's ledger of it is watched. @param {number} townId */
+  watchTown(townId) { for (const [key, led] of this.ledgers) if (key.startsWith(`${townId}:`)) led.watched = this.view.now; }
+
   /** Command. The ledger of a town's trade (made on first need). @param {number} townId @param {string} job @returns {Ledger} */
   ledger(townId, job) {
     const key = `${townId}:${job}`;

@@ -90,7 +90,7 @@
   let playing = $state(false);
   let frontierOn = $state(false); // a Frontier demo is running (its runtime tells: game/frontier/world/runtime.js); the story window and its key exist only then
   /** Sound a dialog makes when it opens (null = none: the thing that opened it already made one); the others make `ui_open`. */
-  const DIALOG_SOUND = {pack: "pack_open", book: "book_open", note: "page_flip", crate: null, trade: null, townboard: null, frontiertown: null, frontierstories: null, frontierperson: null, gatedial: null, elevator: null, talk: null};
+  const DIALOG_SOUND = {pack: "pack_open", book: "book_open", note: "page_flip", crate: null, trade: null, townboard: null, frontiertown: null, frontierstories: null, frontierperson: null, frontierstall: null, frontiersell: null, gatedial: null, elevator: null, talk: null};
   const DIALOG_SOUND_VOLUME = 0.5;
   /** Volume of the click of a button. */
   const CLICK_VOLUME = 0.5;
@@ -395,6 +395,8 @@
     {id: "save", label: "Save world to file", group: "World", icon: "mdi:content-save", keys: ["Mod", "S"], enabled: ctx => ctx.playing, run: saveFile, when: ctx => !ctx.locked},
     {id: "frontier-stories", label: "Frontier: towns and stories", hint: "Stories", group: "World", icon: "mdi:book-open-page-variant", keys: ["Shift", "J"], run: () => openDialog("frontierstories", {tab: "towns"}), enabled: ctx => ctx.playing && frontierOn, palette: true},  // ui/FrontierStories.svelte
     {id: "frontier-cursor", label: "Frontier: free the cursor to click the panels, press again to aim", hint: "Cursor", group: "View", icon: "mdi:cursor-default", keys: ["Tab"], run: toggleCursor, enabled: ctx => ctx.playing && frontierOn, palette: true},  // game/input.js setFreeCursor
+    {id: "frontier-slower", label: "Frontier: slower time (one step down the speeds, then pause)", hint: "Slower", group: "World", icon: "mdi:rewind", keys: [","], run: () => game.ages.run.stepSpeed(-1), enabled: ctx => ctx.playing && frontierOn, palette: true},  // game/frontier/world/runtime.js stepSpeed: the same steps as the time control's buttons, which cannot be clicked while the pointer is locked
+    {id: "frontier-faster", label: "Frontier: faster time (one step up the speeds)", hint: "Faster", group: "World", icon: "mdi:fast-forward", keys: ["."], run: () => game.ages.run.stepSpeed(1), enabled: ctx => ctx.playing && frontierOn, palette: true},
     {id: "frontier-notes", label: "Frontier: show or hide the town name tags and the live log", hint: "Notes", group: "World", icon: "mdi:tag-off-outline", keys: ["Shift", "L"], run: () => game.ages.run.story.toggleNotes(), enabled: ctx => ctx.playing && frontierOn, palette: true},  // game/frontier/world/storydesk.js
     {id: "locate", label: "Find: guide me to a place", hint: "Find", group: "World", icon: "mdi:map-search", keys: ["O"], run: () => { if (playing) openDialog("locate"); }, enabled: ctx => ctx.playing, palette: true},
     {id: "places", label: "Warp: teleport to any place or player", hint: "Warp", group: "World", icon: "mdi:map-marker-star", keys: ["J"], run: openPlaces, palette: true},
@@ -666,7 +668,7 @@
 
 <div class="app" class:photo={!!hud?.photo} class:touch={touchOn} class:hud-tight={hudTight} class:touch-left={settingsView?.touchHand === "left"}>
   <div class="theme-toolbar" aria-label="App bar">
-    <button class="icon-button theme-control" type="button" aria-label="Penguin Suite" onclick={() => { leaveAsk = true; }}><iconify-icon icon="mdi:penguin"></iconify-icon></button>
+    <button class="icon-button theme-control" type="button" aria-label="Penguin Suite" title="Penguin Suite: leave the game (it asks first)" onclick={() => { leaveAsk = true; }}><iconify-icon icon="mdi:penguin"></iconify-icon></button>
     {#if !hideControl.has("brand")}<span class="bar-label brand joined-control sq-5">Penguin Voxel</span>{/if}
     <div class="bar-slot sq-3 world-slot"><Dropdown items={worldItems} value={undefined} ariaLabel="World menu" onchange={worldAction}>
       {#snippet trigger()}<span class="dd-trigger-label">World</span><iconify-icon icon="mdi:chevron-down"></iconify-icon>{/snippet}</Dropdown></div>
@@ -680,14 +682,14 @@
     {#if hud && playing}
       {#if !hideControl.has("mode")}<button class="theme-control sq-3" type="button" aria-label="Game mode" title="Game mode: click for the next one" onclick={() => game.setMode(nextMode(hud.mode))}>{MODES.find(([id]) => id === hud.mode)?.[1] ?? hud.mode}</button>{/if}
       {#if online && !hideControl.has("online")}<button class="theme-control sq-3" type="button" aria-label="Online players" title={netState.text} onclick={() => openDialog("online")}><iconify-icon icon="mdi:account-multiple"></iconify-icon>{netState.players.length}</button>{/if}
-      {#if !hideControl.has("readout")}<span class="bar-readout joined-control" use:squares={{min: 3}} role="status">{skyLabel(hud.time)}</span>{/if}
+      {#if !hideControl.has("readout") && !frontierOn}<span class="bar-readout joined-control" use:squares={{min: 3}} role="status">{skyLabel(hud.time)}</span>{/if}
     {/if}
     <div class="bar-fill"></div>
-    <button class="icon-button theme-control" type="button" aria-label="Settings" onclick={() => openDialog("settings")}><iconify-icon icon="mdi:cog"></iconify-icon></button>
-    {#if !hideControl.has("help")}<button class="icon-button theme-control" type="button" aria-label="Help" onclick={() => openDialog("help")}><iconify-icon icon="mdi:help-circle-outline"></iconify-icon></button>{/if}
-    {#if !hideControl.has("palette")}<button class="icon-button theme-control" type="button" aria-label="Command palette" onclick={() => paletteOpen = true}><iconify-icon icon="mdi:console-line"></iconify-icon></button>{/if}
+    <button class="icon-button theme-control" type="button" aria-label="Settings" title="Settings" onclick={() => openDialog("settings")}><iconify-icon icon="mdi:cog"></iconify-icon></button>
+    {#if !hideControl.has("help")}<button class="icon-button theme-control" type="button" aria-label="Help" title="Help and controls (F1)" onclick={() => openDialog("help")}><iconify-icon icon="mdi:help-circle-outline"></iconify-icon></button>{/if}
+    {#if !hideControl.has("palette")}<button class="icon-button theme-control" type="button" aria-label="Command palette" title="Command palette: every command by name" onclick={() => paletteOpen = true}><iconify-icon icon="mdi:console-line"></iconify-icon></button>{/if}
     {#if !hideControl.has("family")}<div class="bar-slot sq-4"><Dropdown items={FAMILIES.map(value => ({value, label: value}))} value={family} ariaLabel="Colour family" onchange={v => family = v} /></div>{/if}
-    {#if !hideControl.has("theme")}<button class="icon-button theme-control" type="button" aria-label={theme === "dark" ? "Light mode" : "Dark mode"} onclick={() => theme = theme === "dark" ? "light" : "dark"}><iconify-icon icon={theme === "dark" ? "mdi:weather-sunny" : "mdi:weather-night"}></iconify-icon></button>{/if}
+    {#if !hideControl.has("theme")}<button class="icon-button theme-control" type="button" aria-label={theme === "dark" ? "Light mode" : "Dark mode"} title={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"} onclick={() => theme = theme === "dark" ? "light" : "dark"}><iconify-icon icon={theme === "dark" ? "mdi:weather-sunny" : "mdi:weather-night"}></iconify-icon></button>{/if}
   </div>
 
   <main class="stage">
@@ -696,12 +698,12 @@
     {#if ageTitle}{#key ageTitle.key}<AgeTitle card={ageTitle} ondone={() => { ageTitle = null; }} />{/key}{/if}
     {#if touchOn && playing && hud && !hud.loading && !dead && pointerLocked}<TouchPads {game} {hud} settings={settingsView} editing={padEdit} ondone={() => { padEdit = false; }} onmenu={() => game.input.release()} onactions={() => openDialog("actions")} onchat={() => openChat("")} onpack={() => game.emit("open-pack")} />{/if}
     {#if rotateHint && hud && !hud.loading && !dialog}<div class="rotate-hint" role="status"><iconify-icon icon="mdi:phone-rotate-landscape"></iconify-icon><span>Turn the phone sideways for more room.</span><button class="icon-button theme-control" type="button" aria-label="Dismiss" onclick={() => rotateHintDismissed = true}><iconify-icon icon="mdi:close"></iconify-icon></button></div>{/if}
-    {#if playing && hud && !hud.loading && sheet}<Hud {hud} {sheet} reloadKey={bindingLabel(bindings.sprint ?? "KeyR")} onselect={i => { game.inventory.selected = i; }} oncopyreport={() => game.copyPerfReport()} onsavereport={() => game.savePerfReport()} />{/if}
+    {#if playing && hud && !hud.loading && sheet}<Hud {hud} {sheet} hideReadout={frontierOn} reloadKey={bindingLabel(bindings.sprint ?? "KeyR")} onselect={i => { game.inventory.selected = i; }} oncopyreport={() => game.copyPerfReport()} onsavereport={() => game.savePerfReport()} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<Waypoint {game} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<FrontierTime {game} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<VgHint hint={vgHint} searching={vgSearching} />{#if !dialog}<SignHint hint={meetHint ?? signHint} />{/if}{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<Captions {game} />{/if}
-    {#if playing && hud && !hud.loading && !hud.photo && !dialog}<FrontierDock {game} onopen={(tab, data) => openDialog("frontierstories", {tab, ...data})} />{/if}
+    {#if playing && hud && !hud.loading && !hud.photo && !dialog}<FrontierDock {game} onopen={(tab, data) => openDialog("frontierstories", {tab, ...data})} onbuy={id => openDialog("frontierstall", {id})} />{/if}
     {#if playing && hud && !hud.loading && hud.wheel && sheet}<WeaponWheel wheel={hud.wheel} {sheet} />{/if}
     {#if playing && hud && !hud.loading && hud.arena}<ArenaBoard arena={hud.arena} />{/if}
     {#if playing && hud && !hud.loading && !hud.photo}<NetOverlay net={netState} />{/if}
@@ -752,7 +754,9 @@
 {#if leaveAsk}<LeaveAsk href="../" onclose={() => { leaveAsk = false; }} />{/if}
 {#if dialog === "frontiertown" && game}{#await import("./FrontierTown.svelte") then {default: FrontierTown}}<FrontierTown game={game} townId={dialogData.town} tab={dialogData.tab} onclose={closed} />{/await}{/if}
 {#if dialog === "frontierstories" && game}{#await import("./FrontierStories.svelte") then {default: FrontierStories}}<FrontierStories {game} tab={dialogData.tab} person={dialogData.person} town={dialogData.town} onclose={closed} />{/await}{/if}
-{#if dialog === "frontierperson" && game}{#await import("./FrontierPerson.svelte") then {default: FrontierPerson}}<FrontierPerson {game} data={dialogData} onclose={closed} onstory={id => openDialog("frontierstories", {tab: "person", person: id})} />{/await}{/if}
+{#if dialog === "frontierperson" && game}{#await import("./FrontierPerson.svelte") then {default: FrontierPerson}}<FrontierPerson {game} data={dialogData} onclose={closed} onstory={id => openDialog("frontierstories", {tab: "person", person: id})} onbuy={id => openDialog("frontierstall", {id})} onsell={id => openDialog("frontiersell", {id})} />{/await}{/if}
+{#if dialog === "frontierstall" && game}{#await import("./FrontierStall.svelte") then {default: FrontierStall}}<FrontierStall {game} data={dialogData} onclose={closed} />{/await}{/if}
+{#if dialog === "frontiersell" && game}{#await import("./FrontierSell.svelte") then {default: FrontierSell}}<FrontierSell {game} data={dialogData} onclose={closed} />{/await}{/if}
 {#if dialog === "gatedial" && game}{#await import("./GateDial.svelte") then {default: GateDial}}<GateDial bind:this={gateDialRef} {game} onclose={closed} />{/await}{/if}
 {#if dialog === "elevator" && game}{#await import("./Elevator.svelte") then {default: Elevator}}<Elevator bind:this={elevatorRef} floors={dialogData.floors} pick={dialogData.pick} onclose={closed} />{/await}{/if}
 {#if dialog === "cabinet" && game}{#await import("./Cabinet.svelte") then {default: Cabinet}}<Cabinet bind:this={cabinetRef} cabinet={dialogData} onclose={closed} />{/await}{/if}

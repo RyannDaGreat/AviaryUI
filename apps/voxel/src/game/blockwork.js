@@ -207,16 +207,34 @@ export function tillCell(sim, getBlock, t) {
   return true;
 }
 
+/** Items that are sown as grain in the real rules (Frontier worlds): the item key -> the sprout block key. Grain is seed (farm2; not approved by the owner). */
+const GRAIN_IS_SEED = {wheat: "crop_wheat_sprout"};
+
+/**
+ * Pure function. The sprout block key an item in hand plants, or undefined when it is not sown. A seed or root has its own `crop`; under the real rules (`real`) a grain item is sown too.
+ *
+ * @param {{key: string, crop?: string}} held - item definition
+ * @param {boolean} [real] - whether the world runs the real rules (farm/numbers.js WORLD_RULES)
+ * @returns {string|undefined}
+ *
+ * @example cropOf({key: "wheat_seeds", crop: "crop_wheat_sprout"}) // "crop_wheat_sprout"
+ * @example cropOf({key: "wheat"}, true) // "crop_wheat_sprout" (grain is seed in the Frontier)
+ * @example cropOf({key: "wheat"}, false) // undefined
+ */
+export const cropOf = (held, real = false) => held.crop ?? (real ? GRAIN_IS_SEED[held.key] : undefined);
+
 /**
  * Query. The sprout block id a seed or root plants on the block aimed at, or 0 when it cannot go there (not crop soil, or no room above).
  *
- * @param {object} held - item definition with `crop` (the sprout block key)
+ * @param {object} held - item definition with `crop` (the sprout block key), or a grain item under the real rules
  * @param {(x: number, y: number, z: number) => number} getBlock
  * @param {{x: number, y: number, z: number, id: number}} t
+ * @param {boolean} [real] - whether the world runs the real rules (grain is seed)
  */
-export function sproutFor(held, getBlock, t) {
+export function sproutFor(held, getBlock, t, real = false) {
   const above = getBlock(t.x, t.y + 1, t.z);
-  return above < 0 || !canPlantOn(blocks[t.id].key, roomForSeed(above === 0 ? null : blocks[above])) ? 0 : ID[held.crop];
+  const crop = cropOf(held, real);
+  return !crop || above < 0 || !canPlantOn(blocks[t.id].key, roomForSeed(above === 0 ? null : blocks[above])) ? 0 : ID[crop];
 }
 
 /**

@@ -13,7 +13,7 @@ export const MEAL_KINDS = {
   picnic: {doing: "is having a picnic with workmates", after: "is resting after the picnic", why: "the walk home and back would take longer than the meal itself, so they stay out at work through midday: they took a pack from the larder at breakfast and eat it with the workmates"},
   bare: {doing: "is without a table", why: "they have no house in town, and the tavern and the hall have no table to eat at yet"},
   hand: {doing: "eats on the go", why: "there is no seat left at the table of their house, so a bite from the hand will do"},
-  hungry: {doing: "has nothing to eat", why: "the town has no bread, fish or grain in store, so no dish is served and no pack could be taken"},
+  hungry: {doing: "has nothing to eat", why: "the larder of their house holds no bread or fish (for a person the sim feeds: the town has none in store), so no dish is served and no pack could be taken"},
 };
 
 /**

@@ -9,6 +9,7 @@
  * heard = the last line a resident heard from someone else; frozen = a talking resident stands where they were (they pick up the schedule after).
  */
 import * as THREE from "three";
+import {townOf} from "./townof.js";
 import {hash01, legAt} from "./schedule.js";
 import {JOB_GOOD} from "./goods.js";
 import {diagnose, priceRatios, DEAR, CHEAP} from "./diagnose.js";
@@ -232,7 +233,7 @@ export class Chat {
       this.start(a, b, {reason: `${q.e.data.motive.kind}: ${q.e.data.motive.ref}`, topic: speechTopic(q.e), lines: speechLines(q.e)});
     }
     const tableOnly = this.sawSpeech; // the sim talks for itself (v6 and later): only the household at its table, which the sim does not script, is given lines here
-    const ctx = {snap: this.rt.state.snap, events: this.rt.events, jobGood: JOB_GOOD, lives: this.rt.lives, folkOf: id => this.rt.state.people[id]}, snapTown = e => ctx.snap.towns[e.town.id];
+    const ctx = {snap: this.rt.state.snap, events: this.rt.events, jobGood: JOB_GOOD, lives: this.rt.lives, folkOf: id => this.rt.state.people[id]}, snapTown = e => townOf(ctx.snap, e.town.id);
     const view = f => ({person: f.e.person, town: snapTown(f.e), doing: f.w.doing, x: f.w.x, z: f.w.z});
     for (const a of free) {
       if (taken.has(a.e) || this.convos.length >= MAX_TALKS || (tableOnly && !a.w.meal)) continue;

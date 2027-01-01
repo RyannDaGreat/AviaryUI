@@ -2,7 +2,7 @@
 // When the two disagree every lot of every town is repainted over the old drawing at load: houses half drawn, buildings built on top of each other (the owner's "a lot of the houses were broken", "things built on top
 // of each other"; Penguin Voxel 2.3.32 shipped a baked plan of which 1 lot of 315 was where the live plan put it). This test holds: (1) at year 100 the live plan's lots are the baked lots, for every sim;
 // (2) no two lots of a plan touch, and no two lots paint a different block into the same cell above the ground. Run: node tests/frontier_land_live.mjs   (about 1 minute: it runs every sim for 100 years)
-import {iterations} from "../src/game/frontier/index.js";
+import {createDemoSim} from "../src/game/frontier/world/demosim.js";
 import {DEMO} from "../src/game/frontier/world/age.js";
 import {worldPlan} from "../src/game/frontier/world/layout.js";
 import {makeGround, paintLot} from "../src/game/frontier/world/paint.js";
@@ -46,7 +46,7 @@ function paintedClash(town, a, b, ground) {
 
 const siteLand = createLand({rivers: LAND_DATA.rivers}), site = {blocked: siteBlocked(siteLand.buildBlocked, LAND_DATA.sites), wet: siteBlocked(siteLand.wetAt, LAND_DATA.sites), steep: siteSteep(siteLand.steepIn, LAND_DATA.sites)}; // as land/terrain.js frontierSite
 for (const [simId, BASE] of Object.entries(LAND_PLANS)) {
-  const sim = iterations[simId].create(DEMO.seed, BASE.simOptions);
+  const sim = createDemoSim(simId, DEMO.seed, BASE.simOptions);
   sim.step(DEMO.years * sim.snapshot().daysPerYear);
   const live = worldPlan(sim.snapshot(), BASE.paths, site, new Map()), key = l => `${l.kind.replace(/:\d+$/, "")}@${l.x0},${l.z0},${l.x1},${l.z1},${l.face}`;
   let baked = 0, found = 0;

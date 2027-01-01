@@ -49,7 +49,8 @@ import {registerLevelBlocks} from "./liminal/levels/blocks.js";
 import {registerLowTideBlocks} from "./worlds/lowtide/blocks.js";
 import {registerUndermere2Blocks} from "./vast/undermere/blocks.js";
 import {registerSpaceBlocks, registerFarWorldBlocks} from "./space/blocks.js";
-import {registerSundryBlocks} from "./sundries/blockdefs.js";
+import {registerSundryBlocks, registerLateSundryBlocks} from "./sundries/blockdefs.js";
+import {registerKilnBlocks} from "./kilns/blockdefs.js";
 import {registerFlagBlocks} from "./flags/blocks.js";
 import {registerWorkBlocks} from "./work/blocks.js";
 import {registerRadiationBlocks} from "./space/radblocks.js";
@@ -726,6 +727,12 @@ registerSurveyBlocks(def);
 registerCasinoBlocks({def, registerTile}, ID);
 /* ---------- the large Tardis (tardis/box.js): last (after every block above), so no recorded block id moves ---------- */
 registerTardisLargeBlock({def, tileLayer, faceTileNames});
+
+/* ---------- trodden sand (see sundries/blockdefs.js): last (after every block above), so no recorded block id moves ---------- */
+registerLateSundryBlocks({def});
+
+/* ---------- the lit kiln, the baker's oven and the lit oven (see kilns/blockdefs.js): last (after every block above), so no recorded block id moves ---------- */
+registerKilnBlocks(def);
 
 /* ---------- derived typed arrays (fast lookups for workers) ---------- */
 export const BLOCK_COUNT = blocks.length;

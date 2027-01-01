@@ -1,7 +1,6 @@
 // Frontier v9 food on the road (switch ID.fix.travelFood, a world fact chosen by the lead, NOT approved by owner). Before it, a trader on a
 // caravan leg was in nobody's eating list: a leg of about 4.8 months cost no meals. Now every month of a leg the trader eats like anyone: one
-// month's meals from the store of the town they are nearest, at that town's price, paid from their own coin (min(coin, price), as at home: a
-// broke person still eats from the store, the treasury gets what they had). No tolls, fees, insurance, carts or animals.
+// month's meals bought at the stall of the town they are nearest, from their own coin, the coin going to the sellers (sim.js eat: buyNow; never to a town). No tolls, fees, insurance, carts or animals.
 import {ID} from "./data.js";
 
 /**

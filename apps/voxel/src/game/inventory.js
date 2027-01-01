@@ -31,6 +31,13 @@ export class Inventory {
     this.selected = 0;
     /** The caught Buddies (buddies/runtime.js keeps it): saved with the pack, so they travel with it between Ages. */
     this.buddies = null;
+    /**
+     * The one place every change of what a pack holds is told to (null: nobody listens). `tap(id, delta, place)`: item id, items gained (above 0) or lost (below 0), and `place` = what `withPlace` (actor/carry.js) set for this act, else undefined. Frontier's pack desk
+     * (frontier/world/packdesk.js) sets it on a villager's pack to tell the sim "pack of p". Not saved.
+     */
+    this.tap = null;
+    /** Where the act under way takes from or puts into (see `tap`); set only by `withPlace`. */
+    this.place = undefined;
   }
 
   /** Query. The stack in the selected hotbar slot, or null. */
@@ -44,6 +51,13 @@ export class Inventory {
    * @returns {number} leftover
    */
   add(id, n, dur) {
+    const left = this.addQuietly(id, n, dur);
+    if (this.tap && n > left) this.tap(id, n - left, this.place);
+    return left;
+  }
+
+  /** Command. `add` without telling the tap (add's body; the pack desk's own puts of what the sim sent are not changes to report). Returns how many did not fit. */
+  addQuietly(id, n, dur) {
     const max = maxStack(id);
     for (let i = 0; i < this.slots.length && n > 0; i++) {
       const s = this.slots[i];
@@ -78,7 +92,7 @@ export class Inventory {
     let left = n;
     for (let i = this.slots.length - 1; i >= 0 && left > 0; i--) {
       const s = this.slots[i];
-      if (s && this.matches(s.id, spec)) { const take = Math.min(s.n, left); s.n -= take; left -= take; if (s.n === 0) this.slots[i] = null; }
+      if (s && this.matches(s.id, spec)) { const take = Math.min(s.n, left); s.n -= take; left -= take; if (s.n === 0) this.slots[i] = null; if (this.tap && take > 0) this.tap(s.id, -take, this.place); }
     }
     return n - left;
   }
@@ -87,11 +101,13 @@ export class Inventory {
   takeOne(slot) {
     const s = this.slots[slot];
     if (!s) return;
+    const id = s.id;
     s.n--; if (s.n <= 0) this.slots[slot] = null;
+    if (this.tap) this.tap(id, -1, this.place);
   }
 
   /**
-   * Command. Wears a tool in a slot; returns true when it broke.
+   * Command. Wears a tool in a slot; returns true when it broke. A tool worn out is used up: the tap hears it at the place the inventory is in, else "used" (the pack desk needs a place for every loss: a wooden hoe wearing out in a farmer's hand crashed it).
    * @param {number} slot
    * @param {number} [amount]
    */
@@ -99,7 +115,7 @@ export class Inventory {
     const s = this.slots[slot];
     if (!s || s.dur === undefined) return false;
     s.dur -= amount;
-    if (s.dur <= 0) { this.slots[slot] = null; return true; }
+    if (s.dur <= 0) { this.slots[slot] = null; if (this.tap) this.tap(s.id, -1, this.place ?? "used"); return true; }
     return false;
   }
 
@@ -128,6 +144,18 @@ export class Inventory {
     let room = 0; const max = maxStack(id);
     for (const s of this.slots) { if (!s) room += max; else if (s.id === id && max > 1) room += max - s.n; }
     return room >= n;
+  }
+
+  /**
+   * Query. Whether the product of a recipe fits in the pack once the ingredients have left it (a stack the ingredients empty may take the product). Touches no slot.
+   * @param {{in: Array<[string, number]>, out: string, n: number}} recipe
+   * @example // a pack of 1 slot holding 1 oak_log: craftFits({in: [["oak_log", 1]], out: "oak_planks", n: 4}) is true; the same pack with the log in a stack of 2 and no other free slot is false
+   */
+  craftFits(recipe) {
+    const probe = new Inventory();
+    probe.slots = this.slots.map(s => s && {...s});
+    for (const [spec, n] of recipe.in) probe.remove(spec, n);
+    return probe.canFit(ITEM[recipe.out], recipe.n);
   }
 
   /**

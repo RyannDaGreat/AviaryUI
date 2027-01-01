@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import {blocks, ID} from "../src/game/blocks.js";
 import {items, ITEM, recipes} from "../src/game/items.js";
+import "../src/game/summon/register.js"; // the last items (the Frontier coins) are registered there
 import {Sim} from "../src/game/sim.js";
 import {Inventory, inventoryOver} from "../src/game/inventory.js";
 import {DropList, throwOf, PICKUP_DELAY} from "../src/game/droplist.js";
@@ -15,9 +16,16 @@ import {newStack} from "../src/game/inventory.js";
 import {FLIGHT_SECONDS, waitSeconds} from "../src/game/gaps/fishing/rules.js";
 import {Actor, ActorRefusal, REEL_REACTION, CRAFT_SECONDS, ORE_SENSE, oreOdds} from "../src/game/actor/actor.js";
 import {eyeOf, blockedBetween, nearestPoint} from "../src/game/actor/reach.js";
-import {moveItems} from "../src/game/actor/carry.js";
+import {moveItems, takeStacks} from "../src/game/actor/carry.js";
+import {stallOffers, NOBODY} from "../src/game/actor/stall.js";
+import {buyerProblem, sellerProblem} from "../src/game/exchange.js";
+import {COINS, copperValue} from "../src/game/frontier/coins.js";
+import {personName} from "../src/game/actor/actor.js";
+import {skillSeconds, actSeconds, setSkillLaw, skillLaw, skillOfUnits} from "../src/game/actor/skilltime.js";
+import fs from "node:fs";
+import {castFrame, CastShows} from "../src/game/actor/castshow.js";
 import {Felling} from "../src/game/nature/fellrun.js";
-import {Errand, cropSteps, walkPatience, fellSteps, dropCellNear} from "../src/game/actor/errands.js";
+import {Errand, cropSteps, walkPatience, fellSteps, dropCellNear, fellWhy, madeSince} from "../src/game/actor/errands.js";
 import {MultiBlocks} from "../src/game/multiblock/manager.js";
 import {KINDS} from "../src/game/multiblock/define.js";
 import {doorsOfGame} from "../src/game/actor/doors.js";
@@ -177,6 +185,18 @@ test("tilling, planting and watering equal the player's hoe, seed and watering c
   }
 });
 
+test("planting an acorn equals the player's: the sapling above the soil, one acorn gone; stone refuses", () => {
+  const cells = [[2, 0, 0, ID.grass]], pack = [["acorn", 3]], a = rig({cells, pack}), b = rig({cells, pack});
+  a.interact.target = hitAt(a, 2, 0, 0, [0, 1, 0]);
+  withRoll(0.5, () => a.interact.plantSeedling(heldOf(a)));
+  withRoll(0.5, () => b.actor.runNow(b.actor.plantJob({x: 2, y: 0, z: 0}, "acorn")));
+  assert.equal(snapshot(b), snapshot(a));
+  assert.equal(b.world.getBlock(2, 1, 0), ID.sapling_oak);
+  assert.equal(b.inv.count("acorn"), 2);
+  const c = rig({cells: [[2, 0, 0, ID.stone]], pack});
+  assert.throws(() => c.actor.runNow(c.actor.plantJob({x: 2, y: 0, z: 0}, "acorn")), ActorRefusal);
+});
+
 test("a hoe cannot till stone, a seed needs crop soil, and a covered patch cannot be seen: the actor refuses where the player's click does nothing", () => {
   const r = rig({cells: [[2, 1, 0, ID.stone], [3, 1, 1, ID.stone]], pack: [["copper_hoe"], ["wheat_seeds", 2]]});
   assert.throws(() => r.actor.runNow(r.actor.useJob({x: 2, y: 1, z: 0}, "copper_hoe")), /cannot be tilled/);
@@ -210,6 +230,14 @@ test("a block taken while the actor was working is a refusal, not a ghost", () =
   assert.throws(() => r.actor.update(100), /nothing to break/);
 });
 
+test("a job begun outside an errand that finishes under it is a fault that says whose job it was (not a TypeError on a missing step)", () => {
+  const r = rig({cells: [[2, 1, 0, ID.stone]], pack: [["copper_pickaxe"]]});
+  const errand = new Errand(r.actor, [{label: "walk away", job: a => a.breakJob({x: 2, y: 1, z: 0})}]);
+  errand.entry = {person: {name: "Wren Tanner", job: "miner"}};
+  r.actor.begin(r.actor.breakJob({x: 2, y: 1, z: 0})); // begun from outside: the errand is still at step 0
+  assert.throws(() => errand.update(100), new Error('errand "walk away" at step 0 (Wren Tanner, miner): the actor finished a job (verb break) that this errand did not begin'));
+});
+
 test("picking up: only drops within the player's radius and old enough, the rest of a full pack stays on the ground", () => {
   const r = rig();
   r.inv.slots.fill(null);
@@ -224,19 +252,30 @@ test("picking up: only drops within the player's radius and old enough, the rest
   assert.throws(() => r.actor.collect(), /nothing to pick up/, "a full pack takes no more");
 });
 
-test("crafting: ingredients and station as the player's, time falls with skill, a recipe at a bench needs the bench in reach", () => {
+test("crafting: ingredients and station as the player's, a recipe at a bench needs the bench in reach", () => {
   const logs = rig({pack: [["oak_log", 2]]}), twin = rig({pack: [["oak_log", 2]]});
   const done = logs.actor.runNow(logs.actor.craftJob("oak_planks"));
   const recipe = recipes.find(x => x.out === "oak_planks");
   twin.inv.craft(recipe);
   assert.deepEqual(logs.inv.slots, twin.inv.slots, "the very same pack as Inventory.craft");
   assert.equal(done.seconds, CRAFT_SECONDS);
-  const skilled = rig({pack: [["oak_log", 2]], skills: {crafting: 3}});
-  assert.equal(skilled.actor.runNow(skilled.actor.craftJob("oak_planks")).seconds, CRAFT_SECONDS / 4, "skill 3: a quarter of the time");
+  const skilled = rig({pack: [["oak_log", 2]], skills: {craft: 100}});
+  assert.equal(skilled.actor.runNow(skilled.actor.craftJob("oak_planks")).seconds, CRAFT_SECONDS, "the skill-time law is off: skill changes nothing (tested below)");
   const noBench = rig({pack: [["stick", 7]]});
   assert.throws(() => noBench.actor.craftJob("ladder"), /needs a bench station/);
   assert.throws(() => noBench.actor.craftJob("oak_planks"), /needs 1 oak_log, has 0/);
   assert.throws(() => noBench.actor.craftJob("copper_ore"), /there is no recipe/);
+});
+
+test("crafting into a full pack: a told pack (inv.tap) refuses a craft whose product would not fit (kernel16: the pack desk lost the product and added up the inputs of 22 crafts); an untold pack drops it at the feet as the player's does", () => {
+  const full = () => { const r = rig({pack: [["oak_log", 2]]}); r.inv.slots.forEach((s, i) => { if (i > 0) r.inv.slots[i] = newStack(ITEM.stone, 64); }); return r; };
+  const told = full(); told.inv.tap = () => {};
+  assert.throws(() => told.actor.craftJob("oak_planks"), /no room in the pack/);
+  assert.equal(told.inv.count("oak_log"), 2, "nothing was taken");
+  const plain = full(), done = plain.actor.runNow(plain.actor.craftJob("oak_planks"));
+  assert.deepEqual(done.result, {out: "oak_planks", n: 4}, "an untold pack crafts as before");
+  const frees = rig({pack: [["oak_log", 1]]}); frees.inv.tap = () => {};
+  assert.deepEqual(frees.actor.runNow(frees.actor.craftJob("oak_planks")).result, {out: "oak_planks", n: 4}, "the log's own slot takes the product");
 });
 
 test("a hoe is made at a bench from a head and two sticks, as the recipe says", () => {
@@ -611,12 +650,206 @@ test("felling: an axe cut at the foot of a tree severs it (the player's rule), i
   const cut = record.actor.breakBlock([0, 1, 0]);
   assert.deepEqual([cut.ok, cut.felled.logs, cut.blocksBroken.length], [true, H - 1, 1], "the record says a tree was severed");
   const lying = {body: {x: 2.4, y: 5.1, z: 3.9}}, far = {body: {x: 90.2, y: 5.1, z: -60.5}};
-  assert.deepEqual(dropCellNear({list: [lying]}, {x: 0, y: 5, z: 0}, new Set()), {x: 2, y: 5, z: 3});
-  assert.deepEqual(dropCellNear({list: [lying, far]}, {x: 0, y: 5, z: 0}, new Set([lying])), {x: 90, y: 5, z: -61}, "no radius: a drop that flew far still counts");
-  assert.equal(dropCellNear({list: [lying]}, {x: 0, y: 5, z: 0}, new Set([lying])), null, "what lay there before is not the work's");
-  assert.equal(dropCellNear({list: []}, {x: 0, y: 0, z: 0}, new Set()), null);
+  const all = () => true;
+  assert.deepEqual(dropCellNear({list: [lying]}, {x: 0, y: 5, z: 0}, all), {x: 2, y: 5, z: 3});
+  assert.deepEqual(dropCellNear({list: [lying, far]}, {x: 0, y: 5, z: 0}, d => d === far), {x: 90, y: 5, z: -61}, "no radius: a drop that flew far still counts");
+  assert.equal(dropCellNear({list: [lying]}, {x: 0, y: 5, z: 0}, () => false), null, "what lay there before is not the work's");
+  assert.equal(dropCellNear({list: []}, {x: 0, y: 0, z: 0}, all), null);
+  assert.equal(fellWhy({why: "built"}), "the tree touches a built block");
+  // a tree that touches a built block does not come down: the errand stops there with the game's reason, and says nothing later
+  const built = rig({cells: [...TREE, [1, 2, 0, ID.stone_brick], [-1, 1, 2, ID.crate]], pack: [["iron_hatchet"]], feet: [-2.5, 1, 0.5]});
+  built.actor.realm.felling = Object.assign(new Felling(built.g), {meshesOf: () => [], group: {add() {}, remove() {}}});
+  const stopped = new Errand(built.actor, fellSteps([{x: 0, y: 1, z: 0}], {x: -1, y: 1, z: 2}, {axe: "iron_hatchet", onto, near}), walker);
+  withRoll(0.5, () => { for (let t = 0; t < 60 && !stopped.over; t += 0.05) { stopped.update(0.05); built.sim.update(0.05); built.drops.age(0.05); } });
+  assert.deepEqual([stopped.done, stopped.failed.label, stopped.failed.why], [false, "see that the tree came down", "the tree did not come down: the tree touches a built block"], JSON.stringify(stopped.failed));
+  // a drop of the work that merged into an old drop of the same item is still found (it grew), and the log count is by items
+  const old = {stack: {n: 1}, body: {x: 1.5, y: 1, z: 1.5}}, grown = {stack: {n: 2}, body: {x: 1.5, y: 1, z: 1.5}};
+  const isNew = madeSince(new Map([[old, 1]]));
+  assert.equal(isNew(old), false); old.stack.n = 2; assert.equal(isNew(old), true, "the merged drop grew");
+  assert.equal(isNew(grown), true);
   const noSystem = rig({cells: TREE, pack: [["iron_hatchet"]], feet: [-2.5, 1, 0.5]});
   assert.deepEqual(noSystem.actor.breakBlock([0, 1, 0]).felled, {why: "no felling system in this realm"}, "no felling system: said, not hidden");
+});
+
+test("hand-over: items change hands within reach; the pack that cannot hold them, a wall, or distance refuse; the event carries both names and no owner", () => {
+  const r = rig({pack: [["stone", 1], ["copper_coin", 30]], feet: [0.5, 1, 0.5]});
+  r.actor.name = "Mara";
+  const events = []; r.actor.realm.hooks = {handed: e => events.push(e)};
+  const body2 = {x: 2.5, y: 1, z: 0.5, w: 0.6, h: 1.25}, inv2 = new Inventory();
+  const bram = new Actor({realm: r.actor.realm, body: body2, inventory: inv2, name: "Bram"});
+  const out = r.actor.give(bram, "copper_coin", 12);
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.deepEqual([r.inv.count("copper_coin"), inv2.count("copper_coin")], [18, 12], "the pack and the other's pack");
+  assert.equal(r.inv.count("copper_coin") + inv2.count("copper_coin"), 30, "item count conserved: nothing appeared, nothing vanished");
+  assert.equal(r.actor.held.key, "copper_coin", "the goods were in the hand");
+  assert.deepEqual([events.length, events[0].fromName, events[0].toName, events[0].gave[0]], [1, "Mara", "Bram", {spec: "copper_coin", n: 12}]);
+  assert.equal("owner" in events[0] || "owner" in events[0].gave[0], false, "custody only: nothing says who owns it");
+  body2.x = 9.5; // out of reach
+  const far = r.actor.give(bram, "copper_coin", 1);
+  assert.equal(far.ok, false); assert.match(far.why, /Bram is out of reach/);
+  body2.x = 2.5; r.world.cells.set("1,2,0", ID.stone); r.world.cells.set("1,1,0", ID.stone); r.world.cells.set("1,2,1", ID.stone); r.world.cells.set("1,1,1", ID.stone); // a wall between
+  const walled = r.actor.give(bram, "copper_coin", 1);
+  assert.equal(walled.ok, false); assert.match(walled.why, /a block is in the way/);
+  for (const k of ["1,2,0", "1,1,0", "1,2,1", "1,1,1"]) r.world.cells.delete(k);
+  inv2.slots.forEach((_, i) => { inv2.slots[i] = newStack(ITEM.stone, 64); }); // a full pack
+  const full = r.actor.give(bram, "copper_coin", 1);
+  assert.equal(full.ok, false); assert.match(full.why, /Bram has no room/);
+  assert.equal(r.actor.give(bram, "wheat", 1).ok, false, "nothing to give");
+  assert.equal(r.actor.give(r.actor, "copper_coin", 1).ok, false, "not to itself");
+});
+
+test("trade between two people: all or nothing, both sides' goods leave first, durability travels, the reasons are in words", () => {
+  const seller = rig({pack: [["wheat", 6], ["copper_pickaxe", 1]], feet: [0.5, 1, 0.5]});
+  seller.actor.name = "Mara";
+  const events = []; seller.actor.realm.hooks = {handed: e => events.push(e)};
+  const buyerInv = new Inventory(); buyerInv.add(ITEM.copper_coin, 30);
+  const buyer = new Actor({realm: seller.actor.realm, body: {x: 1.5, y: 1, z: 0.5, w: 0.6, h: 1.25}, inventory: buyerInv, name: "Bram"});
+  const worn = seller.inv.slots.find(sl => sl && sl.id === ITEM.copper_pickaxe); worn.dur = 7;
+  const offer = {give: ["copper_coin", 12], get: ["wheat", 4]};
+  const done = seller.actor.trade(buyer, offer);
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.deepEqual([seller.inv.count("wheat"), seller.inv.count("copper_coin"), buyerInv.count("wheat"), buyerInv.count("copper_coin")], [2, 12, 4, 18]);
+  assert.deepEqual([events[0].fromName, events[0].toName, events[0].gave[0].spec, events[0].got[0].spec], ["Mara", "Bram", "wheat", "copper_coin"]);
+  const tool = seller.actor.trade(buyer, {give: ["copper_coin", 3], get: ["copper_pickaxe", 1]});
+  assert.equal(tool.ok, true, JSON.stringify(tool));
+  assert.equal(buyerInv.slots.find(sl => sl && sl.id === ITEM.copper_pickaxe).dur, 7, "the wear of the tool went with it");
+  const poor = seller.actor.trade(buyer, {give: ["copper_coin", 500], get: ["wheat", 1]});
+  assert.equal(poor.ok, false); assert.equal(poor.why, "Bram has 15 of the 500 Copper Coin to pay");
+  const sold = seller.actor.trade(buyer, {give: ["copper_coin", 1], get: ["wheat", 5]});
+  assert.equal(sold.ok, false); assert.equal(sold.why, "Mara has 2 of the 5 Wheat to sell");
+  buyerInv.slots.forEach((sl, i) => { if (!sl || sl.id !== ITEM.copper_coin) buyerInv.slots[i] = newStack(ITEM.stone, 64); });
+  const packsBefore = JSON.stringify([seller.inv.slots, buyerInv.slots]);
+  const noRoom = seller.actor.trade(buyer, {give: ["copper_coin", 1], get: ["wheat", 2]}); // the coins' slot is freed only by paying all of them: 1 coin leaves 14, the wheat has no slot
+  assert.equal(noRoom.ok, false); assert.equal(noRoom.why, "Bram has no room for 2 Wheat");
+  assert.equal(JSON.stringify([seller.inv.slots, buyerInv.slots]), packsBefore, "a refused trade moves nothing");
+  assert.equal(seller.inv.count("wheat"), 2);
+  assert.equal(buyerInv.count("copper_coin"), 15);
+  assert.equal(buyerProblem(buyerInv, {give: ["copper_coin", 15], get: ["wheat", 2]}), "", "paying all the coins frees the slot the wheat needs");
+  assert.equal(sellerProblem(seller.inv, {give: ["copper_coin", 1], get: ["wheat", 2]}), "");
+  assert.equal(personName({}), "someone");
+});
+
+test("a stall with a keeper: the player's trade goes through the keeper's real pack; nobody within reach, no trade", () => {
+  const r = rig({pack: [["wheat", 6]], feet: [0.5, 1, 0.5]});
+  r.actor.name = "Mara";
+  const events = []; r.actor.realm.hooks = {handed: e => events.push(e)};
+  const player = {inventory: new Inventory(), player: {body: {x: 2.5, y: 1, z: 0.5}, eye: [2.5, 2, 0.5]}};
+  player.inventory.add(ITEM.copper_coin, 20);
+  let keeper = r.actor;
+  const [offer] = stallOffers(() => keeper, [{give: ["copper_coin", 12], get: ["wheat", 4]}], player);
+  assert.equal(offer.blocked(), "", "the keeper is within reach and has the goods");
+  // the player's own trade (game.js trade): pay, get, then the offer's done()
+  player.inventory.remove("copper_coin", 12); player.inventory.add(ITEM.wheat, 4); offer.done();
+  assert.deepEqual([r.inv.count("wheat"), r.inv.count("copper_coin")], [2, 12], "the keeper's pack gave the goods and took the payment");
+  assert.deepEqual([events[0].fromName, events[0].toName], ["Mara", "the player"]);
+  assert.match(offer.blocked(), /Mara has 2 of the 4 Wheat to sell/, "sold out: the keeper's real stock is the limit");
+  player.player.eye = [30.5, 2, 0.5];
+  assert.equal(offer.blocked(), NOBODY, "the keeper is out of reach");
+  player.player.eye = [2.5, 2, 0.5]; keeper = null;
+  assert.equal(offer.blocked(), NOBODY, "nobody behind the stall");
+});
+
+test("the Frontier coins are items: copper, silver, gold (100 copper = 1 silver, 100 silver = 1 gold), apart from the gnomes' brass coin", () => {
+  for (const [key] of COINS) assert.ok(items[ITEM[key]], `${key} is registered`);
+  assert.notEqual(ITEM.copper_coin, ITEM.gnome_coin);
+  assert.equal(copperValue({copper_coin: 5, silver_coin: 2}), 205);
+  assert.equal(copperValue({gold_coin: 1}), 10000);
+  assert.deepEqual(takeStacks(Object.assign(new Inventory(), {}), "copper_coin", 1), [], "taking from an empty pack gives nothing");
+});
+
+test("a fishing actor shows what the player shows: the line flies, plops, bobs, bites, and a fish splashes up", () => {
+  const cast = {tip: [0, 2, 0], x: 8.5, z: 0.5, surface: 1.9, flight: FLIGHT_SECONDS, wait: 6};
+  assert.equal(castFrame(cast, 0).phase, "flight");
+  assert.equal(castFrame(cast, FLIGHT_SECONDS + 1).phase, "wait");
+  assert.equal(castFrame(cast, FLIGHT_SECONDS + 6.01).phase, "bite");
+  assert.ok(castFrame(cast, FLIGHT_SECONDS / 2).at[1] > castFrame(cast, 0.001).at[1] - 0.1, "the arc rises over the water");
+  const log = [], g = {
+    renderer: {scene: {}}, world: {getLight: () => ({sky: 15, block: 0})}, sound: (name) => log.push(name), particles: {burst: () => log.push("droplets")},
+    fx: {water: {splash: () => log.push("splash")}, ripples: {ring: () => log.push("ring")}},
+  };
+  const shown = [], view = {show: (tip, at) => shown.push(at), dispose: () => log.push("view gone")};
+  const shows = new CastShows(g, () => view), who = {job: {verb: "fish"}};
+  shows.start(who, cast);
+  for (let t = 0; t < FLIGHT_SECONDS + 6.5; t += 0.05) shows.update(0.05);
+  shows.end(who, true);
+  assert.deepEqual(log, ["rod_cast", "bobber_land", "splash", "ring", "bobber_bite", "splash", "ring", "fish_catch", "splash", "droplets", "view gone"]);
+  assert.ok(shown.length > 100, "the bobber was drawn every frame");
+  shows.start(who, cast); who.job = null; shows.update(0.05);
+  assert.equal(shows.casts.size, 0, "a line whose job is gone comes in");
+  // the actor tells the realm: a cast at the job's start and a reel at its end, with the cast's own numbers
+  const r = rig({cells: [[3, 0, 0, ID.water_8]], pack: [["fishing_rod"]], feet: [0.5, 1, 0.5]}), seen = [];
+  r.actor.realm.fx = e => seen.push(e);
+  const out = r.actor.fish([3, 0, 0], "fishing_rod");
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.deepEqual(seen.map(e => e.name), ["cast", "reel"]);
+  assert.deepEqual([seen[0].cast.flight, seen[1].caught, seen[0].who === r.actor], [FLIGHT_SECONDS, true, true]);
+  assert.equal(seen[0].cast.x, 3.5);
+});
+
+test("a torch in a cell with a ladder on one side and a stone on the other goes on the stone's face (a face that would leave it hanging is passed over, as a player clicks another face)", () => {
+  const ladder = ID[Object.keys(ID).find(k => k.startsWith("ladder_"))];
+  const r = rig({cells: [[1, 3, 0, ladder], [-1, 3, 0, ID.stone]], pack: [["torch", 2]], feet: [0.5, 1, 3.5]});
+  const out = r.actor.placeBlock([0, 3, 0], "torch");
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.equal(blocks[r.world.getBlock(0, 3, 0)].attached, "wall"); assert.equal(r.sim.supported(0, 3, 0, blocks[r.world.getBlock(0, 3, 0)]), true, "it stands against the stone");
+  assert.equal(r.inv.count("torch"), 1, "one torch used");
+  const hang = rig({cells: [[1, 3, 0, ladder]], pack: [["torch", 2]], feet: [0.5, 1, 3.5]}), bad = hang.actor.placeBlock([0, 3, 0], "torch");
+  assert.equal(bad.ok, false); assert.match(bad.why, /needs something to stand against/); assert.equal(hang.inv.count("torch"), 2, "a refusal keeps the torch");
+});
+
+test("the skill-time law: ONE function, off by default (the player's time), a novice and a master under it, every verb's Job seconds goes through it", () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  // the pure law: a novice, a mid and a master
+  near(skillSeconds(4, 0, 3, 1.2), 12); near(skillSeconds(4, 50, 3, 1), 8); near(skillSeconds(4, 100, 3, 1.2), 4.8); assert.equal(skillSeconds(0, 0, 3, 1), 0);
+  const on = {enabled: true, novice: 3, master: 1.2};
+  assert.equal(actSeconds(4, 0, {...on, enabled: false}), 4, "off: the base"); near(actSeconds(4, 0, on), 12); near(actSeconds(4, 100, on), 4.8);
+  assert.equal(skillLaw.enabled, false, "the game's law is off until the owner says"); assert.deepEqual([skillLaw.novice, skillLaw.master], [1, 1]);
+  assert.equal(actSeconds(4, 0), 4);
+  near(skillOfUnits(0, 20, 0.4), 0); near(skillOfUnits(20, 20, 1), 50); near(skillOfUnits(380, 20, 1), 95);
+  // every verb: the seconds with the law off equal the player's, and under the law a novice takes M x, a master m x (same record, same effects)
+  const verbs = {
+    break: r => r.actor.breakJob({x: 1, y: 0, z: 0}), place: r => r.actor.placeJob({x: 1, y: 1, z: 0}, "stone"), craft: r => r.actor.craftJob("oak_planks"),
+    drop: r => r.actor.dropJob("stone", 1), eat: r => r.actor.eatJob(),
+  };
+  const setup = skill => rig({cells: [[1, 0, 0, ID.stone]], pack: [["stone", 3], ["oak_log", 2], ["bread", 1]], skills: Object.fromEntries(Object.keys(verbs).map(k => [k, skill]))});
+  const jobFor = (verb, skill) => { const r = setup(skill); if (verb === "eat") r.actor.hold("bread"); if (verb === "break" || verb === "place") r.actor.hold("stone"); r.actor.hunger = 0; return verbs[verb](r); };
+  const base = Object.fromEntries(Object.keys(verbs).map(k => [k, jobFor(k, 0).seconds]));
+  const was = {...skillLaw};
+  try {
+    setSkillLaw(on);
+    for (const k of Object.keys(verbs)) { near(jobFor(k, 0).seconds, base[k] * 3); near(jobFor(k, 100).seconds, base[k] * 1.2); }
+  } finally { setSkillLaw(was); }
+  for (const k of Object.keys(verbs)) near(jobFor(k, 100).seconds, base[k]);
+  // a structural guard: no Job literal of actor.js names seconds without the law (a new verb must go through timeOf)
+  const source = fs.readFileSync(new URL("../src/game/actor/actor.js", import.meta.url), "utf8");
+  const unlawful = [...source.matchAll(/return \{verb[^\n]*?seconds: (?!this\.timeOf)[^,]*/g)].map(m => m[0]);
+  assert.deepEqual(unlawful, [], "every Job's seconds goes through this.timeOf");
+});
+
+test("a job holds its item by KEY: the pack is reordered while the act is in the air and the act lands on its item; when the item is gone the act is a named refusal, no throw of another kind (break, hoe, seed, acorn, pour, scoop, rod)", () => {
+  /** What a stall's hand-over does to a pack while an act runs: every stack moves one slot on, so the slot the act chose holds something else (nothing). */
+  const reorder = inv => inv.slots.unshift(inv.slots.pop());
+  const stack = (r, key) => r.inv.slots.find(s => s && s.id === ITEM[key]);
+  const wore = key => r => assert.equal(stack(r, key).dur, items[ITEM[key]].dur - 1, `${key} wore one use`);
+  const cell = {x: 2, y: 1, z: 0};
+  const scenes = [
+    ["break", [[2, 1, 0, ID.stone]], [["copper_pickaxe"]], a => a.breakJob(cell), r => { assert.equal(r.world.getBlock(2, 1, 0), 0); wore("copper_pickaxe")(r); }],
+    ["hoe", [], [["copper_hoe"]], a => a.useJob({x: 2, y: 0, z: 0}), r => { assert.equal(r.world.getBlock(2, 0, 0), ID.tilled); wore("copper_hoe")(r); }],
+    ["seed", [[2, 0, 0, ID.tilled]], [["wheat_seeds", 4]], a => a.useJob({x: 2, y: 0, z: 0}, "wheat_seeds"), r => { assert.equal(r.inv.count("wheat_seeds"), 3); assert.ok(r.world.getBlock(2, 1, 0) > 0); }],
+    ["acorn", [[2, 0, 0, ID.grass]], [["acorn", 3]], a => a.plantJob({x: 2, y: 0, z: 0}, "acorn"), r => { assert.equal(r.world.getBlock(2, 1, 0), ID.sapling_oak); assert.equal(r.inv.count("acorn"), 2); }],
+    ["pour", [], [["water_pail"]], a => a.pourJob(cell), r => { assert.ok(blocks[r.world.getBlock(2, 1, 0)].liquid); assert.equal(r.inv.count("pail"), 1); }],
+    ["scoop", [[2, 1, 0, ID.water_8]], [["pail"]], a => a.scoopJob(cell), r => { assert.equal(r.world.getBlock(2, 1, 0), 0); assert.equal(r.inv.count("water_pail"), 1); }],
+    ["rod", [[3, 0, 0, ID.water_8]], [["fishing_rod"]], a => a.fishJob({x: 3, y: 0, z: 0}, "fishing_rod"), wore("fishing_rod")],
+  ];
+  for (const [label, cells, pack, job, proof] of scenes) {
+    const moved = rig({cells, pack}), made = job(moved.actor);
+    reorder(moved.inv);
+    withRoll(0.5, () => moved.actor.runNow(made));
+    proof(moved);
+    const gone = rig({cells, pack}), lost = job(gone.actor);
+    gone.inv.slots.fill(null);
+    assert.throws(() => withRoll(0.5, () => gone.actor.runNow(lost)), e => e instanceof ActorRefusal, `${label}: the item is gone: a named refusal`);
+  }
 });
 
 console.log(`${passed} tests passed`);

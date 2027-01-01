@@ -46,7 +46,7 @@ const world = new Map(), filled = [];
 const baseTown = structuredClone(TOWN), rt = {ground: {...ground, land: {}}, clock: 100, live: {applied: new Set(), rediff: () => {}, fill: (x, y, z, id) => { world.set(cellKey(x, y, z), id); }}, mender: {filled: (...c) => filled.push(c)}, base: {towns: [baseTown]}, state: {}, g: {world: {getBlock: (x, y, z) => world.get(cellKey(x, y, z)) ?? 0}}};
 const works = new Works(rt), snapTown = {id: TOWN.id, buildings: {underway: ["house"], progress: [{kind: "house", name: "house", daysDone: 4, daysTotal: 8}], rings: 0}};
 const liveTown = {...structuredClone(TOWN), lots: TOWN.lots.map(l => (l === HOUSE ? {...l, kind: "underway:house:50"} : structuredClone(l)))};
-works.sync({towns: [liveTown]}, {towns: {[TOWN.id]: snapTown}});
+works.sync({towns: [liveTown]}, {towns: [snapTown]}); // a snapshot's towns are an array of towns with ids, found by townOf (0591880ff); here and below
 const liveLot = liveTown.lots.find(l => l.x0 === HOUSE.x0 && l.z0 === HOUSE.z0), w = works.works.get(lotKey(liveLot));
 check(!!w && w.kind === "build", "Works.sync makes the work of a lot under way on the varied land (it did nothing there before)");
 if (w) {
@@ -64,7 +64,7 @@ if (w) {
   const small = {...structuredClone(HOUSE), home: homeOf(0, 1)}, big = {...structuredClone(HOUSE), home: homeOf(2, 4)};
   const bt = {...structuredClone(TOWN), lots: TOWN.lots.map(l => (l === HOUSE ? small : structuredClone(l)))}, lt = {...structuredClone(TOWN), lots: TOWN.lots.map(l => (l === HOUSE ? big : structuredClone(l)))};
   const rt2 = {...rt, base: {towns: [bt]}, live: {...rt.live, applied: new Set()}}, ws = new Works(rt2);
-  ws.sync({towns: [lt]}, {towns: {[TOWN.id]: {id: TOWN.id, buildings: {underway: ["house"], progress: [], rings: 0}}}});
+  ws.sync({towns: [lt]}, {towns: [{id: TOWN.id, buildings: {underway: ["house"], progress: [], rings: 0}}]});
   const change = ws.works.get(lotKey(big));
   check(!!change && change.kind === "change" && change.ops.length > 0, `a household change on a varied lot is a work of ${change?.ops.length} ops`);
   if (change) {
@@ -88,10 +88,10 @@ if (w) {
 
 // ---------- repair: a hole in a lot at its own level is found in the cell it is in ----------
 {
-  const listeners = [], building = {id: 7, kind: "house", job: null, damage: 0}, only = {...TOWN, lots: [HOUSE]}, cell = liftedModel.blocks.find(b => b[3] !== 0 && b[1] > HOUSE.y + 1);
+  const listeners = [], building = {id: 7, kind: "house", job: null, damage: 0}, only = {...TOWN, lots: [HOUSE]}, cell = liftedModel.blocks.find(b => b[3] !== 0 && b[1] > HOUSE.y + 1 && b[0] >= HOUSE.x0 && b[0] <= HOUSE.x1 && b[2] >= HOUSE.z0 && b[2] <= HOUSE.z1); // a block inside the lot: the evening kit by the door (homekit.js) stands in the margin around the lot, which the mender does not cover (mend.js covers)
   const mrt = {clock: 100.4, timeOfDay: () => 0.4, ground, plan: {towns: [only]}, g: {world: {on: (e, f) => listeners.push(f), getBlock: () => 0}}, live: {fill: () => {}}, state: {people: {[TOWN.id]: []}}, works: {works: new Map()}, avatars: {}, sim: {command: async () => true}};
   const mender = new Mender(mrt);
-  mender.refresh({towns: [only]}, {towns: {[TOWN.id]: {buildings: {list: [building], progress: []}}}});
+  mender.refresh({towns: [only]}, {towns: [{id: TOWN.id, buildings: {list: [building], progress: []}}]});
   for (const f of listeners) f(cell[0], cell[1] - DY, cell[2], cell[3], 0, true);
   check(mender.untold().length === 0, "a block gone at the flat level under a lot at its own level is no hole of the house (it is not in the house)");
   for (const f of listeners) f(cell[0], cell[1], cell[2], cell[3], 0, true);
@@ -102,11 +102,11 @@ if (w) {
 {
   const goods = Object.keys(TOWN.stock), open = townOpen(TOWN, goods, () => false), level = (x, z) => standLevel(TOWN, ground, x, z);
   const solid = (x, y, z) => y <= level(x, z) - 1; // the painted ground: the lot's pad and the square at their levels, the natural land elsewhere
-  const crewRt = {plan: {towns: [TOWN]}, avatars: {openOf: () => open}, ground, g: {world: {getBlock: (x, y, z) => (solid(x, y, z) ? 1 : 0)}}}, crews = new SiteCrews({...crewRt, g: {...crewRt.g, ages: {daySeconds: 1}}});
+  const crewRt = {plan: {towns: [TOWN]}, avatars: {openOf: () => open}, ground, g: {world: {solid, getBlock(x, y, z) { return this.solid(x, y, z) ? 1 : 0; }}}}, crews = new SiteCrews({...crewRt, g: {...crewRt.g, ages: {daySeconds: 1}}});
   const door = [HOUSE.x0 + 3, HOUSE.y + 2, HOUSE.z0 + 1], stand = crews.standFor({townId: TOWN.id}, door);
   check(!!stand, "a builder has somewhere to stand beside a block of a lot at its own level");
   if (stand) check(level(stand[0], stand[1]) === HOUSE.y || Math.abs(level(stand[0], stand[1]) - HOUSE.y) <= 1, `the place is on the lot's pad (level ${level(stand[0], stand[1])}, the lot at ${HOUSE.y})`);
-  const pile = crews.pileFor({townId: TOWN.id, key: "repair:x"}, [...door, 5 /* a block id: its good picks the pile */]);
+  const pile = crews.pileFor({townId: TOWN.id, key: "repair:x", remaining: () => []}, [...door, 5 /* a block id: its good picks the pile */]);
   check(!!pile, "a repair at a lot has a builders' pile beside the block");
   if (pile) check(Math.abs(level(pile.stand[0], pile.stand[1]) - HOUSE.y) <= 1 && pile.y === level(pile.at[0], pile.at[1]) + 1, `the pile stands on the ground beside the block (the lot's level ${HOUSE.y}), at the ground's own height`);
 }

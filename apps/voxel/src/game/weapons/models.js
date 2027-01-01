@@ -125,10 +125,11 @@ function flamethrower() {
 function bow(o) {
   const r = o.reach, spec = {
     grip: B(5.4, 5, 7, 8, 1.4, o.grip),
-    limbUp1: B(5.9, 3.4, 7.1, 5, 0.9, o.wood), limbUp2: B(6.6, 1.8, 7.8, 3.4, 0.8, o.wood), limbUp3: B(7.3 + r / 3, 0.2, 8.5 + r / 3, 1.8, 0.7, o.wood),
-    limbDown1: B(5.9, 8, 7.1, 9.6, 0.9, o.wood), limbDown2: B(6.6, 9.6, 7.8, 11.2, 0.8, o.wood), limbDown3: B(7.3 + r / 3, 11.2, 8.5 + r / 3, 12.8, 0.7, o.wood),
-    string: B(8 + r / 3, 0.4, 8.25 + r / 3, 12.6, 0.2, "#e8e0c8"),
-    shaft: B(1.5, 6.4, 12, 6.8, 0.5, "#c8b080"), head: B(12, 6.2, 13.4, 7, 0.9, "#c4c8cc"), fletch: B(1.5, 6.1, 3, 7.1, 0.9, "#d8d0b0"),
+    // limbs, string and arrow were thin enough to vanish at a distance (a hunter seen from the follow camera read as holding a stick): the same centres, 1.9 units wide, a 0.6 string, a 0.7 shaft; not approved by owner
+    limbUp1: B(5.55, 3.4, 7.45, 5, 1.2, o.wood), limbUp2: B(6.25, 1.8, 8.15, 3.4, 1.1, o.wood), limbUp3: B(6.95 + r / 3, 0.2, 8.85 + r / 3, 1.8, 1, o.wood),
+    limbDown1: B(5.55, 8, 7.45, 9.6, 1.2, o.wood), limbDown2: B(6.25, 9.6, 8.15, 11.2, 1.1, o.wood), limbDown3: B(6.95 + r / 3, 11.2, 8.85 + r / 3, 12.8, 1, o.wood),
+    string: B(7.85 + r / 3, 0.4, 8.45 + r / 3, 12.6, 0.4, "#e8e0c8"),
+    shaft: B(1.5, 6.2, 12, 6.9, 0.7, "#c8b080"), head: B(12, 6, 13.4, 7.1, 1.1, "#c4c8cc"), fletch: B(1.5, 5.9, 3, 7.3, 1.1, "#d8d0b0"),
   };
   const {boxes, index} = named(spec);
   return {rear: 2, muzzle: [13.4, 6.6], port: null, sight: 5.6, boxes, parts: {mag: [index.shaft, index.head, index.fletch]}, pivots: {},

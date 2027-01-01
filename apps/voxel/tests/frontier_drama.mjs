@@ -4,7 +4,7 @@ import {scoreLives, sortLives, dramaWhy, isNotable} from "../src/game/frontier/w
 
 let failed = 0;
 const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", label); };
-const roster = {1: {name: "Calm One", alive: true}, 2: {name: "Storm Two", alive: false}, 3: {name: "Third", alive: true}}, snap = {day: 400, daysPerYear: 12, towns: [{name: "T"}]};
+const roster = {1: {name: "Calm One", alive: true}, 2: {name: "Storm Two", alive: false}, 3: {name: "Third", alive: true}}, snap = {day: 400, daysPerYear: 12, towns: [{id: 0, name: "T"}]};
 const ev = (kind, day, actors, data = {}) => ({kind, day, town: 0, actors, data, text: kind});
 const events = [
   ev("married", 1, [1, 3]), ev("job_change", 2, [1], {to: "smith"}), ev("job_change", 3, [1], {to: "baker"}), ev("job_change", 4, [1], {to: "miller"}), ev("job_change", 5, [1], {to: "farmer"}), ev("job_change", 6, [1], {to: "fisher"}), // many calm events

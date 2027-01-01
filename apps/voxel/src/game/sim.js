@@ -31,6 +31,10 @@ const FLOW_SOUND_GAP = 0.4;
 const GROW_MIN = 25, GROW_RANGE = 40;
 /** Seconds a growth job in an unloaded chunk waits before it looks again, so crops and seedlings go on growing when you come back to them. */
 const UNLOADED_RETRY = 10;
+/** The slowest crop growth speed (retime): a speed of 0 (a paused clock) would divide by zero, and 1e-6 makes a stage take more than a million times longer, so nothing ripens meanwhile. */
+const RATE_FLOOR = 1e-6;
+/** A speed that differs from the one now by less than this share (1%) does not re-time the waiting jobs: re-timing rounds each to a tick, so tiny changes would only add rounding. */
+const RETIME_TOLERANCE = 0.01;
 /** Neighbour offsets: +x, -x, +y, -y, +z, -z. */
 const NEIGHBOURS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 /** Indices into NEIGHBOURS of the sides water fills a thin block from: above and the four sides (water does not climb into the cell above it). */
@@ -90,6 +94,10 @@ export class Sim {
     this.growSpeed = 1;
     /** The season clock (seasonclock.js): plants grow this many times faster (below 1 in the fall and winter of a region that follows the clock). */
     this.seasonSpeed = 1;
+    /** Frost (farm/fields.js, the Frontier's winter): a crop that is not ripe dies when its next stage is due. */
+    this.frost = false;
+    /** Cells of crops frost killed and nobody has looked at yet: [x, y, z] (farm/fields.js takes them and clears the list). */
+    this.frozen = [];
     this.flowSoundAt = 0; // sim time before which no trickle plays
   }
 
@@ -122,6 +130,38 @@ export class Sim {
     const def = blocks[this.world.getBlock(x, y, z)];
     if (def?.ripens) this.schedule(x, y, z, ripenDelay(def, this.soilKeyUnder(x, y, z), Math.random()) * growthFactor(x, z), "grow");
   }
+
+  /**
+   * Command. Changes the season growth speed (`seasonSpeed`) and re-times every growth job waiting now: a job keeps the same share of its wait left, so a clock that
+   * runs faster or stops (the Frontier's, farm/fields.js) carries crops that are already growing. Growth cannot stop altogether: a speed below RATE_FLOOR is RATE_FLOOR.
+   *
+   * @param {number} speed - crop growth speed, 1 is a stage taking the seconds of its rules
+   */
+  retime(speed) {
+    const next = Math.max(RATE_FLOOR, speed), stretch = this.seasonSpeed / next;
+    if (Math.abs(stretch - 1) <= RETIME_TOLERANCE) return;
+    this.seasonSpeed = next;
+    const moves = []; // collected first: a job may land in the bucket being read
+    for (const [due, jobs] of this.buckets) for (const [key, job] of jobs) if (job.kind === "grow") moves.push([due, key, job]);
+    for (const [due, key, job] of moves) {
+      const at = this.tick + Math.max(1, Math.round((due - this.tick) * stretch));
+      this.buckets.get(due).delete(key);
+      if (!this.buckets.get(due).size) this.buckets.delete(due);
+      this.scheduled.set(key, at);
+      if (!this.buckets.has(at)) this.buckets.set(at, new Map());
+      this.buckets.get(at).set(key, job);
+    }
+  }
+
+  /** Command. Frost now: every crop that is not ripe and has a growth job waiting dies this moment (the first night of the Frontier's winter, farm/fields.js). */
+  frostSweep() {
+    const cells = [];
+    for (const jobs of this.buckets.values()) for (const job of jobs.values()) if (job.kind === "grow") cells.push(job);
+    for (const {x, y, z} of cells) if (this.frostKills(this.world.getBlock(x, y, z))) this.grow(x, y, z);
+  }
+
+  /** Query. Whether frost kills this block: a crop that is not ripe (it has a next stage; wet soil also has one and is not a crop). */
+  frostKills(id) { return this.frost && id > 0 && Boolean(blocks[id].ripens) && blocks[id].key.startsWith("crop_"); }
 
   /** Command. Queues updates for a block and its six neighbours (after a change there). */
   notify(x, y, z) {
@@ -356,6 +396,7 @@ export class Sim {
   /** Command. A seedling becomes a young sprout and then a tree if there is room above; a sapling block (its `grows` names the tree kind) becomes that tree. */
   grow(x, y, z) {
     const id = this.world.getBlock(x, y, z);
+    if (this.frostKills(id)) { this.set(x, y, z, ID.dry_brush); this.frozen.push([x, y, z]); return; } // the crop dies and stands as dry brush (farm/fields.js clears it later)
     if (blocks[id]?.ripens) {
       if (blocks[id].key.startsWith("crop_") && !lightAllows(this.world.getLight(x, y, z))) { this.schedule(x, y, z, LIGHT_RETRY, "grow"); return; } // a crop does not grow in the dark: it looks again later
       this.set(x, y, z, ID[blocks[id].ripens]); if (blocks[id].stalk) stalkStep(this, x, y, z); // a crop's next stage, or wet soil drying (gaps/larder/)

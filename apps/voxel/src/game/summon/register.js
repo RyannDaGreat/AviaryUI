@@ -24,6 +24,10 @@ import {registerShelfItems} from "../shelves/items.js";
 import {registerGuideItems} from "../liminal/guide/items.js";
 import {registerSurveyItems} from "../liminal/survey/items.js";
 import {registerFlashlightItems} from "../flashlights/items.js";
+import {registerCoinItems} from "../frontier/coins.js";
+import {registerHusbandryItems} from "../farm/items.js";
+import {registerLateSundryItems} from "../sundries/items.js";
+import {registerKilnItems} from "../kilns/blockdefs.js";
 
 registerSpawnEggs(item, e => !LATE_EGGS.has(e.key) && !LATEST_EGGS.has(e.key) && !LAST_EGGS.has(e.key) && !NEWEST_EGGS.has(e.key));
 
@@ -46,3 +50,7 @@ registerSpawnEggs(item, e => LAST_EGGS.has(e.key)); // the Pool Guest egg (late_
 registerSpawnEggs(item, e => NEWEST_EGGS.has(e.key)); // the Orc and Elf eggs (late_eggs.js): after the Pool Guest egg, so no recorded item id moves
 registerMagicItems(item, R); // the Wand, the Staff and the Mana Potion (magic/items.js): last, so no recorded item id moves
 registerTomeItems(item, SPELLBOOKS); // the spellbooks (tomes/catalog.js kind "spells"): after the magic items, so no recorded item id moves
+registerCoinItems(item, R); // the Frontier's copper, silver and gold coins (frontier/coins.js): last, so no recorded item id moves
+registerHusbandryItems(item, R); // the fertile egg, raw chicken and roast chicken (farm/items.js): last, so no recorded item id moves
+registerLateSundryItems(item, blocks); // Trodden Sand (sundries/items.js): after every item above, so no recorded item id moves
+registerKilnItems(item, R, blocks); // the Oven, Dough and Burnt Loaf (kilns/blockdefs.js): after every item above, so no recorded item id moves

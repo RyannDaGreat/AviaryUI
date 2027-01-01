@@ -10,7 +10,7 @@
 export const DEMO = {iteration: "v7", seed: "frontier-6", years: 100};
 
 /** The iterations the demo can show: those whose snapshot has the demo's view fields (buildings, road segments, people). The default is DEMO.iteration (v7: the newest). */
-export const SIM_CHOICES = ["v3", "v6", "v7", "v8"];
+export const SIM_CHOICES = ["v3", "v6", "v7", "v8", "v9"];
 
 /**
  * Pure function. The base seed of the Frontier world for a sim: the sim id itself, so the one setting that picks the sim also picks the plan the terrain is drawn from
@@ -19,8 +19,17 @@ export const SIM_CHOICES = ["v3", "v6", "v7", "v8"];
  * @returns {string} a SIM_CHOICES id; any other base seed (the old fixed "penguin") is the default sim, as before when the base seed did not change the world
  * @example simOfSeed("v6") // "v6"
  * @example simOfSeed("penguin") // "v7"
+ * @example simOfSeed("v9~real") // "v9" (a start mode's plan base: the sim is the part before the ~)
  */
-export const simOfSeed = baseSeed => (SIM_CHOICES.includes(baseSeed) ? baseSeed : DEMO.iteration);
+export const simOfSeed = baseSeed => (SIM_CHOICES.includes(baseSeed.split("~")[0]) ? baseSeed.split("~")[0] : DEMO.iteration);
+
+/**
+ * Pure function. The start mode a seed base names ("v9~real" -> "real"; "" for the plain plan): which baked plan of the sim the world is drawn from (demosettings.js planModeOf makes the base from the URL).
+ * @param {string} baseSeed - the part of "age:frontier:<base>" after the id, without a land suffix
+ * @example modeOfSeed("v9~real") // "real"
+ * @example modeOfSeed("v9") // ""
+ */
+export const modeOfSeed = baseSeed => baseSeed.split("~")[1] ?? "";
 
 /**
  * Pure function. Whether towns the sim founds after the start are drawn (a flat pad and a growing camp, founded.js): on, unless the URL says `founded=0` (the kill switch).
@@ -58,7 +67,19 @@ export const FRONTIER_AGE = {
   blurb: "A hundred years of a living frontier: towns that grew from camps, roads still being laid, and the people who work them.",
   pages: [
     "Every town here was simulated from its first camp: who was born, who moved, what was built and what burned.",
-    "Open the Frontier panel to speed time up, jump years ahead, or look inside a town's stores and bounty board.",
+    "The clock at the top right speeds time up and jumps years ahead; Stories and Towns open a town's stores and jobs.",
   ],
   spawn: START.spawn, yaw: START.yaw, view: {pos: [520, 60, 500], at: [541, 42, 450], sway: 2}, notes: [], onward: "home",
 };
+
+/** The iterations whose people pay each other with no town treasury (the owner rejected the treasury economy, v9 on): the world shows no treasury for their towns. */
+export const NO_TREASURY_SIMS = ["v9"];
+
+/**
+ * Pure function. A snapshot as the world shows it: for an iteration with no treasury (NO_TREASURY_SIMS) every town's `treasury` is null, so a sign, card or panel leaves the row out; any other snapshot comes back as the same object.
+ * @param {{iteration: string, towns: object[]}} snap
+ * @returns {object}
+ * @example hideTreasury({iteration: "v9", towns: [{name: "A", treasury: 0}]}).towns[0].treasury // null
+ * @example hideTreasury({iteration: "v7", towns: [{name: "A", treasury: 12}]}).towns[0].treasury // 12
+ */
+export const hideTreasury = snap => (NO_TREASURY_SIMS.includes(snap.iteration) ? {...snap, towns: snap.towns.map(t => ({...t, treasury: null}))} : snap);

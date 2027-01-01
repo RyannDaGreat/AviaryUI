@@ -16,6 +16,7 @@ import {blocks} from "../src/game/blocks.js";
 import {trackOfCourse} from "./course_track.mjs";
 import {cardsOf} from "../src/game/structures/cards.js";
 import {PlanScout} from "../src/game/planner.js";
+import {CURRENT_ERA} from "../src/game/world/era.js";
 
 let failed = 0;
 const check = (name, ok, info = "") => { if (!ok) failed++; console.log(ok ? "ok  " : "FAIL", name, info); };
@@ -76,7 +77,8 @@ check("the wild one climbs over 100 blocks over its start", (() => { const P = t
 
 /* ---- the blocks: generate the chunk columns along a stretch of the ridge course and test the rails' clearance against them ---- */
 {
-  const plan = plans[0], track = trackOfCourse(plan.coaster.course), world = new CohWorld(1234, [forced[0]]);
+  // a world of the era a new world gets: the era 1 world of the checks above has one snow block on the floor of a cutting (coverSnow runs after the carve; ridge course, seed 1234, -2356,50,-5332), which stays because a world made before ERA_COASTER_FIT never changes (tests/terrain_golden.mjs); from that era on the course is clear
+  const plan = forcedPlan(createTerrain(1234, CURRENT_ERA), forced[0]), track = trackOfCourse(plan.coaster.course), world = new CohWorld(1234, [forced[0]], CURRENT_ERA);
   const cols = new Set();
   for (let i = 0; i < track.n; i += 8) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) cols.add(`${Math.floor(track.P[i][0] / 16) + dx},${Math.floor(track.P[i][2] / 16) + dz}`);
   const t0 = performance.now();
@@ -96,7 +98,7 @@ check("the wild one climbs over 100 blocks over its start", (() => { const P = t
   const game = {world: {terrain: gen, extras: [], scout, setCorridor() {}, clearCorridor() {}}, rails: {net: new RailNet({getBlock: () => 0}, () => undefined)}, renderer: {scene: {add: m => scene.add(m), remove: m => scene.delete(m)}}, player: {body: {x: 0, z: 0}}, portals: {list: [null, null], far: [null, null]}, portalGun: {travelling: false, shots: []}, timeOfDay: 0.3};
   const gc = new GreatCoasters(game);
   gc.scan(start[0], start[1]);
-  check("natural: nothing loads before the planner worker has answered, and it was asked once", gc.loaded.size === 0 && worker.queue.length === 1);
+  check("natural: nothing loads before the planner worker has answered, and it was asked once for each coaster kind", gc.loaded.size === 0 && worker.queue.map(m => m.kind).join() === "greatcoaster"); // asked once for the coaster grid; the Underworld grid (coasters/runtime.js COASTER_KINDS) is asked only where a zone of it touches the scan (era 28 worlds; this scout is an old world)
   worker.flush(); gc.scan(start[0], start[1]);
   check("natural: after the answer the segments in reach load, from the card", gc.loaded.size > 0 && [...gc.loaded.values()].every(seg => seg.plan.parts[0].draw === undefined), `${gc.loaded.size} segments`);
   gc.stop();

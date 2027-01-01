@@ -100,10 +100,10 @@ const flatten = t => levelAt(t, t.pos[1] - 6);
 /**
  * Command. Flies the legs of the spiral course (marks as flyHell's, plus `hoops` none: the hoops of hell_draw start after `loop2`).
  *
- * @param {{x: number, z: number, yaw: number, y: number, ground: (x: number, z: number) => number, side: 1 | -1, reach: number, design?: typeof CLASSIC}} o - `side` 1 turns the sky helix right; `reach` is how far the low run goes out; `design` the numbers of the legs (the classic design by default: the demo coasters and every world before ERA_VARIETY)
+ * @param {{x: number, z: number, yaw: number, y: number, ground: (x: number, z: number) => number, side: 1 | -1, reach: number, design?: typeof CLASSIC, early?: (pts: number[][]) => boolean}} o - `early`: asked of the points flown when the course is at its mouth (all of them on the surface), false drops the flight (an error with the "hell:" prefix); `side` 1 turns the sky helix right; `reach` is how far the low run goes out; `design` the numbers of the legs (the classic design by default: the demo coasters and every world before ERA_VARIETY)
  * @returns {{turtle: Turtle, marks: object}}
  */
-export function flySpiral({x, z, yaw, y, ground, side, reach, design = CLASSIC}) {
+export function flySpiral({x, z, yaw, y, ground, side, reach, design = CLASSIC, early = () => true}) {
   const t = new Turtle([x, y, z], {yaw}), cruise = SEA_Y + HELL.cruise, {marks, mark} = marker(t);
   const local = (f, u) => world(x, z, yaw, f, u);
   const over = clear => (px, pz) => ground(px, pz) + clear;
@@ -128,6 +128,7 @@ export function flySpiral({x, z, yaw, y, ground, side, reach, design = CLASSIC})
   mark("swoop");
   const mouth = aheadOf(t, 150, 0);
   toAhead(150, 0, ground(...mouth) + HELL.mouthRoof * 3); mark("mouth");
+  if (!early(t.pts)) throw new Error("hell: the surface part leaves its square"); // the rest is in the rock: a caller that needs the surface part inside a square (plan.js UNDERWORLD) drops the flight here, before the costly turns
   turn(d.deep1.radius, -side, d.deep1.sweep[0], -250);                                 // the first helix in the rock, a corkscrew, the rest of it to the Glow Grotto
   t.corkscrew(SPIRAL.corkLen, HELL_STYLE.corkscrew[1], 1); mark("screw1");
   turn(d.deep1.radius, -side, d.deep1.sweep[1], HELL.grotto + 60); stop("grotto", HELL.grotto);
@@ -192,22 +193,23 @@ export const DESIGN_CANDIDATES = 6;
  * Without `variant` the candidates are the classic design both ways round at each of REACHES (the demo coaster and every world before ERA_VARIETY); with `variant` (a random stream) they are DESIGN_CANDIDATES designs of designOf.
  * Null when none does.
  *
- * @param {object} gen - terrain @param {{x: number, z: number, heading: number, variant?: () => number, accept?: (course: object) => boolean}} o - heading as the other coasters' requests: radians, atan2(dz, dx); accept: the ride check (plan.js), asked of each course that fits
+ * @param {object} gen - terrain @param {{x: number, z: number, heading: number, variant?: () => number, accept?: (course: object) => boolean}} o - heading as the other coasters' requests: radians, atan2(dz, dx); accept: the ride check (plan.js), asked of each course that fits; designs: how many designs of `variant` are flown; fits: a test of the flown points [[x, y, z], ...], asked before the places are counted (a flight that fails it is dropped: the Underworld zone, plan.js); early: flySpiral's test of the surface part
  * @returns {{track: Track, style: string, length: number, zones: object[], way: number[][], loops: number, marks: object, mouth: number, spiral: true, places: string[]}|null}
  */
-export function spiralCourseOf(gen, {x, z, heading, variant, accept = () => true}) {
+export function spiralCourseOf(gen, {x, z, heading, variant, accept = () => true, designs = DESIGN_CANDIDATES, fits = () => true, early, only}) {
   const yaw = yawOf(heading), ground = (px, pz) => gen.surfaceY(Math.round(px), Math.round(pz)), y = stationHeight(ground(x, z));
-  const flown = [], candidates = variant ? Array.from({length: DESIGN_CANDIDATES}, () => designOf(variant)) : [1, -1].flatMap(side => REACHES.map(reach => ({design: CLASSIC, side, reach})));
-  for (const {design, side, reach} of candidates) {
-    try { const {turtle, marks} = flySpiral({x: x + 0.5, z: z + 0.5, yaw, y, ground, side, reach, design}); flown.push({turtle, marks, places: placesAlong(gen, turtle.pts)}); }
+  const flown = [], candidates = variant ? Array.from({length: designs}, () => designOf(variant)) : [1, -1].flatMap(side => REACHES.map(reach => ({design: CLASSIC, side, reach})));
+  for (const [index, {design, side, reach}] of candidates.entries()) {
+    if (only !== undefined && index !== only) continue; // a replay (plan.js replayUnderworldCoaster): the one design that was built, flown again, without the places ranking
+    try { const {turtle, marks} = flySpiral({x: x + 0.5, z: z + 0.5, yaw, y, ground, side, reach, design, early}); if (!fits(turtle.pts)) continue; flown.push({turtle, marks, index, places: only === undefined ? placesAlong(gen, turtle.pts) : new Set()}); }
     catch (e) { if (!isFlightFailure(e)) throw e; }
   }
-  for (const {turtle, marks, places} of flown.sort((a, b) => b.places.size - a.places.size)) {
+  for (const {turtle, marks, places, index} of flown.sort((a, b) => b.places.size - a.places.size)) {
     const track = new Track({pts: turtle.pts, ups: turtle.ups, id: `greatcoaster@${x},${z}`, flags: {coaster: true, great: true}});
     let mouth;
     try { mouth = mouthIndex(track, ground, marks, 3); } catch (e) { if (!isFlightFailure(e)) throw e; continue; }
     if (!hellFits(gen, track, marks, mouth)) continue;
-    const course = {track, style: "hell", length: track.length, zones: zonesOf(track.P.map(p => p), track.h, track.length, marks), way: [], loops: 3 + 1, marks, mouth, spiral: true, places: [...places]};
+    const course = {track, style: "hell", length: track.length, zones: zonesOf(track.P.map(p => p), track.h, track.length, marks), way: [], loops: 3 + 1, marks, mouth, spiral: true, places: [...places], design: index};
     if (accept(course)) return course;
   }
   return null;

@@ -13,6 +13,7 @@ import {clamp, lerp} from "./noise.js";
 import {perchTarget, flockState} from "./alive/perch.js";
 import {skinGeometry} from "./skins/index.js";
 import {hunt} from "./alive/hunt.js";
+import {noticeChance, walkerSeen, CREEP_REACH} from "./alive/notice.js";
 import {CAT_LOOKS, catModel, poseCat, HOUSE_SHAPE} from "./cats/model.js";
 import {friendCat} from "./cats/index.js";
 import {catVariant, isFishFood, CAT_NAMES, KITTEN_SECONDS} from "./cats/rules.js";
@@ -368,8 +369,8 @@ export const ANIMAL_MODELS = {
       part("head", "neck", [0.2, 0.2, 0.34], [0, 0.5, 0], [0, 0, -0.1], c.body, {rot: [0.2, 0, 0]}),
       part("nose", "head", [0.08, 0.08, 0.04], [0, -0.02, -0.285], [0, 0, 0], "#2a2018", DECAL),
       ...pair(s => part(s < 0 ? "earL" : "earR", "head", [0.1, 0.14, 0.04], [s * 0.12, 0.1, 0.06], [0, 0.04, 0], c.body, {rot: [0, 0, s * 0.5]})),
-      part("tail", "body", [0.1, 0.12, 0.06], [0, 0.15, 0.45], [0, 0, 0], c.tail, DECAL), // the white tail is a patch on the rump, a texel deep
-      ...(c.antlers ? pair(s => part(s < 0 ? "antlerL" : "antlerR", "head", [0.04, 0.32, 0.04], [s * 0.07, 0.1, 0.04], [0, 0.16, 0], "#d8c8a0", {rot: [0, 0, s * 0.3]})) : []),
+      part("tail", "body", [0.3, 0.3, 0.06], [0, 0.06, 0.45], [0, 0, 0], c.tail, DECAL), // the white rump patch (the thing that tells a deer from a horse at a distance): most of the rump face, a texel deep
+      ...(c.antlers ? [...pair(s => part(s < 0 ? "antlerL" : "antlerR", "head", [0.07, 0.5, 0.07], [s * 0.07, 0.1, 0.04], [0, 0.25, 0], "#d8c8a0", {rot: [0, 0, s * 0.3]})), ...pair(s => part(s < 0 ? "tineL" : "tineR", "head", [0.06, 0.28, 0.06], [s * 0.13, 0.28, 0.04], [0, 0.14, 0], "#d8c8a0", {rot: [0.5, 0, -s * 0.5]}))] : []),
     ];
   },
   finch: ({look}) => {
@@ -624,6 +625,24 @@ function climbTo(ai, targetY, maxSpeed, gain) {
 }
 
 /**
+ * Pure function. The body nearest to a creature within a radius (sideways), or null: who a skittish herd runs from besides the player (the people of the town and any walker a world names).
+ *
+ * @param {Array<{x: number, z: number}>} walkers
+ * @param {{x: number, z: number}} body - the creature
+ * @param {number} radius @param {(w: object, dist: number) => boolean} [accept] - whether a walker inside the radius counts (the herd must notice them: alive/notice.js)
+ * @returns {{x: number, z: number}|null}
+ *
+ * @example nearestWalker([{x: 10, z: 0}, {x: 5, z: 0}], {x: 0, z: 0}, 14) // {x: 5, z: 0}
+ * @example nearestWalker([{x: 10, z: 0}, {x: 5, z: 0}], {x: 0, z: 0}, 14, w => w.x > 6) // {x: 10, z: 0}
+ * @example nearestWalker([{x: 30, z: 0}], {x: 0, z: 0}, 14) // null (too far to frighten)
+ */
+export function nearestWalker(walkers, body, radius, accept = () => true) {
+  let best = null, bestD = radius;
+  for (const w of walkers) { const d = Math.hypot(w.x - body.x, w.z - body.z); if (d < bestD && accept(w, d)) { best = w; bestD = d; } }
+  return best;
+}
+
+/**
  * Command. Herd AI: panic, regrouping around the flock mate nearest to the group centre, and otherwise grazing and wandering.
  *
  * @param {object} ai
@@ -632,6 +651,9 @@ function climbTo(ai, targetY, maxSpeed, gain) {
 function herd(ai, o) {
   const {mobs, m, dt, ctx, dist, walk, wanderHome, flee, idleSound} = ai, b = m.body, group = groupOf(mobs, m);
   if (o.scare && dist < o.scare && !ctx.player.dead) { m.fleeTimer = Math.max(m.fleeTimer, FLEE_HOLD); m.fleeFrom = null; }
+  const noticed = (w, d) => Math.random() < noticeChance(d, o.scare, w.creep ?? 1, dt) && walkerSeen(mobs.world, mobs.skyScale, b, w); // by sight, and a creeper only by chance (alive/notice.js)
+  const walker = o.scare ? nearestWalker(mobs.walkers, b, o.scare * CREEP_REACH, noticed) : null; // a person walking up is a walker like the player: the herd runs from them too, from where they stand
+  if (walker && !(m.fleeTimer > 0 && !m.fleeFrom)) { m.fleeTimer = Math.max(m.fleeTimer, FLEE_HOLD); m.fleeFrom = {x: walker.x, z: walker.z}; } // the player's own fright (fleeFrom null) is kept
   const alarmed = m.fleeTimer <= 0 && mateAlarmed(group, m, "fleeTimer", FLEE_HOLD / 4);
   if (alarmed) { m.fleeTimer = FLEE_HOLD; m.fleeFrom = alarmed.fleeFrom; } // runs from what its mate runs from
   if (m.fleeTimer > 0) {
@@ -674,7 +696,7 @@ export function teleportNear(mobs, m, player) {
     const x = Math.floor(player.x + Math.cos(a) * r), z = Math.floor(player.z + Math.sin(a) * r), y = findStandSpot(mobs.world, x, Math.floor(player.y), z);
     if (y === null) continue;
     mobs.hooks.particles.burst([b.x, b.y + 0.4, b.z], [0.95, 0.95, 0.9], 8, 1.5, 0.1, 0.5, 0);
-    b.x = x + 0.5; b.y = y; b.z = z + 0.5; b.vx = b.vy = b.vz = 0; m.fall = 0;
+    b.x = x + 0.5; b.y = y; b.z = z + 0.5; b.vx = b.vy = b.vz = 0; m.fall = 0; m.lastY = undefined;
     mobs.hooks.particles.burst([b.x, b.y + 0.4, b.z], [0.95, 0.95, 0.9], 8, 1.5, 0.1, 0.5, 0);
     m.task = null; m.stuck = 0;
     return true;

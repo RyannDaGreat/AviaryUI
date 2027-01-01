@@ -10,13 +10,14 @@
 // The hired work is done before the day's work (hireDays); the hand's own work and pay for the day are not made. Decisions are logged (event hire_decision, with the reason in words and numbers; hire_ended) and a possessed
 // member of the household chooses between "diy" and "hire" (possess.js order, decision point "hire"). A sim-day is a month (DAYS_PER_YEAR is 12).
 // A house in this sim belongs to no household (homes() hands the lowest free house to whoever has none), so the house a household's money helps finish may be anyone's: that is how the sim is, not a rule of this file.
-import {ID, G, J, GOOD, GOODS, FOODS, MEALS, MIND, TOOL_WEAR, ADULT_AGE, WORK_AGE} from "./data.js";
+import {ID, G, J, GOOD, GOODS, FOODS, mealCostOf, MEALS, MIND, TOOL_WEAR, ADULT_AGE, WORK_AGE} from "./data.js";
 import {toolWearOf} from "./rates.js";
 import {ageOf} from "./world.js";
-import {log, nameOf, skillF, effort, learn, finish, recipeOf, peopleOf, houseIds, SELF_BUILD_SHARE} from "./sim.js";
+import {log, nameOf, skillF, handSpeed, effort, learn, finish, recipeOf, peopleOf, houseIds, SELF_BUILD_SHARE} from "./sim.js";
 import {possessed, order} from "./possess.js";
 import {kinOf} from "./identity.js";
 import {payOut} from "./economy.js";
+import * as cm from "./commitments.js";
 
 /** Pure function. Whether the hire switch is on. @example hireOn() // false (default) */
 export const hireOn = () => ID.hire.on === 1;
@@ -30,7 +31,7 @@ export const toolMult = n => (n.tool > 0 ? MIND.toolBonus : 1);
  */
 export function mealFloor(t) {
   let cheapest = Infinity;
-  for (const g of FOODS) cheapest = Math.min(cheapest, t.price[g] / GOOD[GOODS[g]].food);
+  for (const g of FOODS) cheapest = Math.min(cheapest, mealCostOf(t.price[g], g, false));
   return ID.hire.floorMeals * MEALS.adult * cheapest;
 }
 
@@ -46,7 +47,7 @@ export function dayValue(n, t) { return Math.max(n.job === J.idle ? 0 : n.bp[n.j
  * @param {{skill: number[], tool: number}} n @param {number} share - the part of the day (SELF_BUILD_SHARE for a household's own hands)
  * @example handRate({skill: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50], tool: 0}, 0.5) // 0.5 (a middling builder gives half a day of labour in half a day)
  */
-export const handRate = (n, share) => share * skillF(n.skill[J.builder]) * toolMult(n);
+export const handRate = (n, share) => share * handSpeed(n, J.builder) * toolMult(n);
 
 /** Pure function. Labour a household's own hand adds to a project in a day of selfBuild (the sim's half day), with their tool. @example diyProgress({skill: [], tool: 0}) // see handRate */
 export const diyProgress = n => handRate(n, SELF_BUILD_SHARE);
@@ -148,7 +149,8 @@ export function* hireOrSelf(w, t, fams, fam, hands, p) {
      doerValue: +(rows.reduce((s, r) => s + r.value, 0) / SELF_BUILD_SHARE / rows.length).toFixed(2), hiredValue: h ? +dayValue(h, t).toFixed(2) : null,
      incomeRank: +shareBelow(incomes, mine).toFixed(2), possessed: decider ? 1 : 0, reason: why.text});
   if (!h) { book.self[key] = 1; return false; }
-  book.contracts[head] = {head, project: p.id, worker: h.id, wage: pick.wage, job, since: w.day, days: 0, paid: 0, payers: hands.map(n => n.id), rel};
+  const contract = book.contracts[head] = {head, project: p.id, worker: h.id, wage: pick.wage, job, since: w.day, days: 0, paid: 0, payers: hands.map(n => n.id), rel};
+  cm.record(w, {debtor: h.id, creditor: head, give: [{kind: "work", task: job + " project " + p.id, unit: "builder-day", amount: left}], ask: [{kind: "coin", amount: pick.price}], due: w.day + Math.ceil(pick.days), where: t.id, witnesses: hands.map(n => n.id), source: "hire", token: contract}); // commitments.js: the worker owes the project's labour in the project's own measure (builder-days at skill 1; the seconds at the post are not promised, they are not known), the household owes the quoted price, paid by the day
   return true;
 }
 
@@ -163,7 +165,7 @@ export function* mendOwn(w, t, fams) {
   for (const fam of fams) {
     const home = fam[0].home, p = home >= 0 && home < ids.length ? t.projects.find(q => q.mend === ids[home] && q.what === "house" && q.ready) : null;
     const hands = p ? fam.filter(n => ageOf(w, n) >= ADULT_AGE && atHome(n)) : [];
-    if (!hands.length || (yield* hireOrSelf(w, t, fams, fam, hands, p))) continue;
+    if (!hands.length || (hireOn() && (yield* hireOrSelf(w, t, fams, fam, hands, p)))) continue;
     for (const n of hands) {
       n.selfShare = SELF_BUILD_SHARE; p.crew[n.id] = 1; p.done += diyProgress(n);
       if (p.done >= p.labor) { finish(w, t, p); break; }
@@ -171,9 +173,19 @@ export function* mendOwn(w, t, fams) {
   }
 }
 
+/**
+ * How the book closes a contract for each reason it ends: [the worker's side, the household's side (omitted: follows the worker's)]. The work done: both done. The worker gone: the worker broke it. The project finished by others: both released.
+ * The household ran out of coin: the worker's work is released and the household broke its promise to pay.
+ */
+const OUTCOME_OF = {"the work is done": ["done"], "the worker is gone": ["broken"], "the project is finished": ["released"], "the household ran out of coin": ["released", "broken"]};
+/** Command. Throws for an end reason the book has no outcome for. */
+const bad = why => { throw new Error("frontier v9 hire: no commitment outcome for the end reason " + JSON.stringify(why)); };
+
 /** Command. A contract ends: the event says why and what it came to; the household decides afresh tomorrow (its hands, unless it hires again). */
 function endContract(w, t, book, c, why) {
   delete book.contracts[c.head];
+  const [outcome, asked] = OUTCOME_OF[why] ?? bad(why);
+  cm.settle(w, c, outcome, why, [c.paid], asked);
   log(w, "hire_ended", t.id, [c.worker, ...c.payers.filter(id => w.npcs[id].alive)], -1, nameOf(w.npcs[c.worker]) + " worked " + c.days + " days on a " + c.job + " for the household of " + nameOf(w.npcs[c.head]) + ", paid " + c.paid + " coin (" + why + ")",
     {job: c.job, worker: c.worker, head: c.head, days: c.days, paid: c.paid, why, rel: c.rel});
 }

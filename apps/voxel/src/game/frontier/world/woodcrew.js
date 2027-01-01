@@ -18,7 +18,7 @@ import {rickOf, slotOf, rickCount} from "./rigpile.js";
 import {fetchPlan, returnPlan, restPlan, chopPlan, haulPlan, walkPlan, looseLog, facePoint, LIFT_STAND, CUT_STROKES} from "./woodplans.js";
 import {ROUND_WALK_SPEED} from "./rounds.js";
 import {logCell, STAND_DISTANCE} from "./woods.js";
-import {CHILD_AGE, RETIRED_AGE} from "./schedule.js";
+import {WORK_FROM, RETIRED_AGE} from "./schedule.js";
 import {CRACK_STAGES} from "../../textures/cracks.js";
 
 /** What the card of a woodcutter says while the sim has nothing for them to cut and the axe hangs on the rail (peoplecard.js knows the words). */
@@ -41,7 +41,7 @@ const CHIPS = [[0.75, 0.55, 0.32], 8, 2.5, 0.09, 0.5, 6];
  * @example crewOf([{job: "woodcutter", age: 30}, {job: "smith", age: 30}, {job: "woodcutter", age: 70}], {lots: [{kind: "workplace:woodcutter"}]}).length // 1
  * @example crewOf([{job: "woodcutter", age: 30}], {lots: []}).length // 0 (no workshop: they have no work)
  */
-export const crewOf = (people, town) => town.lots.some(l => l.kind === "workplace:woodcutter") ? people.filter(p => p.job === "woodcutter" && p.age >= CHILD_AGE && p.age < RETIRED_AGE) : [];
+export const crewOf = (people, town) => town.lots.some(l => l.kind === "workplace:woodcutter") ? people.filter(p => p.job === "woodcutter" && p.age >= WORK_FROM && p.age < RETIRED_AGE) : [];
 
 export class WoodCrew {
   /** @param {import("./workview.js").WorkView} view */

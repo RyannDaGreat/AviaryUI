@@ -1,5 +1,7 @@
 // The midday pack (world/meals/pack.js, packpose.js, life.js packDay): the pure parts, the reach of every body, and the pack's whereabouts over a whole day for the workers of three towns.
 // Run: node tests/frontier_pack.mjs
+// The test is about the CLOCK path's midday pack figure (a bag set down at the work): the body rule plans no midday pack (day/emergent.js packOnGround), so the clock rule is pinned here and the test holds with the emergent day on for everyone.
+globalThis.__frontierDayRule = "clock";
 import {packKindOf, slotAt, ringSlots, ringCentres, roomSlots, picnicSteps, secondsToEnd, PACK_S, PACK_AHEAD} from "../src/game/frontier/world/meals/pack.js";
 import {packPose} from "../src/game/frontier/world/meals/packpose.js";
 import {groundFigure} from "../src/game/frontier/world/meals/groundpose.js";
@@ -78,7 +80,7 @@ check("slot: the pack lies a hand's reach in front, a little to the right", JSON
   const DAY_SECONDS = 720, WANT = /^none>hand>(ground>hand>)+none$/ /* usually larder, hand, ground (full), hand, ground (empty), hand, larder; a long morning walk can end the set-down right at the picnic, so the full pack never lies a whole second: never "none" in the middle is the point */, JUMP = 12;
   let packers = 0, adults = 0, badSeq = [], jumps = [], wetOnes = 0, shares = {};
   for (const name of ["Coldfield", "Hollowmouth", "Brightfield"]) {
-    const town = plan.towns.find(t => t.name === name), people = sim.people(town.id), rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {[town.id]: people}}, goods, ground: {road: isRoad}, sitesOf}, av = new Avatars(rt);
+    const town = plan.towns.find(t => t.name === name), people = sim.people(town.id), rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}, world: {getBlock: () => -1 /* nothing is loaded: bodies keep the plan's spots (the test is about poses, not about ground) */}}, state: {snap, people: {[town.id]: people}}, goods, ground: {road: isRoad}, sitesOf}, av = new Avatars(rt);
     for (const person of people) {
       if (person.age < 14) continue;
       adults++;

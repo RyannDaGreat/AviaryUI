@@ -15,6 +15,7 @@ import {zombieRoute} from "../src/game/frontier/world/scenes/stage.js";
 import {fishSite} from "../src/game/frontier/world/sites.js";
 import {Avatars} from "../src/game/frontier/world/life.js";
 import {eventBaseDay} from "../src/game/frontier/world/scenes/clock.js";
+const NO_WORLD = {getBlock: () => -1}; // nothing is loaded: bodies keep the plan's spots (these tests are about the day, not the ground); Bodies needs a world to listen to
 
 const YEARS_LATER = [0, 1, 5];
 const STORE_RADIUS = 6; // wayfarers.js pathOf: how far from a store pile its journey end may stand
@@ -26,6 +27,8 @@ const bad = [];
 const check = (ok, label) => { checked++; if (!ok) { failed++; bad.push(label); } };
 /** Query. Whether a call returns without throwing (the throw message is what the check line reports). */
 const works = (what, f) => { try { f(); check(true, what); } catch (e) { check(false, `${what}: ${e.message}`); } };
+/** Query. The people of a plan town: the demo plan draws more towns (v9: 10) than the sim simulates (5); a plan-only town has none, and sim.people throws for a town the sim lacks. @example simPeople(sim, snap, 7) // [] when the sim has 5 towns */
+const simPeople = (sim, snap, id) => snap.towns.some(t => t.id === id) ? sim.people(id) : [];
 
 /** Query. The plans to check, [name, plan, sim id, sim] per set, sim id and years later; the sim is stepped once per sim id and year (shared by the flat and the land plan). */
 function* plansOf() {
@@ -45,7 +48,7 @@ function* plansOf() {
 for (const {name, plan, id, sim, later} of plansOf()) {
   const snap = sim.snapshot(), goods = Object.keys(snap.towns[0].stock), ground = makeGround(plan), isRoad = (x, z) => !!ground.road(x, z);
   for (const town of plan.towns) {
-    const tag = `${name} ${town.name}`, open = townOpen(town, goods, isRoad), people = sim.people(town.id), spots = squareSpots(town, goods);
+    const tag = `${name} ${town.name}`, open = townOpen(town, goods, isRoad), people = simPeople(sim, snap, town.id), spots = squareSpots(town, goods);
     // the stores: the journey end of every good (wayfarers.js pathOf) and the town's middle
     for (const good of [null, ...goods]) {
       const pile = good && spots.piles.find(q => q.good === good);
@@ -67,7 +70,7 @@ for (const {name, plan, id, sim, later} of plansOf()) {
   if (later) continue;
   // the day of every resident through the real Avatars: settled spots, alarms, occasions (the demo year only: it takes a while)
   const ground2 = makeGround(plan), base = eventBaseDay(snap.daysPerYear);
-  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: Object.fromEntries(plan.towns.map(t => [t.id, sim.people(t.id)]))}, goods, ground: {road: (x, z) => ground2.road(x, z)}, sitesOf: t => ({fish: fishSite(t, ground2)})}, av = new Avatars(rt);
+  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}, world: NO_WORLD}, state: {snap, people: Object.fromEntries(plan.towns.map(t => [t.id, simPeople(sim, snap, t.id)]))}, goods, ground: {road: (x, z) => ground2.road(x, z)}, sitesOf: t => ({fish: fishSite(t, ground2)})}, av = new Avatars(rt);
   for (const town of plan.towns) {
     const people = rt.state.people[town.id];
     if (people.length < 3) continue;

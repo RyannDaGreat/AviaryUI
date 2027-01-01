@@ -12,7 +12,7 @@ export const MAX_FLUE = 40;
 
 /** Whether a block id is a heat source (1) or not (0), by id. */
 export const HEAT = new Uint8Array(blocks.length);
-for (const b of blocks) if (HEAT_ITEMS.has(b.item) || b.liquid === "lava" || b.key.startsWith("stove_lit") || b.key === "kiln_grate_hot") HEAT[b.id] = 1;
+for (const b of blocks) if (HEAT_ITEMS.has(b.item) || b.liquid === "lava" || b.key.startsWith("stove_lit") || b.key === "kiln_grate_hot" || b.key === "kiln_lit" || b.key === "oven_lit") HEAT[b.id] = 1;
 
 /**
  * Query. How far below the cell (x, y, z) a heat source sits in a clear shaft: 0 when there is none within MAX_FLUE or a solid block shuts the shaft first.

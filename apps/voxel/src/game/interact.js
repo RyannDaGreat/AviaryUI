@@ -27,7 +27,10 @@ import {useMusicBox} from "./music/use.js";
 import {useCabinet} from "./arcade/use.js";
 import {KINDS} from "./multiblock/define.js";
 import {armoryUnlocks} from "./front/armory.js";
+import {SWING_COOLDOWN, SWING_SOUND_VOLUME, mobReachOf, swingDamage, swingCooldown, wearsOnStrike} from "./mobwork.js"; // the rules of a blow, shared with the villagers (actor/actor.js)
 import {lookCloser, vehicleEntryId} from "./look.js";
+import {kilnFire, kindOfBlock, kilnsOf} from "./actor/kilnfire.js";
+import {KILN_SPECS, canFeed, feedKiln} from "./actor/kilnheat.js";
 
 /* ---------- tuning (blocks, seconds, blocks per second) ---------- */
 /** The blocks that are torches (the torch sound when placed; other light blocks sound like what they are made of). */
@@ -36,7 +39,6 @@ const TORCH_KEY = /^(frost_)?torch|^flare/;
 const PAIL_SPLASH = 0.3;
 /** Volume of the sound of a refused action. */
 const REFUSE_VOLUME = 0.5;
-const FIST_REACH = 3, FIST_DAMAGE = 1.5, TOOL_DAMAGE = 2.5, CRIT_MULTIPLIER = 1.5;
 /** Creative mode breaks and places at this repeat interval while the button is held. */
 const CREATIVE_REPEAT = 0.2, PLACE_REPEAT = 0.25;
 /** Reel hook: range, pull speed, give-up time, distance at which it lets go. */
@@ -53,10 +55,6 @@ const LAMP_LEVEL = 12;
 const MUZZLE_TIME = 0.07;
 /** View-field multiplier of a plain gun raised to its sights (a little zoom; the military guns have their own, military/guns.js). */
 const SIGHT_ZOOM = 0.88;
-/** Sound of hitting something with nothing in the way. */
-const SWING_COOLDOWN = 0.4;
-/** Level of the swing whoosh of a weapon or tool (the hit that follows is louder). */
-const SWING_SOUND_VOLUME = 0.6;
 
 export class Interact {
   constructor(game) {
@@ -157,7 +155,7 @@ export class Interact {
     const held = this.held;
     const reach = REACH[p.mode];
     this.target = g.world.raycast(eye, dir, reach, false);
-    const mobReach = Math.min(reach, held?.reach ?? FIST_REACH);
+    const mobReach = mobReachOf(reach, held);
     const mob = g.mobs.rayHit(eye, dir, mobReach);
     this.mobTarget = mob && (!this.target || mob.t < this.target.t) ? mob : null;
     if (this.mobTarget) this.target = null;
@@ -187,8 +185,8 @@ export class Interact {
       this.mining = null;
       if (this.attackCd > 0) return;
       if (g.ages.run?.pick?.(this.mobTarget.mob)) { this.attackCd = SWING_COOLDOWN; return; } // a click on a resident of the Frontier demo shows who they are and what they do (frontier/world/storydesk.js), it does not strike them
-      const dmg = (held?.damage ?? (held?.kind === "tool" ? TOOL_DAMAGE : FIST_DAMAGE)) * (!g.player.body.onGround && g.player.body.vy < -2 ? CRIT_MULTIPLIER : 1);
-      this.attackCd = held?.cooldown ?? SWING_COOLDOWN;
+      const dmg = swingDamage(held, !g.player.body.onGround && g.player.body.vy < -2);
+      this.attackCd = swingCooldown(held);
       g.hand.swingNow();
       g.hitFeel(held?.kind === "weapon" ? 1 : 0);
       const m = this.mobTarget.mob;
@@ -196,7 +194,7 @@ export class Interact {
       g.player.exhaust(EXHAUSTION.fight);
       if (held?.kind === "weapon") g.sound("sword_swing", undefined, undefined, undefined, {volume: SWING_SOUND_VOLUME});
       g.sound(held?.kind === "weapon" ? "sword_hit_flesh" : "impact_flesh", m.body.x, m.body.y + 0.5, m.body.z);
-      if (held?.kind === "weapon" || held?.kind === "tool") this.wearHeld(1);
+      if (wearsOnStrike(held)) this.wearHeld(1);
       return;
     }
     if (this.asmTarget) { g.assemblies.mine(this, dt, held); return; }
@@ -404,6 +402,7 @@ export class Interact {
     if (t && g.weather.works?.use(t)) { g.hand.swingNow(); return; } // a glowing Storm Orb gives its charge (lightrods/works.js)
     if (t && !(p.sneaking && held?.kind === "block") && g.sundries.use(t, held, p.sneaking)) { g.hand.swingNow(); return; } // bell, anvil, oiling and scraping copper, spade paths and tilled soil (sundries/runtime.js)
     if (g.rails.use(t, held, p)) { g.hand.swingNow(); return; } // hop into a cart on the rail aimed at, throw a switch (rails/runtime.js)
+    if (t && kilnFire.enabled && held && g.inventory.matches(g.inventory.held.id, "#log") && kindOfBlock(t.id)) { this.feedKiln(t); return; } // switch kilnFire: logs put in a kiln feed its fire (the villagers' feedKilnJob, same Kilns)
     // blocks with a use of their own (unless sneaking with something to place)
     if (t && !(p.sneaking && held)) {
       const def = blocks[t.id];
@@ -546,6 +545,19 @@ export class Interact {
 
   /** Command. A refused action: the line on screen and the error sound of the interface (a quiet one: it happens often). */
   refuse(text) { this.g.say(text); this.g.sound("ui_error", undefined, undefined, undefined, {volume: REFUSE_VOLUME}); }
+
+  /**
+   * Command (untested: it needs the running game; the villagers' feedKilnJob, which this mirrors, is tested by frontier_kilnfire). Switch kilnFire: the held logs go into the kiln aimed at, one log for a lit kiln, the logs to light for a cold one;
+   * refused with the words when the stack is too small. The logs are used up; the block shows the fire from the next tick of the kilns (actor/kilnfire.js). Mutates the pack, the game's Kilns.
+   * @param {{x: number, y: number, z: number, id: number}} t - the kiln block aimed at
+   */
+  feedKiln(t) {
+    const g = this.g, kilns = kilnsOf(g), spec = KILN_SPECS[kindOfBlock(t.id)], state = kilns.stateAt(t), logs = state.phase === "cold" ? spec.logsToLight : 1;
+    if (g.inventory.count("#log") < logs || !canFeed(state, logs, spec)) { this.refuse(`The kiln is cold: it needs ${spec.logsToLight} logs to light`); return; }
+    if (g.player.mode === "survival") g.inventory.remove("#log", logs);
+    kilns.put(t, feedKiln(state, logs, spec));
+    g.hand.swingNow();
+  }
 
   /** Command. Sleeping on a cot sets the spawn point and skips the night. */
   sleep(t) {

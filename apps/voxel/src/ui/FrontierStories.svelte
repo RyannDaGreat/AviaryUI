@@ -71,7 +71,7 @@
       <p>Buys: {card.buys.length ? tradeText(card.buys, "from") : card.short.length ? `short of ${card.short.join(", ")}` : "no caravan has brought it goods lately"}.</p>
       {#if card.sells.length && card.short.length}<p>Short of: {card.short.join(", ")}.</p>{/if}
       <p>Building now: {card.building.join(", ") || "nothing"}.</p>
-      <p>Treasury: {card.treasury} coin.{#if card.starved} {card.starved} {card.starved === 1 ? "person" : "people"} starved in the last ten years.{/if}</p>
+      <p>{#if card.treasury != null}Treasury: {card.treasury} coin.{/if}{#if card.starved} {card.starved} {card.starved === 1 ? "person" : "people"} starved in the last ten years.{/if}</p>
       <p><strong>Today</strong></p>
       {#each today as t}<p class="note">{t.day === rt.state.snap.day ? "Today" : "Yesterday"}: {t.text}.</p>{:else}<p class="note">Nothing has happened here today or yesterday.</p>{/each}
       {#if card.recent.length}

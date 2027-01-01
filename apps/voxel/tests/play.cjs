@@ -11,6 +11,22 @@ const OUT = path.resolve(process.argv[2] ?? path.join(__dirname, "../../../agent
 const ONLY = process.argv[3]?.split(",");  // one check or several: mobs,hand
 fs.mkdirSync(OUT, {recursive: true});
 
+/** A shader link the page waited for this long or longer (ms) is printed after its check; the defines of the program say which one it was. Not an owner number: 300 ms is a visible hitch. */
+const LINK_WAIT_MS = 300, LINK_DEFS_CHARS = 200;
+/** Page side, before the page's scripts: times every getProgramInfoLog (three.js calls it right after the link, so it blocks until the driver has linked) and keeps the long ones in `window.__linkWaits`. */
+const LINK_HOOK = (minMs, defsChars) => {
+  window.__linkWaits = [];
+  const proto = WebGL2RenderingContext.prototype, orig = proto.getProgramInfoLog;
+  proto.getProgramInfoLog = function (program) {
+    const t = performance.now(), log = orig.call(this, program), ms = performance.now() - t;
+    if (ms >= minMs) {
+      const frag = (this.getAttachedShaders(program) ?? []).map(s => this.getShaderSource(s)).find(s => s && /gl_FragColor|pc_fragColor|out vec4/.test(s)) ?? "";
+      window.__linkWaits.push({ms: Math.round(ms), defs: (frag.match(/#define (Q|LCOUNT|SHADOWS|SSR|REFL|USE_[A-Z_]+|[A-Z_]*TONE_MAPPING|DOUBLE_SIDED) ?[^\n]*/g) ?? []).map(l => l.replace("#define ", "")).join(",").slice(0, defsChars)});
+    }
+    return log;
+  };
+};
+
 /** Page-side helpers, installed once. */
 const HELPERS = () => {
   const g = () => __voxel.game;
@@ -179,9 +195,17 @@ const CHECKS = {
       const kinds = Object.keys(__mods.KINDS);
       out.kinds = kinds.length;
       const placed = {};
-      kinds.forEach((k, i) => { const x = b.x + 3 + (i % 5) * 1.6, z = b.z + 3 + Math.floor(i / 5) * 2, y = g.world.topY(Math.floor(x), Math.floor(z)) + 1; placed[k] = g.mobs.spawn(k, x, y, z); });
+      // The rule: no mob dies of being spawned. The grid is COLUMNS wide so every mob stands inside mobs.js DESPAWN_DISTANCE (72 blocks): the old 5-column grid put the last
+      // rows 145 blocks away and the despawn rule removed 175 of the 356 within 0.05 s (measured, no deaths among them), so "alive >= kinds" could never hold and said nothing.
+      const COLUMNS = 20;
+      const deaths = []; const kill0 = g.mobs.kill.bind(g.mobs); g.mobs.kill = (m, eaten) => { deaths.push(`${m.kind}: ${m.diedOf ?? (eaten ? "eaten" : "other")}`); return kill0(m, eaten); };
+      kinds.forEach((k, i) => { const x = b.x + 3 + (i % COLUMNS) * 1.6, z = b.z + 3 + Math.floor(i / COLUMNS) * 2, y = g.world.topY(Math.floor(x), Math.floor(z)) + 1; placed[k] = g.mobs.spawn(k, x, y, z); });
       await T.sim(3);
+      g.mobs.kill = kill0;
       out.alive = g.mobs.list.length; out.moved = Object.entries(placed).filter(([k, m]) => Math.hypot(m.body.vx, m.body.vz) > 0.01 || m.age > 2).length;
+      // Kinds that leave the world by their own rule (hazards.js BURROWERS: a burrowing worm that is not on its ground digs in and is gone): not a death of the spawn.
+      const BURROWERS = ["dune_worm", "delver_worm"], aliveKinds = new Set(g.mobs.list.map(m => m.kind));
+      out.deaths = deaths; out.missing = kinds.filter(k => !aliveKinds.has(k) && !BURROWERS.includes(k));
       // kill a fluffback with the sword, alone in a cleared arena (with every kind around, others step in front of the blade or knock the player away)
       g.mobs.clear();
       const a = T.arena(10, 8);
@@ -193,7 +217,7 @@ const CHECKS = {
       await T.during(() => g.mobs.list.includes(f), 8, "fighting", () => { T.tp(f.body.x, f.body.y, f.body.z + 1.5); T.look(f.body.x, f.body.y + 0.5, f.body.z); });
       g.input.releaseAction("attack");
       out.fluffDead = !g.mobs.list.includes(f); out.drops = g.drops.list.length;
-      if (!out.fluffDead || out.alive < out.kinds) throw new Error(`mobs check failed: ${JSON.stringify(out)}`);
+      if (!out.fluffDead || out.deaths.length || out.missing.length) throw new Error(`mobs check failed: ${JSON.stringify(out)}`);
       return out;
     });
   },
@@ -502,6 +526,7 @@ const CHECKS = {
     await page.setViewport({width: 1280, height: 720});
     page.on("console", m => { if (m.type() === "error") console.log("[console]", m.text().slice(0, 300)); });
     page.on("pageerror", e => console.log("[pageerror]", e.message, (e.stack || "").split("\n").slice(0, 3).join(" | ")));
+    await page.evaluateOnNewDocument(LINK_HOOK, LINK_WAIT_MS, LINK_DEFS_CHARS);
     await page.goto(`${process.env.VOXEL_URL ?? "http://localhost:49320/"}?theme=dark&backdrop=off`, {waitUntil: "load"});
     await page.waitForFunction("window.__voxel", {timeout: 60000});
     await page.evaluate(async () => {
@@ -516,6 +541,7 @@ const CHECKS = {
       try { result = await fn(page); } catch (err) { result = {error: err.message}; failed++; }
       await page.screenshot({path: `${OUT}/${name}.png`});
       console.log(name, `(${((Date.now() - t0) / 1000).toFixed(1)}s)`, JSON.stringify(result));
+      for (const w of await page.evaluate(() => window.__linkWaits.splice(0))) console.log(`  [link wait] ${w.ms} ms in "${name}" ${w.defs}`); // three.js links a program the first time it is drawn and the page waits for the driver: a freeze
     }
   } finally { await browser.close(); }
   process.exit(failed ? 1 : 0);

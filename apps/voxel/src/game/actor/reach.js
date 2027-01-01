@@ -66,3 +66,30 @@ export function blockedBetween(getBlock, from, to, except = []) {
  * @example nearestPoint({x: 0, y: 0, z: 0}, [0.2, 0.2, 0.2]) // [0.2, 0.2, 0.2]
  */
 export const nearestPoint = (cell, p) => [cell.x, cell.y, cell.z].map((lo, i) => Math.min(lo + 1, Math.max(lo, p[i])));
+
+/**
+ * Pure function. The point of a creature's body box nearest to a point (the point itself when it lies inside): the body is a box w wide and h tall standing on its feet.
+ *
+ * @param {{x: number, y: number, z: number, w: number, h: number}} body - feet position and size
+ * @param {number[]} p
+ * @returns {number[]}
+ *
+ * @example nearestPointOnBody({x: 0, y: 0, z: 0, w: 1, h: 2}, [3, 1, 0]) // [0.5, 1, 0]
+ * @example nearestPointOnBody({x: 0, y: 0, z: 0, w: 1, h: 2}, [0.1, 0.5, 0.1]) // [0.1, 0.5, 0.1]
+ */
+export const nearestPointOnBody = (body, p) => {
+  const half = body.w / 2, lo = [body.x - half, body.y, body.z - half], hi = [body.x + half, body.y + body.h, body.z + half];
+  return p.map((v, i) => Math.min(hi[i], Math.max(lo[i], v)));
+};
+
+/**
+ * Pure function. The point a shot is aimed at: a creature's middle (halfway up its body), a cell's middle, or a point as it is.
+ *
+ * @param {{body: {x: number, y: number, z: number, h: number}}|{x: number, y: number, z: number}|number[]} target
+ * @returns {number[]} [x, y, z]
+ *
+ * @example aimPointOf({body: {x: 1, y: 0, z: 2, h: 1}}) // [1, 0.5, 2]
+ * @example aimPointOf({x: 1, y: 2, z: 3}) // [1.5, 2.5, 3.5]
+ * @example aimPointOf([1, 2, 3]) // [1, 2, 3]
+ */
+export const aimPointOf = target => Array.isArray(target) ? target : target.body ? [target.body.x, target.body.y + target.body.h / 2, target.body.z] : centreOf(target);

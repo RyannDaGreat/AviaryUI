@@ -1,0 +1,17 @@
+{
+  "_doc": "Frontier v9 physical rates measured on the game's bodies by mind2 (Dunfell, 3 game days, real bodies, 2026-12-30), as units per second of a 720 s game day at skill factor 1: the sim's old base (goods_table.js) times the ratio body output / sim output that mind2 measured (woodcutter 10.0 / 11.33, miner 2.0 / 5.53, quarrier 0.89 / 3.83, smith 0.67 / 2.69). Walking, eating and sleeping are inside the measured day, so walkShare and blockedShare are 0. Trades mind2 could not measure keep the goods table value (the rates file lists only these four). No human checked this; the measurement is one town; NOT approved by owner.",
+  "source": "mind2 measured ratios x goods_table base, one town, 3 days",
+  "workSecondsPerMonth": 720,
+  "walkShare": 0,
+  "blockedShare": 0,
+  "mealSecondsPerMonth": 0,
+  "sleepSecondsPerMonth": 0,
+  "toolWearPerUse": 0.03333333333333333,
+  "builder": {"blocksPerBuilderDay": 40},
+  "jobs": {
+    "woodcutter": {"unitsPerWorkSecond": 0.006124, "setupSeconds": 0},
+    "miner": {"unitsPerWorkSecond": 0.001507, "setupSeconds": 0},
+    "quarrier": {"unitsPerWorkSecond": 0.001290, "setupSeconds": 0},
+    "smith": {"unitsPerWorkSecond": 0.000346, "setupSeconds": 0}
+  }
+}

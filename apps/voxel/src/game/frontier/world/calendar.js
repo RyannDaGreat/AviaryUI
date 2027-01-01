@@ -35,6 +35,22 @@ export function calendar(day, daysPerYear) {
  */
 export const timeOfDay = days => (((START_TIME + days) % 1) + 1) % 1;
 
+/** Time of day of the clock face's 00:00 (hourText: 0 is 06:00, so midnight is three quarters of the way round). The date on the clock turns here. */
+export const MIDNIGHT_TIME = 0.75;
+
+/**
+ * Pure function. The day number the clock shows. The sim's day is the clock's whole day: it turns when the clock is a whole number, at time of day START_TIME (08:24), and it stays until the clock
+ * is whole again. The date must turn at 00:00 like the digits do, so from midnight to the sim's turn (00:00 to 08:24) the date is already the next day.
+ *
+ * @param {number} day - the sim's day (snapshot day) @param {number} tod - time of day, 0..1
+ * @returns {number}
+ * @example displayDay(1200, 0.5) // 1200 (18:00 of the sim's first day)
+ * @example displayDay(1200, 0.8) // 1201 (01:12: after midnight, the date has turned though the sim's day has not)
+ * @example displayDay(1200, 0.05) // 1201 (07:12 the next morning: still the sim's day 1200)
+ * @example displayDay(1201, 0.1) // 1201 (08:24: the sim's day turns, the date already shows it)
+ */
+export const displayDay = (day, tod) => day + (tod >= MIDNIGHT_TIME || tod < START_TIME ? 1 : 0);
+
 /**
  * Pure function. The clock after sleeping: the same day count moved on to the next dawn (time of day DAWN).
  *
@@ -49,19 +65,24 @@ export function nextDawn(days) {
 
 /**
  * Pure function. The next speed on the ladder 0 (paused), then SPEEDS, one step slower or faster; the ends stay where they are.
+ * Any speed of 0 or more is allowed (the clock runs at whatever rate it is given; only the buttons step through the ladder): from a speed between two rungs, faster goes to the rung above it and slower to the rung below it.
  *
- * @param {number} speed - the current speed (0 or one of SPEEDS)
+ * @param {number} speed - the current speed (any number of 0 or more)
  * @param {-1|1} direction - -1 slower, 1 faster
  * @returns {number}
  * @example stepSpeed(10, 1) // 100
  * @example stepSpeed(2, 1) // 5
  * @example stepSpeed(1, -1) // 0 (paused)
  * @example stepSpeed(1000, 1) // 1000 (the top of the ladder)
+ * @example stepSpeed(4, 1) // 5 (between rungs: the next one up)
+ * @example stepSpeed(4, -1) // 2 (the next one down)
+ * @example stepSpeed(5000, 1) // 5000 (above the top: nothing faster)
  */
 export function stepSpeed(speed, direction) {
-  const ladder = [0, ...SPEEDS], at = ladder.indexOf(speed);
-  if (at < 0) throw new Error(`frontier: speed ${speed} is not on the ladder ${ladder.join(", ")}`);
-  return ladder[Math.min(ladder.length - 1, Math.max(0, at + direction))];
+  if (!(speed >= 0)) throw new Error(`frontier: speed ${speed} is not a rate of 0 or more (a negative rate would run the clock backwards)`); // a hard reason: time cannot run backwards
+  const ladder = [0, ...SPEEDS];
+  if (direction > 0) return ladder.find(s => s > speed) ?? speed;
+  return ladder.findLast(s => s < speed) ?? speed;
 }
 
 /**

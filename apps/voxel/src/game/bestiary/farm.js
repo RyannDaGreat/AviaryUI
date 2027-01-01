@@ -11,6 +11,7 @@ import {clamp} from "../noise.js";
 import {limb, deco, blk, stalk, entry, grazer, go, steer, drive, say, hover, mates, warn, volley, heading, wet, pair, eyes, flatEyes, DECAL, legs4, trot, stride} from "./kit.js";
 import {move} from "./schema.js";
 import {BIOME} from "../biomes.js";
+import {sexFromRoll} from "../farm/needs.js";
 
 /** Generic voices (bestiary/sounds.js). */
 const SND_BIG = {hurt: "bst_hurt_big", die: "bst_die_big"}, SND_SMALL = {hurt: "bst_hurt_small", die: "bst_die_small"};
@@ -158,30 +159,49 @@ const ox = entry("ox", {
 /* ---------- chicken ---------- */
 const HEN = {w: "#f4f2ec", b: "#b8703a", k: "#3a3434"};
 const CHICK = "#f6e070", COMB = "#d83030", BEAK = "#f0b030";
+/** A rooster's neck feathers (hackle) and long tail plumes by hue: the hen's plain colour, the cock's gold or sheen. */
+const ROOSTER = {w: {hackle: "#e6c46a", plume: "#f2efe6"}, b: {hackle: "#e8a230", plume: "#2e6a4a"}, k: {hackle: "#9a7a3a", plume: "#2a5a6a"}};
+/** A rooster is this many times larger than a hen (model scale; the body is def.sex.rooster.size). */
+const ROOSTER_SCALE = 1.15;
+/** How much lower (share of height) a hen on her eggs is. */
+const SIT_SQUASH = 0.8;
 /** Chickens: the chance per second of a flutter hop while scared, and its upward speed. */
 const FLUTTER = {rate: 2.5, up: 5};
+/** The sexes of a chicken: each has its own name, size, voice and meat (mobs.js takes `def.sex[variant.sex]` over the kind's own fields). Meat counts are in farm/numbers.js CHICKEN.meat. */
+const CHICKEN_SEX = {
+  hen: {name: "Hen", drops: [["feather", 1, 2, 1], ["raw_chicken", 1, 1, 1]]},
+  rooster: {name: "Rooster", size: [0.4, 0.69], drops: [["feather", 1, 2, 1], ["raw_chicken", 2, 2, 1]], snd: {idle: "bst_rooster_crow"}},
+};
 const chicken = entry("chicken", {
-  def: {name: "Chicken", note: "Pecks for seeds; flutters up in a panic when chased.", habitat: [[BIOME.FLATS, "land", 2], [BIOME.DELL, "land", 2], [BIOME.OASIS, "land", 1], [BIOME.BLOOM, "land", 1]],
+  def: {name: "Chicken", note: "Pecks for seeds; flutters up in a panic when chased. A hen has a small comb; a rooster is bigger, with a tall red comb and long tail plumes.", habitat: [[BIOME.FLATS, "land", 2], [BIOME.DELL, "land", 2], [BIOME.OASIS, "land", 1], [BIOME.BLOOM, "land", 1]],
     herd: [3, 6], size: [0.35, 0.6], health: 4, speed: 1.6, cap: 12, farm: true, uses: ["eggs"], drives: {shelter: "cover"}, blood: [0.9, 0.4, 0.4],
-    drops: [["feather", 1, 2, 1], ["chop", 1, 1, 0.6]], snd: {idle: "bst_chicken_cluck", ...SND_SMALL}, skin: {coat: "feather", parts: {"leg*": {coat: "skin"}}},
+    drops: [["feather", 1, 2, 1], ["raw_chicken", 1, 1, 1]], dropsYoung: [["feather", 1, 1, 1]], sex: CHICKEN_SEX, snd: {idle: "bst_chicken_cluck", ...SND_SMALL}, skin: {coat: "feather", parts: {"leg*": {coat: "skin"}}},
     buddy: {element: "air", rarity: 1, catch: 0.8, size: "tiny", moves: [move("peck", "Peck", "beast", 2, "melee"), move("flutter", "Flutter", "air", 0, "buff")]}},
-  variant: hue => look(hue ?? pickLook(["w", "w", "b", "k"])),
-  model: ({hue, young}) => {
-    const c = young ? CHICK : HEN[hue[0]] ?? HEN.w;
+  variant: (hue, given) => ({...look(hue ?? pickLook(["w", "w", "b", "k"])), sex: given?.sex ?? sexFromRoll(Math.random())}),
+  model: ({hue, young, sex}) => {
+    const c = young ? CHICK : HEN[hue[0]] ?? HEN.w, cock = sex === "rooster" && !young, dress = ROOSTER[hue[0]] ?? ROOSTER.w;
     return [
       limb("legL", "root", [0.05, 0.2, 0.05], [-0.07, 0.2, 0.02], BEAK), limb("legR", "root", [0.05, 0.2, 0.05], [0.07, 0.2, 0.02], BEAK),
       blk("body", "root", [0.3, 0.3, 0.4], [0, 0.36, 0], c),
       limb("wingL", "body", [0.04, 0.2, 0.28], [-0.17, 0.1, 0.02], c), limb("wingR", "body", [0.04, 0.2, 0.28], [0.17, 0.1, 0.02], c),
-      deco("tailF", "body", [0.2, 0.22, 0.08], [0, 0.16, 0.22], hue[0] === "w" || young ? c : "#2a2626", {rot: [-0.4, 0, 0]}),
+      ...(cock ? [
+        deco("plumeA", "body", [0.07, 0.34, 0.09], [0, 0.26, 0.27], dress.plume, {rot: [-0.75, 0, 0]}),
+        deco("plumeB", "body", [0.06, 0.28, 0.08], [-0.06, 0.2, 0.27], dress.plume, {rot: [-0.55, 0, -0.3]}),
+        deco("plumeC", "body", [0.06, 0.28, 0.08], [0.06, 0.2, 0.27], dress.plume, {rot: [-0.55, 0, 0.3]}),
+        deco("hackle", "body", [0.32, 0.1, 0.14], [0, 0.17, -0.12], dress.hackle),
+      ] : [deco("tailF", "body", [0.2, 0.22, 0.08], [0, 0.16, 0.22], hue[0] === "w" || young ? c : "#2a2626", {rot: [-0.4, 0, 0]})]),
       blk("head", "body", [0.18, 0.22, 0.18], [0, 0.24, -0.18], c),
       deco("beak", "head", [0.08, 0.06, 0.1], [0, -0.01, -0.13], BEAK),
-      ...(young ? [] : [deco("comb", "head", [0.04, 0.1, 0.14], [0, 0.16, -0.01], COMB), deco("wattle", "head", [0.05, 0.07, 0.03], [0, -0.1, -0.1], COMB, DECAL)]),
+      ...(young ? [] : cock
+        ? [deco("comb", "head", [0.05, 0.18, 0.2], [0, 0.19, -0.01], COMB), deco("wattle", "head", [0.07, 0.11, 0.04], [0, -0.11, -0.1], COMB)]
+        : [deco("comb", "head", [0.03, 0.05, 0.1], [0, 0.135, -0.01], COMB)]),
       ...flatEyes("head", 0.092, 0.04, -0.06, 0.035),
     ];
   },
   ai(a) {
     const {m, dt} = a, b = m.body;
     if (m.bst.fleeT > 0 && b.onGround && Math.random() < dt * FLUTTER.rate) { b.vy = FLUTTER.up; b.onGround = false; say(a, "bst_chicken_squawk", 0.6); }
+    if (m.needs?.sitting && m.bst.fleeT <= 0 && !(m.provoked > 0)) { m.state = "idle"; steer(a, m.dir, 0, {face: false}); return drive(a, {step: 0.6}); } // a hen sits on her eggs (farm/flock.js) until she is scared off
     return grazer(a, {shy: 5, roam: 6, stroll: 0.9, run: 3.4, rest: [1, 2], zigzag: 0.9, call: 10});
   },
   anim(m, {g, set}) {
@@ -191,6 +211,8 @@ const chicken = entry("chicken", {
     set("wingL", 0, 0, -flap); set("wingR", 0, 0, flap);
     set("head", m.state === "graze" ? -0.6 * Math.max(0, Math.sin(m.age * 7 + m.id)) : 0); // pecking
     grow(m, g);
+    if (m.variant.sex === "rooster" && !m.variant.young) g.scale.multiplyScalar(ROOSTER_SCALE);
+    if (m.needs?.sitting) g.scale.y *= SIT_SQUASH; // a sitting hen is low and round
   },
 });
 

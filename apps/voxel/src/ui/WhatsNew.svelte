@@ -8,6 +8,9 @@
   onMount(() => modal.open());
   /** Each release: its number and [title, text] per new thing, newest first. */
   const RELEASES = [
+    {version: "2.3.41", news: [
+      ["Frontier towns","Far fewer long pauses, villagers no longer stand stuck in water, and a start-up error is fixed."],
+    ]},
     {version: "2.3.40", news: [
       ["Fixed","A long teleport or warp could crash the tab."],
     ]},

@@ -12,7 +12,7 @@
  * at 45 blocks (the town wall's own breaches are that wide and taller), so 48: a measured town (Ashglade) has its nearest field hand 39 blocks from the wall, and 24 meant a breach nobody could ever see.
  */
 export const SIGHT_RANGE = 48, GUARD_FACTOR = 2;
-/** Least light (0..1, the game's world light: sky by day, lamps by night) at the hole for it to be seen. A cell in deep shade or a moonless night is not. */
+/** Least light (0..1, the game's world light: sky by day, lamps by night) on the side of the target the viewer looks at (canSee) for it to be seen. Deep shade or a moonless night is not. Invented, not approved by owner. */
 export const MIN_SEEN_LIGHT = 0.3;
 /** Blocks over a resident's feet their eyes are. */
 export const EYE_HEIGHT = 1.5;
@@ -20,25 +20,40 @@ export const EYE_HEIGHT = 1.5;
 const RAY_STEP = 0.5;
 
 /**
- * Pure function. Whether the straight line between two points passes through no opaque block (the cell the target is in does not count: a hole is open by definition).
+ * Pure function. The line of sight between two points: whether it passes through no opaque block (the cell the target is in does not count: a hole is open by definition), the last open cell
+ * on the viewer's side of the target (the face he looks at; his own cell when the target is next to him), and the cell just past the target on the same line (what lies behind the opening).
  *
- * @param {number[]} from - [x, y, z] eye @param {number[]} to - [x, y, z] the hole's centre @param {(x: number, y: number, z: number) => boolean} opaqueAt - whether the block at an integer cell blocks sight
- * @returns {boolean}
- * @example lineClear([0.5, 1.5, 0.5], [5.5, 1.5, 0.5], (x, y, z) => x === 3 && y === 1) // false (a wall block stands at x = 3)
- * @example lineClear([0.5, 1.5, 0.5], [5.5, 1.5, 0.5], () => false) // true
+ * @param {number[]} from - [x, y, z] eye @param {number[]} to - [x, y, z] the target's centre @param {(x: number, y: number, z: number) => boolean} opaqueAt - whether the block at an integer cell blocks sight
+ * @returns {{clear: boolean, face: number[], behind: number[]}} cells as [x, y, z] integers
+ * @example sightLine([0.5, 1.5, 0.5], [5.5, 1.5, 0.5], () => false) // {clear: true, face: [4, 1, 0], behind: [6, 1, 0]}
+ * @example sightLine([0.5, 1.5, 0.5], [5.5, 1.5, 0.5], (x, y, z) => x === 3 && y === 1).clear // false (a wall block stands at x = 3)
  */
-export function lineClear(from, to, opaqueAt) {
-  const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]), steps = Math.ceil(len / RAY_STEP), here = to.map(Math.floor), start = from.map(Math.floor);
+export function sightLine(from, to, opaqueAt) {
+  const delta = [0, 1, 2].map(i => to[i] - from[i]), len = Math.hypot(...delta), steps = Math.ceil(len / RAY_STEP), here = to.map(Math.floor), start = from.map(Math.floor);
+  const at = k => [0, 1, 2].map(i => Math.floor(from[i] + delta[i] * k));
+  let face = start;
   for (let i = 1; i < steps; i++) {
-    const k = i / steps, x = Math.floor(from[0] + (to[0] - from[0]) * k), y = Math.floor(from[1] + (to[1] - from[1]) * k), z = Math.floor(from[2] + (to[2] - from[2]) * k);
-    const target = x === here[0] && y === here[1] && z === here[2], own = x === start[0] && y === start[1] && z === start[2];
-    if (!target && !own && opaqueAt(x, y, z)) return false;
+    const cell = at(i / steps), target = cell.every((v, j) => v === here[j]), own = cell.every((v, j) => v === start[j]);
+    if (target) continue;
+    if (!own && opaqueAt(...cell)) return {clear: false, face, behind: here};
+    face = cell;
   }
-  return true;
+  return {clear: true, face, behind: [0, 1, 2].map(i => Math.floor(to[i] + delta[i] / (len || 1)))};
 }
 
 /**
- * Pure function. Whether a person at a place sees a hole.
+ * Pure function. Whether the straight line between two points passes through no opaque block (sightLine's `clear`).
+ * @example lineClear([0.5, 1.5, 0.5], [5.5, 1.5, 0.5], (x, y, z) => x === 3 && y === 1) // false (a wall block stands at x = 3)
+ * @example lineClear([0.5, 1.5, 0.5], [5.5, 1.5, 0.5], () => false) // true
+ */
+export const lineClear = (from, to, opaqueAt) => sightLine(from, to, opaqueAt).clear;
+
+/**
+ * Pure function. Whether a person at a place sees a hole (or, by the same rule, a body, an ore, a drop, a crop: whatever sits in a cell). A thing is seen by the light on the side you look at: the light
+ * is read in the last open cell on the viewer's line before the target (the face he looks at), or in the cell just past the target (daylight or lamplight coming through an opening shows its
+ * far face to someone inside), whichever is brighter; the light inside the target's own cell is never read (a hole in a wall under a roof is dark at noon, and its face to the street is not).
+ * Callers: mend.js findWitness (holes), deaths.js (a body), huntwork.js sightOf (game animals), knownplaces.js visible (places, crops, drops).
+ * The range and MIN_SEEN_LIGHT are invented, not approved by owner (header).
  *
  * @param {{x: number, y: number, z: number, guard?: boolean}} person - feet position; guard: on watch (sees further)
  * @param {number[]} hole - [x, y, z] block cell @param {(x: number, y: number, z: number) => number} lightAt - world light 0..1 at a cell
@@ -47,12 +62,13 @@ export function lineClear(from, to, opaqueAt) {
  * @example canSee({x: 0.5, y: 41, z: 0.5}, [10, 42, 0], () => 1, () => false) // true
  * @example canSee({x: 0.5, y: 41, z: 0.5}, [60, 42, 0], () => 1, () => false) // false (too far)
  * @example canSee({x: 0.5, y: 41, z: 0.5}, [10, 42, 0], () => 0.1, () => false) // false (dark)
+ * @example canSee({x: 0.5, y: 41, z: 0.5}, [10, 42, 0], (x, y, z) => (x === 10 ? 0.1 : 1), () => false) // true (the hole cell is dark, the cell in front of it is lit)
  */
 export function canSee(person, hole, lightAt, opaqueAt) {
   const range = SIGHT_RANGE * (person.guard ? GUARD_FACTOR : 1), c = [hole[0] + 0.5, hole[1] + 0.5, hole[2] + 0.5];
   if (Math.hypot(c[0] - person.x, c[1] - person.y, c[2] - person.z) > range) return false;
-  if (lightAt(...hole) < MIN_SEEN_LIGHT) return false;
-  return lineClear([person.x, person.y + EYE_HEIGHT, person.z], c, opaqueAt);
+  const line = sightLine([person.x, person.y + EYE_HEIGHT, person.z], c, opaqueAt);
+  return line.clear && Math.max(lightAt(...line.face) ?? -1, lightAt(...line.behind) ?? -1) >= MIN_SEEN_LIGHT; // a null reading is UNKNOWN light (lightread.js): nothing is seen by a light nobody has read; not judged dark, the caller asks again
 }
 
 /**

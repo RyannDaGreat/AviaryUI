@@ -21,7 +21,7 @@ function townOf(w, id) {
 }
 
 /** Command (creates w.ledger.player on first use). The player goods ledger. */
-function playerLedger(w) { return (w.ledger.player ??= {in: new Array(GOODS.length).fill(0), out: new Array(GOODS.length).fill(0)}); }
+export function playerLedger(w) { return (w.ledger.player ??= {in: new Array(GOODS.length).fill(0), out: new Array(GOODS.length).fill(0)}); }
 
 /**
  * Command. Runs one player command on world w (mutates it).
@@ -73,7 +73,7 @@ export function playerCommand(w, cmd) {
     const c = w.camps[e.camp], A = w.towns[e.a], B = w.towns[e.b], back = A.alive ? A : B;
     for (const id of c.members.slice()) leaveCamp(w, c, w.npcs[id], "caught"); // v7: the traveller catches the bandits; they are brought home
     c.strength = 0; c.cleared = w.day; e.camp = -1;
-    seizeLoot(w, back, c.loot);
+    seizeLoot(w, back, c.loot, c);
     log(w, "camp_cleared", back.id, [], c.event, "A traveller cleared the camp on the road between " + A.name + " and " + B.name, {edge: e.id, player: true});
     let paid = 0;
     for (const t of [A, B]) {

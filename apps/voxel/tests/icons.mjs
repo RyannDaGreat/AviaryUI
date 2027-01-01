@@ -1,5 +1,6 @@
 // Every item draws an icon. A food with no picture in icons.js throws when the item sheet is built, which stops the game loading, and a parse
 // check cannot see that. Run: node tests/icons.mjs
+import "../src/game/summon/register.js"; // registers the items added last (coins, husbandry): they are items too, and one with no painter stops the game loading
 import {items} from "../src/game/items.js";
 import {iconPixels} from "../src/game/icons.js";
 

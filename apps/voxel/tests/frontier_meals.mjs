@@ -7,7 +7,7 @@ import {routeOver} from "../src/game/frontier/world/meals/grid.js";
 import {mealKind, MEAL_KINDS} from "../src/game/frontier/world/meals/choice.js";
 import {portionAt, biteBetween} from "../src/game/frontier/world/meals/mealpose.js";
 import {homeSite} from "../src/game/frontier/world/meals/homesite.js";
-import {mealRound, queueOf, arrivalOrder, bitesOf, MEAL_S} from "../src/game/frontier/world/meals/script.js";
+import {mealRound, householdArrivals, standIntervals, clearOf, queueOf, arrivalOrder, bitesOf, MEAL_S} from "../src/game/frontier/world/meals/script.js";
 import {roundTimeline, roundAt} from "../src/game/frontier/world/rounds.js";
 import {LEGS} from "../src/game/frontier/world/schedule.js";
 
@@ -84,6 +84,41 @@ check("larder: one at a time, in the order they get there", JSON.stringify(queue
   }
   check("meal rounds: nobody stands in furniture", inside === 0, `${rounds} rounds`);
   console.log(`note: the longest meal round from the larder is ${longest.toFixed(1)} s against a meal leg of ${LEG_SECONDS.toFixed(1)} s; no meal is cut to fit its leg (life.js lagOf holds the next leg back)`);
+}
+
+// the larder stand holds one body at a time: a diner who gets home late (far walk) takes in his own turn, not inside the others' put-backs
+{
+  const SAMPLE = 0.05, FAR = 150, STAND_PHASES = ["take", "put_back"];
+  const lot = PLANS[SIM_CHOICES[0]].towns.flatMap(t => t.lots).find(l => l.kind === "house" && homeSite(l).seats.length >= 3), site = homeSite(lot), n = 3, pathOf = (a, b) => [b];
+  const door = [site.out[0] + (site.out[0] - site.door[0]) * 3, site.out[1] + (site.out[1] - site.door[1]) * 3], far = [door[0] + FAR, door[1]];
+  const members = [0, 1, 2].map(k => ({seatIx: arrivalOrder(site)[k], cooks: k === 0, from: k === 2 ? far : door, fromBed: false, bedWay: [], exit: [], pack: {}}));
+  const standSamples = (arrivals, k) => {
+    const m = members[k], round = mealRound({site, ...m, order: k, cooked: true, bites: bitesOf(k + 1), people: n, arrivals, end: site.out, pathOf}), tl = roundTimeline(round, m.from, pathOf), total = tl.segs.reduce((t, s) => t + s.seconds, 0), spans = [];
+    for (let t = 0; t <= total; t += SAMPLE) { const ph = roundAt(tl, t).step?.meal?.phase; if (STAND_PHASES.includes(ph)) spans.push(t); }
+    return spans;
+  };
+  const clashes = arrivals => { // sampled seconds when two different diners are in a take or put_back at once
+    const spans = [0, 1, 2].map(k => new Set(standSamples(arrivals, k).map(t => t.toFixed(2)))); let both = 0;
+    for (const t of spans[0]) if ((spans[1].has(t) ? 1 : 0) + (spans[2].has(t) ? 1 : 0)) both++;
+    for (const t of spans[1]) if (spans[2].has(t)) both++;
+    return both;
+  };
+  const real = householdArrivals({site, cooked: true, pathOf, members}), guess = [4, 4, 4];
+  check("larder stand: the far diner really arrives after the near ones", real[2] > real[0] + 20, real.map(a => a.toFixed(1)).join(" "));
+  check("larder stand: control, the estimate (all arrive at once) puts two bodies in take / put_back at once", clashes(guess) > 0, clashes(guess) + " samples");
+  check("larder stand: with real arrivals one body at a time", clashes(real) === 0, clashes(real) + " samples");
+
+  // a housemate of another shift (the baker): his meal starts SHIFT seconds after the household's, in the middle of their put-backs
+  const roundTl = (m, k, arrivals, count, busy) => roundTimeline(mealRound({site, ...m, order: k, cooked: true, bites: bitesOf(k + 1), people: count, arrivals, end: site.out, pathOf, busy}), m.from, pathOf);
+  const household = members.map((m, k) => roundTl(m, k, real, n, [])), theirs = household.flatMap(standIntervals);
+  const baker = {seatIx: arrivalOrder(site)[0], cooks: false, from: door, fromBed: false, bedWay: [], exit: [], pack: {}};
+  const bakerArr = householdArrivals({site, cooked: true, pathOf, members: [baker]});
+  const SHIFT = Math.max(...theirs.map(s => s[0])) - standIntervals(roundTl(baker, 0, bakerArr, 1, []))[0][0] + 0.5; // his first take falls on their last act
+  const overlapWith = busy => { const b = standIntervals(roundTl(baker, 0, bakerArr, 1, busy)).map(([a, z]) => [a + SHIFT, z + SHIFT]); return b.filter(([a, z]) => theirs.some(([c, d]) => a < d && z > c)).length; };
+  const busyForBaker = theirs.map(([a, z]) => [a - SHIFT, z - SHIFT]);
+  check("larder stand: control, a shifted housemate who ignores the others' stand time overlaps them", overlapWith([]) > 0, overlapWith([]) + " acts");
+  check("larder stand: a shifted housemate waits for the stand", overlapWith(busyForBaker) === 0, overlapWith(busyForBaker) + " acts");
+  check("clearOf: waits past the busy time only when the stay meets it", clearOf(10, 3, [[0, 5], [12, 20]]) === 20 && clearOf(10, 1, [[0, 5], [12, 20]]) === 10);
 }
 
 if (failed) { console.log(failed + " meal checks failed"); process.exit(1); }

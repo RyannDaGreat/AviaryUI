@@ -14,6 +14,8 @@ import {Graves} from "./graves.js";
 import {FarSounds} from "./farsounds.js";
 import {birdShare, Answers} from "./voice.js";
 import {Herds} from "./herds.js";
+import {rulesKeyOf} from "../farm/numbers.js";
+import {worldIdOf} from "../universe/profiles.js";
 import {Jobs} from "../occupations/runtime.js";
 import {Life} from "./life.js";
 import {ERA_LIFE} from "../world/era.js";
@@ -29,10 +31,14 @@ export class Alive {
     this.memory = new Memory(saved);
     for (const d of this.memory.deedsOf("killed")) if (!d.healed) game.mobs.deadSpawnKeys.add(d.place); // a village gnome that was killed stays dead after a reload, until a newcomer moves in
     game.mobs.hooks.died = m => this.died(m);
-    this.herds = new Herds();
+    this.herds = new Herds(() => rulesKeyOf(worldIdOf(game.world)) === "real"); // the Frontier's husbandry rules: wild deer are stock, not a roll (hunt5)
+    game.mobs.hooks.stocked = (kind, x, z, n) => this.herds.stocked(kind, x, z, n, this.memory.regions, this.worldDay());
+    const groves = game.world.terrain?.frontierGround?.groves; // a Frontier world: a deer herd waits folded at each grove home, where the villagers' woods are (hunt11; the real rules only)
+    if (groves) this.herds.seedGroves(groves, this.memory.regions, this.worldDay(), () => game.mobs.nextGroup++);
     this.answers = new Answers();
     game.mobs.hooks.called = m => this.answers.heard(m, game.mobs); // herd mates answer a call (alive/voice.js)
     game.mobs.hooks.leaving = m => this.herds.leaving(m, this.worldDay()); // a herd out of range folds into a token (alive/herds.js)
+    game.mobs.hooks.folded = (kind, x, z, radius) => this.herds.foldedNear(kind, x, z, radius); // the cap counts a herd's folded members (farm/deer.js)
     game.mobs.hooks.allowAnimals = (kind, x, z) => this.herds.allow(kind, x, z, this.memory.regions, this.worldDay());
     this.routineIn = 0;
     this.placeFog = new PlaceFog();

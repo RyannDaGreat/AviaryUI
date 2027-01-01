@@ -8,6 +8,7 @@
 /** Goods that feed people (v3 and later data.js). A dear one is hunger. */
 export const FOOD = ["grain", "fish", "bread"];
 import {buildingName} from "./buildingnames.js";
+import {townOf} from "./townof.js";
 
 /** A price this many times the average of the living towns counts as dear (a shortage); this fraction or less counts as cheap (a glut). */
 export const DEAR = 1.5, CHEAP = 0.5;
@@ -93,7 +94,7 @@ export function diagnose(town, snap) {
   const dearFood = FOOD.filter(g => ratio[g] >= DEAR).sort((a, b) => ratio[b] - ratio[a])[0];
   if (dearFood) out.push(`Food is dear: ${dearFood} costs ${coins(town.price[dearFood])}.`);
   const camp = (snap.camps ?? []).find(c => { const e = snap.edges.find(x => x.id === c.edge); return e && (e.a === town.id || e.b === town.id); });
-  if (camp) { const e = snap.edges.find(x => x.id === camp.edge), other = snap.towns[e.a === town.id ? e.b : e.a]; out.push(`Bandits hold the road to ${other.name}.`); }
+  if (camp) { const e = snap.edges.find(x => x.id === camp.edge), other = townOf(snap, e.a === town.id ? e.b : e.a); out.push(`Bandits hold the road to ${other.name}.`); }
   const short = goods.filter(g => !FOOD.includes(g) && ratio[g] >= DEAR).sort((a, b) => ratio[b] - ratio[a])[0];
   if (short) out.push(`Short of ${short}: ${coins(town.price[short])}.`);
   const b = town.buildings;
@@ -130,6 +131,16 @@ export function stockSignLines(good, units, price, ratio) {
   const tag = ratio >= DEAR ? "DEAR" : ratio <= CHEAP ? "CHEAP" : null;
   return [good.toUpperCase(), `${Math.floor(units)} IN STORE`, `${price.toFixed(2)} COIN`, ...(tag ? [tag] : [])];
 }
+
+/**
+ * Pure function. The lines of a stall sign in a town with person-to-person stalls (v9: there is no town store): who stands at a stall selling the good and their price in words, and nothing when nobody stands there.
+ *
+ * @param {string} good @param {{name: string, price: string}[]} stands - the keepers standing at a stall of this good now, price as lots.askWords
+ * @returns {string[]}
+ * @example standSignLines("grain", [{name: "Gus Gale", price: "11 for a copper"}]) // ["GUS GALE:", "GRAIN, 11 FOR A COPPER"]
+ * @example standSignLines("grain", []) // []
+ */
+export const standSignLines = (good, stands) => stands.flatMap(s => [`${s.name.toUpperCase()}:`, `${good.toUpperCase()}, ${s.price.toUpperCase()}`]);
 
 /**
  * Pure function. The old town-level line (no longer what the game says: world/thoughts.js thoughtOf is; kept for tests/frontier_play.mjs). One line a resident says, true of their town now: built from their job's good, its price and stock, or the town's

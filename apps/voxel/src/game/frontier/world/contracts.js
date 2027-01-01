@@ -9,6 +9,7 @@
  * step of standing.
  */
 import {priceRatios, DEAR} from "./diagnose.js";
+import {townOf} from "./townof.js";
 
 /** Planks a repair bounty asks for, and paper a book bounty asks for (the sim's own bounties name no amounts). */
 export const REPAIR_PLANKS = 8, BOOK_PAPER = 4;
@@ -38,6 +39,24 @@ export const pointsFor = reward => 1 + Math.floor(reward / COIN_PER_POINT);
  * @example buyCost(1, 0.62) // 1
  */
 export const buyCost = (units, price) => Math.ceil(units * price);
+
+/** The smallest coin there is (a copper coin): no sale at a stall is for less (invented, not approved by the owner; a glut price that rounds to 0 is not a price). */
+export const SMALLEST_COIN = 1;
+
+/**
+ * Pure function. Coin a buyer pays at a stall for `units` at the keeper's ask per unit: as buyCost (whole coin, rounded up), but a sale of one or more units is never for less than the smallest coin,
+ * so a keeper whose ask has fallen to 0 sells for 1 copper (and sells several units for that 1 copper while the ask is under a copper over them). No units, no coin.
+ * @example stallCost(4, 0) // 1
+ * @example stallCost(5, 0.1) // 1 (5 units for 1 copper)
+ * @example stallCost(5, 1.2) // 6
+ * @example stallCost(17, 0.06) // 1 (a lot of 17 at 0.06 is 1.02 copper: under a copper a unit the whole coins the units reach are paid, rounded DOWN, so a lot costs 1 and not 2; invented, not approved by the owner)
+ * @example stallCost(34, 0.06) // 2
+ * @example stallCost(0, 0) // 0
+ */
+export const stallCost = (units, ask) => (units > 0 ? Math.max(SMALLEST_COIN, ask < SMALLEST_COIN ? Math.floor(units * ask + ROUND_SLACK) : buyCost(units, ask)) : 0);
+
+/** Slack for float error in units x ask (0.1 x 10 is 1). A tolerance, not a price. */
+const ROUND_SLACK = 1e-9;
 
 /**
  * Pure function. Coin a seller gets for `units` at a unit price (rounded down), as the sim pays it.
@@ -90,7 +109,7 @@ export function contractState(c, snap, have) {
   }
   const n = have(c.good);
   if (c.kind !== "deliver") {
-    const t = snap.towns[c.town], open = t?.bounties.some(b => b.id === c.bounty);
+    const open = townOf(snap, c.town).bounties.some(b => b.id === c.bounty);
     if (!open) return {ready: false, progress: `${Math.min(n, c.qty)} of ${c.qty} ${c.good}`, dead: "someone else filled it"};
   }
   return {ready: n >= c.qty, progress: `${Math.min(n, c.qty)} of ${c.qty} ${c.good}`, dead: null};

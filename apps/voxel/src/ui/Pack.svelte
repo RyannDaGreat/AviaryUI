@@ -25,6 +25,7 @@
   import {longpress, wasLongPress} from "./longpress.js";
   import {shifted} from "./touchmods.svelte.js";
   import TouchMods from "./TouchMods.svelte";
+  import {copperWords} from "../game/frontier/world/tabdesk.js";
 
   let {game, sheet, onclose, startTab = "pack"} = $props();
   let modal;
@@ -52,6 +53,16 @@
   const click = (kind, i, e) => { if (shifted(e)) game.quickMove(kind, i); else game.clickSlot(kind, i, false); refresh(); };
   const rclick = (kind, i) => { game.clickSlot(kind, i, true); refresh(); };
 
+  /** What the player owes villagers on a tab (the Frontier demo's stall desk; none elsewhere): [{id, name, centi}]. */
+  let debts = $state([]);
+  $effect(() => {
+    void tick;
+    const stalls = game.ages?.run?.stalls;
+    if (!stalls?.lends) { debts = []; return; }
+    let live = true;
+    stalls.debts().then(rows => { if (live) debts = rows; });
+    return () => { live = false; };
+  });
   const stations = $derived((void tick, game.stations()));
   const needle = $derived(query.trim().toLowerCase());
   const reach = $derived((void tick, reachable(game)));  // what the pack reaches through chains of crafts (game/craftplan.js)
@@ -129,6 +140,7 @@
             {#each ORGANIZE as [mode, label, , key, hint]}<button class="theme-control" type="button" use:squares={{min: 2}} title={`${hint} (${key})`} onclick={() => arrange(mode)}>{label}</button>{/each}
           </div>
         </div>
+        {#each debts as d (d.id)}<p class="note">You owe {d.name} {copperWords(d.centi)}.</p>{/each}
         <div class="slot-grid" style:grid-template-columns="repeat(9, var(--slot-size))">
           {#each slotIndexes as i}<Slot {sheet} data-kind="pack" data-index={i} stack={(void tick, inv.slots[i])} label={`Pack ${i - HOTBAR_SLOTS + 1}`} onclick={e => click("pack", i, e)} oncontext={() => rclick("pack", i)} />{/each}
         </div>

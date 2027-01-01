@@ -8,6 +8,7 @@ import {JOB_ROLE} from "../src/game/frontier/world/goods.js";
 import {scaledRig} from "../src/game/frontier/world/rigscene.js";
 import {AGE_CLASSES} from "../src/game/frontier/world/ages.js";
 import "../src/game/frontier/world/fishstyles.js";
+import "../src/game/frontier/world/homestyles.js";
 import "../src/game/frontier/world/meals/packpose.js";
 import "../src/game/frontier/world/meals/mealpose.js";
 

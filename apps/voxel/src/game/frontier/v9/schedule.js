@@ -5,6 +5,7 @@ import {ageOf} from "./world.js";
 import {log, nameOf, peopleOf, setJob} from "./sim.js";
 import {crowdK} from "./mind.js";
 import {trainBase} from "./skills.js";
+import * as cm from "./commitments.js";
 
 /**
  * Query. The adult a child helps: the first living parent or guardian in the child's town with a mixed trade (not idle, not musician).
@@ -81,6 +82,7 @@ function endTerm(w, n, reason) {
   const room = crowdK(t.need[j], peopleOf(w, t.id).filter(p => p.job === j).length) >= 1, learned = n.skill[j] >= MIND.apprenticeDone, home = helperOf(w, n);
   const outcome = early ? "set free" : learned && room ? "stays on" : home ? "goes home" : "set free";
   if (n.plan && n.plan.kind === "apprentice" && n.plan.master === master) n.plan = null;
+  cm.settle(w, n.term, early ? "broken" : "done", reason); // commitments.js: a served term is done; leaving the trade breaks it; a dead master already released it (closeFor)
   n.term = null;
   if (learned && m.alive) m.taught++;
   if (outcome === "goes home") setJob(w, t, n, home.job, true);

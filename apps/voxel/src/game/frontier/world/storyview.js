@@ -8,6 +8,14 @@
  * kin = parents, spouse and children, found from the "born" and "married" events.
  */
 import {calendar} from "./calendar.js";
+import {townOf} from "./townof.js";
+
+/**
+ * Query (throws when the event names a town the snapshot lacks). The name of the town an event happened in; undefined for an event with no town (a raid on the road, a caravan).
+ * @example townNameOf({towns: [{id: 3, name: "Coldfield"}]}, 3) // "Coldfield"
+ * @example townNameOf({towns: []}, undefined) // undefined
+ */
+const townNameOf = (snap, town) => (town === undefined ? undefined : townOf(snap, town).name);
 
 /** How much each kind of event adds to a life's score. A kind not listed adds nothing (plan steps, speech and the like are the sim's bookkeeping, not a life's events). */
 export const LIFE_WEIGHT = {
@@ -93,11 +101,11 @@ export const nameOf = (roster, id) => roster[id]?.name ?? "someone";
  * @param {object} e - the event @param {number} id - whose life @param {object} roster @param {{towns: Array<{name: string}>}} snap @param {object} rel - relations()
  * @returns {string}
  * @example lifeSentence({kind: "married", actors: [1, 2], text: "Ann Fry married Bo Fry"}, 1, {1: {name: "Ann Fry"}, 2: {name: "Bo Fry"}}, {towns: []}, {}) // "Married Bo Fry."
- * @example lifeSentence({kind: "job_change", actors: [1], town: 0, text: "x", data: {from: "idle", to: "smith"}}, 1, {}, {towns: [{name: "Coldfield"}]}, {}) // "Took up work as a smith in Coldfield."
+ * @example lifeSentence({kind: "job_change", actors: [1], town: 0, text: "x", data: {from: "idle", to: "smith"}}, 1, {}, {towns: [{id: 0, name: "Coldfield"}]}, {}) // "Took up work as a smith in Coldfield."
  * @example lifeSentence({kind: "caravan_arrived", actors: [1], text: "Ann Fry brought 5 fish from A to B"}, 1, {1: {name: "Ann Fry", sex: "f"}}, {towns: []}, {}) // "She brought 5 fish from A to B."
  */
 export function lifeSentence(e, id, roster, snap, rel) {
-  const town = snap.towns[e.town]?.name, self = roster[id], d = e.data ?? {};
+  const town = townNameOf(snap, e.town), self = roster[id], d = e.data ?? {};
   switch (e.kind) {
     case "born": {
       if (e.actors[0] === id) { const ps = e.actors.slice(1).map(p => nameOf(roster, p)); return `Born in ${town}${ps.length ? `, child of ${ps.join(" and ")}` : ""}.`; }
@@ -171,7 +179,7 @@ export function groupRuns(lines, spd) {
  *
  * @param {object[]} events @param {object} roster @param {number} id @param {{day: number, daysPerYear: number, towns: object[]}} snap
  * @returns {{id: number, name: string, alive: boolean, age: number|null, lines: Array<{year: number, when: string, text: string, kind: string, tags: string[], people: number[], town: number}>, kin: {parents: object[], spouse: object[], children: object[]}}}
- * @example lifeStory([{kind: "born", day: 0, town: 0, actors: [1], text: "Ann was born in A"}], {1: {name: "Ann Fry", born: 0, alive: true}}, 1, {day: 24, daysPerYear: 12, towns: [{name: "A"}]}).lines[0].text // "Born in A."
+ * @example lifeStory([{kind: "born", day: 0, town: 0, actors: [1], text: "Ann was born in A"}], {1: {name: "Ann Fry", born: 0, alive: true}}, 1, {day: 24, daysPerYear: 12, towns: [{id: 0, name: "A"}]}).lines[0].text // "Born in A."
  */
 export function lifeStory(events, roster, id, snap) {
   const rel = relations(events), me = roster[id] ?? {}, spd = snap.daysPerYear;
@@ -187,7 +195,7 @@ export function lifeStory(events, roster, id, snap) {
  *
  * @param {object[]} events @param {object} roster @param {{day: number, daysPerYear: number, towns: object[]}} snap
  * @returns {Array<{id: number, name: string, score: number, alive: boolean, age: number|null, job: string|null, town: number|null, tags: string[], summary: string}>}
- * @example scoreLives([{kind: "married", day: 1, town: 0, actors: [1, 2]}, {kind: "skill_milestone", day: 2, town: 0, actors: [1], data: {job: "musician", level: 30}}], {1: {name: "A B"}, 2: {name: "C D"}}, {day: 3, daysPerYear: 12, towns: [{name: "T"}]})[0].score // 5
+ * @example scoreLives([{kind: "married", day: 1, town: 0, actors: [1, 2]}, {kind: "skill_milestone", day: 2, town: 0, actors: [1], data: {job: "musician", level: 30}}], {1: {name: "A B"}, 2: {name: "C D"}}, {day: 3, daysPerYear: 12, towns: [{id: 0, name: "T"}]})[0].score // 5
  */
 export function scoreLives(events, roster, snap) {
   const rel = relations(events), score = {}, dramaKinds = {}, tags = {}, jobs = {}, towns = {}, bump = (id, kind, w) => { score[id] = (score[id] ?? 0) + w; (tags[id] ??= new Set()); for (const t of Object.keys(TAGS)) if (TAGS[t].includes(kind)) tags[id].add(t); };
@@ -207,7 +215,7 @@ export function scoreLives(events, roster, snap) {
   const spd = snap.daysPerYear;
   return Object.entries(score).filter(([, s]) => s >= NOTABLE_SCORE).map(([id, s]) => {
     const me = roster[id], death = rel.death[id], age = me.born === undefined ? null : Math.floor(((death ? death.day : snap.day) - me.born) / spd), t = towns[id];
-    const bits = [jobs[id] ? `${jobs[id]}` : null, t !== undefined && snap.towns[t] ? `of ${snap.towns[t].name}` : null, death ? `died${age !== null ? ` at ${age}` : ""}${death.data?.cause ? ` (${death.data.cause})` : ""}` : age !== null ? `aged ${age}` : null].filter(Boolean);
+    const bits = [jobs[id] ? `${jobs[id]}` : null, t !== undefined ? `of ${townNameOf(snap, t)}` : null, death ? `died${age !== null ? ` at ${age}` : ""}${death.data?.cause ? ` (${death.data.cause})` : ""}` : age !== null ? `aged ${age}` : null].filter(Boolean);
     return {id: +id, name: me.name, score: Math.round(s * 10) / 10, drama: Math.round(dramaOf(dramaKinds[id] ?? {}) * 10) / 10, dramaWhy: dramaWhy(dramaKinds[id] ?? {}), alive: me.alive !== false, age, job: jobs[id] ?? null, town: t ?? null, tags: [...tags[id]], summary: bits.join(", ")};
   }).sort((a, b) => b.score - a.score || a.id - b.id);
 }
@@ -254,6 +262,28 @@ export const LIVE_KINDS = ["born", "died", "married", "caravan_arrived", "raid",
 const PERSON_KINDS = ["born", "died", "married", "caravan_arrived", "skill_milestone", "bandit_joined", "newcomer_arrived", "book_written", "raid", "plan_done"];
 
 /**
+ * What a v9 payment event ("X paid Y 7 coin for input") was for, in plain words, by the sim's tag for it (v9/economy.js payOut). The words are mine, not approved by the owner.
+ * An unlisted tag is left as the sim wrote it.
+ */
+export const PAID_WORDS = {
+  input: "materials for their work", comfort: "household comforts", ticket: "a ticket to a show", upkeep: "goods for the household", upkeep_works: "goods to keep the town's food works going",
+  material: "building materials", wage_builder: "wages for building", wage_scribe: "wages as a scribe", wage_guard: "wages as a guard", food: "food", cargo: "a caravan's cargo",
+  festival: "fireworks for the festival", start: "a start in life", gift: "a gift", repay: "paying back a debt", loan: "a loan", tool_order: "a tool made to order", trip: "a visit", hearth: "firewood",
+};
+const PAID_TAIL = new RegExp(` paid (.+) (\\d+) coin for (${Object.keys(PAID_WORDS).join("|")})((?: \\(\\d+ deals\\))?)$`);
+
+/**
+ * Pure function. A sim event's text for a player: "(paid 15)" said who paid nothing; it is what the trader's goods cost them at the town they came from; a v9 payment says what it was for (PAID_WORDS).
+ * @param {string} text
+ * @returns {string}
+ * @example plainEvent("Ann Fry brought 12 fish from Coldfield to Reedmere and sold it for 40 coin (paid 30)") // "Ann Fry brought 12 fish from Coldfield to Reedmere and sold it for 40 coin (they bought it for 30)"
+ * @example plainEvent("Hana Stone was born in Ashglade") // "Hana Stone was born in Ashglade"
+ * @example plainEvent("Wren Esker paid Ada Reed 2 coin for comfort") // "Wren Esker paid Ada Reed 2 coin for household comforts"
+ * @example plainEvent("Piet Gale paid Finn Kettle 7 coin for input (3 deals)") // "Piet Gale paid Finn Kettle 7 coin for materials for their work (3 deals)"
+ */
+export const plainEvent = text => text.replace(/\(paid (\d+)\)/, "(they bought it for $1)").replace(PAID_TAIL, (_, payee, coin, what, deals) => ` paid ${payee} ${coin} coin for ${PAID_WORDS[what]}${deals}`);
+
+/**
  * Pure function. One live log line for an event, or null when the kind is not for the log. `person` is the person the line is about (its link), `town` the event's town.
  * @param {object} e @returns {{index: number, day: number, text: string, kind: string, person: number|null, town: number}|null}
  * @example liveLine({kind: "born", day: 5, town: 0, index: 9, actors: [3, 1, 2], text: "Hana Stone was born in Ashglade"}).person // 3
@@ -261,5 +291,5 @@ const PERSON_KINDS = ["born", "died", "married", "caravan_arrived", "skill_miles
  */
 export function liveLine(e) {
   if (!LIVE_KINDS.includes(e.kind) || (e.kind === "festival" && e.data?.phase !== "show") || (e.kind === "plan_done" && !MASTER_WORDS.test(e.text))) return null; // of the goals a person reaches the log tells only the master rank
-  return {index: e.index, day: e.day, text: e.text, kind: e.kind, person: PERSON_KINDS.includes(e.kind) ? e.actors[0] ?? null : null, town: e.town, from: e.kind === "moved" ? e.data?.from ?? null : null};
+  return {index: e.index, day: e.day, text: plainEvent(e.text), kind: e.kind, person: PERSON_KINDS.includes(e.kind) ? e.actors[0] ?? null : null, town: e.town, from: e.kind === "moved" ? e.data?.from ?? null : null};
 }

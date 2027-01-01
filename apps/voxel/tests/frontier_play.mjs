@@ -9,8 +9,9 @@ import {GOD_TOOLS, discCells, weatherReason, capabilityReason, aimText} from "..
 import {fishSite} from "../src/game/frontier/world/sites.js";
 const PLAN = PLANS.v3; // these checks are about v3 (its camps, minds, unbuilt roads, plan baseline), not the default sim (v7, DEMO.iteration): v6 and v7 have their own plans (PLANS.v6, PLANS.v7)
 import {worldPlan, withGravestones, stagesOf, lotKinds} from "../src/game/frontier/world/layout.js";
+import {flatPlanOf} from "../src/game/frontier/world/flatplan.js";
 import {GROUND_Y, makeGround, pileHeight, bedSlots, stationsOf, squareSpots, paintLot} from "../src/game/frontier/world/paint.js";
-import {LEGS, legAt, placesOf, doorSpot, whereIn, townOpen, stallOf, ownTime, alarmOf, alarmPlace} from "../src/game/frontier/world/schedule.js";
+import {RETIRED_AGE, LEGS, legAt, placesOf, doorSpot, whereIn, townOpen, stallOf, ownTime, alarmOf, alarmPlace} from "../src/game/frontier/world/schedule.js";
 import {findPath, lineOpen, walkAlong, nearestOpen} from "../src/game/frontier/world/pathfind.js";
 import {diagnose, townSignLines, stockSignLines, speechOf, priceRatios} from "../src/game/frontier/world/diagnose.js";
 import {diffTown, diffRoads, abandoned, LiveWorld} from "../src/game/frontier/world/live.js";
@@ -39,6 +40,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-9;
 check(JSON.stringify(calendar(1205, 12)) === JSON.stringify({year: 100, dayOfYear: 6, season: "Summer"}), "calendar(1205) is year 100, day 6, Summer");
 check(JSON.stringify(calendar(0, 12)) === JSON.stringify({year: 0, dayOfYear: 1, season: "Spring"}), "calendar(0) is the first spring day");
 check(calendar(1199, 12).season === "Winter" && calendar(1200, 12).season === "Spring", "winter turns to spring at the year change");
+check(stepSpeed(4, 1) === 5 && stepSpeed(4, -1) === 2 && stepSpeed(0.5, 1) === 1 && stepSpeed(0.5, -1) === 0 && stepSpeed(5000, 1) === 5000 && stepSpeed(5000, -1) === 1000, "a speed between rungs steps to the neighbouring rungs, never throws");
 check(stepSpeed(1, 1) === 2 && stepSpeed(2, 1) === 5 && stepSpeed(5, 1) === 10 && stepSpeed(10, -1) === 5 && stepSpeed(5, -1) === 2 && stepSpeed(10, 1) === 100 && stepSpeed(1, -1) === 0 && stepSpeed(0, 1) === 1 && stepSpeed(1000, 1) === 1000 && stepSpeed(0, -1) === 0, "the speed ladder steps one rung and stops at both ends");
 check(yearText(1, 12, 720) === "a year takes 2 h 24 min" && yearText(100, 12, 720) === "a year takes 1 min 26 s" && yearText(0, 12, 720) === "time stands still" && durationText(1.44) === "1 s", "a year's length at a speed is told in plain words from the clock constants");
 check(JSON.stringify(dateText(calendar(1205, 12), 10)) === JSON.stringify({date: "Year 100, Summer day 6", speed: "x10"}) && dateText(calendar(0, 12), 0).speed === "paused", "the clock text shows the date and the speed or paused");
@@ -91,7 +93,7 @@ console.log("    e.g.", speeches.slice(0, 3).join(" / "));
 check(Object.keys(JOB_GOOD).every(j => goods.includes(JOB_GOOD[j])) && goods.every(g => ITEM[GOOD_ITEM[g]] !== undefined), "every good has a pack item and every job's good is a sim good");
 
 // live repaint list
-const live = worldPlan(snap);
+const live = flatPlanOf(snap); // laid the way the baseline is (lots keep off the lakes); a plan with no site puts Glenrock's quarrier heap ground on a lake and moves 4 of its lots
 check(live.towns.every(t => diffTown(PLAN.towns.find(x => x.id === t.id), t, goods, ground).length === 0), "the plan at the demo year differs from the baseline in nothing");
 sim.step(12 * 30);
 const later = worldPlan(sim.snapshot()), items = later.towns.filter(t => PLAN.towns.some(x => x.id === t.id)).flatMap(t => diffTown(PLAN.towns.find(x => x.id === t.id), t, goods, ground));
@@ -196,7 +198,7 @@ const DAY_SECONDS = 720, STEP_PATTERNS = {x1: [1], x100: [8, 5, 7], jump: [Infin
 /** The drawn-world description at a snapshot and clock: each town's lot kinds, wall and pile heights, the road segments built, and every resident's place on the schedule. */
 function drawn(sim, clock) {
   const snap = sim.snapshot(), plan = worldPlan(snap), tod = timeOfDay(clock);
-  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: Object.fromEntries(plan.towns.map(t => [t.id, sim.people(t.id)]))}, goods: Object.keys(snap.towns[0].stock), ground: {road: () => false}, sitesOf}, av = new Avatars(rt);
+  const rt = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}, world: {getBlock: () => -1}}, state: {snap, people: Object.fromEntries(plan.towns.map(t => [t.id, sim.people(t.id)]))}, goods: Object.keys(snap.towns[0].stock), ground: {road: () => false}, sitesOf}, av = new Avatars(rt);
   const people = plan.towns.flatMap(t => sim.people(t.id).map(person => { const w = av.placeAt(av.entry(person, t), tod); return [person.id, Math.round(w.x * 100) / 100, Math.round(w.z * 100) / 100, w.doing]; }));
   return JSON.stringify({day: snap.day, towns: plan.towns.map(t => [t.id, t.lots.map(l => l.kind), t.wall, t.wallUnderway, Object.entries(t.stock).map(([g, n]) => g + pileHeight(n))]), roads: plan.roads.map(r => r.segs.map(g => g.built).join("")), people});
 }
@@ -244,14 +246,14 @@ for (const id of ["v3", "v7"]) {
 // Beds: every house has beds, every resident a bed of their house, and they walk in through the door at night.
 { const town = PLAN.towns[1], houses = town.lots.filter(l => l.kind === "house"), people = sim.people(town.id), routes = people.map(p => bedRouteOf(houses, p, people));
   check(houses.every(h => bedSlots(h).length === 5 && bedSlots(h).every(b => b.lie.every(Number.isFinite))), "every house has five beds");
-  check(routes.every(r => r && r.length === 4), "every resident of a town with houses has a way to a bed");
+  check(routes.every(r => r && r.length >= 4), "every resident of a town with houses has a way to a bed");
   const beds = new Set(routes.map(r => r.at(-1).join())); check(beds.size > people.length * 0.6, "residents mostly have a bed each (" + beds.size + " beds for " + people.length + " people)");
   const w = whereIn2({home: [1, 1], work: null, wander: [2, 2], market: [3, 3], evening: [4, 4], bedRoute: routes[0]}, "sleep", false), p = routeBetween(() => true, {spot: [1, 1]}, w);
-  check(!w.hidden && w.doing === "is asleep" && p.length === 4 && p.at(-1).join() === routes[0].at(-1).join(), "at night a resident walks through their door to the bed and is drawn there"); }
+  check(!w.hidden && w.doing === "is asleep" && p.length === routes[0].length && p.at(-1).join() === routes[0].at(-1).join(), "at night a resident walks through their door to the bed and is drawn there"); }
 
 // v6: the sim is picked by one setting; minds and real speech events come through the adapter
-{ check(simIdOf("") === "v7" && simIdOf("?demo=frontier&sim=v6") === "v6" && simIdOf("?sim=v3") === "v3", "the sim is the `sim` URL parameter, default v7");
-  let threw = false; try { simIdOf("?sim=v9"); } catch (e) { threw = true; } check(threw, "an unknown sim name throws");
+{ check(simIdOf("") === "v7" && simIdOf("?demo=frontier&sim=v6") === "v6" && simIdOf("?sim=v3") === "v3" && simIdOf("?sim=v9") === "v9", "the sim is the `sim` URL parameter (v9 is one of the choices), default v7");
+  let threw = false; try { simIdOf("?sim=v10"); } catch (e) { threw = true; } check(threw, "an unknown sim name throws");
   const v6 = iterations.v6.create(DEMO.seed); v6.step(12 * 40);
   const town = v6.snapshot().towns.find(t => t.pop > 0), people = v6.people(town.id), events = v6.events(0).map((e, i) => ({...e, index: i}));
   check(people.every(p => mindLine(p, events)?.includes("I hear")) && mindLine(people[0], events) !== null, "every v6 resident has something on their mind: " + mindLine(people.find(p => p.mind.plan) ?? people[0], events));
@@ -288,7 +290,7 @@ for (const id of ["v3", "v7"]) {
   const crowd = spreadOut(Array.from({length: 30}, (_, i) => [i % 3 * 0.1, Math.floor(i / 3) * 0.1])), tooClose = crowd.flatMap((p, i) => crowd.slice(i + 1).filter(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.5));
   check(tooClose.length === 0, "a crowd on one spot is spread out, nobody on top of another");
   // a day of the biggest town, every 5 game minutes: nobody stands on top of anybody (stationary pairs closer than half a block); crossing walkers are counted
-  const town = worldPlan(snap).towns.find(x => x.id === 1), people = sim.people(1), rt2 = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {1: people}}, goods, ground: {road: isRoad}, sitesOf}, av2 = new Avatars(rt2);
+  const town = worldPlan(snap).towns.find(x => x.id === 1), people = sim.people(1), rt2 = {events: [], clock: 0, g: {ages: {daySeconds: DAY_SECONDS}, world: {getBlock: () => -1}}, state: {snap, people: {1: people}}, goods, ground: {road: isRoad}, sitesOf}, av2 = new Avatars(rt2);
   const kinds = {}; const MERGED = 0.2; /* standing closer than this indoors is two bodies in one (a household at its own table passes within 0.5 in a one block lane; the hall was walked clear of furniture by meals/script.js checks) */ let indoorPasses = 0, merged = 0, overlaps = 0, displaced = 0, samples = 0, pairs = 0;
   for (const rate of ["x1", "x100"]) for (let step = 0; step < 288; step++) { // the positions are a function of the clock alone: x1 and x100 reach each time of day the same way, so one pass per speed shows it
     const tod = step / 288, pos = people.map(p => av2.placeAt(av2.entry(p, town), tod)), apart = separate(pos);
@@ -354,7 +356,7 @@ console.log("all frontier play checks pass");
   }
   check(["is eating at home", "plays at the hall", "sits at their door", "is at lessons in the library", "is playing", "reads the bounty board", "works"].every(d => doings[d] > 0), "the day has meals at home, a performer the sim has at the hall, elders at their own door, children at school or at play, traders at the board: " + JSON.stringify(doings));
   check([...acts].every(a => !a.endsWith("=null") || /waits|asleep|walking|heading|called home|out and about|away/.test(a)), "every purpose has an act (or is waiting): " + [...acts].filter(a => a.endsWith("=null")).join(", "));
-  const elders = people.filter(p => p.age >= 65), perfs = people.filter(p => p.performer), plays = p => whereIn2(placesOf2(t, p, people), "evening", false, false).doing;
+  const elders = people.filter(p => p.age >= RETIRED_AGE), perfs = people.filter(p => p.performer), plays = p => whereIn2(placesOf2(t, p, people), "evening", false, false).doing;
   check(elders.length > 0 && elders.every(p => placesOf2(t, p, people).elder), `${elders.length} elders stay at their own door (no bench gathering)`);
   // gathering needs a cause: nobody is at the hall or the square in free hours unless the sim gives them a reason
   const free = ["market", "evening", "work"].flatMap(leg => people.filter(p => !p.performer).map(p => whereIn2(placesOf2(t, p, people), leg, false, false).doing));
@@ -390,7 +392,7 @@ console.log("all frontier play checks pass");
   check(people.every((p, i) => alarmPlace(places[i], p, {id: 1, kind: "storm", at: null})?.hidden) && people.filter(p => p.job === "guard").every((p, i) => alarmPlace(placesOf2(t, p, people), p, {id: 1, kind: "zombies", at: null})?.doing === "stands watch") && alarmPlace(places[0], people.find(p => p.job !== "guard"), {id: 1, kind: "raid", at: null}) === null && alarmPlace(places[0], people.find(p => p.job !== "guard"), {id: 1, kind: "zombies", at: null})?.hidden === true, "a storm sends everyone indoors; at the zombie bell everyone but the guards goes in; raids call out the guards and nobody else");
   // placeAt through an alarm and back: same at any time reached, normal again afterwards
   // the runtime counts event days from the day before the world opened (scenes/clock.js), so the event above (sim day 1201 for alarmOf) is the one of sim day 1200 here
-  const rt3 = {events: ev.map(e => ({...e, day: e.day - EVENT_LAG_DAYS})), clock: 1.35, g: {ages: {daySeconds: DAY_SECONDS}}, state: {snap, people: {[t.id]: people}}, goods, ground: {road: isRoad}, sitesOf}, av3 = new Avatars(rt3), fighterAt = (p, i) => alarmPlace(places[i], p, on)?.doing === "fights the fire", arrives = p => { const e = av3.entry(p, t); e.delay = 0; rt3.clock = 1.4; if (av3.placeAt(e, ((1.4 % 1) + 0.1) % 1).doing !== "fights the fire") return false; rt3.clock = 1.5; return !av3.placeNormal(e, ((1.5 % 1) + 0.1) % 1).moving; }, // and, when the alarm is over, their own day has them out of a meal that runs on (a meal is never cut short, life.js lagOf)
+  const rt3 = {events: ev.map(e => ({...e, day: e.day - EVENT_LAG_DAYS})), clock: 1.35, g: {ages: {daySeconds: DAY_SECONDS}, world: {getBlock: () => -1}}, state: {snap, people: {[t.id]: people}}, goods, ground: {road: isRoad}, sitesOf}, av3 = new Avatars(rt3), fighterAt = (p, i) => alarmPlace(places[i], p, on)?.doing === "fights the fire", arrives = p => { const e = av3.entry(p, t); e.delay = 0; rt3.clock = 1.31; if (!av3.placeAt(e, ((1.31 % 1) + 0.1) % 1).moving) return false; /* a resident who lives at the fire is not a walker to it: the plan decides who that is */ rt3.clock = 1.4; if (av3.placeAt(e, ((1.4 % 1) + 0.1) % 1).doing !== "fights the fire") return false; rt3.clock = 1.5; return !av3.placeNormal(e, ((1.5 % 1) + 0.1) % 1).moving; }, // and, when the alarm is over, their own day has them out of a meal that runs on (a meal is never cut short, life.js lagOf)
     person = people.filter(fighterAt).find(arrives), e3 = av3.entry(person, t); // a fighter who can reach the fire within a tenth of a day (the town is spread out, so not every resident can)
   e3.delay = 0;
   const at = clock => { rt3.clock = clock; return av3.placeAt(e3, ((clock % 1) + 0.1) % 1); }, early = at(1.31), mid = at(1.3 + 0.1), end = at(1.3 + 0.2), over = at(1.3 + 0.3), plain = av3.placeNormal(e3, ((1.6 % 1) + 0.1) % 1);

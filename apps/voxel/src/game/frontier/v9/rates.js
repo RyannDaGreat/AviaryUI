@@ -4,7 +4,8 @@
 // Switch ID.v9.rates.on: 0 (default) = the sim reads its old constants (the goods table's `base`, TOOL_WEAR), bit-identical to before this file; 1 = it reads the rates through the functions below.
 // Shape of the file (see rates_standin.json): {source, workSecondsPerMonth, walkShare, blockedShare, mealSecondsPerMonth, sleepSecondsPerMonth, toolWearPerUse, builder: {blocksPerBuilderDay}, jobs: {<job>: {unitsPerWorkSecond, setupSeconds}}}.
 import standin from "./rates_standin.json" with {type: "json"};
-import {ID, JOB, TOOL_WEAR} from "./data.js";
+import bodyRates from "./rates_body.json" with {type: "json"};
+import {ID, JOB, TOOL_WEAR, FARM_V2, DAYS_PER_YEAR} from "./data.js";
 
 const SECONDS_FIELDS = ["workSecondsPerMonth", "mealSecondsPerMonth", "sleepSecondsPerMonth"], SHARE_FIELDS = ["walkShare", "blockedShare"];
 
@@ -26,6 +27,9 @@ export function checkRates(r) {
 }
 
 let RATES = checkRates(standin);
+const BODY = checkRates(bodyRates);
+/** Query. The rates in force: the standin (or loaded) file, or with ID.v9.rates.body the measured body file (rates_body.json). */
+const current = () => (ID.v9.rates.body ? BODY : RATES);
 
 /** Command. Replaces the rates (match1's harness, or a test, calls it with the contents of rates.json). Mutates the module's rates. */
 export function loadRates(r) { RATES = checkRates(r); }
@@ -51,8 +55,9 @@ export const unitsPerMonthOf = (r, job) => r.jobs[job].unitsPerWorkSecond * work
  */
 export function baseOf(job) {
   const spec = JOB[job];
-  if (!ID.v9.rates.on || !RATES.jobs[job]) return spec.base;
-  return unitsPerMonthOf(RATES, job);
+  if (ID.v9.farmV2 && !ID.v9.farmOldRate && job === "farmer") return FARM_V2.cellsInTime * FARM_V2.cropsPerYear * FARM_V2.wheatPerCell / DAYS_PER_YEAR; // far farmer v2: a farmer's wheat a day from the cells sown in time
+  if (!ID.v9.rates.on || !current().jobs[job]) return spec.base;
+  return unitsPerMonthOf(current(), job);
 }
 
 /** Query. Share of a tool lost per use of a tool-trade: TOOL_WEAR with the switch off, the rates' number with it on. */

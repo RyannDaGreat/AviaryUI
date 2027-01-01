@@ -13,6 +13,7 @@
  * Every number here is invented, not approved by owner.
  */
 import {buildingName} from "./buildingnames.js";
+import {townOf} from "./townof.js";
 import {modelOf, placedAt, scaffoldKey} from "./underway.js";
 import {wallLayModel, wallLaidAt, wallSpan, liftWallBlocks} from "./walls.js";
 import {paintLot as drawLot} from "./paint.js";
@@ -52,7 +53,7 @@ export class Works {
   sync(plan, snap) {
     const seen = new Set();
     for (const town of plan.towns) {
-      const b = snap.towns[town.id]?.buildings;
+      const b = townOf(snap, town.id).buildings;
       if (!b?.underway) continue;
       const {lots, ring} = underwayProjects(b);
       let u = 0;
@@ -162,7 +163,7 @@ export class Works {
   /** Command. Draws a lot as its work says (the laid blocks of a lot under way, the state a change of design has reached), or whole when it has no work. @param {Function} put @param {object} town @param {object} lot @param {object|null} [ground] - makeGround result: a lot at its own level on the varied land gets its footing with it (paint.js paintLot) */
   paintLot(put, town, lot, ground = null) {
     const w = this.works.get(lotKey(lot));
-    if (w?.kind === "build") drawLot(put, town, w.finishing ? {...lot, kind: `underway:${w.name}:${w.pct}`} : lot, ground, w.laid); // a finished building the builders have not finished laying is still drawn as the site
+    if (w?.kind === "build") drawLot(put, town, w.finishing ? {...lot, kind: `underway:${w.name}:${w.pct}`} : lot, ground, w.opsOwn ? w.ops.slice(0, w.laid) : w.laid); // a finished building the builders have not finished laying is still drawn as the site
     else if (w?.kind === "change") paintChange(put, w.from, w.ops, w.laid);
     else drawLot(put, town, lot, ground);
   }
@@ -170,16 +171,42 @@ export class Works {
   /**
    * Command. One op is done: the block goes into the world (or out of it) without recording an edit, the count goes up. The ops of a work are done in order, because the count is the picture: asking
    * for another throws. A hole of the Mender's that this fills is closed.
-   * @param {object} w @param {number[]} op - the work's next op
+   * @param {object} w @param {number[]} op - the work's next op @param {boolean} [inWorld] - a builder's own verb (placeBlock) has already put the block into the world: only the count and the bookkeeping go on
    */
-  put(w, op) {
+  put(w, op, inWorld = false) {
     if (w.ops.indexOf(op) < w.laid && w.ops.includes(op)) return; // skipDone already passed it (the world showed it): a builder in flight with it has nothing left to do
     if (w.ops[w.laid] !== op) throw new Error(`frontier works: ${w.key} lays its ops in order (asked for ${w.ops.indexOf(op)}, the next is ${w.laid})`);
     const [x, y, z, id, take] = op, set = take ? 0 : id;
-    this.rt.live.fill(x, y, z, set);
+    if (!inWorld) this.rt.live.fill(x, y, z, set);
     this.rt.mender.filled(x, y, z, set);
     w.laid++;
     this.afterLay(w);
+  }
+
+  /**
+   * Command. A builder's verb refused the next op (no place to stand, nothing to place it against, something in the way): the op goes to the end of the list, so the builders go on with the next one the player's rules allow.
+   * The list is copied the first time (it is the model's, shared). Only an op not yet laid moves. @param {object} w @param {number[]} op
+   */
+  defer(w, op) {
+    const i = w.ops.indexOf(op);
+    if (i < w.laid) return;
+    if (!w.opsOwn) { w.ops = [...w.ops]; w.opsOwn = true; }
+    w.ops.splice(i, 1); w.ops.push(op);
+  }
+
+  /**
+   * Command. A deferred op woke (a block changed near it): it goes back into the list to be laid in its turn by height, before the first op not yet laid that is higher than it (a roof is laid from the eaves up).
+   * Only an op not yet laid moves, and never in front of an op a builder carries (the list is laid in order: a builder in flight sets its ops in list order). @param {object} w @param {number[]} op @param {number[][]} inFlight - ops in builders' hands
+   * @example works.undefer(w, [5, 43, 9, id], []) // ops [.., [5, 44, 9, id]] not yet laid: the op goes in front of the 44 row
+   */
+  undefer(w, op, inFlight = []) {
+    const i = w.ops.indexOf(op);
+    if (i < w.laid) return;
+    if (!w.opsOwn) { w.ops = [...w.ops]; w.opsOwn = true; }
+    w.ops.splice(i, 1);
+    const from = Math.max(w.laid, ...inFlight.map(o => w.ops.indexOf(o) + 1));
+    const above = w.ops.findIndex((o, k) => k >= from && o[1] > op[1]);
+    w.ops.splice(above < 0 ? w.ops.length : above, 0, op);
   }
 
   /** Command. The count went up: a finished change hands its design to the world; a lot or the wall is repainted when its look changed, or when it is no longer the baseline's picture. */
@@ -221,7 +248,7 @@ export class Works {
     };
     const share = w.finishing ? finishing : w.kind === "change" ? (crew, frac, now = frac) => opsDone(w.ops.length, w.workDays + crew * Math.max(0, builderShare(frac) - builderShare(now))) / w.ops.length : (crew, frac) => labourShare(w.project, w.pct, crew, frac);
     return {kind: w.kind, ordered: true, key: `${w.key}#${w.version}`, townId: w.townId, project: w.project, pct: w.pct, w,
-      remaining: () => w.ops.slice(w.laid), placed: () => w.laid, put: op => this.put(w, op), canPut: op => w.ops[w.laid] === op, indexOf: op => w.ops.indexOf(op), dead: () => w.dead,
+      remaining: () => w.ops.slice(w.laid), placed: () => w.laid, put: (op, inWorld) => this.put(w, op, inWorld), defer: op => this.defer(w, op), undefer: (op, inFlight) => this.undefer(w, op, inFlight), canPut: op => w.ops[w.laid] === op, indexOf: op => w.ops.indexOf(op), dead: () => w.dead,
       share, stalled: crew => this.stall(w, crew), tick: (crew, clock) => this.tick(w, crew, clock), words: left => this.words(w, left)};
   }
 
@@ -249,7 +276,7 @@ export class Works {
   noMaterial(w) {
     const op = w.ops[w.laid];
     if (!op || op[4]) return null;
-    const good = goodForName(BLOCKS[op[3]].name), have = this.rt.state?.snap.towns[w.townId]?.stock[good] ?? 0;
+    const good = goodForName(BLOCKS[op[3]].name), have = this.rt.state ? townOf(this.rt.state.snap, w.townId).stock[good] ?? 0 : 0; // no snapshot yet: nothing in stock
     return have < UNITS_PER_BLOCK ? `no ${GOOD_WORDS[good]}` : null;
   }
 

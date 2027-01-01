@@ -28,6 +28,19 @@ export function planCard(value, path = "plan") {
   return Object.fromEntries(Object.entries(value).filter(([k, v]) => !(k === DRAW && typeof v === "function")).map(([k, v]) => [k, planCard(v, `${path}.${k}`)]));
 }
 
+/** Seconds a card may take to come from the planner worker (invented, not approved by the owner: the worst answer seen in headless runs at world start was 7.9 s, rounded up). */
+export const CARD_SECONDS = 10;
+
+/**
+ * Pure function. How far ahead of a runtime's own reach the cards are asked for, so that a card is there before the player has come within that reach.
+ *
+ * @param {number} topSpeed - fastest the player can go now, blocks per second (world.js topSpeed)
+ * @returns {number} blocks
+ * @example cardLead(6.6) // 66 (a walker asks 66 blocks early)
+ * @example cardLead(0) // 0
+ */
+export const cardLead = topSpeed => topSpeed * CARD_SECONDS;
+
 /**
  * Query (plans are cached on the generator). The cards of one natural kind in a list of cells.
  *

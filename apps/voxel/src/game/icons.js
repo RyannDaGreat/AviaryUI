@@ -910,7 +910,7 @@ const PAINTERS = {
   ...UNDERGROUND_ICON_PAINTERS,
   pickaxe, hatchet, spade, sword, mallet, gun,
   stick, coal, pebble, copper_lump: lump, iron_lump: lump, gold_nugget: lump, silver_lump: lump, copper_ingot: ingot, iron_ingot: ingot, slag_steel: ingot, slag_chunk: slagChunk,
-  sunstone, frostgem, fiber, tuft, feather, spore, glow_dust: glowDust, jelly, hide, bone, chop: (p, ic, r) => chop(p, ic, r, false), seedling,
+  sunstone, frostgem, fiber, tuft, feather, spore, glow_dust: glowDust, jelly, hide, bone, chop: (p, ic, r) => chop(p, ic, r, false), roast_chop: (p, ic, r) => chop(p, ic, r, true), seedling,
   gnome_coin: gnomeCoin, lens, dye, food,
   bolt, powder_shell: powderShell, frost_cell: frostCell, spark_cell: sparkCell, reel_hook: reelHook, leaf_glider: leafGlider, hang_glider: hangGlider, zip_handle: zipHandle,
   bridge_roll: bridgeRoll, glimmer_wand: glimmerWand, hand_lantern: handLantern, pointer, fuse_lighter: fuseLighter, glow_stick: glowStick, pail,

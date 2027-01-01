@@ -8,8 +8,10 @@
  * sim's answer decides the real figure).
  */
 import {priceWhy} from "./pricewhy.js";
+import {townOf} from "./townof.js";
 import {ITEM} from "../../items.js";
-import {GOOD_ITEM, GOOD_SPEC, COIN_ITEM} from "./goods.js";
+import {valueOf, purseOf, sellerLine} from "./stallsale.js";
+import {GOOD_ITEM, GOOD_SPEC, COIN_ITEM, BRASS_ITEM, JOB_GOOD} from "./goods.js";
 import {offersOf, contractState, buyCost, sellGain, levelOf, nextLevel, pointsFor} from "./contracts.js";
 import {priceRatios, diagnose} from "./diagnose.js";
 
@@ -23,14 +25,28 @@ export class Player {
     this.said = ""; this.busy = false;
   }
 
+  /** Query. Whether the running sim has stalls (rt.stallsOn): people sell at stalls with coin of copper, silver and gold; false = the old town store and brass coin (v3 to v8). */
+  get stalls() { return this.rt.stallsOn; }
+
+  /** Query. The coin item of the world the player is in: copper with stalls, the brass `gnome_coin` of the old store without. */
+  get coinItem() { return this.stalls ? COIN_ITEM : BRASS_ITEM; }
+
+  /** Command. In a sim with stalls the player's brass coins (the gnome traders' `gnome_coin`) become copper coins one for one: the money there is copper, silver and gold. Changes the pack; does nothing when there is no brass or no stalls. */
+  changeBrass() {
+    if (!this.stalls) return;
+    const brass = this.g.inventory.count(BRASS_ITEM);
+    if (!brass) return;
+    this.g.inventory.remove(BRASS_ITEM, brass); this.give(COIN_ITEM, brass);
+  }
+
   /** Query. What is saved with the world: standing per town, the jobs taken, coin earned so far. */
   toJSON() { return {standing: this.standing, taken: this.taken, earned: this.earned}; }
 
   /** Query. Units of a good the player carries. */
   have = good => this.g.inventory.count(GOOD_SPEC[good]);
 
-  /** Query. Brass coins the player carries. */
-  get coins() { return this.g.inventory.count(COIN_ITEM); }
+  /** Query. The coin the player carries: with stalls the copper value of every coin (copper, silver, gold), else the brass coins. */
+  get coins() { return this.stalls ? valueOf(purseOf(this.g.inventory)) : this.g.inventory.count(BRASS_ITEM); }
 
   /** Command. Puts items in the pack; what does not fit falls at the player's feet. */
   give(item, n) {
@@ -39,8 +55,8 @@ export class Player {
     if (left > 0) this.g.drop(item, left, ...this.g.player.eye);
   }
 
-  /** Command. Pays brass coins into the pack. */
-  pay(coins) { this.give(COIN_ITEM, coins); if (coins > 0) this.g.sound("gnome_trade"); }
+  /** Command. Pays coins into the pack (copper with stalls, brass without). */
+  pay(coins) { this.give(this.coinItem, coins); if (coins > 0) this.g.sound("gnome_trade"); }
 
   /**
    * Query. Everything the board panel shows for a town: who they are, what is wrong, the player's standing, the offers and the player's own
@@ -52,15 +68,15 @@ export class Player {
   view(townId) {
     const snap = this.rt.state?.snap;
     if (!snap) return null;
-    const t = snap.towns[townId], points = this.standing[townId] ?? 0, level = levelOf(points), next = nextLevel(points), ratio = priceRatios(t, snap.towns);
+    const t = townOf(snap, townId), points = this.standing[townId] ?? 0, level = levelOf(points), next = nextLevel(points), ratio = priceRatios(t, snap.towns);
     const takenIds = new Set(this.taken.map(c => c.id));
     return {
-      id: townId, name: t.name, stage: t.stage, pop: t.pop, treasury: t.treasury, diagnosis: diagnose(t, snap), coins: this.coins,
+      id: townId, name: t.name, stage: t.stage, pop: t.pop, treasury: t.treasury, diagnosis: diagnose(t, snap), coins: this.coins, stalls: this.stalls,
       standing: {points: Math.floor(points), level: level.name, bonus: level.bonus, next: next?.name ?? null, toNext: next ? next.from - Math.floor(points) : 0},
       offers: offersOf(t, snap, points).filter(o => !takenIds.has(o.id)),
       mine: this.taken.filter(c => c.town === townId).map(c => ({...c, ...contractState(c, snap, this.have)})),
       works: this.rt.sitecrews.siteLines(townId),
-      store: this.rt.goods.map(good => ({good, item: GOOD_ITEM[good], stock: Math.floor(t.stock[good]), price: t.price[good], ratio: ratio[good], have: this.have(good), why: priceWhy(good, {price: t.price[good], stock: t.stock[good], want: t.want?.[good], level: t.level})})),
+      store: this.rt.goods.map(good => ({good, item: GOOD_ITEM[good], seller: this.stalls ? sellerLine(this.rt.state.people[townId]?.find(p => JOB_GOOD[p.job] === good), good) : null, stock: Math.floor(t.stock[good]), price: t.price[good], ratio: ratio[good], have: this.have(good), why: priceWhy(good, {price: t.price[good], stock: t.stock[good], want: t.want?.[good], level: t.level})})),
     };
   }
 
@@ -73,14 +89,16 @@ export class Player {
   }
 
   /**
-   * Command. Buys `qty` units of a good at the town store. The coin is held first and what the sim does not take is given back.
+   * Command. Buys `qty` units of a good. With stalls: from the person at the stall, who must be there, within reach, with the goods; the coin and the goods change hands between the two packs
+   * (stallsale.js). Without (v3 to v8, the old town store): at the town store, the coin held first and what the sim does not take given back (as before stalls existed).
    * @returns {Promise<string>} one line for the panel
    */
   buy(townId, good, qty) {
+    if (this.stalls) return this.act(async () => this.rt.stalls.buyLater(townId, good, qty));
     return this.act(async () => {
-      const snap = this.rt.state.snap, price = snap.towns[townId].price[good], hold = buyCost(qty, price);
+      const snap = this.rt.state.snap, price = townOf(snap, townId).price[good], hold = buyCost(qty, price);
       if (this.coins < hold) return `You need ${hold} coin for ${qty} ${good}; you have ${this.coins}.`;
-      this.g.inventory.remove(COIN_ITEM, hold);
+      this.g.inventory.remove(this.coinItem, hold);
       let r;
       try { r = await this.rt.sim.command({kind: "player_trade", town: townId, good, qty, mode: "buy"}); } catch (e) { this.pay(hold); throw e; }
       this.pay(hold - r.coin); this.give(GOOD_ITEM[good], r.units);
@@ -89,8 +107,13 @@ export class Player {
     });
   }
 
-  /** Command. Sells `qty` units of a good to the town store; the items are held first and what the sim does not take is given back. @returns {Promise<string>} */
+  /**
+   * Command. Sells `qty` units of a good. With stalls: not built (the town has no store and no treasury to pay, only people with coin). Without: to the town store, the items held first and what the
+   * sim does not take given back.
+   * @returns {Promise<string>}
+   */
   sell(townId, good, qty) {
+    if (this.stalls) return this.act(async () => "Nobody here is buying yet: the town has no store. Selling to a person at the stall is not built yet.");
     return this.act(async () => {
       if (this.have(good) < qty) return `You carry ${this.have(good)} ${good}, not ${qty}.`;
       this.g.inventory.remove(GOOD_SPEC[good], qty);
@@ -104,7 +127,7 @@ export class Player {
   /** Command. Takes an offer from a town's board as the player's own job. @returns {Promise<string>} */
   accept(townId, offerId) {
     return this.act(async () => {
-      const snap = this.rt.state.snap, offer = offersOf(snap.towns[townId], snap, this.standing[townId] ?? 0).find(o => o.id === offerId);
+      const snap = this.rt.state.snap, offer = offersOf(townOf(snap, townId), snap, this.standing[townId] ?? 0).find(o => o.id === offerId);
       if (!offer) return "That job is no longer on the board.";
       this.taken.push({...offer, took: snap.day});
       return `Taken: ${offer.text}.`;
@@ -135,7 +158,7 @@ export class Player {
       this.taken = this.taken.filter(x => x !== c);
       this.earned += sold + paid;
       this.standing[c.town] = (this.standing[c.town] ?? 0) + pointsFor(c.reward);
-      this.g.say(`${snap.towns[c.town].name}: job done, ${sold + paid} coin`);
+      this.g.say(`${townOf(snap, c.town).name}: job done, ${sold + paid} coin`);
       return `Done: ${sold} coin for the goods and ${paid} coin from the town.`;
     });
   }

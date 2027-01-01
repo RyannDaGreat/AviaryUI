@@ -30,6 +30,9 @@ const MIN_BRIGHT = 0.4;
 /** Pure function. Distance along the ground from a point to a rectangle [x0, z0, x1, z1] (0 inside). @example distanceToRect([0, 0, 10, 10], 20, 5) // 10 */
 export const distanceToRect = (r, x, z) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - z, 0, z - r[3]));
 
+/** The natural kinds whose plans are great coasters: the coaster grid and the Underworld grid (plan.js). */
+const COASTER_KINDS = ["greatcoaster", "underworld"];
+
 export class GreatCoasters {
   /** @param {object} game - the Game */
   constructor(game) {
@@ -46,7 +49,7 @@ export class GreatCoasters {
    * a second. Until the worker has answered, only the forced coasters are found and the next scan asks again.
    */
   nearPlans(x, z, radius) {
-    const terrain = this.g.world.terrain, found = [...this.g.world.scout.plans("greatcoaster", [x - radius, z - radius, x + radius, z + radius]) ?? []];
+    const terrain = this.g.world.terrain, rect = [x - radius, z - radius, x + radius, z + radius], found = COASTER_KINDS.flatMap(kind => this.g.world.scout.plans(kind, rect) ?? []);
     for (const req of this.g.world.extras ?? []) {
       if (req.kind !== "greatcoaster") continue;
       const key = JSON.stringify(req);

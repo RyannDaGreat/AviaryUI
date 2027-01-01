@@ -13,5 +13,6 @@ check(damaged.join("|") === "Damaged: 25% of it is gone.|Year 100, day 6: A hous
 const mended = lotNotes({...base, building: {id: 3, damage: 0}, events: [hazard, {kind: "building_repaired", day: 1210, town: 0, actors: [7, 8], text: "x", data: {mend: 3}}]});
 check(mended.at(-1) === "Mended Year 100, day 11 by P7 and P8.", `who mended it (${mended.at(-1)})`);
 check(lotNotes({...base, building: {id: 3, damage: 0}, events: [{...hazard, town: 1}]}).length === 0, "another town's damage is not shown");
+check(lotNotes({...base, residents: ["Ann Fry"], mendWhy: "Ann Fry cannot mend the hole in the house: no crate"}).join("|") === "Lives here: Ann Fry.|Ann Fry cannot mend the hole in the house: no crate.", "a hole the household could not mend: the reason is a line of the card");
 console.log(failed ? `${failed} failed` : "frontier housecard: ok");
 process.exit(failed ? 1 : 0);

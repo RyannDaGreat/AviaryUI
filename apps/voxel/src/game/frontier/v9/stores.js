@@ -6,7 +6,10 @@
 import {ID, G, GOODS, GOOD, FOODS, J, Q, FARM_SEASON} from "./data.js";
 import {foodGap} from "./goods.js";
 import {bookMeals} from "./market.js";
+import {takeGoods} from "./hold.js";
 import {seasonOf} from "./sim.js";
+import * as led from "./ledger.js";
+import {eatenNear} from "./packs.js";
 
 /** Pure function. Whether the stores sub-switch is on (it needs the market on). @example storesOn() // false (default) */
 export const storesOn = () => ID.market.on === 1 && ID.market.stores === 1;
@@ -72,8 +75,9 @@ export function setCovers(pools, day) { for (const p of pools) { const c = cover
 export function spoilStores(w, t, people) {
   let lost = 0;
   for (const n of people) for (const g of FOODS) {
+    if (ID.v9.nearSpoil && eatenNear(w, n)) continue; // nearSpoil (kernel10, main ruling, not approved by the owner): a near_eat household's food is the crate, and a real crate does not rot yet
     const q = Math.floor(n.hold[g] * GOOD[GOODS[g]].spoil);
-    n.hold[g] -= q; w.ledger.spoiled[g] += q; lost += q; bookMeals(t, "spoiledHome", g, q);
+    takeGoods(w, t, n, g, q, "spoil"); w.ledger.spoiled[g] += q; lost += q; led.storeOut(w, "spoiled", g, q, n); bookMeals(t, "spoiledHome", g, q);
   }
   return lost;
 }

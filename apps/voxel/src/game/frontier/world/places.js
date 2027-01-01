@@ -11,6 +11,7 @@ import {lotDesign, homeFrame} from "./homepaint.js";
 import {venueLayout} from "./venues.js";
 import {TABLE_TOP, SEAT_TOP} from "./meals/hall.js";
 import {reachable, routeOver} from "./meals/grid.js";
+import {doorKit} from "./homekit.js";
 
 /** The tool each trade keeps at its door (what the villager picks up to work). Invented, not approved by owner: one tool per trade, named for the rig's prop. */
 export const TOOL_OF = {
@@ -21,6 +22,8 @@ export const TOOL_OF = {
 export const INPUT_STACK = {smith: "iron_ore", sawyer: "oak_log", baker: "hay_bale", papermaker: "oak_log", pyrotechnist: "hay_bale", builder: "oak_planks"};
 /** Blocks high the input stack is (a hand can reach down onto it; the same as the yard's output stack). */
 export const INPUT_STACK_HEIGHT = 2;
+/** Trades whose rig (acts3: shopplaces.js rackOf, shopcrew.js) draws its own tool rail in the tool cell and stands the worker in it: no fence post is painted there (a worker stood inside it). Grows as trades move onto the rig. */
+export const RIG_RACK_JOBS = new Set(["smith", "sawyer", "baker"]);
 /** Blocks high the fence post of a tool place is: the tool hangs at head height, above a hand held low (invented, not approved by owner). */
 export const TOOL_POST_HEIGHT = 2;
 /** A household of this many people or more stacks its firewood one block higher, and again at twice this many (a bigger hearth burns more; invented, not approved by owner). */
@@ -66,7 +69,7 @@ export function sideCell(lot, side) {
 export function workshopPlaces(lot, job) {
   const y = levelOf(lot) + 1, key = INPUT_STACK[job];
   return {
-    tool: {...centre(sideCell(lot, TOOL_SIDE), y), key: TOOL_OF[job] ?? "hand"},
+    tool: {...centre(sideCell(lot, TOOL_SIDE), y), key: TOOL_OF[job] ?? "hand", drawn: !RIG_RACK_JOBS.has(job)},
     input: key ? {...centre(sideCell(lot, INPUT_SIDE), y), key, height: INPUT_STACK_HEIGHT} : null,
     output: centre(yardCell(lot), y),
   };
@@ -77,18 +80,19 @@ export function workshopPlaces(lot, job) {
  * and where a person stands to take from it. All read from the same design the painter draws (homepaint.js lotDesign).
  *
  * @param {{x0: number, z0: number, x1: number, z1: number, face: string, home?: object}} lot - a house lot @param {object} [d] - the lot's design when the caller has it already (default lotDesign(lot))
- * @returns {{tool: object, food: {x: number, y: number, z: number, stand: object}, table: {x: number, y: number, z: number}[], seats: {x: number, y: number, z: number, facing: number}[], stack: {x: number, y: number, z: number, height: number, stand: object}}}
+ * @returns {{tool: object, food: {x: number, y: number, z: number, stand: object}, table: {x: number, y: number, z: number}[], seats: {x: number, y: number, z: number, facing: number}[], stack: {x: number, y: number, z: number, height: number, stand: object}, kit: object}} kit = homekit.js doorKit
  * @example housePlaces({x0: 0, z0: 0, x1: 8, z1: 8, face: "s", home: {people: [{id: 1, age: 30, slot: 0, partner: null}], tier: 1}}).seats.length // 2
  */
 export function housePlaces(lot, d = lotDesign(lot)) {
   const fr = homeFrame(lot, d.W, d.D), y = levelOf(lot) + 1, cellOf = ([u, v]) => fr.at(u, v);
-  const people = (lot.home?.people ?? []).length;
+  const people = (lot.home?.people ?? []).length, kit = doorKit(fr, d.doorU, y);
   return {
     tool: {...centre(fr.at(Math.min(d.W - 1, d.doorU - TOOL_SIDE), -1), y), key: "any"},
     food: {...centre(cellOf(d.hall.larder.cell), y), stand: centre(cellOf(d.hall.larder.stand), y)},
     table: d.hall.table.map(c => centre(cellOf(c), y + TABLE_TOP)),
     seats: d.hall.seats.map(s => ({...centre(cellOf([s.u, s.v]), y + SEAT_TOP), facing: fr.face(s.lf)})),
-    stack: {...centre(fr.at(1, -1), y), height: woodStackHeight(people), stand: centre(fr.at(1, -2), y)},
+    stack: {x: kit.pile.x, y, z: kit.pile.z, height: woodStackHeight(people), stand: {x: kit.pile.stand.x, y, z: kit.pile.stand.z}}, // the firewood is the last place of the door kit
+    kit, // the lantern post, the bench, the chopping block and the firewood by the door (homekit.js): the evening's places
   };
 }
 
@@ -98,7 +102,7 @@ export function housePlaces(lot, d = lotDesign(lot)) {
  */
 export function paintPlaces(put, places) {
   const {tool, input} = places;
-  for (let k = 0; k < TOOL_POST_HEIGHT; k++) put(Math.floor(tool.x), tool.y + k, Math.floor(tool.z), idOf("fence"));
+  if (tool.drawn !== false) for (let k = 0; k < TOOL_POST_HEIGHT; k++) put(Math.floor(tool.x), tool.y + k, Math.floor(tool.z), idOf("fence")); // drawn: false = the rig draws the rack
   if (input) for (let k = 0; k < input.height; k++) put(Math.floor(input.x), input.y + k, Math.floor(input.z), idOf(input.key));
 }
 

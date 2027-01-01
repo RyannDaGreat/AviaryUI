@@ -15,7 +15,7 @@
   import {distanceText} from "../game/locate/math.js";
   import {itemDesc} from "../game/describe.js";
   import {uiScale} from "./scale.svelte.js";
-  let {hud, sheet, onselect, oncopyreport, onsavereport, reloadKey = "R"} = $props();
+  let {hud, sheet, onselect, oncopyreport, onsavereport, reloadKey = "R", hideReadout = false} = $props();
   /** Seconds the held item's description stays under its name after you pick it. */
   const DESC_SECONDS = 4;
   const heldName = $derived(hud.heldName);
@@ -199,7 +199,7 @@
       <div class="theme-toolbar framed" aria-label="Status">
         <span class="bar-label joined-control sq-1"><iconify-icon icon="mdi:ghost-outline"></iconify-icon></span>
         <span class="bar-text bar-fill">Spectator, {hud.spectatorSpeed.toFixed(hud.spectatorSpeed < 10 ? 1 : 0)} blocks/s</span>
-        <span class="bar-readout joined-control sq-3">{skyLabel(hud.time)}</span>
+        {#if !hideReadout}<span class="bar-readout joined-control sq-3">{skyLabel(hud.time)}</span>{/if}
       </div>
     {:else if hud.mode === "survival"}
       <div class="theme-toolbar framed" aria-label="Status">
@@ -214,7 +214,7 @@
       <div class="theme-toolbar framed" aria-label="Status">
         <span class="bar-label joined-control sq-1"><iconify-icon icon={hud.flying ? "mdi:airplane" : "mdi:hammer-wrench"}></iconify-icon></span>
         <span class="bar-text bar-fill">Creative{hud.flying ? ", flying" : ""}</span>
-        <span class="bar-readout joined-control sq-3">{skyLabel(hud.time)}</span>
+        {#if !hideReadout}<span class="bar-readout joined-control sq-3">{skyLabel(hud.time)}</span>{/if}
       </div>
     {/if}
     {#if !spectator}<div class="slot-bar" role="toolbar" aria-label="Hotbar">

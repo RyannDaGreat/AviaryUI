@@ -3,11 +3,12 @@
 // be made without throwing, no lot may move or change size, no two lots of ANY towns may touch (a lot's own one-block margin counts), no lot may have a cell in water, and the ledger of a town
 // may not pile up plots (sims v3 and v6 list no buildings: a ledger that cannot find a building in its parcel gives it a new one every plan, and the old ones turn into plots).
 // Run: node tests/frontier_replan.mjs   (YEARS=3 by default, SIMS=v7,v8)
-import {iterations} from "../src/game/frontier/index.js";
+import {createDemoSim} from "../src/game/frontier/world/demosim.js";
 import {DEMO, SIM_CHOICES} from "../src/game/frontier/world/age.js";
 import {worldPlan} from "../src/game/frontier/world/layout.js";
 import {PLANS} from "../src/game/frontier/world/plan.js";
 import {makeGround, levelLots} from "../src/game/frontier/world/paint.js";
+import {rectsMeet} from "../src/game/frontier/world/graveground.js";
 const {createAgeTerrain} = await import("../src/game/ages/terrainAge.js"), {ageSeed} = await import("../src/game/ages/catalog.js");
 
 let failed = 0;
@@ -23,9 +24,9 @@ for (const simId of SIMS) {
     const label = `${simId} ${land ? "Varied Land" : "flat Frontier"}`;
     const T = land ? createAgeTerrain(ageSeed("frontier", simId + ":land")) : null, base = land ? T.frontierPlan : PLANS[simId], ground = land ? T.frontierGround : makeGround(base);
     const site = land ? T.frontierSite : {blocked: ground.waterAt, wet: ground.waterAt}, paths = land ? base.paths : null;
-    const sim = iterations[simId].create(DEMO.seed, base.simOptions), perYear = sim.snapshot().daysPerYear, ledgers = new Map(), first = new Map();
+    const sim = createDemoSim(simId, DEMO.seed, base.simOptions), perYear = sim.snapshot().daysPerYear, ledgers = new Map(), first = new Map();
     sim.step(DEMO.years * perYear);
-    let plans = 0, moved = 0, touching = 0, wet = 0, thrown = null, startEntries = null, example = "";
+    let plans = 0, moved = 0, touching = 0, wet = 0, graveMoved = 0, graveHit = 0, thrown = null, startEntries = null, example = ""; const graves = new Map();
     for (let d = 0; d <= YEARS * perYear && !thrown; d += STEP_DAYS) {
       if (d) sim.step(STEP_DAYS);
       let plan;
@@ -34,6 +35,10 @@ for (const simId of SIMS) {
       plans++;
       if (startEntries === null) startEntries = new Map([...ledgers].map(([id, l]) => [id, l.entries.length]));
       const all = [];
+      for (const t of plan.towns) { // the graveyard of a town is chosen once and no lot of its growing town comes onto it
+        if (!graves.has(t.id)) graves.set(t.id, t.grave.join()); else if (graves.get(t.id) !== t.grave.join()) graveMoved++;
+        if (t.lots.some(l => rectsMeet(t.grave, [l.x0, l.z0, l.x1, l.z1], 1) || (l.heap && rectsMeet(t.grave, l.heap, 1)))) { graveHit++; example ||= `grave hit ${t.name} day ${d}`; }
+      }
       for (const t of plan.towns) t.lots.forEach((lot, i) => {
         const k = `${t.id}:${ledgers.get(t.id).slots[i]}`;
         if (!first.has(k)) first.set(k, key(lot)); else if (first.get(k) !== key(lot)) moved++;
@@ -46,6 +51,7 @@ for (const simId of SIMS) {
     check(moved === 0, `${label}: no lot moved or changed its size (${moved} moves)`);
     check(touching === 0, `${label}: no two lots of any towns touch (${touching} touching${example ? ", e.g. " + example : ""})`);
     check(wet === 0, `${label}: no lot has a cell in water (${wet} sightings)`);
+    check(graveMoved === 0 && graveHit === 0, `${label}: no graveyard moved and no lot or heap comes onto one (${graveMoved} moves, ${graveHit} hits)`);
     const grown = [...ledgers].filter(([id, l]) => l.entries.length > startEntries.get(id) + GROWTH_PER_YEAR * YEARS);
     check(grown.length === 0, `${label}: no ledger piles up parcels (${grown.map(([id, l]) => `town ${id}: ${startEntries.get(id)} -> ${l.entries.length}`).join(", ")})`);
   }

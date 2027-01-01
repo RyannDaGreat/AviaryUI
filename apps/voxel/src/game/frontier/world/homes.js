@@ -33,8 +33,11 @@ const BED_SLEEPERS = {double: 2, single: 1, bunk: 2, crib: 1};
 const SINGLE_COLOURS = ["blue", "red", "green", "yellow", "pink", "teal"], DOUBLE_COLOURS = ["blue", "red", "gray", "green"];
 /** Height (blocks above the floor block) a bunk bed's upper sleeper lies at. */
 export const BUNK_UPPER_LIFT = 0.9;
-/** Blocks the two sleepers of a bunk bed lie apart from the bed's middle along its length (a bunk is two blocks long; the sim gives each their own place). */
-const BUNK_SPREAD = 0.3;
+/**
+ * Blocks (lower sleeper, upper sleeper) a bunk sleeper lies from the bed's middle along its length (a bunk is two blocks long and the sim gives each their own place). Both lie toward the open end (lower v:
+ * the cell in front of the bunk): a body (bodies.js NEAR_ENOUGH 1.5) reaches the lower bunk's lie spot only from the cell in front, and a spot at the far half was 1.6 to 1.8 blocks from it. Not approved by owner.
+ */
+const BUNK_LIE = [-0.35, -0.15];
 
 /**
  * Pure function. The people of one house sorted into bedrooms. A couple (people whose `partner` is in the house) share a double bed in a room of their own, with the
@@ -129,11 +132,11 @@ export function designHome(people, {maxW = 9, maxD = 9, tier = 1, seed = 0} = {}
   rooms.forEach((room, ri) => {
     const cols = roomColumns(room, spare) , width = Math.min(cols, iw - (u - 1)), u0 = u, u1 = u + width - 1, v0 = partV + 1;
     roomBoxes.push({u0, u1, v0, v1: backV, kind: room.kind});
-    let c = u0;
+    let c = u0, cribAt = null;
     const place = (type, key, sleepers) => {
       const cw = BED_COLUMNS[type];
       items.push({t: "mb", key, u0: c, v0: backV - 1, u1: c + cw - 1, v1: backV, lf: 0, head: "back"});
-      sleepers.forEach((p, k) => { slots[p.slot] = {lie: [c + cw / 2 + (type === "double" ? (k ? 0.5 : -0.5) : 0), backV + (type === "bunk" ? (k ? -BUNK_SPREAD : BUNK_SPREAD) : 0)], lift: type === "bunk" && k ? BUNK_UPPER_LIFT : 0}; });
+      sleepers.forEach((p, k) => { slots[p.slot] = {lie: [c + cw / 2 + (type === "double" ? (k ? 0.5 : -0.5) : 0), backV + (type === "bunk" ? BUNK_LIE[k ? 1 : 0] : 0)], lift: type === "bunk" && k ? BUNK_UPPER_LIFT : 0}; });
       c += cw;
     };
     room.beds.forEach(bed => {
@@ -141,12 +144,14 @@ export function designHome(people, {maxW = 9, maxD = 9, tier = 1, seed = 0} = {}
       if (bed.type === "double") place("double", `bed_big_${pick(DOUBLE_COLOURS, k)}`, bed.sleepers);
       else if (bed.type === "single") place("single", `bed_${pick(SINGLE_COLOURS, k)}`, bed.sleepers);
       else if (bed.type === "bunk") place("bunk", "bed_bunk", bed.sleepers);
-      else { items.push({t: "furn", key: "crib", u: c, v: backV, lf: 0}); slots[bed.sleepers[0].slot] = {lie: [c + 0.5, backV], lift: 0}; c++; }
+      else { cribAt ??= c; items.push({t: "furn", key: "crib", u: c, v: backV, lf: 0}); slots[bed.sleepers[0].slot] = {lie: [c + 0.5, backV], lift: 0}; c++; }
     });
     // the free column (if any): a chest at the head, the standing room and doorway at the foot
     if (c <= u1) { items.push({t: "furn", key: room.kind === "children" ? "toy_chest" : "trunk", u: c, v: backV, lf: 0}); }
-    // the doorway in the partition row: the free column's foot cell when there is one, else the first bed's foot
-    doorways.push([c <= u1 ? c : u0, partV]);
+    // the doorway in the partition row: the free column's foot cell when there is one, else the crib's column, else the first bed's foot
+    doorways.push([c <= u1 ? c : cribAt ?? u0, partV]); // (a crib stands at the back wall only, so its column has free floor in front: the doorway of a room without a free column opens there, not onto a bed)
+    // a bed with no floor in front of it (a two-row room) is walked to from its foot: every such bed has its own doorway in the partition row, or the beds behind the first are walled in
+    for (const it of items) if (it.t === "mb" && it.u0 >= u0 && it.u1 <= u1 && it.v0 === partV + 1 && !doorways.some(d => d[0] === it.u0)) doorways.push([it.u0, partV]);
     // partition between this room and the next
     if (ri < rooms.length - 1) { for (let v = partV; v <= backV; v++) walls.push([u1 + 1, v]); }
     u = u1 + 2;

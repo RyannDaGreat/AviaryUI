@@ -72,6 +72,71 @@ export function swimVelocity(v, wish, dt, response = SWIM.response) {
 }
 
 /**
+ * Treading water (swimming without the fast swim): vertical speeds (blocks per second) the body aims for, and how fast it gets there (blocks per second squared).
+ * Jump rises, sneak sinks fast, and with neither the body sinks slowly. Shared by the player (player.js) and the villagers' bodies (frontier/world/bodies.js).
+ */
+export const TREAD = {rise: 3.2, sink: 1.8, sneakSink: 3.6, accel: 26};
+/** Pulling out onto a bank: a block this high above the feet (and a little ahead) with room above it, the swimmer is pulled out with this upward speed (blocks per second): enough for a jump of a bit over a block. */
+export const POOL_EXIT = {rise: 1.05, reach: 0.3, speed: 9};
+
+/**
+ * Pure function. A value moved toward a target by at most `accel * dt`: the linear approach the player's walk and swim use for each velocity component.
+ *
+ * @param {number} v - now @param {number} target @param {number} accel - per second squared @param {number} dt - seconds
+ * @returns {number}
+ *
+ * @example approachVelocity(0, 2.4, 9, 0.1) // 0.9: nine blocks per second squared for a tenth of a second
+ * @example approachVelocity(2, 2.4, 9, 0.1) // 2.4: it arrives, it does not overshoot
+ */
+export function approachVelocity(v, target, accel, dt) {
+  const step = accel * dt;
+  return v + Math.max(-step, Math.min(step, target - v));
+}
+
+/**
+ * Pure function. The vertical speed of a body treading water after `dt` seconds: it aims for TREAD.rise with jump, -TREAD.sneakSink with sneak, else -TREAD.sink.
+ *
+ * @param {number} vy - blocks per second @param {boolean} jump @param {boolean} sneak @param {number} dt - seconds
+ * @returns {number}
+ *
+ * @example treadVy(0, false, false, 0.05) // -1.3: a body at rest starts to sink (26 * 0.05)
+ * @example treadVy(0, true, false, 1) // 3.2: jump held, it rises at 3.2
+ */
+export function treadVy(vy, jump, sneak, dt) {
+  return approachVelocity(vy, jump ? TREAD.rise : sneak ? -TREAD.sneakSink : -TREAD.sink, TREAD.accel, dt);
+}
+
+/**
+ * Pure function. One step of a body treading water: horizontal velocity approaches `wish * speed` (plus the stream that carries it) at `accel`, vertical velocity by `treadVy`.
+ * The player and a villager's body both move this way in water (it is the player's own rule, taken out of player.js).
+ *
+ * @param {number[]} v - [vx, vy, vz] now
+ * @param {{stream: number[]|null}} env - surroundings (physics.js); stream = [vx, vz] of running water
+ * @param {{x: number, z: number, jump: boolean, sneak: boolean}} wish - x, z the horizontal direction wished (length 0..1), jump and sneak as held keys
+ * @param {number} dt - seconds
+ * @param {{speed: number, accel: number}} p - top speed and acceleration in water (PLAYER.swim, PLAYER.waterAccel)
+ * @returns {number[]} [vx, vy, vz]
+ *
+ * @example swimStep([0, 0, 0], {stream: null}, {x: 1, z: 0, jump: false, sneak: false}, 0.1, {speed: 2.4, accel: 9}).map(v => +v.toFixed(2)) // [0.9, -1.8, 0]
+ * @example swimStep([2.4, 0, 0], {stream: [0, 1]}, {x: 1, z: 0, jump: true, sneak: false}, 1, {speed: 2.4, accel: 9}) // [2.4, 3.2, 1]: the stream carries it sideways
+ */
+export function swimStep(v, env, wish, dt, {speed, accel}) {
+  const stream = env.stream ?? [0, 0];
+  return [approachVelocity(v[0], wish.x * speed + stream[0], accel, dt), treadVy(v[1], wish.jump, wish.sneak, dt), approachVelocity(v[2], wish.z * speed + stream[1], accel, dt)];
+}
+
+/**
+ * Query. Whether a body swimming against a bank is pulled out onto it: it fits POOL_EXIT.rise higher and POOL_EXIT.reach ahead (the block ahead has a top within reach and room over it).
+ *
+ * @param {object} world - for the room test @param {object} body - {x, y, z, w, h} @param {number} ux @param {number} uz - the horizontal direction wished
+ * @returns {boolean}
+ * @example canPullOut(world, {x: 5.5, y: 39, z: 5.5, w: 0.6, h: 1.25}, 1, 0) // true when the cell east of it is a bank one block up with air over it (untested here: needs a world)
+ */
+export function canPullOut(world, body, ux, uz) {
+  return fitsAt(world, body, ux * POOL_EXIT.reach, POOL_EXIT.rise, uz * POOL_EXIT.reach);
+}
+
+/**
  * Pure function. The camera bob of a swim stroke at a stroke phase (0..1 is one stroke), blocks.
  *
  * @example swimBob(0) // 0

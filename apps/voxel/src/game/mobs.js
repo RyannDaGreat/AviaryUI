@@ -55,10 +55,13 @@ import {isPresent} from "./targeting.js"; // who hostile creatures may target (a
 import {seasonalFauna} from "./wild/fauna.js"; // the daytime table of a biome by season (wild/fauna.js)
 import {goesDown, vetLine, HINT_RANGE, HINT_QUIET} from "./pets/rules.js"; // a pet that runs out of health goes down instead of dying (pets/)
 import {downPet, downStep, downPose, clearMarker, petClick} from "./pets/down.js";
+import {fellsCarcass, rotted, layDown} from "./carcass.js"; // a game creature a person killed lies as a carcass to be butchered (carcass.js)
 import {minLightScale} from "./brightness.js";
 import {smartEnabled} from "./smart/brain.js"; // smart enemies: fair senses, cover, squads (smart/)
 import {intelOf, dropsFor} from "./smart/tiers.js";
 import {feelHit} from "./smart/senses.js";
+import {rulesKeyOf} from "./farm/numbers.js";
+import {sexedDef} from "./farm/needs.js"; // a creature with a sex (a hen, a rooster) takes the definition of its sex over its kind (farm/needs.js)
 export {angleDiff}; // the angle wrap lives in enemies/kit.js; still exported here (window.__voxel.modules.mobs)
 
 /* ---------- tuning constants (seconds, blocks, blocks per second) ---------- */
@@ -70,6 +73,8 @@ export {angleDiff}; // the angle wrap lives in enemies/kit.js; still exported he
  * the physics and AI are only stable for steps of at most the game's MAX_FRAME). Drawing is not budgeted here: three.js culls what is off screen.
  */
 const MOB_BUDGET_MS = 3, PRIORITY_DISTANCE = 24;
+/** Blocks per second squared that pull a creature down (a world's own gravity scales it: space/worlds.js). */
+const FALL_ACCEL = 26;
 /** Seconds between rebuilds of the near grid: creatures look around every 0.4 s (alive/reactions.js) and move under half a block in this time. */
 const GRID_PERIOD = 0.1;
 /** A wary village gnome backs off from the player at this share of its speed (alive/villages.js). */
@@ -137,6 +142,16 @@ const TUNICS = ["#3a6fc4", "#c4483a", "#3a9a5a", "#8a4ac4", "#d89a2a"];
  * @example nearestPlayer([{x: 0, z: 0}, {x: 10, z: 0}], {x: 8, z: 1}) // {x: 10, z: 0}
  */
 export const nearestPlayer = (players, body) => players.reduce((best, p) => Math.hypot(p.x - body.x, p.z - body.z) < Math.hypot(best.x - body.x, best.z - body.z) ? p : best);
+
+/**
+ * Pure function. Whether any of the bodies is within `range` blocks of `body` (horizontally).
+ *
+ * @param {Array<{x: number, z: number}>} bodies @param {{x: number, z: number}} body @param {number} range
+ * @returns {boolean}
+ * @example bodyWithin([{x: 0, z: 0}], {x: 30, z: 40}, 50) // true
+ * @example bodyWithin([{x: 0, z: 0}], {x: 30, z: 40}, 49) // false
+ */
+export const bodyWithin = (bodies, body, range) => bodies.some(w => Math.hypot(w.x - body.x, w.z - body.z) <= range);
 
 /**
  * Command. A hostile creature loses its target at once (the player went creative or spectator): back to idle, no wind-up or telegraph, no alert clock. Changes `m`
@@ -318,6 +333,7 @@ export class Mob {
     this.folk = extra.folk ?? null; // a person of a cave folk camp {id, nook} (deep/folk/): its camp's standing and talk
     this.escort = extra.escort ?? null; // a courier of a camp that walks with the player to another camp (deep/folk/escort.js): {to, toNook, coins, key}
     this.variant = {tunic: this.shop ? SHOPS[this.shop].tunic : extra.tunic ?? TUNICS[Math.floor(Math.random() * TUNICS.length)], ...(ANIMAL_KINDS[kind] ? animalVariant(kind, extra.variant) : enemyVariant(kind, extra.variant))};
+    if (def.sex) { this.def = sexedDef(def, this.variant.sex); if (!this.variant.young) { this.body.w = this.def.size[0]; this.body.h = this.def.size[1]; } } // a hen or a rooster: its sex gives its name, size and voice
     this.state = "idle"; this.timer = Math.random() * 2; this.phase = Math.random() * 10; this.age = 0;
     this.flash = 0; this.fleeTimer = 0; this.cooldown = 0; this.dir = this.yaw; this.speedNow = 0;
     this.stunned = 0; this.fall = 0; this.talkCooldown = 0;
@@ -379,6 +395,8 @@ export class Mobs {
     this.spawnTimer = 0; this.hiveTimer = 0; this.skyScale = 1;
     this.silkAlarm = null; // {x, y, z, until}: the tremor of a web the player touched, which spiders crawl toward (deep/biomes/silk_watch.js)
     this.time = 0; this.nextGroup = 1; this.prevPlayer = null; this.ctx = null;
+    /** @type {Array<{x: number, z: number}>} the bodies a skittish herd runs from besides the player: the people of the town and what `hooks.walkers()` names (set each update). */
+    this.walkers = [];
     this.reported = new Set();
     /** @type {Set<object>} the pets that are down now (pets/down.js): a villager who sees one points the way to the vet */
     this.downPets = new Set();
@@ -386,7 +404,7 @@ export class Mobs {
     this.lightBest = []; this.lightDist = []; this.lightOut = []; this.lightPool = []; // lights(): buffers reused every frame
     this.grid = new NearGrid(); this.gridAt = 0; // who is near whom (alive/near.js), rebuilt every GRID_PERIOD s
     this.hearing = new HearingBus(); // loud sounds creatures hear (alive/reactions.js)
-    this.rescuePet = pet => { teleportNear(this, pet, this.ctx.player); pet.fall = 0; }; // a pet that fell out of the world comes back to the player (hazards.js voidStep)
+    this.rescuePet = pet => { teleportNear(this, pet, this.ctx.player); pet.fall = 0; pet.lastY = undefined; }; // a pet that fell out of the world comes back to the player (hazards.js voidStep)
     this.deathNoteAt = -Infinity; // when the last hazard death was told in the chat (hazards.js)
     this.hiveCooldowns = new Map();
     plagueState(this);
@@ -548,15 +566,35 @@ export class Mobs {
   kill(m, eaten = false) {
     if (m.buddy) { this.hooks.faint(m); return; } // a Buddy at 0 health faints back into its ball: no drops (buddies/)
     if (goesDown(m, this.hooks.hardcorePets?.())) { downPet(this, m); return; } // a pet never dies by accident: it goes down (pets/down.js); only the Hardcore pets setting lets it die
-    const b = m.body;
+    const b = m.body, carcass = fellsCarcass(m, eaten);
     this.cry(m, "die");
-    if (!eaten) for (const [key, n] of dropsFor(m.kind, m.def.drops, Math.random)) this.hooks.drop(key, n, b.x, b.y + 0.4, b.z); // richer from a higher threat tier (smart/tiers.js)
+    const drops = eaten ? [] : dropsFor(m.kind, m.variant.young && m.def.dropsYoung ? m.def.dropsYoung : m.def.drops, Math.random); // richer from a higher threat tier (smart/tiers.js)
+    if (!carcass) for (const [key, n] of drops) this.hooks.drop(key, n, b.x, b.y + 0.4, b.z);
     this.hooks.particles.burst([b.x, b.y + b.h * 0.5, b.z], m.def.blood ?? [0.95, 0.95, 0.9], m.def.boss ? 60 : 14, 2.6, 0.12, 0.6, 6);
     enemyDeath(this, m);
     if (m.spawnKey) this.deadSpawnKeys.add(m.spawnKey);
     this.hooks.died?.(m); // the world remembers (alive/runtime.js)
     dropCarried(this, m);
+    if (carcass) layDown(m, drops, this.time); // the goods stay in the carcass until it is butchered (butcher)
+    else this.remove(m);
+  }
+
+  /**
+   * Command. Butchers a carcass: its goods fall (at `at`, where the butcher stands and holds them; else at its place) and the carcass is gone.
+   * @param {Mob} m - a creature with `carcass` @param {number[]} [at] - [x, y, z] where the goods fall @throws {Error} when it is no carcass
+   */
+  butcher(m, at = [m.body.x, m.body.y, m.body.z]) {
+    if (!m.carcass || m.removed) throw new Error(`mobs.butcher: ${m.kind} is no carcass`);
+    for (const [key, n] of m.carcass.drops) this.hooks.drop(key, n, at[0], at[1] + 0.4, at[2]);
     this.remove(m);
+  }
+
+  /** Command. One step of a carcass: it falls to the ground and lies still (its kind's own AI, hazards and the rest do not run). */
+  settleCarcass(m, dt) {
+    const b = m.body;
+    b.vx = b.vz = 0;
+    b.vy = Math.max(b.vy - FALL_ACCEL * (this.world.terrain?.gravityScale ?? 1) * dt, -45);
+    moveBody(this.world, b, 0, b.vy * dt, 0, {step: 0});
   }
 
   /**
@@ -574,20 +612,24 @@ export class Mobs {
   update(dt, ctx) {
     for (const [k, v] of [["ctx.day", ctx.day], ["ctx.lamp", ctx.lamp], ["ctx.player.yaw", ctx.player.yaw], ["ctx.player.w", ctx.player.w], ["ctx.player.h", ctx.player.h]]) if (typeof v !== "number") throw new Error(`mobs.update: ${k} must be a number`);
     this.spawnTimer += dt; this.hiveTimer += dt; this.time += dt;
+    this.walkers = [...this.list.filter(w => w.frontier && !w.removed).map(w => w.body), ...(this.hooks.walkers?.() ?? [])];
     if (this.time >= this.gridAt) { this.grid.rebuild(this.list); this.gridAt = this.time + GRID_PERIOD; }
     ctx.playerSpeed = this.prevPlayer && dt > 0 ? Math.hypot(ctx.player.x - this.prevPlayer.x, ctx.player.z - this.prevPlayer.z) / dt : 0; // blocks per second
     this.prevPlayer = {x: ctx.player.x, z: ctx.player.z}; this.ctx = ctx;
+    const realRules = rulesKeyOf(worldIdOf(this.world)) === "real"; // farm/numbers.js WORLD_RULES: the Frontier's husbandry rules
     const players = ctx.players ?? [ctx.player]; // each creature thinks about the nearest player given
     const local = ctx.player, due = [], crowd = [];
     for (const m of [...this.list]) {
       if (m.ridden && !m.removed && hazardStep(this, m, dt)) continue; // a mount takes the hazards its rider's weight carries it into (the rider takes the player's own)
+      if (m.carcass && rotted(m, this.time)) { this.remove(m); continue; } // nobody butchered it
       if (m.removed || m.puppet || m.held || m.ridden) continue; // a puppet is another online player's creature: its owner thinks for it; a held one is nailed by a bolt or lifted by the gauntlet (arsenal/); a ridden one moves with its rider (farm/ride.js)
       const b = m.body;
       m.seen ??= this.time - dt; // its wait starts the first step it is due; without this a creature the budget never reached never grew a wait and starved
       ctx.player = nearestPlayer(players, b);
       const dist = Math.hypot(b.x - ctx.player.x, b.z - ctx.player.z);
       const keepNear = m.def.keepNear ?? DESPAWN_DISTANCE; // a kind may stay longer (the giants: 110)
-      if (dist > keepNear && !m.friend && !m.bst?.squad && !m.mission) { this.hooks.leaving?.(m); this.remove(m); continue; } // far away (a herd folds into a token, alive/herds.js); a mission's creature (fleet/missions.js) stays until the mission ends
+      // hunt5 R1(a): under the real rules a wild deer stays while any person's body is near too (a hunter does not hunt empty land)
+      if (dist > keepNear && !m.friend && !m.carcass && !m.bst?.squad && !m.mission && !(realRules && m.kind === "deer" && bodyWithin(this.walkers, b, keepNear))) { this.hooks.leaving?.(m); this.remove(m); continue; } // far away (a herd folds into a token, alive/herds.js); a mission's creature (fleet/missions.js) stays until the mission ends
       if (voidStep(this, m, this.rescuePet)) continue; // fell under the world floor: lost (a pet is brought back to the player)
       if (m.wild && this.stranded(m, dt, dist)) { this.hooks.leaving?.(m); this.remove(m); continue; } // left on a roof or other built floor (a herd folds into its token and comes back on the ground)
       const stand = this.hooks.stand?.(m); // a creature that fights another creature (a Buddy, or one a Buddy hit) thinks about it instead of a player (buddies/)
@@ -731,7 +773,7 @@ export class Mobs {
     if ((KINDS[kind].hostile || KINDS[kind].dark) && !KINDS[kind].lit && !spawnDark(this.world.getLight(x, Math.floor(y), z), ctx.day) && !shadowed) return; // hostiles appear only in the dark (night outdoors, unlit caves and rooms), never in light: a torch keeps an area safe
     if (KINDS[kind].hostile && this.hooks.zoneAllows && !this.hooks.zoneAllows(x, Math.floor(y), z, KINDS[kind])) return; // the danger zones: none in the Safe home regions, tougher kinds only where the rating allows (bestiary/zones.js)
     if (KINDS[kind].hostile && this.calmAt(x, Math.floor(y), z) !== false) return; // no hostiles in built places that are not about fighting: the test facility, villages, halls (enemies/calm.js); null (no answer from the planner yet) spawns none this time
-    if (ANIMAL_KINDS[kind]) { if (this.hooks.allowAnimals?.(kind, x, z) !== false) this.spawnAnimals(kind, x, z); } // not near a herd that will come back, fewer where hunted (alive/herds.js)
+    if (ANIMAL_KINDS[kind]) { if (this.hooks.allowAnimals?.(kind, x, z) !== false) this.hooks.stocked?.(kind, x, z, this.spawnAnimals(kind, x, z).length); } // not near a herd that will come back, fewer where hunted (alive/herds.js)
     else if (ENEMY_KINDS[kind]) spawnEnemy(this, kind, x + 0.5, y, z + 0.5);
     else if (this.countNear(kind, x, z) < densityOf(kind)) this.spawn(kind, x + 0.5, y, z + 0.5, {wild: surface && !KINDS[kind].hostile});
   }
@@ -746,6 +788,11 @@ export class Mobs {
   /** Query. How many creatures of a kind are within DENSITY_RADIUS blocks of (x, z). */
   countNear(kind, x, z) {
     return this.list.filter(m => m.kind === kind && Math.hypot(m.body.x - x, m.body.z - z) <= DENSITY_RADIUS).length;
+  }
+
+  /** Query. How many creatures of a kind stand within DENSITY_RADIUS blocks of (x, z) or are folded into a herd token there (`hooks.folded(kind, x, z, radius)`, alive/herds.js): a folded member still counts against a cap. */
+  countNearWithFolded(kind, x, z) {
+    return this.countNear(kind, x, z) + (this.hooks.folded?.(kind, x, z, DENSITY_RADIUS) ?? 0);
   }
 
   /**
@@ -813,6 +860,7 @@ export class Mobs {
     m.age += dt; m.timer -= dt; m.cooldown = Math.max(0, m.cooldown - dt); m.flash = Math.max(0, m.flash - dt);
     m.fleeTimer = Math.max(0, m.fleeTimer - dt); m.stunned = Math.max(0, m.stunned - dt); m.talkCooldown = Math.max(0, m.talkCooldown - dt);
     m.provoked = Math.max(0, (m.provoked ?? 0) - dt);
+    if (m.carcass) { this.settleCarcass(m, dt); return; }
     if (p.dead) { // anger is against a player it may hunt: it drops the moment the player goes creative or spectator (or dies); a hit still sets fleeTimer, so a struck animal still runs
       m.provoked = 0;
       if (m.hunting && (m.def.hostile || m.def.boss)) dropAggro(m); // a rush or a swing in progress is called off at once, not when its own timer runs out
@@ -971,7 +1019,7 @@ export class Mobs {
     } else if (m.kind === "puddlehop" && b.onGround) { b.vx *= 0.6; b.vz *= 0.6; }
     if (flying) { /* flyers steer vy in their own branch */ }
     else if (water) { b.vy += clamp((m.kind === "puddlehop" ? 0.5 : 2.2) - b.vy, -20 * dt, 20 * dt); }
-    else b.vy = Math.max(b.vy - 26 * (this.world.terrain?.gravityScale ?? 1) * dt, -45); // a world's own gravity (space/worlds.js)
+    else b.vy = Math.max(b.vy - FALL_ACCEL * (this.world.terrain?.gravityScale ?? 1) * dt, -45);
     // jump over one-block steps, and out of water at a bank (a swimmer is never on the ground, so it could not leave a pond)
     if (!flying && b.hitWall && (b.onGround || water) && speed > 0.2 && m.kind !== "puddlehop" && m.state !== "rest") { b.vy = m.def.jump ?? (m.kind === "boulderback" ? 7 : 7.4); b.onGround = false; }
     moveBody(this.world, b, b.vx * dt, b.vy * dt, b.vz * dt, {step: m.def.step ?? (m.kind === "boulderback" ? 1.05 : 0.6)});
@@ -1045,7 +1093,7 @@ export class Mobs {
       default: (ENEMY_ANIM[m.kind] ?? animateAnimal)(m, {b, g, P, set, swing});
     }
     m.speedNow = commanded;
-    if (m.injured) downPose(m, g); // on its side on the ground, over whatever pose its kind made (pets/down.js)
+    if (m.injured || m.carcass) downPose(m, g); // on its side on the ground, over whatever pose its kind made (pets/down.js)
     // light and hurt flash
     const l = this.world.getLight(Math.floor(b.x), Math.floor(b.y + b.h * 0.5), Math.floor(b.z));
     cellLight(m.model.lit, l, m.def.water ? WATER_MIN_LIGHT * minLightScale() : 0); // the shader lights the creature like the blocks of its cell

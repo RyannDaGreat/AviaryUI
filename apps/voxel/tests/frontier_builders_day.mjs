@@ -4,10 +4,10 @@
 import {placesOf, whereIn} from "../src/game/frontier/world/schedule.js";
 import {builderRound} from "../src/game/frontier/world/buildround.js";
 import {blueprintCourse} from "../src/game/frontier/world/blueprint.js";
-import {paceTiming, chunkOps, tripSize, labourShare, blocksAllowed} from "../src/game/frontier/world/crewmath.js";
+import {chunkOps, tripSize, labourShare, blocksAllowed, retimeWalks} from "../src/game/frontier/world/crewmath.js";
 import {builderShare, builderDaySpan, builderSpanLeft} from "../src/game/frontier/world/roadwork.js";
-import {cubesShown, stackProp} from "../src/game/frontier/world/sitepile.js";
-import {SiteCrews} from "../src/game/frontier/world/crew.js";
+import {stackProp} from "../src/game/frontier/world/sitepile.js";
+import {SiteCrews, contactTimes, poseTime} from "../src/game/frontier/world/crew.js";
 import {makeGround, levelLots, idOf, standLevel} from "../src/game/frontier/world/paint.js";
 import {townOpen} from "../src/game/frontier/world/schedule.js";
 import {LAND_PLANS} from "../src/game/frontier/world/land/plan.js";
@@ -28,13 +28,9 @@ const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAI
 {
   const house = {daysDone: 0, daysTotal: 8, stalled: null};
   check(builderShare(0) === 0 && Math.abs(builderShare(1) - 1) < 1e-9 && builderShare(0.1) > builderShare(0.05), "the builder's day of laying runs from 0 to 1");
-  const left = builderSpanLeft(0) * 720, t1 = paceTiming({owed: 31.5, secondsLeft: left, crew: 1, overhead: 1.4, lift: 1.6, set: 2.4}), t3 = paceTiming({owed: 94.5, secondsLeft: left, crew: 3, overhead: 1.4, lift: 1.6, set: 2.4}), wall = paceTiming({owed: 233, secondsLeft: left, crew: 3, overhead: 1.4, lift: 1.6, set: 2.4}), late = paceTiming({owed: 31.5, secondsLeft: left / 4, crew: 1, overhead: 1.4, lift: 1.6, set: 2.4});
   check(Math.abs(builderSpanLeft(0) - builderDaySpan()) < 1e-9 && builderSpanLeft(1) === 0, "the laying time left runs from the whole working time to none");
-  check(t1.set === 2.4 && t1.lift === 1.6, "one builder on a house has time for the natural lift and set at the start of the day");
-  check(t3.set <= 2.4 && t3.set <= left / 94.5 + 1e-9, `three builders on a house set a block in ${t3.set.toFixed(2)} s so the crew's day holds 31.5 blocks each`);
-  check(wall.set < t3.set, `the wall (77.7 blocks a builder day) is laid faster still (${wall.set.toFixed(2)} s a block)`);
-  check(late.set < t1.set, `a crew that has lost three quarters of the working time sets faster (${late.set.toFixed(2)} s) to lay the day's blocks`);
-  check(paceTiming({owed: 40, secondsLeft: 0, crew: 1, overhead: 1.4, lift: 1.6, set: 2.4}).set > 0, "no working time left never gives a swing of no time (the poses divide by it)");
+  check(retimeWalks({segs: [{kind: "walk", seconds: 10}, {kind: "act", seconds: 2}], preCount: 2}, w => w.seconds / 2).preSeconds === 7, "a trip's walks take the seconds the body's own route gives, its acts keep the verbs' times");
+  check(poseTime(0.125, 0.25, 1.5) === 0.75 && poseTime(0.5, 0.5, 1.5) === 1.5, "a pose is played over the verb's own time, its contact at the verb's end");
   // the hands' count follows the sim's: at the end of the working time the labour has paid for a whole builder day for each builder, never more
   const total = 252, atEnd = blocksAllowed(total, labourShare(house, 0, 3, 1)), mid = blocksAllowed(total, labourShare(house, 0, 3, 0.1));
   check(atEnd === Math.floor(3 * 31.5 + 1e-9), `three builders have paid for ${atEnd} blocks of the house by the end of day one (the sim credits 3 builder days at midnight)`);
@@ -42,8 +38,8 @@ const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAI
   check(labourShare({daysDone: 4, daysTotal: 8, stalled: null}, 50, 3, 0) === 0.5 && labourShare({daysDone: 4, daysTotal: 8, stalled: "no planks"}, 50, 3, 1) === 0.5, "the days done come first; a stalled project earns nothing today");
   const goodOf = op => (op[3] === 9 ? "stone" : "plank");
   check(chunkOps([[0, 4, 0, 1], [1, 4, 0, 1], [2, 4, 0, 9]], 4, goodOf).length === 2 && chunkOps([[0, 4, 0, 1, 1], [1, 4, 0, 1]], 4, goodOf).length === 1 && chunkOps([], 4, goodOf).length === 0, "an armful is the blocks of one good in a row; a block to take out goes alone");
-  check(tripSize(10, 8, false) === 8 && tripSize(3, 8, false) === 0 && tripSize(3, 8, true) === 3, "a trip takes a full armful, fewer only for the last blocks of the day");
-  check(cubesShown(252, 252) === 12 && cubesShown(1, 252) === 1 && cubesShown(0, 252) === 0, "the pile shows its share of the job's blocks still to lift, at least a cube while any is left");
+  check(tripSize(10, 8) === 8 && tripSize(3, 64) === 3 && tripSize(-1, 64) === 0, "a trip takes what the labour has paid for, as many as the pack holds (it does not wait for a full pack)");
+  check(stackProp(Array(20).fill("#aa8855")) === stackProp(Array(8).fill("#aa8855")), "the picture of an armful shows eight cubes however many blocks the pack holds");
   check(stackProp(["#aa8855", "#aa8855"]) === "stack_#aa8855_#aa8855", "an armful has its own prop");
 }
 
@@ -71,7 +67,7 @@ const site = {stand: [TOWN.cx - 3.5, TOWN.cz - 4.5], face: [TOWN.cx - 8.5, TOWN.
   const planks = idOf("oak_planks"), op = [TOWN.cx + 20, level(TOWN.cx + 20, TOWN.cz + 20) + 1, TOWN.cz + 20, planks];
   const state = {laid: 0, put: [], player: {x: 0, z: 0}, clock: 0.2, speed: 1, atPost: false};
   const job = {kind: "build", ordered: true, key: "lot:x#1", townId: TOWN.id, dead: () => false, remaining: () => (state.laid ? [] : [op]), placed: () => state.laid, put: o => { state.put.push(o); state.laid++; }, canPut: () => true, indexOf: () => 0, stalled: () => null, share: () => 1, tick: () => {}, words: () => ""};
-  const rt = {state: {people: {[TOWN.id]: [builder]}}, plan: {towns: [TOWN]}, ground, mender: {jobs: () => []}, works: {jobs: () => [job]}, get clock() { return state.clock; }, get speed() { return state.speed; }, animStep: dt => dt * state.speed, timeOfDay: () => 0.15,
+  const rt = {builderRealm: {containers: new Map()}, live: {fill() {}}, state: {people: {[TOWN.id]: [builder]}}, plan: {towns: [TOWN]}, ground, mender: {jobs: () => []}, works: {jobs: () => [job]}, roadcrews: {crewIds: () => new Set()}, get clock() { return state.clock; }, get speed() { return state.speed; }, animStep: dt => dt * state.speed, timeOfDay: () => 0.15,
     avatars: {openOf: () => open, entry: () => ({places: {workRound: builderRound(site)}}), placeAt: () => (state.atPost ? {round: true, moving: false, x: site.stand[0], z: site.stand[1]} : {round: false, moving: false, x: 0, z: 0})},
     g: {player: {body: state.player}, world: {viewDistance: 6, getBlock: (x, y, z) => (y <= level(x, z) ? 1 : 0)}, renderer: {scene: {add() {}, remove() {}}}, ages: {daySeconds: 720}}};
   const crews = new SiteCrews(rt), run = (dt = 0.05) => { crews.update(dt); };
@@ -90,6 +86,16 @@ const site = {stand: [TOWN.cx - 3.5, TOWN.cz - 4.5], face: [TOWN.cx - 8.5, TOWN.
   state.speed = 1;
   state.player.x = op[0] + view - 5; reset(); run();
   check(state.laid === 0, "just inside the drawn world nothing is laid");
+}
+
+{ // a set shortened to one frame (a crew far behind its day's pay): its contact is not skipped by a frame as long as the set (the browser's builders stood still with 20 blocks in hand while every contact but the last was skipped)
+  const FRAME = 1 / 60, SETS = 20, segs = [{kind: "act", seconds: 1.6, step: {role: "fetch"}}];
+  for (let k = 0; k < SETS; k++) segs.push({kind: "act", seconds: FRAME, step: {role: "set", k}});
+  const times = contactTimes({segs, preCount: segs.length});
+  let t = 0, taken = 0, frames = 0;
+  while (t < 1.6 + SETS * FRAME + 1 && frames < 10000) { t += FRAME; frames++; while (taken < times.length && times[taken].t <= t) taken++; }
+  check(times.length === SETS + 1 && taken === SETS + 1, `every contact of a trip is taken when the clock moves a frame at a time (${taken} of ${SETS + 1})`);
+  check(times.every((c, i) => i === 0 || c.t > times[i - 1].t), "the contacts are in time order");
 }
 
 console.log(failed ? `${failed} FAILED` : "all builders' day checks pass");

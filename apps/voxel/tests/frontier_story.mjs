@@ -11,7 +11,7 @@ const check = (ok, label) => { if (!ok) failed++; console.log(ok ? "ok  " : "FAI
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const roster = {1: {name: "Ann Fry", born: 0, alive: true, sex: "f"}, 2: {name: "Bo Fry", born: 0, alive: false, sex: "m"}, 3: {name: "Cy Fry", born: 24, alive: true, sex: "m"}};
-const snap = {day: 48, daysPerYear: 12, towns: [{name: "Coldfield"}]};
+const snap = {day: 48, daysPerYear: 12, towns: [{id: 0, name: "Coldfield"}]};
 const events = [
   {index: 0, kind: "born", day: 24, town: 0, actors: [3, 1, 2], text: "Cy Fry was born in Coldfield"},
   {index: 1, kind: "married", day: 12, town: 0, actors: [1, 2], text: "Ann Fry married Bo Fry"},

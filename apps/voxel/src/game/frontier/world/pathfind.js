@@ -103,3 +103,16 @@ export function nearestOpen(open, p, radius = 3) {
   if (!best) throw new Error(`frontier pathfind: no open cell within ${radius} blocks of ${p}`);
   return best;
 }
+
+/** Blocks from a gate (a road's end) within which a walker looks for open ground when the gate lies inside a lot. Technical reason: nearestOpen scans the square of side 2 * radius + 1 cells (625 for 12) once per journey leg, so the scan needs a bound; no open cell inside it throws (nearestOpen), never a solid cell. The value: a lot is up to about 13 blocks wide, so its middle is about 7 from open ground; 12 leaves room. Invented, not approved by owner. */
+export const GATE_RADIUS = 12;
+
+/**
+ * Pure function. The open ground a walker uses as the gate of a town: the gate itself when its cell is open, else the nearest open cell. A road can end (roadLine: where the party leaves the first town's reach) deep inside the
+ * second town, on a lot or a ruin, and the lanes of that town then do not reach the point (Hollowmouth, 30 days after year 100: 11 of 352 legs without a lane).
+ * @param {(x: number, z: number) => boolean} open @param {number[]} gate - [x, z] @returns {number[]} [x, z]
+ * @throws {Error} when no cell within GATE_RADIUS is open
+ * @example gateOpen((x, z) => !(x >= 0 && x < 7 && z >= 0 && z < 7), [3.5, 3.5]) // [3.5, -0.5] (the gate is in a 7 by 7 lot: the nearest open cell is beside it)
+ * @example gateOpen(() => true, [3.2, 2.7]) // [3.2, 2.7]
+ */
+export const gateOpen = (open, gate) => nearestOpen(open, gate, GATE_RADIUS);

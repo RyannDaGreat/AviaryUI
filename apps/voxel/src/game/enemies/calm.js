@@ -11,7 +11,7 @@ import {rectsOverlap, growRect} from "../structures/kit.js";
 import {CS} from "../constants.js";
 
 /** Structure kinds that stay wild (every other structure kind is calm): the fighting dungeons, and open country (roads, rail lines, landmarks, the big outdoor wonders, the lantern-shrine paths). */
-export const WILD_KINDS = new Set(["keep", "mine", "lattice", "ruin", "road", "railline", "deepline", "landmark", "landmark_mountain", "wonder", "lshrine"]);
+export const WILD_KINDS = new Set(["keep", "mine", "lattice", "ruin", "road", "railline", "deepline", "landmark", "landmark_mountain", "wonder", "lshrine", "underworld"]); // underworld: the zone of an Underworld coaster is open country (3000 blocks of it, whose course is designed on demand: asking the plan here, on the page's thread, would design it there)
 /** Calm kinds whose rooms go deep underground: calm at every depth. The others are calm only from CALM_DEPTH blocks under the ground upward, so the caves under a village stay wild. */
 const DEEP_KINDS = new Set(["testlab", "undermere"]);
 /** How far (blocks) under the ground a calm surface structure keeps hostiles away; and the margin (blocks) added around a structure's rectangle. */

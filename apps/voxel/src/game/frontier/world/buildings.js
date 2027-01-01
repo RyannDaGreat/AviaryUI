@@ -13,11 +13,10 @@ import {homeFrame, placeKind, roof, roofTopAt, ridgeAlongFront} from "./homepain
 import {furnId} from "../../furniture/place.js";
 import {ID} from "../../blocks.js";
 import {venueLayout} from "./venues.js";
+import {MAX_SPAN} from "./sanity.js";
 
 /** Wall heights (blocks over the floor block) of a building and of the tall hall; windows sit WINDOW_Y blocks over the floor. */
 export const BUILDING_H = 3, HALL_H = 8, WINDOW_Y = 2; // HALL_H: taller than the wealthiest two-storey house (6), so the hall reads as the tallest from afar (invented, not approved by owner)
-/** The forge opening: cells either side of the door that stay open in a smithy's front wall (so the forge shows from the street). */
-const FORGE_OPEN = 1;
 /** Blocks a chimney stands above the roof surface before its cap. */
 const CHIMNEY_RISE = 2;
 /** Blocks of the tavern's sign pole (fence posts) before its board: the board hangs above the door height so it is seen along the street (invented, not approved by owner). */
@@ -37,8 +36,8 @@ export const TAVERN_H = 4, TAVERN_CHIMNEY_RISE = 3;
 const TRADE_MARKS = {
   smith: [{u: 0, key: "anvil"}, {u: 1, key: "forge"}, {u: -1, key: "barrel"}],
   baker: [{u: 0, key: "shelf_cubes_oak", face: true}, {u: 1, key: "shelf_cubes_oak", face: true}, {u: -1, key: "crate"}],
-  sawyer: [{u: 0, key: "oak_log", h: 2}, {u: 1, key: "oak_log", h: 2}, {u: -1, key: "workbench"}],
-  woodcutter: [{u: 0, key: "oak_log", h: 2}, {u: 1, key: "oak_log", h: 2}, {u: -1, key: "oak_log"}],
+  sawyer: [{u: 0, key: "oak_log", h: 2}, {u: 1, key: "workbench"}, {u: -1, key: "oak_log", h: 2}],
+  woodcutter: [{u: 0, key: "oak_log", h: 2}, {u: 1, key: "oak_log"}, {u: -1, key: "oak_log", h: 2}],
 };
 /** The jobs whose front gets a stone apron under the forge opening. */
 const APRON_JOBS = ["smith"];
@@ -77,7 +76,7 @@ export function paintTradeMarks(put, lot, job) {
  * @param {Function} put - (x, y, z, id)
  * @param {{x0: number, z0: number, x1: number, z1: number, face: string, core?: boolean}} lot
  * @param {{wall: string, post: string, footing: string|null, roof: string, flat: boolean, windows: string}} style - a palette (palette.js paletteOf)
- * @param {{height?: number, openFront?: boolean, bulge?: boolean, chimney?: string|null, wideChimney?: boolean, sign?: boolean, benches?: boolean, bell?: boolean, banners?: boolean}} [feat] - the features of the function (see above)
+ * @param {{height?: number, openFront?: Set<number>, bulge?: boolean, chimney?: string|null, wideChimney?: boolean, sign?: boolean, benches?: boolean, bell?: boolean, banners?: boolean}} [feat] - the features of the function (see above); openFront: the cells along the street wall that must stay open (a bench trade's stations and its doorway): the whole front is then an open shopfront with posts only between them (frontPosts), and there is no door leaf
  * @returns {{top: number, roofY: number}} y of the lowest roof layer and of the roof at the middle
  */
 export function paintBuilding(put, lot, style, feat = {}) {
@@ -85,24 +84,24 @@ export function paintBuilding(put, lot, style, feat = {}) {
   const fr = homeFrame(lot, W, D), cell = (u, v) => fr.at(u, v), doorU = (W - 1) >> 1;
   const solid = (u, v, y0, y1, key) => { const [x, z] = cell(u, v); for (let y = y0; y <= y1; y++) put(x, y, z, idOf(key)); };
   const plate = !style.wall.startsWith("logwall"), footing = style.footing ?? style.wall;
-  const half = feat.openHalf ?? FORGE_OPEN, open = u => feat.openFront && Math.abs(u - doorU) <= half;
+  const posts = feat.openFront ? new Set(frontPosts(W, feat.openFront)) : null, open = u => posts && !posts.has(u); // an open front: a post where frontPosts puts one, a beam over every other cell, nothing under it
   for (let v = 0; v < D; v++) for (let u = 0; u < W; u++) solid(u, v, G, G, "oak_planks");
   for (let v = 0; v < D; v++) for (let u = 0; u < W; u++) {
     if (u > 0 && u < W - 1 && v > 0 && v < D - 1) continue;
-    const corner = (u === 0 || u === W - 1) && (v === 0 || v === D - 1), jamb = v === 0 && Math.abs(u - doorU) === 1 + (feat.openFront ? half : 0);
+    const corner = (u === 0 || u === W - 1) && (v === 0 || v === D - 1), jamb = v === 0 && posts?.has(u);
     if (corner || jamb) { solid(u, v, G + 1, G + h, style.post); continue; }
-    if (v === 0 && open(u)) { solid(u, v, G + h, G + h, style.post); continue; } // the forge opening: a beam over it, nothing under
+    if (v === 0 && open(u)) { solid(u, v, G + h, G + h, style.post); continue; }
     solid(u, v, G + 1, G + 1, footing);
     solid(u, v, G + 2, G + h - (plate ? 1 : 0), style.wall);
     if (plate) solid(u, v, G + h, G + h, style.post);
   }
   const win = (u, v) => solid(u, v, G + WINDOW_Y, G + WINDOW_Y + (feat.tallWindows ? TALL_WINDOW_EXTRA : 0), style.windows === "open" ? "air" : style.windows);
-  for (const u of [doorU - 2, doorU + 2]) if (u > 0 && u < W - 1 && !open(u)) win(u, 0);
+  if (!posts) for (const u of [doorU - 2, doorU + 2]) if (u > 0 && u < W - 1) win(u, 0);
   win(0, D >> 1); win(W - 1, D >> 1); win(doorU, D - 1);
   const [dx, dz] = cell(doorU, 0);
   for (let y = G + 1; y <= G + 2; y++) put(dx, y, dz, 0);
-  if (!feat.openFront) placeKind(put, "door_oak", G + 1, dx, dz, dx, dz, fr.face(0));
-  const flat = style.flat && W - 2 <= FLAT_MAX_SPAN && D - 2 <= FLAT_MAX_SPAN, top = G + h + 1, ridgeAlongU = ridgeAlongFront(W, D, lot.core), st = {roof: style.flat && !flat ? "stone_brick" : style.roof, wall: style.wall, flat}; // a desert roof of sandstone has no stairs: the wide hall that cannot be flat gets stone brick ones
+  if (!posts) placeKind(put, "door_oak", G + 1, dx, dz, dx, dz, fr.face(0));
+  const flat = style.flat && W - 2 <= FLAT_MAX_SPAN && D - 2 <= FLAT_MAX_SPAN, top = G + h + 1, ridgeAlongU = ridgeAlongFront(W, D, lot.core), st = {roof: style.flat && !flat ? "stone_brick" : style.roof, wall: style.wall, flat, post: posts ? "fence" : undefined}; // an open front keeps the roof's king posts thin (fence), so one in the middle of the room does not stand in front of a worker // a desert roof of sandstone has no stairs: the wide hall that cannot be flat gets stone brick ones
   roof(put, fr, W, D, top, st, ridgeAlongU);
   const roofAt = (u, v) => roofTopAt(u, v, W, D, top, ridgeAlongU, flat);
   if (feat.chimney) { // a stone stack on the back wall, rising through the roof, wide for a smithy
@@ -191,8 +190,7 @@ function paintVenue(put, fr, G, h, lay) {
   lay.store.forEach((c, i) => { const [x, z] = at(c); put(x, G + 1, z, idOf(i % 2 === 0 ? "barrel" : "crate")); });
 }
 
-/** Cells either side of the door that stay open in a smithy's front wall: the forge shows across five cells of an 11-wide front. And how high each trade's chimney rises over the roof: the smith's is the tallest in the street, the baker's next (invented, not approved by owner). */
-export const SMITH_OPEN_HALF = 2;
+/** How high each trade's chimney rises over the roof: the smith's is the tallest in the street, the baker's next (invented, not approved by owner). */
 export const CHIMNEY_RISES = {smith: 6, baker: 4};
 
 /** An open shed: post height (blocks over the floor) and the most cells between two posts along a side (a beam over a longer gap would hang, sanity.js MAX_SPAN) (invented, not approved by owner). */
@@ -209,15 +207,35 @@ export function shedPosts(len) {
 }
 
 /**
+ * Pure function. The posts of a street front `len` cells wide that keep clear of the cells a worker stands in line with (so a passer-by on the lane sees the worker, not a post): both ends, and between them the
+ * farthest free cell within SHED_POST_GAP + 1 of the last post; when no cell in that reach is free, the farthest free one within the beam's longest span (sanity.js MAX_SPAN).
+ * @param {number} len - cells along the front @param {Set<number>} avoid - cells that stay open (the stations, the doorway; the two ends are posts whatever)
+ * @returns {number[]} ascending cells, first 0, last len - 1
+ * @throws {Error} when the front cannot be spanned without a post in front of an avoided cell
+ * @example frontPosts(11, new Set([1, 3, 5, 7, 9])) // [0, 4, 8, 10]
+ * @example frontPosts(9, new Set([1, 2, 3, 4, 5, 6, 7])) // [0, 8] (every cell has a station: one beam corner to corner)
+ */
+export function frontPosts(len, avoid) {
+  const posts = [0], farthestFree = (last, reach) => { for (let c = Math.min(last + reach, len - 1); c > last; c--) if (c === len - 1 || !avoid.has(c)) return c; return null; };
+  while (posts.at(-1) < len - 1) {
+    const last = posts.at(-1), next = farthestFree(last, SHED_POST_GAP + 1) ?? farthestFree(last, MAX_SPAN + 1);
+    if (next === null) throw new Error(`buildings: a front ${len} wide cannot keep ${[...avoid]} open and still be spanned (beams carry ${MAX_SPAN} cells)`);
+    posts.push(next);
+  }
+  return posts;
+}
+
+/**
  * Command. An open-sided shed filling its lot (a sawyer's, a woodcutter's, a fisher's): log posts along the two long sides and the ends, log beams on top, a gable roof of planks over them and the gable
  * ends filled; the long sides stay open so the work and the timber stack inside show from the street.
  *
- * @param {Function} put @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot @param {{roof: string, wall: string}} style - the roof stair material and the gable fill
+ * The street side (v = 0) keeps its posts off the cells in `open` (the cells the workers stand in line with: frontPosts), so the work shows from the lane.
+ * @param {Function} put @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot @param {{roof: string, wall: string}} style - the roof stair material and the gable fill @param {Set<number>} [open] - cells along the street side that get no post
  */
-export function paintShed(put, lot, style) {
+export function paintShed(put, lot, style, open = new Set()) {
   const G = GROUND_Y, {w: W, d: D} = lotFrame(lot), fr = homeFrame(lot, W, D), log = idOf("oak_log"), top = G + SHED_POST_H + 1;
   const put3 = (u, v, y) => { const [x, z] = fr.at(u, v); put(x, y, z, log); };
-  for (const v of [0, D - 1]) for (const u of shedPosts(W)) for (let y = G + 1; y <= G + SHED_POST_H; y++) put3(u, v, y);
+  for (const v of [0, D - 1]) for (const u of v === 0 && open.size ? frontPosts(W, open) : shedPosts(W)) for (let y = G + 1; y <= G + SHED_POST_H; y++) put3(u, v, y);
   for (const u of [0, W - 1]) for (const v of shedPosts(D)) for (let y = G + 1; y <= G + SHED_POST_H; y++) put3(u, v, y);
   for (let u = 0; u < W; u++) for (const v of [0, D - 1]) put3(u, v, G + SHED_POST_H); // the beams along the long sides
   for (let v = 0; v < D; v++) for (const u of [0, W - 1]) put3(u, v, G + SHED_POST_H); // and along the ends

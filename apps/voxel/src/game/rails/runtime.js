@@ -287,7 +287,8 @@ export class Rails {
     r.wish = side || turned;
     const f = cart.frame, forwardKey = input.isDown("forward") ? 1 : 0;
     const facing = lookAlong(r.look.yaw, r.frame.t, f.t); // which end of the track the view looks toward (turning round turns the push round)
-    const slow = !!this.g.settings.slowRides, cap = carried ? undefined : streamAhead(this.g.world, cart, this.net, r.wish, slow);
+    if (!cart.station) r.left = true; // the cart has left the station the rider boarded in: a stop from now on is in the middle of the ride (streamAhead `boarding`)
+    const slow = !!this.g.settings.slowRides, cap = carried ? undefined : streamAhead(this.g.world, cart, this.net, r.wish, slow, !r.left);
     let extra = this.g.rideExtra ?? 0; this.g.rideExtra = 0; // real time a long frame left over (game.js runFrame): the cart takes it in this first step, so the ride keeps pace with the clock
     if (extra > 0) extra = limitCatchUp(extra, dt, railAhead(cart, this.net, r.wish, FASTEST * (dt + extra) + RAIL_MARGIN), FASTEST); // not past the rails that are loaded (the cart would hit the end and derail)
     const waiting = cap === 0 && !!cart.station, status = waiting ? this.g.world.corridorLast : null, percent = status ? Math.floor(100 * status.fraction / PREPARE_PERCENT_STEP) * PREPARE_PERCENT_STEP : 0;

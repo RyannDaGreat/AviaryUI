@@ -12,6 +12,7 @@
  * night stop, with a fire.
  */
 import {walkAlong} from "./pathfind.js";
+import {DAY_SECONDS} from "../../weather/model.js";
 
 /** Walking pace (blocks per second) on foot (the same as the residents') and with a handcart. */
 export const FOOT_SPEED = 1.7, CART_SPEED = 1.2;
@@ -19,8 +20,8 @@ export const FOOT_SPEED = 1.7, CART_SPEED = 1.2;
 export const WINDOW = 0.4;
 /** Blocks walked between two stops. */
 export const STRIDE = 45;
-/** Seconds in a game day (alive/daily.js DAY_SECONDS). */
-export const DAY_SECONDS = 720;
+/** Seconds in a game day: the game's own (weather/model.js DAY_SECONDS, the same as game.js), re-exported so there is one copy here. */
+export {DAY_SECONDS};
 /** What a party does in a stop on foot, and what it does besides when it pulls a cart. */
 export const FOOT_STOPS = ["rests by the road", "eats some bread", "drinks from a flask", "ties a boot", "looks at the sky"];
 export const CART_STOPS = ["checks the load", "mends a wheel", "rests in the shade of the cart", "greases an axle"];

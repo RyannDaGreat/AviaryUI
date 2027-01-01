@@ -7,7 +7,8 @@
  * stands at; leg = one stretch of the day ("sleep", "work", "market", "evening", "home"); hidden = indoors (asleep), not drawn.
  * Every hour and number here is invented, not approved by owner.
  */
-import {doorOf, squareSpots, bedSlots, stationsOf} from "./paint.js";
+import {doorOf, squareSpots, HOUSE_BED_SLOTS, stationsOf} from "./paint.js";
+import {houseBedRoute} from "./homeroute.js";
 import {hash01} from "./hash.js";
 import {parentOf} from "./ages.js";
 import {ZOMBIE_NIGHT_AT} from "./scenes/clock.js";
@@ -15,6 +16,8 @@ import {shelterPlace} from "./shelter.js";
 import {kidOptions, kidPick, groupKey, SCHOOL_AGE} from "./kids.js";
 import {roundOf} from "./workrounds.js";
 import {farmersPerField} from "./farming.js";
+import {turnAt, holdersAt} from "./seating.js";
+import {WORK_AGE} from "../v9/data.js";
 
 /** Legs of the day as [start, end) times of day, in order; the last wraps past 1 to the first. */
 export const LEGS = [
@@ -30,8 +33,16 @@ export const LEGS = [
 ];
 /** Blocks along the lane that people at one door are spread over, by kind of spot; and how far out across the lane (its second block) they may stand (lanes are two blocks wide). */
 const SPREAD = {home: 1.5, work: 4, wander: 3, evening: 6}, LANE_DEPTH = 0.9;
-/** Residents under this age stay about the square and lanes (children do not work); at or over RETIRED they do not work either. */
-export const CHILD_AGE = 14, RETIRED_AGE = 65;
+/** Blocks from the centre of the cell outside a door to the nearest spot a person waits at: past that cell's far edge (0.5), so nobody stands in the margin row, where the tool post, the firewood stack, the garden bed and the evening fixtures are. */
+const LANE_NEAR = 0.6;
+/**
+ * Residents under WORK_FROM do not work (the sim's own WORK_AGE[0], 16); at or over RETIRED_AGE they do not work either.
+ * Residents under KID_AGE are children here: they stay about the square and lanes, go to lessons, stay with the family. KID_AGE is the near side's own cut for how a
+ * person is drawn and where he is, 14, NOT the sim's work age (invented, not approved by the owner); between KID_AGE and WORK_FROM a person is a grown youth who does not work yet.
+ * WORK_FROM and RETIRED_AGE are the sim's own (v9/data.js WORK_AGE, 16 and 70): one fact, one source. It was an invented 65, so a baker of 65 to 69 was still a baker in the sim (listing bread) but
+ * had no workshop, no kiln and no workday here (market14: Sven Carter, 67, bought 67 grain and never baked).
+ */
+export const KID_AGE = 14, WORK_FROM = WORK_AGE[0], RETIRED_AGE = WORK_AGE[1];
 /** The share of residents without a workplace who spend the working day reading in a library (when the town has one; the rest are out and about). */
 const READER_SHARE = 0.35; // children of SCHOOL_AGE and up all go to lessons in the morning (kids.js)
 /** Places (keys of placesOf) that are not spots to snap to open ground: routes, targets and flags. */
@@ -94,7 +105,7 @@ export function outsideDoor(lot) { const [x, z] = doorOf(lot).out; return [x + 0
  * @example doorSpot({x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}, 5, 1, 0)[0] // 3.5 (no spread: straight out of the door)
  */
 export function doorSpot(lot, id, salt, spread) {
-  const [x, z] = outsideDoor(lot), along = (hash01(id, salt) - 0.5) * spread, out = hash01(id, salt + 100) * LANE_DEPTH;
+  const [x, z] = outsideDoor(lot), along = (hash01(id, salt) - 0.5) * spread, out = LANE_NEAR + hash01(id, salt + 100) * LANE_DEPTH;
   if (lot.face === "n" || lot.face === "s") return [x + along, z + (lot.face === "n" ? -out : out)];
   return [x + (lot.face === "w" ? -out : out), z + along];
 }
@@ -127,13 +138,14 @@ const NEIGHBOUR_REACH = 3;
  * Pure function. The same points pushed apart until none are closer than `space` (or the rounds run out): each too-close pair moves half the shortfall each way, in the order given,
  * so the result depends only on the points and their order. Used for the residents who stand in one place together (the market square, a lane in front of a door).
  *
- * @param {number[][]} points - [x, z] each @param {number} [space] @param {number} [rounds] @param {boolean[]} [fixed] - these hold their place (the others yield to them) @param {number[]} [layer] - only points on the same layer (a sleeper is above the floor) push each other
+ * @param {number[][]} points - [x, z] each @param {number} [space] @param {number} [rounds] @param {boolean[]} [fixed] - these hold their place (the others yield to them) @param {boolean[]} [pinned] - these never move at all (the others take the whole push; two pinned ones are left as they are) @param {number[]} [layer] - only points on the same layer (a sleeper is above the floor) push each other
  * @returns {number[][]} new points, same order
  * @example spreadOut([[0, 0], [0.2, 0]], 1, 5).map(p => p[0].toFixed(1)) // ["-0.4", "0.6"]
  * @example spreadOut([[0, 0], [5, 0]], 1, 5) // [[0, 0], [5, 0]]
+ * @example spreadOut([[0, 0], [0.2, 0]], 1, 5, [], [], [true, false]).map(p => p[0].toFixed(1)) // ["0.0", "1.0"] (the pinned one stays, the other takes the whole push)
  * @example spreadOut([[0, 0], [0.2, 0]], 1, 5, [true, false])[1][0] // about 0.9 (the walker steps aside almost the whole way, the one standing leans back a little)
  */
-export function spreadOut(points, space = PERSONAL_SPACE, rounds = SPREAD_ROUNDS, fixed = [], layer = []) {
+export function spreadOut(points, space = PERSONAL_SPACE, rounds = SPREAD_ROUNDS, fixed = [], layer = [], pinned = []) {
   const p = points.map(q => [...q]), cell = space * NEIGHBOUR_REACH, grid = new Map(), near = [];
   p.forEach((q, i) => { const k = `${Math.floor(q[0] / cell)},${Math.floor(q[1] / cell)}`; grid.has(k) ? grid.get(k).push(i) : grid.set(k, [i]); });
   for (let i = 0; i < p.length; i++) {
@@ -146,7 +158,8 @@ export function spreadOut(points, space = PERSONAL_SPACE, rounds = SPREAD_ROUNDS
       const dx = p[j][0] - p[i][0], dz = p[j][1] - p[i][1], d = Math.hypot(dx, dz);
       if (d >= space) continue;
       const ux = d > 1e-6 ? dx / d : Math.cos(i * 2.4), uz = d > 1e-6 ? dz / d : Math.sin(i * 2.4), push = space - d; // a pair on one spot is split along a direction picked by their index
-      const wi = fixed[i] === fixed[j] ? 0.5 : fixed[i] ? HOLD_GIVE : 1 - HOLD_GIVE, wj = 1 - wi; // a fixed one (standing, indoors) holds its place almost wholly: the walker steps aside nearly the whole way
+      if (pinned[i] && pinned[j]) continue; // two exact places (a table's seats): their places are where the furniture is
+      const wi = pinned[i] ? 0 : pinned[j] ? 1 : fixed[i] === fixed[j] ? 0.5 : fixed[i] ? HOLD_GIVE : 1 - HOLD_GIVE, wj = 1 - wi; // a fixed one (standing, indoors) holds its place almost wholly: the walker steps aside nearly the whole way
       p[i][0] -= ux * push * wi; p[i][1] -= uz * push * wi; p[j][0] += ux * push * wj; p[j][1] += uz * push * wj;
     }
   }
@@ -162,8 +175,8 @@ export function spreadOut(points, space = PERSONAL_SPACE, rounds = SPREAD_ROUNDS
  * @example separate([{x: 0, z: 0, moving: false}, {x: 0.2, z: 0, moving: true}])[1][0] // about 0.7
  */
 export function separate(places) {
-  const idx = places.map((p, i) => (p.hidden || p.exact ? -1 : i)).filter(i => i >= 0), out = places.map(p => [p.x, p.z]); // exact: seated at a table or walking indoors (meals): their place is where the furniture is, nobody pushes them
-  const moved = spreadOut(idx.map(i => out[i]), PERSONAL_SPACE, SEPARATE_ROUNDS, idx.map(i => !places[i].moving), idx.map(i => places[i].lift ?? 0));
+  const idx = places.map((p, i) => (p.hidden ? -1 : i)).filter(i => i >= 0), out = places.map(p => [p.x, p.z]); // exact: seated at a table, on a bench, at a lamp (meals, the evening): their place is where the furniture is, they are never moved, and the others step round them (pinned)
+  const moved = spreadOut(idx.map(i => out[i]), PERSONAL_SPACE, SEPARATE_ROUNDS, idx.map(i => !places[i].moving), idx.map(i => places[i].lift ?? 0), idx.map(i => !!places[i].exact));
   idx.forEach((i, k) => { out[i] = moved[k]; });
   return out;
 }
@@ -243,19 +256,18 @@ export function readSpot(lot, slot) {
 }
 
 /**
- * Pure function. The way into a person's bed: the lane cell outside their house's door, the door, the cell inside it, and the bed. Housemates (those whose id picks the same house) take
+ * Pure function. The way into a person's bed: the lane cell outside their house's door, the door, the cell inside it, the cells through the hall and the doorway of their bedroom (homeroute.js), and the bed. Housemates (those whose id picks the same house) take
  * the beds in order of id, and share again once the house has more people than beds. Null when the town has no house. PLACEHOLDER: view-side, until the sim exposes household.home and bed slots.
  *
  * @param {object[]} houses - the town's house lots @param {{id: number}} person @param {Array<{id: number}>} people - everyone of the town
  * @returns {number[][]|null} [[x, z], ...] cell centres, the bed last
- * @example bedRouteOf([{x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}], {id: 1}, [{id: 1}]).length // 4
+ * @example bedRouteOf([{x0: 0, z0: 0, x1: 6, z1: 6, face: "s"}], {id: 1}, [{id: 1}]).length // 3 + the cells of the way + the bed
  * @example bedRouteOf([], {id: 1}, [{id: 1}]) // null
  */
 export function bedRouteOf(houses, person, people) {
   const home = homeOf(houses, person, people);
   if (!home || home.bed === null) return null;
-  const slots = bedSlots(home.lot);
-  return doorRoute(home.lot, slots[home.bed % slots.length].lie);
+  return houseBedRoute(home.lot, home.bed % HOUSE_BED_SLOTS);
 }
 
 /**
@@ -276,7 +288,7 @@ export function homeOf(houses, person, people) {
 }
 
 /** Pure function. Whether a person has a workplace in their town: of working age, and a lot of their job stands. @example hasWork({lots: [{kind: "workplace:smith"}]}, {job: "smith", age: 30}) // true */
-const hasWork = (town, person) => person.age >= CHILD_AGE && person.age < RETIRED_AGE && town.lots.some(l => l.kind === "workplace:" + person.job);
+export const hasWork = (town, person) => person.age >= WORK_FROM && person.age < RETIRED_AGE && town.lots.some(l => l.kind === "workplace:" + person.job);
 
 /**
  * Pure function. The ids of the living kin in a person's `kin` view (the sim's spouse, parents, children and siblings; viewkin.js).
@@ -336,15 +348,16 @@ function kidContext(town, person, people, born, {fire, home, shelter, built}) {
  * @param {object} town - plan town (layout.js townPlan)
  * @param {{id: number, job: string, age: number}} person @param {Array<{id: number}>} [people] - everyone of the town (they share the beds of the houses; a placeholder assignment: the sim has no household.home yet)
  * @param {Map<number, number[]>} [born] - baby id -> parent ids from the sim's birth events (ages.js parentsFromEvents); a child's games follow its parent
+ * @param {Map<number, number>|null} [seats] - the farmers' seats (seating.js seatPeople): the field each farmer holds; a person with no seat in it gets the rank rule's place
  * @param {object|null} [sites] - the town's outdoor sites (sites.js); a worker of a job that works out in the landscape gets a `round` (rounds.js) when the town has the site
  * @returns {{home: number[], work: number[]|null, wander: number[], market: number[], evening: number[]}} spots [x, z]; wander = where someone without a workplace spends the working day (the door of a lot of their choice)
  * @example placesOf({cx: 0, cz: 0, lots: [{kind: "house", x0: 9, z0: 0, x1: 15, z1: 6, face: "w"}]}, {id: 1, job: "idle", age: 30}).home // [8.5, 3.5]
  */
-export function placesOf(town, person, people = [person], born = new Map(), sites = null) {
+export function placesOf(town, person, people = [person], born = new Map(), sites = null, seats = null) {
   const houses = lotsOf(town, "house").filter(l => l.kind === "house");
   const shelter = homeOf(houses, person, people), home = shelter ? doorSpot(shelter.lot, person.id, 11, SPREAD.home) : [town.cx + 0.5, town.cz + 0.5];
   const shops = town.lots.filter(l => l.kind === "workplace:" + person.job);
-  const works = person.age >= CHILD_AGE && person.age < RETIRED_AGE && shops.length ? doorSpot(shops[Math.floor(hash01(person.id, 2) * shops.length)], person.id, 12, SPREAD.work) : null;
+  const works = person.age >= WORK_FROM && person.age < RETIRED_AGE && shops.length ? doorSpot(shops[Math.floor(hash01(person.id, 2) * shops.length)], person.id, 12, SPREAD.work) : null;
   const built = town.lots.filter(l => l.kind !== "plot"), wander = built.length ? doorSpot(built[Math.floor(hash01(person.id, 7) * built.length)], person.id, 13, SPREAD.wander) : [town.cx + 0.5, town.cz + 0.5];
   const venue = town.lots.find(l => l.kind.startsWith("venue:"));
   const fire = [town.cx - 1, town.cz - 1], mx = town.cx - 6 + hash01(person.id, 3) * 9, mz = town.cz - 4 + hash01(person.id, 4) * 6; // shoppers stand between the two rows of stalls
@@ -354,16 +367,16 @@ export function placesOf(town, person, people = [person], born = new Map(), site
   const visit = hostLot && hostLot !== shelter?.lot ? doorSpot(hostLot, person.id, VISIT_DOOR_SALT, SPREAD.home) : null; // the door of the house of the one they call on
   const stall = stallOf(town, person, people);
   const crew = people.filter(p => p.job === person.job && hasWork(town, p));
-  const slot = works ? rankSlot(crew, person, shops.length) : null; // which of the trade's workshops, and the turn in it
-  const builds = !works && sites?.build && person.job === "builder" && person.age >= CHILD_AGE && person.age < RETIRED_AGE ? roundOf(person, 0, sites) : null; // a builder has no workshop: when the town has work for them, they work at the muster place by the square (buildround.js)
+  const seated = works && seats?.has(person.id), slot = works ? (seated ? {at: seats.get(person.id), turn: turnAt(seats, person.id)} : rankSlot(crew, person, shops.length)) : null; // which of the trade's workshops, and the turn in it: the seat he holds (seating.js, the farmers'), else the rank among the crew
+  const builds = !works && sites?.build && person.job === "builder" && person.age >= WORK_FROM && person.age < RETIRED_AGE ? roundOf(person, 0, sites) : null; // a builder has no workshop: when the town has work for them, they work at the muster place by the square (buildround.js)
   const venueLot = town.lots.find(l => l.kind.startsWith("venue:")) ?? null;
   const workLot = works ? shops[slot.at] : builds ? venueLot : null; // the workshop lot they really work at (the midday pack is set down at its tool post, meals/pack.js); a builder's is the hall
-  const workRound = works && sites ? roundOf(person, crew.findIndex(p => p.id === person.id), {...sites, field: {lot: shops[slot.at], turn: slot.turn, farmers: farmersPerField(shops.length, crew.length)[slot.at]}}) : builds; // sites.field = their field, for the farmer round registered in farmround.js // out in the landscape: a round of walking and doing
-  const field = works ? (({at, turn}) => workSpot(shops[at], person.job, turn))(rankSlot(crew, person, shops.length)) : null; // the workers of a trade fill its workshops in turn, a place each (a furrow, a bench, a spot on the bank)
-  const libraries = town.lots.filter(l => l.kind === "library" && l.face !== "w"), readers = people.filter(p => !hasWork(town, p) && (p.age < CHILD_AGE ? p.age >= SCHOOL_AGE : hash01(p.id, 64) < READER_SHARE));
+  const workRound = works && sites ? roundOf(person, crew.findIndex(p => p.id === person.id), {...sites, field: {lot: shops[slot.at], turn: slot.turn, farmers: seated ? holdersAt(seats, slot.at) : farmersPerField(shops.length, crew.length)[slot.at]}}) : builds; // sites.field = their field, for the farmer round registered in farmround.js // out in the landscape: a round of walking and doing
+  const field = works ? (({at, turn}) => workSpot(shops[at], person.job, turn))(slot) : null; // the workers of a trade fill its workshops in turn, a place each (a furrow, a bench, a spot on the bank)
+  const libraries = town.lots.filter(l => l.kind === "library" && l.face !== "w"), readers = people.filter(p => !hasWork(town, p) && (p.age < KID_AGE ? p.age >= SCHOOL_AGE : hash01(p.id, 64) < READER_SHARE));
   const reads = !works && libraries.length && readers.some(p => p.id === person.id) ? (({at, turn}) => readSpot(libraries[at], turn))(rankSlot(readers, person, libraries.length)) : null; // readers fill the libraries in turn, a place each
   const angle = hash01(person.id, 5) * 2 * Math.PI, round = PLAY_RADIUS + hash01(person.id, 6) * PLAY_SPREAD;
-  return {home, work: works, workLot, wander, market, evening, performer: !!person.performer && !!venue, hall: venue ? evening : null, elder: person.age >= RETIRED_AGE, visit, visitKind: visit ? call[1] : null, child: person.age < CHILD_AGE, kidCtx: person.age < CHILD_AGE ? kidContext(town, person, people, born, {fire, home, shelter, built}) : null, homeIn: shelter ? doorRoute(shelter.lot, [0, 0]).slice(0, 3) : null, venueIn: venue ? doorRoute(venue, [0, 0]).slice(0, 3) : null, trader: person.job === "trader" && person.age >= CHILD_AGE && person.age < RETIRED_AGE,
+  return {home, work: works, workLot, wander, market, evening, performer: !!person.performer && !!venue, hall: venue ? evening : null, elder: person.age >= RETIRED_AGE, visit, visitKind: visit ? call[1] : null, child: person.age < KID_AGE, kidCtx: person.age < KID_AGE ? kidContext(town, person, people, born, {fire, home, shelter, built}) : null, homeIn: shelter ? doorRoute(shelter.lot, [0, 0]).slice(0, 3) : null, venueIn: venue ? doorRoute(venue, [0, 0]).slice(0, 3) : null, trader: person.job === "trader" && person.age >= WORK_FROM && person.age < RETIRED_AGE,
     play: [home[0] + Math.cos(angle) * round, home[1] + Math.sin(angle) * round], guardPost: [town.cx + 4.5, town.cz - 6.5 + hash01(person.id, 8) * 4], boardSpot: [town.cx + 1.5, town.cz + 5.5], boardTarget: [town.cx + 1.5, town.cz + 6.5],
     homeLot: shelter?.lot ?? null, stall, post: POST_JOBS.has(person.job), sleepsOutside: shelter?.bed === null, bedRoute: bedRouteOf(houses, person, people), workRound, workRoute: field?.route ?? null, workTarget: field?.target ?? null, readRoute: reads?.route ?? null, readTarget: reads?.target ?? null};
 }
@@ -378,7 +391,7 @@ export function placesOf(town, person, people = [person], born = new Map(), site
  */
 export function workFaceOf(town, person) {
   const shops = town.lots.filter(l => l.kind === "workplace:" + person.job);
-  if (!shops.length || person.age < CHILD_AGE || person.age >= RETIRED_AGE) return null;
+  if (!shops.length || person.age < WORK_FROM || person.age >= RETIRED_AGE) return null;
   const shop = shops[Math.floor(hash01(person.id, 2) * shops.length)]; // the same lot placesOf picks the door of
   return [(shop.x0 + shop.x1) / 2, (shop.z0 + shop.z1) / 2];
 }
@@ -473,7 +486,7 @@ export const responseSince = alarm => (alarm.weather ? alarm.since : Math.min(al
  */
 export function alarmPlace(places, person, alarm, doing = "") {
   if (alarm.weather) return shelterPlace(places, person, alarm, doing); // rain or hard snow (shelter.js)
-  const shelter = {spot: places.home, hidden: true, doing: "is sheltering at home"}, adult = person.age >= CHILD_AGE && person.age < RETIRED_AGE;
+  const shelter = {spot: places.home, hidden: true, doing: "is sheltering at home"}, adult = person.age >= WORK_FROM && person.age < RETIRED_AGE;
   if (alarm.kind === "storm" || alarm.kind === "tornado" || (alarm.kind === "zombies" && person.job !== "guard")) return shelter; // the bell: everyone but the guards is indoors before the dead come
   if (alarm.kind === "fire") {
     if (!adult || hash01(person.id, 31) >= FIGHTERS) return shelter;
@@ -484,6 +497,19 @@ export function alarmPlace(places, person, alarm, doing = "") {
   return null;
 }
 
+/** Cells' x and z are blocks, far under 2^22 in size (a world is a few thousand blocks across); a number key x * stride + z is exact in a double while that holds (a string key made garbage on every call of the walkable test). */
+const CELL_STRIDE = 2 ** 22;
+
+/**
+ * Pure function. A number key of an integer cell, the same for the same cell and different for different cells.
+ *
+ * @param {number} x @param {number} z - block coordinates, |z| below CELL_STRIDE / 2
+ * @returns {number}
+ * @example cellKey(3, 5) === cellKey(3, 5) // true
+ * @example cellKey(3, 5) === cellKey(5, 3) // false
+ */
+export const cellKey = (x, z) => x * CELL_STRIDE + z;
+
 /**
  * Pure function. The cells of a town that a walker cannot enter: building lots (not empty plots), the square's piles, signs, fire and
  * lamps, and the wall ring except its gates and where a road crosses it.
@@ -493,17 +519,16 @@ export function alarmPlace(places, person, alarm, doing = "") {
  * @example townOpen({cx: 0, cz: 0, lots: [{kind: "house", x0: 3, z0: 3, x1: 9, z1: 9}], stock: {}, wall: 0}, [], () => false)(5, 5) // false
  */
 export function townOpen(town, goods, isRoad) {
-  const solid = new Set(), key = (x, z) => x + "," + z;
+  const solid = new Set(), key = cellKey;
   const spots = squareSpots(town, goods);
   for (const p of spots.piles) { solid.add(key(...p.at)); solid.add(key(...p.sign)); }
   solid.add(key(...spots.sign)); solid.add(key(...spots.board)); solid.add(key(...spots.fire));
   for (const l of spots.lamps) solid.add(key(...l));
   for (const s of spots.stalls) for (const c of s.counter) solid.add(key(...c));
-  const lots = town.lots.filter(l => l.kind !== "plot");
+  for (const l of town.lots) if (l.kind !== "plot") for (let x = l.x0; x <= l.x1; x++) for (let z = l.z0; z <= l.z1; z++) solid.add(key(x, z)); // built once per plan: a lookup answers a cell, not a loop over the lots
   const W = town.wall, gate = v => v === -2 || v === -1;
   return (x, z) => {
     if (solid.has(key(x, z))) return false;
-    for (const l of lots) if (x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1) return false;
     if (W) {
       const loX = town.cx - W, hiX = town.cx + W - 1, loZ = town.cz - W, hiZ = town.cz + W - 1;
       const onX = x === loX || x === hiX, onZ = z === loZ || z === hiZ;

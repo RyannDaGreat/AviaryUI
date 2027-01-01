@@ -15,15 +15,17 @@ const namesText = names => (names.length > 1 ? `${names.slice(0, -1).join(", ")}
  * Pure function. What the sim holds of one standing building, in plain lines: who lives in it (a house), what damaged it and when (the sim's own words of the damage event), how far its
  * mend is and what holds it up, and who mended it last. Nothing is guessed: a line appears only when the sim has the data.
  *
- * @param {{residents: string[], building: {id: number, damage?: number}|null, progress: Array<{kind: string, mend: number|null, daysDone: number, daysTotal: number, stage: string, stalled: string|null}>, events: object[], townId: number, daysPerYear: number, nameOf: function(number): string}} q
+ * @param {{mendWhy?: string|null, residents: string[], building: {id: number, damage?: number}|null, progress: Array<{kind: string, mend: number|null, daysDone: number, daysTotal: number, stage: string, stalled: string|null}>, events: object[], townId: number, daysPerYear: number, nameOf: function(number): string}} q
  * @returns {string[]}
  * @example lotNotes({residents: ["Ann Fry", "Bo Fry"], building: null, progress: [], events: [], townId: 0, daysPerYear: 12, nameOf: () => "x"}) // ["Lives here: Ann Fry and Bo Fry."]
+ * @example lotNotes({residents: ["Ann Fry"], mendWhy: "Ann Fry cannot mend the hole in the house: no crate", building: null, progress: [], events: [], townId: 0, daysPerYear: 12, nameOf: () => "x"}) // ["Lives here: Ann Fry.", "Ann Fry cannot mend the hole in the house: no crate."]
  * @example lotNotes({residents: [], building: {id: 3, damage: 0.25}, progress: [{kind: "repair", mend: 3, daysDone: 1, daysTotal: 4, stage: "building", stalled: "no planks"}], events: [{kind: "hazard", day: 1205, town: 0, text: "A house lost a quarter", data: {hazard: "damage", building: 3}}], townId: 0, daysPerYear: 12, nameOf: () => "x"})
  *   // ["Damaged: 25% of it is gone.", "Year 100, day 6: A house lost a quarter.", "Mend: building, 25% done, held up: no planks."]
  */
-export function lotNotes({residents, building, progress, events, townId, daysPerYear, nameOf}) {
+export function lotNotes({residents, building, progress, events, townId, daysPerYear, nameOf, mendWhy = null}) {
   const out = [];
   if (residents.length) out.push(`Lives here: ${namesText(residents)}.`);
+  if (mendWhy) out.push(`${mendWhy}.`); // a hole in the house its household has not mended, and why (mendrun.js)
   if (!building) return out;
   const mine = events.filter(e => e.town === townId && e.data && (e.data.building === building.id && e.data.hazard === "damage" || e.kind === "building_repaired" && e.data.mend === building.id));
   const damaged = mine.filter(e => e.kind === "hazard").at(-1), repaired = mine.filter(e => e.kind === "building_repaired").at(-1);

@@ -47,7 +47,6 @@
   <div class="frontier-time" aria-label="Frontier time">
     <div class="theme-toolbar framed time-row">
       <span class="bar-text time-date" role="status" aria-label="Game date and speed">{view.date}<span class="time-speed" class:paused={view.paused}>{view.speed}</span></span>
-      <button class="icon-button theme-control" type="button" aria-label="Frontier panel" title="Frontier panel: towns, stores, events and the sim choice (F8)" onclick={e => { run().togglePanel(); release(e); }}><iconify-icon icon="mdi:town-hall"></iconify-icon></button>
       <button class="icon-button theme-control" class:on={godOpen} type="button" aria-label="Play god" aria-expanded={godOpen} title="Play god: throw obstacles in the people's way and watch what they do" onclick={e => { godOpen = !godOpen; release(e); }}><iconify-icon icon="mdi:lightning-bolt"></iconify-icon></button>
     </div>
     <div class="theme-toolbar framed time-row">
@@ -56,9 +55,9 @@
     </div>
     <div class="theme-toolbar framed time-row">
       <button class="icon-button theme-control" type="button" aria-label={view.paused ? "Play" : "Pause"} title={view.paused ? "Play: back to the speed before the pause" : "Pause the Frontier's time"} onclick={e => { togglePause(); release(e); }}><iconify-icon icon={view.paused ? "mdi:play" : "mdi:pause"}></iconify-icon></button>
-      <button class="icon-button theme-control" type="button" aria-label="Slower" title="Slower time" disabled={stepSpeed(view.rate, -1) === view.rate} onclick={e => { setSpeed(stepSpeed(view.rate, -1)); release(e); }}><iconify-icon icon="mdi:rewind"></iconify-icon></button>
-      <button class="icon-button theme-control" type="button" aria-label="Faster" title="Faster time" disabled={stepSpeed(view.rate, 1) === view.rate} onclick={e => { setSpeed(stepSpeed(view.rate, 1)); release(e); }}><iconify-icon icon="mdi:fast-forward"></iconify-icon></button>
-      <label class="bar-field joined-control sq-3" title="Years to jump ahead"><input type="number" min="1" step="1" inputmode="numeric" aria-label="Years to jump" bind:value={jumpYears} onkeydown={boxKey} onkeyup={e => e.stopPropagation()} /><span class="field-unit">yr</span></label>
+      <button class="icon-button theme-control" type="button" aria-label="Slower" title="Slower time (,)" disabled={stepSpeed(view.rate, -1) === view.rate} onclick={e => { setSpeed(stepSpeed(view.rate, -1)); release(e); }}><iconify-icon icon="mdi:rewind"></iconify-icon></button>
+      <button class="icon-button theme-control" type="button" aria-label="Faster" title="Faster time (.)" disabled={stepSpeed(view.rate, 1) === view.rate} onclick={e => { setSpeed(stepSpeed(view.rate, 1)); release(e); }}><iconify-icon icon="mdi:fast-forward"></iconify-icon></button>
+      <label class="bar-field joined-control sq-3" title="Years to jump ahead"><input type="number" min="1" step="1" inputmode="numeric" aria-label="Years to jump" bind:value={jumpYears} onkeydown={boxKey} onkeyup={e => e.stopPropagation()} /><span class="field-unit">years</span></label>
       <button class="theme-control sq-3" type="button" aria-label="Jump years ahead" title="Jump the typed number of years ahead" disabled={!jumpOk} onclick={e => { jump(); release(e); }}><iconify-icon icon="mdi:calendar-arrow-right"></iconify-icon>Jump</button>
     </div>
     {#if godOpen}

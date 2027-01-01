@@ -30,7 +30,7 @@ export const CLAIM_NO_MARGIN = new Set(["lshrine"]);
 /** Pure function. The margin (blocks) round the claim of a kind. @example marginFor("lshrine") // 0 @example marginFor("village") // 3 */
 export const marginFor = kind => CLAIM_NO_MARGIN.has(kind) ? 0 : CLAIM_MARGIN;
 /** Kinds that never yield to a claim (see the header). */
-export const YIELD_NEVER = new Set(["road", "lshrine", "landmark", "landmark_mountain", "lattice", "undermere", "railline", "deepline", "themepark", "funfair", "greatcoaster"]);
+export const YIELD_NEVER = new Set(["road", "lshrine", "landmark", "landmark_mountain", "lattice", "undermere", "railline", "deepline", "themepark", "funfair", "greatcoaster", "underworld"]);
 /** Kinds that never claim surface ground (see the header). A road is a thin line whose parts are the bounding boxes of its segments (a diagonal segment has a big, mostly empty box), and every kind that wants a road (checkpoints, gun shops, camps) or keeps off one (farms) already tests the real line. */
 export const CLAIM_NEVER = new Set(["road", "mine", "lattice", "undermere", "landmark", "landmark_mountain", "deepline"]);
 /**
@@ -49,6 +49,18 @@ export const EXEMPT_PAIRS = new Set(["railline+town", "giantland+tower", "giantl
  * the desert tries were blocked by them), so every kind after the towns yields to it, and it asks only for the villages, towns, cities and the Land of Giants.
  */
 export const CLAIM_RANK_AFTER = {testlab: "lattice", giantland: "town", luckymile: "town"};
+/**
+ * Kinds that rank before every other kind (they claim first and ask for no claim, so there is no loop). The Underworld coaster (coasters/plan.js): its course crosses a few thousand blocks, and a claim along it displaced 112 to 176 of 852 settlements and cost 40 percent of the world start (measured, seed 1). So every kind gives way only to its claim, the station square of UNDERWORLD.station (400) blocks that a cell reserves from the seed alone (coasters/plan.js underworldZoneAt);
+ * the rest of the course is designed later, on demand, inside the zone, around the plans of the other kinds (they never ask about it, so there is no loop);
+ * the settlement nearest the spawn is kept by the zone staying outside the disc of UNDERWORLD.keep round the origin.
+ */
+export const CLAIM_RANK_FIRST = new Set(["underworld"]);
+/** The priority of the CLAIM_RANK_FIRST kinds: under every index of NATURAL (lower wins). */
+const FIRST_RANK = -1;
+/** The YIELD_NEVER kinds that still give way to the CLAIM_RANK_FIRST kinds (and to nothing else): a park or a funfair that stands over the surface part of an Underworld course is lost, since a park is drawn last over everything and would stand on the rails. Measured: the Underworld course touched a funfair in several of 15 seeds. */
+export const YIELD_TO_FIRST = new Set(["themepark", "funfair"]);
+/** Pure function. Whether a kind is exempt from yielding to every claim. @example neverYields("road") // true @example neverYields("funfair") // false (it gives way to the Underworld claim, see YIELD_TO_FIRST) @example neverYields("village") // false */
+export const neverYields = kind => YIELD_NEVER.has(kind) && !YIELD_TO_FIRST.has(kind);
 
 /**
  * Pure function. Whether the later kind of a pair may overlap the earlier one (by priority): it never yields, or one of them never claims surface ground, or the pair is exempt.
@@ -59,18 +71,19 @@ export const CLAIM_RANK_AFTER = {testlab: "lattice", giantland: "town", luckymil
  * @example pairMayOverlap("town", "giantland") // false (priority is decided by the caller: it passes the winner first)
  * @example pairMayOverlap("giantland", "mine") // false (a mine is underground, but its headframe stands on the surface: it gives way to the meadow of the giants)
  */
-export const pairMayOverlap = (earlier, later) => !(earlier === "giantland" && later === "mine") && (YIELD_NEVER.has(later) || CLAIM_NEVER.has(earlier) || CLAIM_NEVER.has(later) || EXEMPT_PAIRS.has([earlier, later].sort().join("+")));
+export const pairMayOverlap = (earlier, later) => !(earlier === "giantland" && later === "mine") && (YIELD_NEVER.has(later) && !(CLAIM_RANK_FIRST.has(earlier) && YIELD_TO_FIRST.has(later)) || CLAIM_NEVER.has(earlier) || CLAIM_NEVER.has(later) || EXEMPT_PAIRS.has([earlier, later].sort().join("+")));
 
 /**
  * Pure function. The priority of a kind: its index in the list of natural kinds (structures/kinds.js NATURAL), or half a place after
- * the kind it follows (CLAIM_RANK_AFTER). Lower wins.
+ * the kind it follows (CLAIM_RANK_AFTER), or FIRST_RANK (CLAIM_RANK_FIRST). Lower wins.
  *
  * @param {string} name @param {Map<string, number>} indexOf - kind name to its index in NATURAL
  * @example priorityOf("giantland", new Map([["giantland", 14]])) // -1
  * @example priorityOf("town", new Map([["town", 6]])) // 6
  * @example priorityOf("testlab", new Map([["lattice", 17], ["testlab", 23]])) // 17.5
+ * @example priorityOf("underworld", new Map([["underworld", 40]])) // -1 (before everything)
  */
-export const priorityOf = (name, indexOf) => name in CLAIM_RANK_AFTER ? indexOf.get(CLAIM_RANK_AFTER[name]) + 0.5 : indexOf.get(name);
+export const priorityOf = (name, indexOf) => CLAIM_RANK_FIRST.has(name) ? FIRST_RANK : name in CLAIM_RANK_AFTER ? indexOf.get(CLAIM_RANK_AFTER[name]) + 0.5 : indexOf.get(name);
 
 const area = r => (r[2] - r[0] + 1) * (r[3] - r[1] + 1);
 const holds = (outer, inner) => outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3];
@@ -123,7 +136,7 @@ export const setClaimSource = fn => { source = fn; };
  */
 export function claimedBy(gen, kindName, rects) {
   if (!source) throw new Error("claims: structures.js has not registered the claim source yet");
-  return YIELD_NEVER.has(kindName) ? [] : source(gen, kindName, rects);
+  return neverYields(kindName) ? [] : source(gen, kindName, rects);
 }
 
 /** Counts of plans that yielded: "later <- earlier" to a number. Reported by tests/structure_overlap.mjs. */

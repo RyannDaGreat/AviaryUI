@@ -5,6 +5,8 @@
  * Glossary: state = the worker's message {snap, people, events}; pending step = days asked for while an earlier step still runs (they are
  * added up and sent when it answers, so the worker never has a queue longer than one).
  */
+import {PersonGone} from "../persongone.js";
+
 export class SimClient {
   /**
    * @param {{onProgress: (year: number, years: number) => void, onState: (state: object) => void, onError: (text: string) => void}} hooks
@@ -17,9 +19,9 @@ export class SimClient {
     this.state = null; this.busy = true; this.pendingDays = 0; this.nextId = 1; this.waiting = new Map(); this.startResolve = null;
   }
 
-  /** Command. Starts the pre-sim. @returns {Promise<object>} the first state (with presimMs) */
-  start(iteration, seed, years, options = {}) {
-    return new Promise(resolve => { this.startResolve = resolve; this.worker.postMessage({kind: "start", iteration, seed, years, options}); });
+  /** Command. Starts the pre-sim. `demo`: the world settings (demosim.js demoSettingsOf; undefined = the iteration default). @returns {Promise<object>} the first state (with presimMs) */
+  start(iteration, seed, years, options = {}, demo) {
+    return new Promise(resolve => { this.startResolve = resolve; this.worker.postMessage({kind: "start", iteration, seed, years, options, demo}); });
   }
 
   /** Command. Handles one worker message. */
@@ -33,7 +35,7 @@ export class SimClient {
     } else if (m.kind === "result") { this.waiting.get(m.id)?.resolve(m.value); this.waiting.delete(m.id); }
     else if (m.kind === "error") {
       const w = this.waiting.get(m.id);
-      if (w) { w.reject(new Error(m.text)); this.waiting.delete(m.id); } else this.hooks.onError(m.text);
+      if (w) { w.reject(m.gone ? new PersonGone(m.gone, m.text) : new Error(m.text)); this.waiting.delete(m.id); } else this.hooks.onError(m.text);
     }
   }
 

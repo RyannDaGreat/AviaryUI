@@ -10,8 +10,10 @@ import {columnKey, columnFromKey} from "./world/columnkey.js";
 import {CS, MAX_Y, SY_MIN, DEEP_SLAB, colIndex, sectionOf} from "./constants.js";
 import {blocks, ID, OPAQUE, LIGHT_RGB, LIGHT_BLOCK, collisionBoxes} from "./blocks.js";
 import {createTerrain} from "./terrain.js";
-import {ERA_OLD} from "./world/era.js";
+import {atLeast, ERA_OLD, ERA_UNDERWORLD} from "./world/era.js";
+import {browserStorage, loadDesigns, saveDesigns} from "./world/designstore.js";
 import {PlanScout} from "./planner.js";
+import {setUnderworldDesigns, neverDesignHere} from "./coasters/plan.js";
 import {watchWorker, reportFault} from "./health.js";
 import {mark} from "./hangwatch/index.js";
 import {PHASE} from "./hangwatch/phases.js";
@@ -223,6 +225,12 @@ export function slabsIn(lo, hi, minY, slab) {
   return out;
 }
 
+/** Seconds the viewer's velocity is measured over, for the order the Underworld courses are designed in (velocityOf). Invented, not approved by the owner: a second or two smooths a frame's jitter and still follows a turn. */
+const VELOCITY_WINDOW_S = 2;
+
+/** The World methods that are handed around as plain functions and so are bound in the constructor (see there). */
+const PASSED_AROUND = ["getBlock", "setBlock", "getLight", "topY", "readyAt", "shownAt"];
+
 export class World {
   /**
    * @param {object} opts
@@ -231,9 +239,11 @@ export class World {
    * @param {Array<object>} [opts.extras] - structure requests (see structures.js)
    * @param {Map<number, Map<number, number>>} [opts.edits] - saved edits by column key then cell index (colIndex: (y * 16 + z) * 16 + x, negative below y = 0)
    * @param {number} [opts.workers] - worker count
+   * @param {number} [opts.designers] - design workers at most for the Underworld courses (planner.js PlanScout)
+   * @param {{getItem: Function, setItem: Function}|null} [opts.designStore] - where finished Underworld designs are kept (a Storage); default the browser's, null for none
    * @param {(spawns: object[], column: Column) => void} [opts.onSpawns] - creature spawns from structures
    */
-  constructor({seed, era = ERA_OLD, extras = [], edits = new Map(), workers = 3, onSpawns = () => {}}) {
+  constructor({seed, era = ERA_OLD, extras = [], edits = new Map(), workers = 3, designers = 1, designStore, onSpawns = () => {}}) {
     this.seed = seed;
     this.era = era;
     this.extras = extras;
@@ -241,7 +251,11 @@ export class World {
     this.onSpawns = onSpawns;
     this.terrain = createTerrain(seed, era);
     /** Reads natural plans from the planner worker for the runtimes that scan for structures near the player (themepark/runtime.js, music/scene.js), so the page never plans them itself. */
-    this.scout = new PlanScout(seed, undefined, era);
+    this.scout = new PlanScout(seed, undefined, era, designers);
+    /** Where the finished Underworld designs are kept between sessions (world/designstore.js): the browser's storage in a world that has Underworld courses, else none. A test gives its own. */
+    this.designStore = designStore !== undefined ? designStore : atLeast({era}, ERA_UNDERWORLD) ? browserStorage() : null;
+    this.scout.onDesigned = (key, recipe) => { setUnderworldDesigns(this.terrain, {[key]: recipe}); saveDesigns(this.designStore, seed, era, this.scout.designs); }; // the page's terrain replays a finished Underworld design (a Places search) instead of designing it again
+    if (atLeast({era}, ERA_UNDERWORLD)) { neverDesignHere(this.terrain, (ix, iz) => this.scout.designedCells([[ix, iz]])); const saved = loadDesigns(this.designStore, seed, era); this.scout.restore(saved); setUnderworldDesigns(this.terrain, saved); } // the page's thread never designs a course: a cell the design worker has not handed over is an error here (coasters/plan.js) // the designs of an earlier session of this world: replayed, not designed
     /** Lowest y with blocks: the deep band's floor, or 0 for a world without one (an Age). Below it everything reads as bedrock. */
     this.minY = this.terrain.minY ?? 0;
     /** @type {Map<number, Column>} */
@@ -271,7 +285,12 @@ export class World {
     this.extraBoxes = null;
     /** @type {((x: number, y: number, z: number, id: number, old: number) => void) | null} called for every recorded block change (online play) */
     this.onEdit = null;
-    this.stats = {genJobs: 0, deepJobs: 0, meshJobs: 0, pending: 0, shelved: 0};
+    /** `designHeldColumns` and `designHeldMs`: columns held back for an Underworld course not yet designed (update) and the milliseconds they were held; `designedHere*`: what the workers designed themselves because the table lacked the cell (zero when designing ahead keeps up). */
+    this.stats = {genJobs: 0, deepJobs: 0, meshJobs: 0, pending: 0, shelved: 0, designHeldColumns: 0, designHeldMs: 0, designedHereMs: 0, designedHereCells: []};
+    /** The top speed (blocks per second) of how the viewer moves now, set by the game (game.js): how far ahead the Underworld courses are designed (planner.js designAhead). 0: only the zones the loaded ring touches. */
+    this.topSpeed = 0;
+    /** The viewer's velocity [vx, vz] (blocks per second) and where it was last measured from (velocityOf). */
+    this.velocity = null; this.velocityFrom = null;
     /** Grows whenever blocks, face joins or geometry of any section change: the cave culling (cull.js) walks again then. */
     this.cullVersion = 0;
     this.lastLookup = {key: NaN, col: null};
@@ -284,6 +303,8 @@ export class World {
     this.workersStarted = 0;  // workers whose modules have loaded (each says "started" once): the loading bar counts them (loadphases.js)
     this.pool = Array.from({length: workers}, () => this.makeWorker(0));
     this.updates = 0; this.pausedUntil = 0;
+    // The readers and writers that systems hand to helpers as plain functions (blockedBetween(world.getBlock, ...), a test's `{getBlock}` stand-in) are bound once here: an unbound one reads `this.minY` of undefined (it crashed the builders in the browser while stand-in worlds in tests hid it).
+    for (const name of PASSED_AROUND) this[name] = this[name].bind(this);
   }
 
   /**
@@ -307,6 +328,7 @@ export class World {
     const job = entry.jobs.get(r.id);
     entry.busy--; entry.jobs.delete(r.id);
     if (r.held) entry.held = r.held;
+    if (r.designedHere) { this.stats.designedHereMs += r.designedHere.ms; this.stats.designedHereCells.push(...r.designedHere.cells); console.warn(`world worker: designed Underworld cell(s) ${r.designedHere.cells} itself in ${r.designedHere.ms} ms (the page had not designed them ahead)`); }
     if (r.type === "oom") { this.onOom(entry, r, job); return; }
     if (r.ms > LONG_JOB_MS) console.warn(`world mesh worker: ${r.type} job for column ${r.cx}, ${r.cz} took ${(r.ms / 1000).toFixed(1)} s`);
     if (r.ms !== undefined) this.jobMs[r.type] = this.jobMs[r.type] === undefined ? r.ms : this.jobMs[r.type] + JOB_MS_SMOOTHING * (r.ms - this.jobMs[r.type]);
@@ -426,6 +448,19 @@ export class World {
     const l = col.light[(y >> 4) - SY_MIN];
     if (l) { const v = l[cellOf(x & 15, y, z & 15)], r = (v >> 8) & 15, g = (v >> 4) & 15, b = v & 15; return {sky: v >> 12, block: Math.max(r, g, b), r, g, b}; }
     return {sky: y > col.opaqueTop[(z & 15) * CS + (x & 15)] ? 15 : 0, block: 0, r: 0, g: 0, b: 0};
+  }
+
+  /**
+   * Query. Whether getLight at a cell reads light a mesh job computed (or a section that needs none: settledSection), not the "unlit" rule. False for a column that is not loaded and for a section no job has lit yet.
+   * Villagers read light through this (frontier/world/lightread.js): an unlit section is UNKNOWN to them, not dark. Read-only.
+   * @param {number} x @param {number} y @param {number} z @returns {boolean}
+   */
+  isLit(x, y, z) {
+    if (y >= MAX_Y || y < this.minY) return true; // getLight answers these two without any job
+    const col = this.column(x >> 4, z >> 4);
+    if (!col || !col.ready) return false;
+    const sy = y >> 4;
+    return !!col.light[sy - SY_MIN] || this.settledSection(col, sy);
   }
 
   /**
@@ -559,9 +594,12 @@ export class World {
     for (const j of this.meshJobs(ccx, ccz, py, R)) jobs.push({...j, mesh: true});
     jobs.sort((a, b) => (a.tier ?? 1) - (b.tier ?? 1) || a.d - b.d); // the route ahead of a ride (tier 0) before the ring round the eye, each nearest first
     let held = 0;
-    const paused = performance.now() < this.pausedUntil; // a worker was out of memory a moment ago: results are still applied, nothing new is sent
+    const now = performance.now(), paused = now < this.pausedUntil; // a worker was out of memory a moment ago: results are still applied, nothing new is sent
+    this.scout.designAhead([px, pz], this.topSpeed, (R + 1) * CS, this.velocityOf(px, pz, now));
     for (const j of paused ? [] : jobs) {
       if (!this.stillWanted(j)) continue; // the same job came from two places (the ring round the eye and the route ahead): the first one sent it
+      if (!j.mesh && !this.scout.designed(columnRect(j.col))) { j.col.heldSince ??= now; held++; continue; } // a column that touches the zone of an Underworld course not designed yet waits for it (era 28; every other column goes on)
+      if (!j.mesh && j.col.heldSince !== undefined) { this.stats.designHeldColumns++; this.stats.designHeldMs += now - j.col.heldSince; j.col.heldSince = undefined; }
       if (j.mesh && this.results.length >= this.pool.length) { held++; continue; } // the results not yet applied are as many as the workers: more would only pile up in memory (the main thread applies them slowest)
       const sent = j.mesh ? this.sendMesh(j.col, j.lo, j.hi) : j.k !== undefined ? this.sendDeep(j.col, j.k) : this.sendGen(j.col);
       if (!sent) break;
@@ -643,6 +681,18 @@ export class World {
    * @param {Array<{x: number, y: number, z: number, along: number}>} points - route points (world blocks) with their blocks of route from the viewer
    */
   setAhead(points) { this.ahead = points; this.aheadFoci = aheadFoci(points, AHEAD_REACH); }
+
+  /**
+   * Command (keeps the last position it measured from). The viewer's velocity [vx, vz] in blocks per second over the last VELOCITY_WINDOW_S seconds or more, what the Underworld designs are ordered by (planner.js designAhead): null until a window has passed (nothing is designed ahead before the first measure: the cell to start with depends on where the viewer goes).
+   *
+   * @param {number} x @param {number} z - the viewer @param {number} nowMs - performance.now()
+   */
+  velocityOf(x, z, nowMs) {
+    const from = this.velocityFrom;
+    if (!from) this.velocityFrom = {x, z, t: nowMs};
+    else if ((nowMs - from.t) / 1000 >= VELOCITY_WINDOW_S) { const dt = (nowMs - from.t) / 1000; this.velocity = [(x - from.x) / dt, (z - from.z) / dt]; this.velocityFrom = {x, z, t: nowMs}; }
+    return this.velocity;
+  }
 
   /**
    * Query. Bytes the corridor of a route may hold: what the process's heap (TAB_HEAP_MIB) has left after the page at its worst, the page frozen before it, the other workers and ONE world
@@ -915,7 +965,7 @@ export class World {
     const id = this.nextId++;
     this.sendJob(w, id, {type: "gen", cx: col.cx, cz: col.cz});
     this.stats.genJobs++;
-    w.worker.postMessage({type: "gen", id, cx: col.cx, cz: col.cz, seed: this.seed, era: this.era, extras: this.extras});
+    w.worker.postMessage({type: "gen", id, cx: col.cx, cz: col.cz, seed: this.seed, era: this.era, extras: this.extras, designs: this.scout.designTable()}); // designs: the Underworld courses designed so far (era 28), which the worker replays
     return true;
   }
 
@@ -928,7 +978,7 @@ export class World {
     this.sendJob(w, id, {type: "deep", cx: col.cx, cz: col.cz, k});
     this.stats.deepJobs++;
     const y0 = this.minY + k * DEEP_SLAB;
-    w.worker.postMessage({type: "deep", id, cx: col.cx, cz: col.cz, seed: this.seed, era: this.era, y0, y1: y0 + DEEP_SLAB, extras: this.extras}); // extras: a forced test facility reaches into the deep band (vast/annex)
+    w.worker.postMessage({type: "deep", id, cx: col.cx, cz: col.cz, seed: this.seed, era: this.era, y0, y1: y0 + DEEP_SLAB, extras: this.extras, designs: this.scout.designTable()}); // designs: see sendGen; extras: a forced test facility reaches into the deep band (vast/annex)
     return true;
   }
 
@@ -1265,6 +1315,11 @@ export const bestFocus = (col, foci, slack) => {
   }
   return best;
 };
+/**
+ * Pure function. The world rectangle [x0, z0, x1, z1] of a column.
+ * @example columnRect({cx: -1, cz: 2}) // [-16, 32, -1, 47]
+ */
+export const columnRect = ({cx, cz}) => [cx * CS, cz * CS, cx * CS + CS - 1, cz * CS + CS - 1];
 /** Pure function. Whether a column lies within any place of `foci` with `slack` columns to spare. */
 export const nearAnyFocus = (col, foci, slack) => nearestFocus(col, foci, slack) !== null;
 

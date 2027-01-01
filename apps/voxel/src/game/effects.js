@@ -3,7 +3,7 @@
  */
 import * as THREE from "three";
 import {moveBody} from "./physics.js";
-import {DropList, canMerge, pickable, PICKUP_DELAY} from "./droplist.js";
+import {DropList, canMerge, pickable, outlived, PICKUP_DELAY} from "./droplist.js";
 export {canMerge}; // (moved to droplist.js; kept here for its old importers)
 import {STREAK_VERT_GLSL, STREAK_FRAME_GLSL, STREAK_FRAG_GLSL, particleQuads, cornerAttributes, uploadCorners} from "./effects/blur.js";
 import {itemModel, itemMaterial} from "./itemmesh.js";
@@ -12,7 +12,7 @@ import {FRAME_GLSL} from "./shaders/frame.js"; // RENDER ORIGIN: particle positi
 
 /** Most particles alive at once: the pool is a fixed GPU buffer (one draw call of this many quads). */
 export const MAX_PARTICLES = 4000;
-/** Seconds a dropped item lives before it vanishes. */
+/** Seconds an UNTAGGED dropped item (the player's own) lives before it vanishes; a tagged drop is the Frontier books' and lies until picked up (droplist.js outlived). */
 const DROP_LIFETIME = 300;
 /** A drop that falls this far under the world floor is gone. */
 const DROP_VOID_DEPTH = 20;
@@ -200,11 +200,11 @@ export class Drops extends DropList {
     old.dispose(); // frees the old instance buffers; geometry and material live on in the new mesh
   }
 
-  /** Command. Makes a drop (DropList.add) and the instance that draws it. */
-  add(stack, p, v) {
+  /** Command. Makes a drop (DropList.add) and the instance that draws it. `tag` is whose the drop is (DropList.spawn): dropping it here made every villager's drop nobody's, so a farmer who takes only his own field's drops found none. */
+  add(stack, p, v, tag = null) {
     const kind = this.kindFor(stack.id);
     this.makeRoom(kind);
-    const d = super.add(stack, p, v);
+    const d = super.add(stack, p, v, tag);
     d.kind = kind; kind.list.push(d);
     return d;
   }
@@ -222,10 +222,11 @@ export class Drops extends DropList {
    * @param {(stack: object) => number} collect - tries to add a stack to the pack, returns the leftover count
    * @param {(stack: object) => void} onCollect - called when something was taken
    * @param {(x:number,y:number,z:number) => number[]} lightAt - brightness rgb multiplier at a point
+   * @param {number} [ageDt] - seconds the drops age by (their pickup delay and lifetime): the clock the bodies act on, game time at the current speed (the Frontier at x100 ages a drop 100 times faster than the frame); the frame time `dt` by default
    */
-  update(dt, playerPos, collect, onCollect, lightAt) {
+  update(dt, playerPos, collect, onCollect, lightAt, ageDt = dt) {
     for (const d of [...this.list]) {
-      d.age += dt;
+      d.age += ageDt;
       const b = d.body;
       b.vy -= 22 * (this.world.terrain?.gravityScale ?? 1) * dt; // a world's own gravity (space/worlds.js: the Moon's is 0.3)
       b.vx *= b.onGround ? 0.8 : 0.99; b.vz *= b.onGround ? 0.8 : 0.99;
@@ -243,7 +244,7 @@ export class Drops extends DropList {
         d.stack.n = left;
         this.net?.changed(d);
       }
-      if (d.age > DROP_LIFETIME || b.y < this.world.minY - DROP_VOID_DEPTH) this.remove(d); // under the world floor
+      if (outlived(d, DROP_LIFETIME) || b.y < this.world.minY - DROP_VOID_DEPTH) this.remove(d); // under the world floor
     }
     this.draw();
   }

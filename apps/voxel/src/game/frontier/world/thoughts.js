@@ -10,8 +10,9 @@
  * took part in, kept by person id (see addLives); ctx = {town, snap, events, jobGood, lives, doing} (snapshot town, snapshot, event log, job -> good, lives, schedule word).
  */
 import {JOB_GOOD} from "./goods.js";
+import {townOf} from "./townof.js";
 import {priceRatios, DEAR, CHEAP} from "./diagnose.js";
-import {CHILD_AGE, RETIRED_AGE} from "./schedule.js";
+import {KID_AGE, RETIRED_AGE} from "./schedule.js";
 export {addLives, LIVES_KEEP} from "./lives.js";
 
 /** Years a death in the family, a robbery or a debt still weighs most; a newborn is a birth for the first year; hunger weighs while it is felt (hunger 0..1 from the sim). */
@@ -83,7 +84,7 @@ export function stanceOf(traits) {
 }
 
 /** Pure function. The road between two towns by the edge id, as words. @example roadWords({edges: [{id: 2, a: 0, b: 1}], towns: [{name: "Ash"}, {name: "Dun"}]}, 2) // "the road between Ash and Dun" */
-const roadWords = (snap, edge) => { const e = snap.edges.find(x => x.id === edge); return e ? `the road between ${snap.towns[e.a].name} and ${snap.towns[e.b].name}` : "the road"; };
+const roadWords = (snap, edge) => { const e = snap.edges.find(x => x.id === edge); return e ? `the road between ${townOf(snap, e.a).name} and ${townOf(snap, e.b).name}` : "the road"; };
 
 /**
  * Pure function. One event of a person's own life, told by them, or null for kinds that are not theirs to tell. `me` is their id (a parent tells a birth, a lender a broken promise).
@@ -274,7 +275,7 @@ export function familyClauses(p, ctx, stance) {
 export function kinSentence(p, ctx) {
   const nm = namerFor(p, ctx), {kin} = p, kids = kin.kids.filter(k => k.alive), sibs = (kin.sibs ?? []).filter(s => s.alive);
   const parents = [kin.mother, kin.father].filter(r => r?.alive);
-  if (p.age < CHILD_AGE) {
+  if (p.age < KID_AGE) {
     const folks = kin.mother?.alive && kin.father?.alive ? `My mother is ${nm(kin.mother)} and my father is ${nm(kin.father)}.` : parents.length ? `I live with ${nm(parents[0])}, my ${parents[0] === kin.mother ? "mother" : "father"}.` : "I have no parents left.";
     return `${folks}${sibs.length ? ` ${siblingSentence(sibs, nm)}` : ""}`;
   }
@@ -304,7 +305,7 @@ export function clausesOf(p, ctx) {
   const story = [...mine].reverse().map(e => ({e, text: eventClause(e, p.id, snap, p.name)})).find(x => x.text && day - x.e.day <= STORY_YEARS * dpy);
   if (story) out.push({weight: (ROUTINE_KINDS.includes(story.e.kind) || story.e.actors.length >= COMMUNAL_ACTORS ? ROUTINE_WEIGHT : W.story) - STORY_FADE * (day - story.e.day) / dpy, kind: "story", text: `${capital(ago(day - story.e.day, dpy))}, ${story.text}.`});
   if (m) out.push(...mindClauses(p, ctx, stance));
-  if (p.kin && p.age < CHILD_AGE) out.push({weight: W.child, kind: "child", text: kinSentence(p, ctx) ?? ""});
+  if (p.kin && p.age < KID_AGE) out.push({weight: W.child, kind: "child", text: kinSentence(p, ctx) ?? ""});
   return out.filter(c => c.text);
 }
 
@@ -351,7 +352,7 @@ export function groundOf(p, ctx) {
   const kin = p.kin ? kinSentence(p, ctx) : null;
   if (kin) return kin;
   const {town, snap, jobGood = JOB_GOOD} = ctx, good = jobGood[p.job];
-  if (p.job === "idle") return p.age >= RETIRED_AGE ? `I am ${p.age} and past work.` : p.age < CHILD_AGE ? `I am ${p.age}.` : "I have no work, and I am looking.";
+  if (p.job === "idle") return p.age >= RETIRED_AGE ? `I am ${p.age} and past work.` : p.age < KID_AGE ? `I am ${p.age}.` : "I have no work, and I am looking.";
   if (good && town.price[good] !== undefined) {
     const ratio = priceRatios(town, snap.towns)[good], price = Number.isInteger(town.price[good]) ? `${town.price[good]}` : town.price[good].toFixed(2);
     return `${capital(good)} sells for ${price} coin here, ${ratio >= DEAR ? "dear for most" : ratio <= CHEAP ? "and nobody wants it" : "a fair price"}.`;

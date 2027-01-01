@@ -24,12 +24,18 @@ import {setMinLight, minLightScale} from "./brightness.js";
 import {moonLight} from "./skyevents.js";
 import {Sim} from "./sim.js";
 import {Player, PLAYER} from "./player.js";
+import {HANG_LAUNCH_SPEED} from "./glide.js";
+import {PHYS} from "./rails/cart.js";
+import {topSpeedOf} from "./world/designahead.js";
+/** The top speed (blocks per second) of each way the player moves: a sprint on foot, a sprint in flight, the hang glider's launch speed, a cart at its spline cap plus a booster (rails/runtime.js FASTEST). Where the Underworld designs reach (world/designahead.js). */
+const TRAVEL_SPEEDS = {walk: PLAYER.sprint, fly: PLAYER.flySprint, glide: HANG_LAUNCH_SPEED, ride: PHYS.maxSpline + PHYS.boost};
 import {savedSaturation} from "./saturation.js";
 import {Inventory, HOTBAR_SLOTS, TOTAL_SLOTS, ARMOR_SLOTS, newStack} from "./inventory.js";
 import {Trash, trashFrom} from "./trash.js";
 import {WorldScope} from "./scope.js";
 import {freeSkinGeometries} from "./skins/index.js";
 import {shortText} from "./tradetext.js";
+import {fitsAfter} from "./exchange.js";
 import {armorDamage, wearArmor} from "./armor/wear.js";
 import {wornLook, sleeveOf} from "./armor/look.js";
 import {Input} from "./input.js";
@@ -239,6 +245,8 @@ const RESPAWN_HUNGER = 10;
 const MEMORY_READOUT_MS = 1000;
 /** Longest frame step simulated (a slow frame never explodes physics). */
 const MAX_FRAME = 0.05;
+/** Seconds under which what is left of a frame is not stepped: subtracting MAX_FRAME again and again from a frame that is a whole number of them leaves a float remainder (about 7e-17), and a step that short runs every system for no time (a body's displacement over it is lost in the float, so it read as standing). No frame is a nanosecond long. */
+const LEFTOVER_EPSILON = 1e-9;
 /** Most game time one drawn frame may catch up, in seconds. Slow frames run the world in steps of MAX_FRAME (so the game keeps real time); past this many seconds it slows down instead, since a machine that is already behind would fall further behind with every extra step. */
 const MAX_CATCH_UP = 0.5;
 /** Steam where water hardens lava (quench): colour, particle count, spread speed (blocks/s), size (blocks), life (s) and rise (negative gravity). */
@@ -831,7 +839,7 @@ export class Game {
    * @param {number} dt - seconds
    */
   step(dt) {
-    for (let left = dt; left > 0; left -= MAX_FRAME) {
+    for (let left = dt; left > LEFTOVER_EPSILON; left -= MAX_FRAME) {
       const slice = Math.min(left, MAX_FRAME);
       if (this.hitPause > 0) this.hitPause -= slice; else this.update(slice);
       this.input.endFrame();
@@ -857,6 +865,7 @@ export class Game {
   update(dt) {
     const w = this.world, p = this.player;
     mark(PHASE.world);
+    w.topSpeed = topSpeedOf({flying: p.flying, gliding: p.gliding, riding: !!this.rails?.riding, scale: (1 + p.speedBoost) * p.speedScale}, TRAVEL_SPEEDS); // how far ahead the Underworld courses are designed (planner.js designAhead)
     w.update(p.body.x, p.body.y, p.body.z);
     mark(PHASE.audio);
     this.audio.setListener({x: p.body.x, y: p.body.y + 1.6, z: p.body.z, yaw: p.yaw});
@@ -875,6 +884,7 @@ export class Game {
     this.audio.update(dt);
     mark(PHASE.loading);
     if (this.loading) {
+      const spawn = this.player.body; this.testlab.askCards(spawn.x, spawn.z); this.military.vehicles.askCards(); // the planner worker plans the spawn area's lab and vehicle cards during the loading screen, not after it (a card is asked once; asking again is a lookup)
       if (this.needsGround) this.settleOnGround();
       if (!this.needsGround && this.loadedEnough()) { if (this.player.mode !== SPECTATOR) this.liftOutOfBlocks(); this.loading = false; this.emit("ready"); }
       this.hudTimer += dt; this.sendHud();  // the loading bar follows the work (the HUD carries its phases)
@@ -901,7 +911,7 @@ export class Game {
     this.hotbarInput();
     const held = this.inventory.held;
     mark(PHASE.mechanisms);
-    this.mb.update(dt); // door motions, automatic doors, revolving doors
+    this.mb.update(dt, this.ages.run?.speed ?? 1); // door motions (on game time, the clock villagers walk on), automatic doors, revolving doors
     this.park.update(dt); // the bumper car arena, the games (themepark/runtime.js)
     this.leisure.update(dt); // the pins and balls of the lanes and tables near the player (leisure/runtime.js)
     this.libraryStairs.update(dt); // wakes the library's flights near the player; they follow the clock (library/stairs.js)
@@ -983,7 +993,7 @@ export class Game {
     this.projectiles.update(dt);
     this.vast.update(dt); // after the creature step: walkers of the big structures are placed on their paths (vast/residents.js)
     this.lode.update(dt); // before the drops move: it cancels their gravity in its field
-    this.drops.update(dt, p.mode === SPECTATOR ? NOWHERE : [p.body.x, p.body.y, p.body.z], s => this.inventory.add(s.id, s.n, s.dur), s => { this.sound("pickup"); this.pickupToast(s); }, (x, y, z) => this.lightAt(x, y, z));
+    this.drops.update(dt, p.mode === SPECTATOR ? NOWHERE : [p.body.x, p.body.y, p.body.z], s => this.inventory.add(s.id, s.n, s.dur), s => { this.sound("pickup"); this.pickupToast(s); }, (x, y, z) => this.lightAt(x, y, z), dt * (this.ages.run?.speed ?? 1)); // drops age on game time, the clock villagers act on (a pickup delay is the same at every Frontier speed)
     this.portals.carry(dt); // creatures and dropped items that went into an open portal come out of the other one (portals.js)
     mark(PHASE.nature);
     this.particles.update(dt);
@@ -1476,10 +1486,7 @@ export class Game {
     if (inv.count(giveKey) < giveN) return shortText(giveKey, giveN, inv.count(giveKey));
     const blocked = offer.blocked?.(); // a shop can be sold out (shops/runtime.js)
     if (blocked) return blocked;
-    const after = new Inventory();
-    after.slots = inv.slots.map(s => s && {...s});
-    after.remove(giveKey, giveN);
-    return after.canFit(ITEM[getKey], getN) ? "" : "Pack is full";
+    return fitsAfter(inv, giveKey, giveN, getKey, getN) ? "" : "Pack is full";
   }
 
   /** Command. Does a gnome trade (see trades.js). Returns false when the player cannot pay or has no room. */

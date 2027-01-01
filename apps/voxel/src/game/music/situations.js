@@ -3,6 +3,7 @@
  * structure the player stands in. Pure helpers (node-testable) plus the structure look, which asks the world's structure plans.
  */
 import {ANCHORAGES, SHIP} from "../fleet/place.js";
+import {townOf} from "../frontier/world/townof.js";
 import {SEA} from "../constants.js";
 
 /**
@@ -142,6 +143,6 @@ export function frontierMoment({inside, alive, season, events, day, townId}) {
  */
 export function frontierFacts(run, calendarOf) {
   if (!run?.townHere || !run.state) return null;
-  const {town, inside} = run.townHere(), snap = run.state.snap, t = snap.towns[town.id];
+  const {town, inside} = run.townHere(), snap = run.state.snap, t = townOf(snap, town.id);
   return frontierMoment({inside, alive: t.alive !== false && t.pop > 0, season: calendarOf(snap.day, snap.daysPerYear).season, events: run.events, day: snap.day, townId: town.id});
 }

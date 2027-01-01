@@ -15,9 +15,9 @@ import {GROUND_Y, ROAD_STOP, squareSpots} from "./paint.js";
 import {workerAppearance} from "./life.js";
 import {classOf} from "./ages.js";
 
-/** Age drawn for a traveller whose age the sim did not give (a grown-up). */
-const ADULT_AGE = 30;
-import {findPath, nearestOpen} from "./pathfind.js";
+/** Age drawn for a traveller whose age the sim did not give (a grown-up). Not the sim's ADULT_AGE (18): a look pick only, invented, not approved by the owner. */
+const UNGIVEN_TRAVELLER_AGE = 30;
+import {findPath, nearestOpen, gateOpen} from "./pathfind.js";
 import {FOOT_SPEED, CART_SPEED, DAY_SECONDS, progressAt, pointAt, polyLength, roadLine, stopText, hash3, clockOf, CAMP} from "./travel.js";
 import {heldDistance} from "./scenes/raid.js";
 
@@ -293,7 +293,7 @@ export class Wayfarers {
     if (!A || !B || !road) { this.fail(key, `no town or road for leg ${leg.from} to ${leg.to}`); return null; }
     const spot = (town, good) => { const open = rt.avatars.openOf(town), p = good && squareSpots(town, rt.goods).piles.find(q => q.good === good); return {open, at: nearestOpen(open, p ? [p.at[0] + 0.5, p.at[1] + 0.5] : [town.cx + 0.5, town.cz + 0.5], 6)}; };
     const good = trip.good && trip.good !== "belongings" ? trip.good : null, a = spot(A, good), door = trip.kind === "move" ? this.newDoor(trip, B) : null, b = door ? {open: rt.avatars.openOf(B), at: door} : spot(B, good), line = roadLine(road, leg.from, towns, ROAD_STOP);
-    const out = findPath(a.open, a.at, line[0]), inn = findPath(b.open, line.at(-1), b.at);
+    const out = findPath(a.open, a.at, gateOpen(a.open, line[0])), inn = findPath(b.open, gateOpen(b.open, line.at(-1)), b.at); // a gate can lie inside a lot of the town it is in (pathfind.js gateOpen)
     if (!out || !inn) { this.fail(key, `no walkable lane between the store and the gate of ${out ? B.name : A.name}`); return null; }
     const full = [a.at, ...out, ...line.slice(1), ...inn], stop = door ? cartStop(b.open, full) : null;
     if (door && !stop) console.error("frontier wayfarers: no stretch wide enough for the cart of move", trip.id, "in", B.name, "(it stops at the door)");
@@ -309,7 +309,7 @@ export class Wayfarers {
   show(trip, at) {
     const mobs = this.g.mobs;
     trip.people.forEach((p, i) => {
-      const cls = classOf(p.age ?? ADULT_AGE), ages = [cls.look];
+      const cls = classOf(p.age ?? UNGIVEN_TRAVELLER_AGE), ages = [cls.look];
       const m = mobs.spawn("gnome", at.x, GROUND_Y + 1, at.z, {home: [at.x, at.z], spawnKey: `frontier:trip:${trip.id}:${p.id}`, ages, appearance: workerAppearance(p.job, String(p.id), ages)});
       m.puppet = true; m.job = null; m.health = 1e9; m.gnomeName = p.name; m.frontierTrip = {id: trip.id, who: i};
       if (cls.scale !== 1) m.model.group.scale.setScalar(cls.scale); // as the town's own avatars (life.js show)

@@ -2,7 +2,7 @@
 // Run: node tests/frontier_land.mjs          (check: the written files match what the maker makes now, and the map is sound)
 //      node tests/frontier_land.mjs --write  (regenerate land/data.js and land/plan.js)
 import {writeFileSync} from "node:fs";
-import {iterations} from "../src/game/frontier/index.js";
+import {createDemoSim, demoSettingsOf, PLAN_MODES} from "../src/game/frontier/world/demosim.js";
 import {DEMO, SIM_CHOICES} from "../src/game/frontier/world/age.js";
 import {worldPlan, MAP_SCALE} from "../src/game/frontier/world/layout.js";
 import {roadLine} from "../src/game/frontier/world/travel.js";
@@ -29,30 +29,40 @@ function simRes(res) {
 const t0 = performance.now();
 /** Blocks kept between a town footprint and a river: the pad grading, and the river bank and half width. */
 const RIVER_MARGIN_BLOCKS = PAD_REACH + RIVER.bank + HALF_MAX; // a river stays out of the pad grading (where land.js hides it) and keeps its bank clear
-/** Query. Runs every sim to the demo year on these sites and returns the plans (roads straight until routed). */
-function plansOn(simSites, land, site = {}) {
+/**
+ * The sims whose towns keep the rivers out (pass 1). Fixed at the four sims that existed when the rivers were made, so adding a sim to SIM_CHOICES (v9) does not move the rivers,
+ * the sites or any older sim's plan (byte-equal). A later sim's towns stand on the land that results; the reach test and frontier_land's soundness checks judge them.
+ */
+const KEEP_OUT_SIMS = ["v3", "v6", "v7", "v8"];
+/** Query. Runs the given sims (default: every sim of the demo) to the demo year on these sites and returns the plans (roads straight until routed). */
+function plansOn(simSites, land, site = {}, ids = SIM_CHOICES) {
   const out = {};
-  for (const id of SIM_CHOICES) {
-    const sim = iterations[id].create(DEMO.seed, {sites: simSites});
-    sim.step(DEMO.years * sim.snapshot().daysPerYear);
-    const snap = sim.snapshot(), paths = land ? routeRoads(land, snap.edges, worldPlan(snap).towns) : null; // the road routes run between the sites, whatever the streets do
-    out[id] = {sim: id, ...JSON.parse(JSON.stringify(worldPlan(snap, paths, site))), paths, simOptions: {sites: simSites}};
-  }
+  for (const id of ids) out[id] = planOn(id, simSites, land, site);
   return out;
+}
+/** Query. The year-100 plan of one sim on these sites, run on the given demo settings (default: the plain demo). */
+function planOn(id, simSites, land, site, settings) {
+  const sim = createDemoSim(id, DEMO.seed, {sites: simSites}, settings);
+  sim.step(DEMO.years * sim.snapshot().daysPerYear);
+  const snap = sim.snapshot(), paths = land ? routeRoads(land, snap.edges, worldPlan(snap).towns) : null; // the road routes run between the sites, whatever the streets do
+  return {sim: id, ...JSON.parse(JSON.stringify(worldPlan(snap, paths, site))), paths, simOptions: {sites: simSites}};
 }
 const toSim = (sites) => sites.map(s => ({x: Math.round(s.x / MAP_SCALE), z: Math.round(s.z / MAP_SCALE), biome: s.biome, res: s.res}));
 const nat = naturalLand(), picked = pickSites(nat);
 const sites0 = picked.map(s => ({id: s.id, x: s.x, z: s.z, y: s.y, biome: nat.simBiomeOver(s.x, s.z, SITE_R), res: simRes(nat.resourcesAround(s.x, s.z, SITE_R))}));
 // pass 1: the towns as they grow on the natural richness; their footprints are where rivers may not run
-const first = plansOn(toSim(sites0), null, {blocked: siteBlocked(nat.buildBlocked, sites0), wet: siteBlocked(nat.wetAt, sites0), steep: siteSteep(nat.steepIn, sites0)}), keepOut = footprintOf(Object.values(first).flatMap(p => p.towns), RIVER_MARGIN_BLOCKS);
+const first = plansOn(toSim(sites0), null, {blocked: siteBlocked(nat.buildBlocked, sites0), wet: siteBlocked(nat.wetAt, sites0), steep: siteSteep(nat.steepIn, sites0)}, KEEP_OUT_SIMS), keepOut = footprintOf(Object.values(first).flatMap(p => p.towns), RIVER_MARGIN_BLOCKS);
 const rivers = makeRivers(nat, keepOut), land = createLand({rivers});
 const sites = sites0.map(s => ({...s, biome: land.simBiomeOver(s.x, s.z, SITE_R), res: simRes(land.resourcesAround(s.x, s.z, SITE_R))}));
 console.log(`sites and rivers: ${(performance.now() - t0).toFixed(0)} ms`);
 const plans = plansOn(toSim(sites), land, {blocked: siteBlocked(land.buildBlocked, sites), wet: siteBlocked(land.wetAt, sites), steep: siteSteep(land.steepIn, sites)});
+const landSite = {blocked: siteBlocked(land.buildBlocked, sites), wet: siteBlocked(land.wetAt, sites), steep: siteSteep(land.steepIn, sites)};
+const modePlans = {}; // the start modes of demosettings.js PLAN_MODES (the one table), on the same sites and rivers: key = the seed base the page draws from ("v9~real")
+for (const [id, modes] of Object.entries(PLAN_MODES)) for (const [mode, query] of Object.entries(modes)) modePlans[`${id}~${mode}`] = planOn(id, toSim(sites), land, landSite, demoSettingsOf(id, query));
 console.log(`sims, roads: ${(performance.now() - t0).toFixed(0)} ms`);
 const data = {seed: LAND.seed, sites, rivers};
 const dataText = `// GENERATED by tests/frontier_land.mjs --write: town sites, rivers of the varied Frontier land (land/gen.js). Do not edit.\nexport const LAND_DATA = ${JSON.stringify(data)};\n`;
-const planText = `// GENERATED by tests/frontier_land.mjs --write: the year-${DEMO.years} plan (layout.js worldPlan with routed road paths) of each sim on the varied land. Do not edit.\nexport const LAND_PLANS = ${JSON.stringify(plans)};\n`;
+const planText = `// GENERATED by tests/frontier_land.mjs --write: the year-${DEMO.years} plan (layout.js worldPlan with routed road paths) of each sim on the varied land; LAND_MODE_PLANS: the plan of each start mode of demosettings.js PLAN_MODES on the same land. Do not edit.\nexport const LAND_PLANS = ${JSON.stringify(plans)};\nexport const LAND_MODE_PLANS = ${JSON.stringify(modePlans)};\n`;
 if (process.argv.includes("--write")) { writeFileSync(DATA_FILE, dataText); writeFileSync(PLAN_FILE, planText); console.log("wrote", DATA_FILE.pathname, PLAN_FILE.pathname); }
 else {
   const {readFileSync} = await import("node:fs");
@@ -78,6 +88,7 @@ check(rivers.every(r => r.pts.every((p, i) => i === 0 || p[2] <= r.pts[i - 1][2]
 // the land and its columns
 const {createAgeTerrain} = await import("../src/game/ages/terrainAge.js"), {ageSeed} = await import("../src/game/ages/catalog.js");
 const {landOfBase} = await import("../src/game/frontier/world/land/terrain.js"), {CS, colIndex} = await import("../src/game/constants.js"), {idOf} = await import("../src/game/frontier/world/paint.js");
+const {STORE_OF, STATIONS_OF} = await import("../src/game/frontier/world/stores.js"), STORE_BLOCKS = new Set([...Object.values(STORE_OF), ...Object.values(STATIONS_OF).flatMap(Object.keys)].map(idOf)); // the chest and stations of a workplace stand on the margin corner a lot probe looks at (stores.js STORE_SIDE)
 const {TOWN_Y, riverHeight, padHeight} = await import("../src/game/frontier/world/land/land.js"), {landStart} = await import("../src/game/frontier/world/land/start.js");
 check(JSON.stringify([landOfBase("v6:land"), landOfBase("v6:land:nopad"), landOfBase("v6")]) === JSON.stringify([{land: true, sim: "v6", pads: true}, {land: true, sim: "v6", pads: false}, {land: false, sim: "v6", pads: true}]), "landOfBase reads the seed base");
 check(padHeight(55, -3).h === TOWN_Y + 0.5 && padHeight(55, PAD_REACH).h === 55, "a pad is flat inside and gone at PAD_REACH");
@@ -88,8 +99,8 @@ check(T.frontierPlan === plan && T.age.id === "frontier" && T.frontierGround.hei
 for (const t of plan.towns) {
   const squareFlat = []; for (let z = t.square[1]; z <= t.square[3]; z++) for (let x = t.square[0]; x <= t.square[2]; x++) squareFlat.push([x, z]);
   check(squareFlat.every(([x, z]) => L.heightAt(x, z) === TOWN_Y && !L.isWater(x, z)), `${t.name}: the ground under the square is flat at y ${TOWN_Y} and dry`);
-  // a lot stands at its own level: the corner of its margin is ground at lot.y with air over it (the pad is the square only; paint.js levelLots, paintLot's footing)
-  check(t.lots.every(l => typeof l.y === "number" && blockAt(l.x0 - 1, l.y, l.z0 - 1) !== 0 && blockAt(l.x0 - 1, l.y + 1, l.z0 - 1) === 0), `${t.name}: every lot stands on ground at its own level, ${t.lots.filter(l => l.y !== TOWN_Y).length} of ${t.lots.length} not at y ${TOWN_Y}`);
+  // a lot stands at its own level: the corner of its margin is ground at lot.y with air (or its own chest or station) over it (the pad is the square only; paint.js levelLots, paintLot's footing) ; a building under way may have a scaffold standard (scaffold.js ringOf) on that corner, and a free plot is open ground with no footing (paint.js paintLot returns for a plot): on a slope its corner lies below lot.y
+  check(t.lots.every(l => typeof l.y === "number" && blockAt(l.x0 - 1, l.y, l.z0 - 1) !== 0 && (blockAt(l.x0 - 1, l.y + 1, l.z0 - 1) === 0 || STORE_BLOCKS.has(blockAt(l.x0 - 1, l.y + 1, l.z0 - 1)) || l.kind.startsWith("underway:"))), `${t.name}: every lot stands on ground at its own level, ${t.lots.filter(l => l.y !== TOWN_Y).length} of ${t.lots.length} not at y ${TOWN_Y}`);
   const squareCells = []; for (let z = t.square[1]; z <= t.square[3]; z++) for (let x = t.square[0]; x <= t.square[2]; x++) squareCells.push(blockAt(x, TOWN_Y, z));
   check(squareCells.filter(b => b === idOf("flagstone")).length > squareCells.length / 2, `${t.name}: the square is paved on the pad (a lane or a road may cross a corner)`);
 }
@@ -124,7 +135,7 @@ check(landStart("v3").spawn[1] === TOWN_Y + 1 && !L.isWater(Math.floor(landStart
   for (const id of SIM_CHOICES) {
     const T = createAgeTerrain(ageSeed("frontier", id + ":land")), G = T.frontierGround, plan = T.frontierPlan, wetLand = wetLots(plan, G), wetFlat = wetLots(PLANS[id], makeGround(PLANS[id]));
     check(wetLand.length === 0, `${id} Varied Land: ${wetLand.length} lots (houses, workshops, venues, ruins, buildings under way, staked plots, fields) with a cell under water`);
-    const steepLots = plan.towns.flatMap(t => t.lots.filter(l => !/^ruin/.test(l.kind) && natural.steepIn(l.x0 - 1, l.z0 - 1, l.x1 + 1, l.z1 + 1))); // a lot and its margin: the pad the house stands on is cut and filled out of this. The graded pad edge of a town can add a block or two where the layout cannot see (its pads come from the plan), so the test holds the natural ground, not the pad
+    const steepLots = plan.towns.flatMap(t => t.lots.filter(l => !/^ruin|^workplace:(miner|quarrier)$/.test(l.kind) /* a pit heap may stand on rough ground: streets.js heap sizes carry slope:true, a mine or a quarry is cut into a hill */ && natural.steepIn(l.x0 - 1, l.z0 - 1, l.x1 + 1, l.z1 + 1))); // a lot and its margin: the pad the house stands on is cut and filled out of this. The graded pad edge of a town can add a block or two where the layout cannot see (its pads come from the plan), so the test holds the natural ground, not the pad
     check(steepLots.length === 0, `${id} Varied Land: ${steepLots.length} lots on ground that rises and falls more than ${BUILD_RELIEF} blocks (cut into a terrace with earth walls round the house)`);
     check(wetFlat.length === 0, `${id} flat Frontier: ${wetFlat.length} lots (houses, workshops, venues, ruins, buildings under way, staked plots, fields) with a cell under water`);
     const flatLanes = wetLaneCells(PLANS[id], makeGround(PLANS[id]));

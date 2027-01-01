@@ -10,6 +10,7 @@
  * Glossary: roadwork = one stretch under construction, as the sim lists it; front = the first cell not yet laid; crew = the builders of the
  * town at work on it (the sim's own crew list when it has one, else the town's builders shared out over its projects).
  */
+import {townOf} from "./townof.js";
 import {workerAppearance, paceOf, WALK_SPEED, SHOW_RADIUS, HIDE_RADIUS} from "./life.js";
 import {LEGS} from "./schedule.js";
 import {classOf} from "./ages.js";
@@ -75,10 +76,10 @@ export class RoadCrews {
       this.works.push({w, ri, si: w.segment, key: `road:${ri}:${w.segment}`, edge, from: w.town === edge.a ? "a" : "b"});
     }
     for (const x of this.works) {
-      const town = snap.towns[x.w.town], mine = per.get(x.w.town), others = town.buildings.underway.length; // buildings under way: they take builders too
+      const town = townOf(snap, x.w.town), mine = per.get(x.w.town), others = town.buildings.underway.length; // buildings under way: they take builders too
       x.crew = crewOf(x.w, s.people[x.w.town] ?? [], others, mine.indexOf(x.w), mine.length);
       x.people = (s.people[x.w.town] ?? []).filter(p => x.crew.includes(p.id));
-      x.townName = town.name; x.toName = snap.towns[x.edge.a === x.w.town ? x.edge.b : x.edge.a].name;
+      x.townName = town.name; x.toName = townOf(snap, x.edge.a === x.w.town ? x.edge.b : x.edge.a).name;
     }
   }
 
@@ -87,6 +88,9 @@ export class RoadCrews {
     const dayFrac = this.rt.clock - Math.floor(this.rt.clock);
     return new Map(this.works.map(x => [x.key, {f: laidFraction(x.w, x.crew.length, dayFrac), from: x.from}]));
   }
+
+  /** Query. The people in the crews of the stretches whose stone has come (the ones that work now: a stretch that waits for stone has nobody on it). @returns {Set<number>} person ids @example crews.crewIds() // Set {559, 573} */
+  crewIds() { return new Set(this.works.filter(x => x.w.ready).flatMap(x => x.crew)); }
 
   /** Query. Whether a resident is shown at the road by a crew now (the town's own avatars must not draw them too). @param {number} id */
   hides(id) { for (const m of this.shown.values()) if (m.some(mob => mob.frontierCrew.id === id)) return true; return false; }
@@ -141,7 +145,7 @@ export class RoadCrews {
       const fx = sx + (ex - sx) * f, fz = sz + (ez - sz) * f;
       live.add(x.key);
       const len = Math.hypot(ex - sx, ez - sz) || 1, ux = (ex - sx) / len, uz = (ez - sz) / len;
-      if (atWork(tod) && x.w.ready) x.people.forEach((person, i) => { if (!this.hides(person.id)) this.show(x, person, i, tod, standOf(fx, fz, ux, uz, i)); });
+      if (atWork(tod) && x.w.ready) x.people.forEach((person, i) => { if (!this.hides(person.id) && !rt.sitecrews.hides(person.id)) this.show(x, person, i, tod, standOf(fx, fz, ux, uz, i)); });
       for (const m of [...(this.shown.get(x.key) ?? [])]) if (!this.outOfSight(m)) this.place(m, x, m.frontierCrew.i, fx, fz, ux, uz, step, full, !atWork(tod));
     }
     for (const key of [...this.shown.keys()]) { // a stretch that is no longer under way (finished): the crew walks home, it is not dropped

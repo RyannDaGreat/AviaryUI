@@ -121,14 +121,14 @@ export const placedAt = (total, pct) => Math.floor(total * pct / 100);
  * Command (draws through `put`; the lot was cleared by paintLot). A building under way at pct percent: a staked site at 0, else the first k blocks of the finished model and the scaffolding the work needs.
  *
  * @param {Function} put - (x, y, z, id) @param {{biome: string}} town @param {{x0: number, z0: number, x1: number, z1: number, face: string}} lot @param {string} name - the project's name @param {number} pct - 0 to 99
- * @param {number} [laid] - blocks of the model the builders have laid; default: what the percent says (placedAt), which is what the world generator draws
+ * @param {number|number[][]} [laid] - blocks of the model the builders have laid: a count (the first blocks of the model), or the blocks themselves when the builders laid them in another order (a refused block was put off); default: what the percent says (placedAt), which is what the world generator draws
  */
 export function paintUnderway(put, town, lot, name, pct, laid) {
-  const model = modelOf(town, lot, name), k = laid ?? placedAt(model.blocks.length, pct);
+  const model = modelOf(town, lot, name), stood = Array.isArray(laid) ? laid : model.blocks.slice(0, laid ?? placedAt(model.blocks.length, pct)), k = stood.length;
   if (k === 0) { paintScaffold(put, lot, null, 0); return; }
   const stage = scaffoldStage(model.tops[k], model.phases[k]);
   if (stage === 0) { if (!SCAFFOLD_DOWN_PHASES.has(model.phases[k] ?? "fittings")) materialStack(put, lot); } else paintScaffold(put, lot, null, stage);
-  for (let i = 0; i < k; i++) put(...model.blocks[i].slice(0, 3), model.blocks[i][3]);
+  for (const b of stood) put(b[0], b[1], b[2], b[3]);
 }
 
 /**

@@ -119,6 +119,7 @@ export class Sundries {
     if (def.copper !== undefined && held?.key === "grub_oil" && !def.oiled) return this.swap(t, copperKey(def.copper, true), "copper_oil", true);
     if (def.copper !== undefined && held?.kind === "tool" && held.tool === "axe" && scrapedKey(def)) return this.swap(t, scrapedKey(def), "copper_scrape", false);
     if (held?.kind === "tool" && held.tool === "spade" && (t.id === ID.grass || t.id === ID.dirt) && this.g.world.getBlock(t.x, t.y + 1, t.z) === 0) return this.swap(t, sneaking ? "tilled" : "path", sneaking ? "place_dirt" : "place_gravel", false);
+    if (held?.kind === "tool" && held.tool === "spade" && t.id === ID.sand && this.g.world.getBlock(t.x, t.y + 1, t.z) === 0) return this.swap(t, "path_sand", "place_gravel", false); // sand is trodden the way grass is (the villagers' lanes on sand are made of it)
     return false;
   }
 

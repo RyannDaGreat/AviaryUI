@@ -3,6 +3,8 @@
 // v8's stall paid every owner pro rata at one price; v9 keeps only the books and the small pure helpers the rest of the sim shares.
 import {ID, GOODS, GOOD, Q} from "./data.js";
 import {startBooks} from "./economy.js";
+import {giveGoods} from "./hold.js";
+import * as led from "./ledger.js";
 
 /** Measurement books by town (goods flows: food in meals). Never saved, never read by the sim, so they cannot change a world or its digest. */
 const BOOKS = new WeakMap();
@@ -85,27 +87,40 @@ export function listFor(t, n, g, q) {
 }
 
 /**
- * Command. Takes back everything person n has on the stall of town t into their own store (they die or leave town); the goods leave the town's store.
+ * Command. Takes back everything person n has on the stall of town t into their own store (they die or leave town); the goods leave the town's store. With `only` (a good index) just that good's listing (leaveTakeBack: he left that trade).
  * @example const t = {claims: [[[7, 300, 1]]], stock: [500]}, n = {id: 7, hold: [0]}; withdraw(t, n); [t.stock[0], n.hold[0], t.claims[0].length] // [200, 300, 0]
  */
-export function withdraw(t, n) {
+export function withdraw(t, n, w, only = -1) {
   for (let g = 0; g < GOODS.length; g++) {
+    if (only >= 0 && g !== only) continue;
     const i = t.claims[g].findIndex(c => c[0] === n.id);
     if (i < 0) continue;
     const q = t.claims[g][i][1];
     t.claims[g].splice(i, 1);
-    t.stock[g] -= q; n.hold[g] += q;
+    t.stock[g] -= q; giveGoods(w, t, n, g, q, "unlist"); led.fromListing(w, "withdraw", g, q, t, n); // ledger.js: w is optional (the books need it)
   }
+}
+
+/**
+ * Pure function. How much each listing loses when q of the `before` centi-units on the stall are lost: every listing loses the same share q / before of what it holds (not floored: goods are fractional, so the cuts add up
+ * to q x listed / before, and the unlisted stock loses the rest; nothing is rounded away to nobody).
+ * @example exactCuts(50, 100, [60, 40]) // [30, 20]
+ * @example exactCuts(10, 100, [7, 3]) // [0.7, 0.3] (the other 9 fall on the unlisted stock)
+ */
+export function exactCuts(q, before, amounts) {
+  return amounts.map(a => a * q / before);
 }
 
 /**
  * Command. The town's store has just lost q centi-units of good g (spoiled, worn): owners lose the same share of theirs.
  * @example const t = {claims: [[[1, 60, 1], [2, 40, 1]]], stock: [100]}; t.stock[0] -= 50; lose(t, 0, 50); t.claims[0] // [[1, 30, 1], [2, 20, 1]]
  */
-export function lose(t, g, q) {
+export function lose(t, g, q, w, sink = "spoiled") {
   if (q <= 0) return;
   const before = t.stock[g] + q;
-  for (const c of t.claims[g]) c[1] = Math.floor(c[1] * (before - q) / before);
+  const cut = ID.v9.exactLoss.on ? exactCuts(q, before, t.claims[g].map(c => c[1])) : t.claims[g].map(c => { const was = c[1]; c[1] = Math.floor(c[1] * (before - q) / before); return was - c[1]; });
+  if (ID.v9.exactLoss.on) t.claims[g].forEach((c, i) => { c[1] -= cut[i]; });
+  led.listingsLose(w, sink, g, q, t, t.claims[g], cut); // ledger.js: each owner's share of the loss (the floor above can cut a little more than q in all: that rest leaves the listing and lies on the ground)
   t.claims[g] = t.claims[g].filter(c => c[1] > 0);
 }
 

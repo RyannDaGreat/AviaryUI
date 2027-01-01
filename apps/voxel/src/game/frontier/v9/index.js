@@ -8,23 +8,37 @@ import {damageRoad, roadworksOf} from "../roads.js";
 import {possessCommand, sheetOf, practisingIn} from "./possess.js";
 import {setJobSkill} from "./skills.js";
 import {playerCommand} from "./player.js";
+import {stallOpen, stallClose, stallPut, stallTake, takeBack, forSaleOf, listsOf} from "./stallsync.js";
+import {shopOpen, shopClose, stallDeal, playerSell, wantsIn, wantsOf, goodsWantedIn} from "./shopsync.js";
+import {ovenBooks} from "./ovenbooks.js";
+import {packUp, packDown, packGive, foundingGrant, crateStock, crateOutside, nearWorkCmd, nearEatCmd, nearFoodCmd, estateOfCmd} from "./packs.js";
+import {nearUp, packMake, nearDown, nearGive, nearMint, nearStash, nearFetch, trayBake, trayBurn} from "./nearitems.js";
+import {fieldStateOf} from "./fields.js";
+import {tabAdd, tabCancel, tabSettle, tabDefault, tabSale, tabStallClose, owes, headOf, PLAYER} from "./tabs.js";
+import {tabAsk} from "./tabrule.js";
+import {refuseGone} from "./gone.js";
+import {blockPlace, blockBreak, blockSale, blockUnbooked} from "./placed.js";
 import {kinOf} from "../viewkin.js";
 import {roadDanger} from "./mind.js";
 import {projectText} from "./projects.js";
 import {recordOutcome} from "./outcome.js";
 import {pathsOn, walkCreditOn, parseRows, parsePersons, recordWalk, recordTimes, tripsOf, tripsIndex, pathFieldsOf} from "./paths.js";
+import {ledgerOn, startLedger} from "./ledger.js";
+import {startBook} from "./commitments.js";
 import {TRAITS} from "./identity.js";
 import {reviveActivities, KINDS} from "./activity.js";
 import {tasteView} from "./taste.js";
 import {householdView} from "./goods.js";
 import {split, practisedIn, knowTrades, inheritBeliefs} from "./beliefs.js";
-import {ID, ADULT_AGE, GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS, FAMINE_STORM_U, FOOD_WORKS, FESTIVAL_NOTICE} from "./data.js";
+import {HUNT_ON} from "./hunt.js";
+import {ID, MIND, ADULT_AGE, GOODS, JOBS, J, Q, DAYS_PER_YEAR, WORK_AGE, HAZARDS, STAGES, WORKPLACE_SLOTS, JOB, HOUSE_BEDS, FAMINE_STORM_U, FOOD_WORKS, FESTIVAL_NOTICE} from "./data.js";
 
 /** Starting skill: years in the job since WORK_AGE times this, at most START_SKILL_MAX (an old hand, not yet a master). */
+const STOCK_DIGITS = 6; // decimals of a unit a snapshot shows of a stock: goods are fractional centi-units and sums of thirds leave -3.6e-17 (the sweep's hard-fail check read it as a negative stock, seed s15 year 26); a real negative stock is far larger and still fails
 const SKILL_PER_YEAR = 1.2, START_SKILL_MAX = 60;
 
 /** Kind of each job for the harness's goods-trade metrics (adapter SNAPSHOT.jobKinds; idle is never listed in town.jobs). */
-const JOB_KINDS = {woodcutter: "goods", sawyer: "goods", quarrier: "goods", miner: "goods", smith: "goods", papermaker: "goods", pyrotechnist: "goods", farmer: "food", fisher: "food", baker: "food", scribe: "service", builder: "service", trader: "service", guard: "service", musician: "service"};
+const JOB_KINDS = {woodcutter: "goods", sawyer: "goods", quarrier: "goods", miner: "goods", smith: "goods", papermaker: "goods", pyrotechnist: "goods", farmer: "food", fisher: "food", baker: "food", scribe: "service", builder: "service", trader: "service", guard: "service", musician: "service", ...(HUNT_ON ? {hunter: "goods", fletcher: "goods", bowyer: "goods", gatherer: "goods", pieman: "food"} : {})};
 
 /**
  * Pure function. Who lives where in a town, for the demo world's houses: each resident with the id of the house they live in (null: no house), their bed slot there (null: no bed),
@@ -50,7 +64,7 @@ export function snapshotOf(w) {
     for (const b of t.bounties) wealth += b.escrow;
     let work = 0; for (const j in t.workplaces) work += t.workplaces[j];
     return {id: t.id, name: t.name, x: t.x, z: t.z, biome: t.biome, stage: STAGES[t.stage], pop: res.length, alive: t.alive, jobs,
-      stock: Object.fromEntries(GOODS.map((g, i) => [g, t.stock[i] / Q])), price: Object.fromEntries(GOODS.map((g, i) => [g, +t.price[i].toFixed(2)])),
+      stock: Object.fromEntries(GOODS.map((g, i) => [g, +(t.stock[i] / Q).toFixed(STOCK_DIGITS)])), price: Object.fromEntries(GOODS.map((g, i) => [g, +t.price[i].toFixed(2)])),
       treasury: t.treasury, plots: {cap: t.plotCap, used: plotsUsed(t)}, rings: t.rings,
       want: Object.fromEntries(GOODS.map((g, i) => [g, +want(t, i).toFixed(3)])), // v4 optional view field: units the town wants in store
       bounties: t.bounties.filter(b => !b.filled).map(b => ({id: b.id, kind: b.kind, text: b.text, reward: b.reward})),
@@ -112,9 +126,10 @@ function jobCounts(byIndex) { const out = {}; for (const j in byIndex) if (byInd
 
 /** Pure function. All coin: people (the dead hold none), treasuries, bounty escrow, works projects, and the outside account (v7). Constant. */
 export function moneyOf(w) {
-  let m = w.outside; // v7: coin newcomers brought in (a negative balance of the world beyond the frontier)
+  let m = w.outside - (w.minted ?? 0); // v7: coin newcomers brought in (a negative balance of the world beyond the frontier); minted: coin struck by near bodies (near_mint), matched by the metal that left
   for (const n of w.npcs) m += n.coin;
-  for (const t of w.towns) { m += t.treasury; for (const b of t.bounties) m += b.escrow; for (const p of t.projects) m += p.coin || 0; } // v5: works projects hold their coin
+  for (const p of w.pools ?? []) m += p.coin; // estate chests and pools hold coin in a named place
+  for (const t of w.towns) { m += t.coinGround || 0; m += t.treasury; for (const b of t.bounties) m += b.escrow; for (const p of t.projects) m += p.coin || 0; } // v5: works projects hold their coin
   return m;
 }
 
@@ -159,6 +174,20 @@ function activityOf(n) {
 }
 
 /**
+ * Query. What the day layer needs of a person's company and larder, per person id (view fields of people(): the sim runs in a worker, so the day cannot ask it): `larder` = the food goods the person's own
+ * household holds (units by good: the members' stores summed, goods.js householdView; none without the goods switch) with `householdSize`, and `friends` = the living people of their town they trust at MIND.friendTie or more, `tieWith` = the person's own tie weight (0..1, rounded to 3 digits) for each of those friends (need4: a giver is chosen by tie strength).
+ * @param {object} w - the world @param {object[]} living - the living people of one town @returns {Map<number, {larder?: object, householdSize?: number, friends: number[], tieWith: Object<number, number>}>}
+ * @example socialOf(w, people).get(5).friends // [8, 12]
+ * @example socialOf(w, people).get(5).tieWith // {8: 0.62, 12: 0.31}
+ */
+function socialOf(w, living) {
+  const out = new Map(), homes = ID.goods.on ? householdsOf(w, living.filter(n => n.away < 0)) : [];
+  for (const n of living) { const friends = Object.keys(n.ties).map(Number).filter(id => n.ties[id] >= MIND.friendTie && w.npcs[id]?.alive && w.npcs[id].town === n.town); out.set(n.id, {friends, tieWith: Object.fromEntries(friends.map(id => [id, +n.ties[id].toFixed(3)]))}); }
+  for (const members of homes) { const {store} = householdView(members, 1); for (const n of members) Object.assign(out.get(n.id), {larder: store, householdSize: members.length}); }
+  return out;
+}
+
+/**
  * Pure function. What a person has on their mind (v6 view field for the demo's speech and inspector): traits, control group or not,
  * current plan, the job they believe pays best and what they believe it pays, the roads they fear (roads: [{edge, danger}], danger 0.05 or more), who else practises each trade in their town (practising), ties, latest memories (event index
  * and kind), own tools (days left), trust in the player.
@@ -194,6 +223,7 @@ function homeOf(w, n) { const t = w.towns[n.homeTown]; return {building: n.home 
  */
 function wrap(w) {
   let day = null, waiting = null; // the day under way (a generator from dayOf) and the decision it stopped at
+  if (ledgerOn()) { startLedger(w); startBook(w); } // ledger.js: the opening balance is the world as created or loaded
   return {
     world: w,
     step(days) {
@@ -223,11 +253,13 @@ function wrap(w) {
     eventCount: () => w.events.length,
     hash: () => hashWorld(w),
     save: () => { if (day) throw new Error("frontier v9: cannot save in the middle of a day (a possessed person is waiting for an order)"); return saveWorld(w); },
-    people: townId => { const trips = pathsOn() ? tripsIndex(w.towns[townId]) : null; return w.living.filter(n => n.alive && n.town === townId).map(n => ({id: n.id, name: nameOf(n), job: JOBS[n.job], age: Math.floor(((n.alive ? w.day : n.died) - n.born) / DAYS_PER_YEAR), away: n.away >= 0 || n.away === -2, performer: w.towns[n.town].performers.includes(n.id), hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3), kin: kinOf(n, w.npcs, r => ((r.alive ? w.day : r.died) - r.born) / DAYS_PER_YEAR),
+    people: townId => { const trips = pathsOn() ? tripsIndex(w.towns[townId]) : null, wants = wantsIn(w, townId), others = goodsWantedIn(w, townId), living = w.living.filter(n => n.alive && n.town === townId), social = socialOf(w, living); return living.map(n => ({...social.get(n.id), id: n.id, name: nameOf(n), job: JOBS[n.job], age: Math.floor(((n.alive ? w.day : n.died) - n.born) / DAYS_PER_YEAR), forSale: forSaleOf(w, n), lists: listsOf(w, n), wants: wants.get(n.id) ?? null, wantsGoods: others.get(n.id) ?? [], away: n.away >= 0 || n.away === -2, performer: w.towns[n.town].performers.includes(n.id), hunger: +n.hunger.toFixed(3), fear: +n.fear.toFixed(3), kin: kinOf(n, w.npcs, r => ((r.alive ? w.day : r.died) - r.born) / DAYS_PER_YEAR),
       roles: n.job === J.idle ? [] : [{role: n.finer || JOBS[n.job], share: +(n.side ? 1 - n.side.share : 1).toFixed(2)}, ...(n.side ? [{role: JOBS[n.side.job], share: +n.side.share.toFixed(2)}] : [])],
-      possessed: !!(w.possessed && w.possessed[n.id]), mind: mindOf(w, n), home: homeOf(w, n), income: {earned: n.earned, workDays: n.workDays, coin: n.coin}, ...(trips ? {trips: trips.get(n.id) ?? []} : {})})); }, // paths.js: with the switch on each person has the regular trips they know (one pass over the town's cells for all); v6 optional view fields: roles (time budget) and what is on their mind; v7: home and bed, lifetime income
-    capabilities: ["damage_building", "walked", "outcome"], // commands a tool can rely on (simworker.js passes the list to the runtime); "sicken" is in no iteration, so the Sneeze tool says so
+      possessed: !!(w.possessed && w.possessed[n.id]), mind: mindOf(w, n), home: homeOf(w, n), income: {earned: n.earned, workDays: n.workDays, coin: n.coin}, ...(ID.v9.mendUpkeep ? {payHour: +(w.towns[townId].jobPay[n.job] / ID.paths.workHoursPerDay).toFixed(4)} : {}), ...(ID.v9.scarcePay && n.dayValue !== undefined ? {dayValue: +n.dayValue.toFixed(2)} : {}), ...(w.tabs ? {tab: owes(w, n.id, PLAYER)} : {}), ...(trips ? {trips: trips.get(n.id) ?? []} : {})})); }, // paths.js: with the switch on each person has the regular trips they know (one pass over the town's cells for all); v6 optional view fields: roles (time budget) and what is on their mind; v7: home and bed, lifetime income
+    capabilities: ["damage_building", "walked", "outcome", ...(ID.v9.stallSync ? ["stall_open", "stall_close"] : []), ...(ID.v9.stallSync && ID.v9.packs ? ["shop_open", "shop_close", "stall_deal", "player_sell", "stall_put", "stall_take"] : []), ...(ID.v9.packs ? ["pack_up", "pack_down", "pack_give", "crate_outside", "crate_stock", "estate_of", "take_back", ...(ID.v9.wantsHeld ? ["wants_of"] : []), ...(ID.v9.ovenRent ? ["oven_books"] : []), ...(ID.v9.placedOwner ? ["block_owner", "block_sale", "block_unbooked"] : []), ...(ID.v9.nearWork ? ["near_work"] : []), ...(ID.v9.nearEat ? ["near_eat", "near_food"] : []), "near_up", "pack_make", "near_down", "near_give", "near_mint", "near_stash", "near_fetch", "tray_bake", "tray_burn", "block_place", "block_break"] : []), ...(ID.v9.tabs ? ["tab_add", "tab_cancel", "tab_settle", "tab_default", "tab_sale", "tab_ask", "tab_owes", ...(ID.v9.tabHouse ? ["tab_head"] : []), ...(ID.v9.farmField ? ["crop_state"] : [])] : [])], // commands a tool can rely on (simworker.js passes the list to the runtime); "sicken" is in no iteration, so the Sneeze tool says so
     command(cmd) {
+      if (cmd.kind === "batch") return cmd.list.map(each => this.command(each)); // kernel23 (not approved by the owner): the commands of `list` run in this order in ONE worker round trip, and the answers come back as a list; the first one that throws stops the batch (the ones before it stay done). The page marks 80 people in a batch or two, not in 250 round trips
+      refuseGone(w, cmd); // gone.js: a market command for a person who died or left while it waited is dropped, logged and counted
       if (cmd.kind === "damage_building") return !!damageBuilding(w, w.towns[cmd.town], cmd.id, cmd.lost, cmd.by); // damage.js: {kind, town, id, lost, by?} by = the person who saw it; a town wall is a building of kind "ring"
       if (["possess", "turns", "act", "talk", "abandon_plan", "intent"].includes(cmd.kind)) return possessCommand(w, cmd); // v7 possession (possess.js)
       if (cmd.kind === "famine") { // v4: forced blight plus the worst storm of the town's biome kind, if its biome has one (tornadoes stay in plains)
@@ -246,6 +278,49 @@ function wrap(w) {
       }
       if (cmd.kind === "outcome") return recordOutcome(w, cmd); // outcome.js: what the game bodies did in a person-month (kept, changes nothing)
       if (cmd.kind === "damage_road") return damageRoad(w, cmd); // roads.js: {kind, edge, segments}
+      if (cmd.kind === "stall_open") return stallOpen(w, cmd); // stallsync.js
+      if (cmd.kind === "stall_take") return stallTake(w, cmd); // stallsync.js (kernel18): the inverse of stall_put
+      if (cmd.kind === "take_back") return takeBack(w, cmd); // stallsync.js (kernel18): his own listing back into his store
+      if (cmd.kind === "stall_put") return stallPut(w, cmd); // stallsync.js (kernel17): the keeper's pack goods into his open stall's crate
+      if (cmd.kind === "stall_close") return cmd.tab ? tabStallClose(w, cmd) : stallClose(w, cmd); // stallsync.js; with a tab {centi, price?, settle?}: tabs.js (the player bought on a tab)
+      if (cmd.kind === "shop_open") return shopOpen(w, cmd); // shopsync.js
+      if (cmd.kind === "shop_close") return shopClose(w, cmd); // shopsync.js
+      if (cmd.kind === "stall_deal") return stallDeal(w, cmd); // shopsync.js
+      if (cmd.kind === "player_sell") return playerSell(w, cmd); // shopsync.js
+      if (cmd.kind === "pack_up") return packUp(w, cmd); // packs.js
+      if (cmd.kind === "pack_down") return packDown(w, cmd); // packs.js
+      if (cmd.kind === "pack_give") return packGive(w, cmd); // packs.js
+      if (cmd.kind === "founding_grant") return foundingGrant(w, cmd); // packs.js
+      if (cmd.kind === "crate_stock") return crateStock(w, cmd); // packs.js
+      if (cmd.kind === "crate_outside") return crateOutside(w, cmd); // packs.js: the player puts goods in / takes goods out of a villager household crate
+      if (cmd.kind === "near_work") return nearWorkCmd(w, cmd); // packs.js
+      if (cmd.kind === "near_eat") return nearEatCmd(w, cmd); // packs.js
+      if (cmd.kind === "oven_books") return ovenBooks(w, cmd); // ovenbooks.js: a query, the town's wood and wheat prices and the baker's pay for the oven toll (switch ovenRent)
+      if (cmd.kind === "wants_of") return wantsOf(w, cmd); // shopsync.js: a query, what the household of a person wants to buy now (switch wantsHeld)
+      if (cmd.kind === "estate_of") return estateOfCmd(w, cmd); // packs.js: a query, the heirs of a dead person and what their stores hold
+      if (cmd.kind === "near_food") return nearFoodCmd(w, cmd); // packs.js: the body's food pool to the sim (or the sim's to the body, with no food)
+      if (cmd.kind === "near_up") return nearUp(w, cmd); // nearitems.js
+      if (cmd.kind === "pack_make") return packMake(w, cmd); // nearitems.js
+      if (cmd.kind === "near_down") return nearDown(w, cmd); // nearitems.js
+      if (cmd.kind === "near_give") return nearGive(w, cmd); // nearitems.js
+      if (cmd.kind === "near_mint") return nearMint(w, cmd); // nearitems.js
+      if (cmd.kind === "near_stash") return nearStash(w, cmd); // nearitems.js: pack -> tray (kiln tray, kernel19)
+      if (cmd.kind === "near_fetch") return nearFetch(w, cmd); // nearitems.js: tray -> pack
+      if (cmd.kind === "tray_bake") return trayBake(w, cmd); // nearitems.js: dough -> bread in place
+      if (cmd.kind === "tray_burn") return trayBurn(w, cmd); // nearitems.js: dough or bread -> burnt_loaf in place
+      if (cmd.kind === "tab_add") return tabAdd(w, cmd); // tabs.js
+      if (cmd.kind === "tab_cancel") return tabCancel(w, cmd); // tabs.js
+      if (cmd.kind === "tab_settle") return tabSettle(w, cmd); // tabs.js
+      if (cmd.kind === "tab_default") return tabDefault(w, cmd); // tabs.js
+      if (cmd.kind === "tab_sale") return tabSale(w, cmd); // tabs.js
+      if (cmd.kind === "crop_state") { if (!ID.v9.farmField) throw new Error("frontier v9 crop_state: switch farmField is off (the far farm is a rate: no crop in the ground)"); const n = w.npcs[cmd.person]; if (!n?.alive || n.town < 0) throw new Error("frontier v9 crop_state: the person is not alive in a town " + JSON.stringify(cmd)); return fieldStateOf(w.towns[n.town], n.id); } // fields.js: a query, the far field of a farmer (cells, yields) for the near side to put the standing crop on its fields
+      if (cmd.kind === "tab_head") return {head: headOf(w, cmd.person)}; // tabs.js: a query, the household head that keys this person's tab (the person himself with the switch tabHouse off)
+      if (cmd.kind === "tab_owes")return owes(w, cmd.debtor, cmd.creditor); // tabs.js: a query, centi-copper (market9: the near side reads a pair's tab before a sale)
+      if (cmd.kind === "tab_ask") return tabAsk(w, cmd); // tabrule.js: a query, changes nothing
+      if (cmd.kind === "block_place") return blockPlace(w, cmd); // placed.js
+      if (cmd.kind === "block_sale") return blockSale(w, cmd); // placed.js (switch placedOwner)
+      if (cmd.kind === "block_unbooked") return blockUnbooked(w, cmd); // placed.js (switch placedOwner)
+      if (cmd.kind === "block_break") return blockBreak(w, cmd); // placed.js
       if (cmd.kind !== "hazard") return playerCommand(w, cmd); // player_trade, player_pay, player_fill_bounty, player_clear_camp (player.js)
       const t = w.towns[cmd.town];
       if (!HAZARDS.some(h => h.kind === cmd.hazard && h.biome === t.biome)) throw new Error("frontier v5: " + cmd.hazard + " cannot happen in " + t.biome + " town " + t.name);

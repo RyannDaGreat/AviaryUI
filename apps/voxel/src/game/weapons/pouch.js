@@ -32,6 +32,25 @@ export const reloadCost = (n, pouch) => pouch ? n - Math.floor(n * POUCH_SAVE) :
  */
 export const shellIsFree = (fed, pouch) => pouch && fed % FREE_SHELL_EVERY === 0;
 
+/**
+ * Command (mutates the magazine). One shot leaves the magazine. A thrifty gun's free shot keeps its round in; otherwise the round goes, and it is a free one
+ * (loaded for nothing by a pouch, in creative) before any paid one. Only a PAID round that leaves may come down as an arrow item: the pack never lost the others.
+ *
+ * @param {{n: number, free: number}} mag - rounds in the gun, and how many of them cost the pack nothing
+ * @param {boolean} freeShot - the gun's thrifty perk spares this round
+ * @returns {boolean} true when a round paid from the pack left the gun
+ *
+ * @example const m = {n: 2, free: 1}; [spentRound(m, false), spentRound(m, false), m.n] // [false, true, 0]
+ * @example const m = {n: 1, free: 0}; [spentRound(m, true), m.n] // [false, 1]
+ */
+export function spentRound(mag, freeShot) {
+  if (freeShot) return false;
+  mag.n -= 1;
+  if (mag.free <= 0) return true;
+  mag.free -= 1;
+  return false;
+}
+
 /** Command. Registers the Ammo Pouch. @param {Function} item - items.js `item` @param {Function} R - items.js `R` */
 export function registerPouchItems(item, R) {
   item("ammo_pouch", "Ammo Pouch", "gadget", {pouch: true, stack: 1, desc: "Keep in your pack. Reloads use a quarter fewer rounds.", icon: {kind: "wpn_pouch", c1: "#7a5a32", c2: "#c4c8cc", style: "ammo_pouch"}});

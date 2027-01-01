@@ -224,6 +224,7 @@ export function startProject(w, t, n) {
  */
 export function payWorkshop(w, t, n, p) {
   // v9: no treasury takes the price: the workshop is the owner's own project (p.owner), they pay its builders and the makers of its materials themselves, up to its price (commons.js fundersOf)
+  if (ID.v9.shop && t.projects.some(x => x.kind === "workplace" && x.job === p.subject.id)) return; // switch shop: one workshop of a trade under way at a time; the households of the trade already fund it
   addProject(t, {kind: "workplace", job: p.subject.id, cause: p.ev, owner: n.id, price: p.coin}, BUILD.workplace);
 }
 

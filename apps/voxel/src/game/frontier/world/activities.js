@@ -9,6 +9,8 @@
  */
 import * as THREE from "three";
 import {poseOf, applyPose, contactsBetween, sinkTo} from "../../occupations/poses.js";
+import {sitOver} from "./evening.js";
+import {levelAt} from "./lightread.js";
 import {ensureGear, boxGroup, aimLine, TOOLS} from "../../occupations/gear.js";
 import {hash01, legAt} from "./schedule.js";
 import {calendar} from "./calendar.js";
@@ -23,6 +25,7 @@ import {CAST_SECONDS} from "./workrounds.js";
 import {fishLevelOf} from "./sites.js";
 import {SCENE_POSES, SCENE_PROPS_FOR, SCENE_CYCLE, TORCH_PROP} from "./scenes/acts.js";
 import {WORK_CYCLE, WORK_PROPS_FOR, WORK_POSES, WORK_TURN, WORK_CONTACTS, WORK_FX} from "./workacts.js";
+import {HUNT_CYCLE, HUNT_PROPS, HUNT_MOUNT, HUNT_PROPS_FOR, HUNT_POSES, HUNT_DOING_ACT, HUNT_CARRY_ARMS, HUNT_TURN} from "./huntacts.js";
 import {MEND_CYCLE, MEND_PROPS_FOR, MEND_CONTACTS, MEND_FX, MEND_POSES} from "./mendacts.js";
 
 /** Seconds one pass of each act lasts; the act repeats after it (the figure's pose is a function of time into the cycle). */
@@ -292,6 +295,7 @@ export const FX = {
 };
 Object.assign(FX, WORK_FX);
 Object.assign(CYCLE, MEND_CYCLE); Object.assign(PROPS_FOR, MEND_PROPS_FOR); Object.assign(CONTACTS, MEND_CONTACTS); Object.assign(FX, MEND_FX); Object.assign(WORK_POSES, MEND_POSES); // the builders block by block work (mendacts.js, crew.js)
+Object.assign(CYCLE, HUNT_CYCLE); Object.assign(PROPS, HUNT_PROPS); Object.assign(MOUNT, HUNT_MOUNT); Object.assign(PROPS_FOR, HUNT_PROPS_FOR); Object.assign(WORK_POSES, HUNT_POSES); Object.assign(DOING_ACT, HUNT_DOING_ACT); Object.assign(WORK_TURN, HUNT_TURN); // the hunter's bow (huntacts.js)
 /** Blocks ahead of a figure, and above its feet, where its work puffs appear (about the hand's reach). */
 const FX_REACH = 0.9, FX_HEIGHT = 0.5;
 
@@ -352,7 +356,13 @@ export class Activities {
   /** Query. World light 0..1 at a point, as the occupations draw their goods (so props are dark at night and in shade). */
   lightAt(x, y, z) {
     const l = this.g.world.getLight(Math.floor(x), Math.floor(y), Math.floor(z));
-    return Math.min(1, Math.max(MIN_LIGHT, Math.max(l.sky * this.g.mobs.skyScale, l.block) / 15));
+    return Math.min(1, Math.max(MIN_LIGHT, Math.max(l.sky * (this.g.mobs.skyScale ?? 1), l.block) / 15));
+  }
+
+  /** Query. World light 0..1 at a point as a villager SEES by it (a witness, a hunter): the draw floor MIN_LIGHT is not applied (a cell in the dark is dark), and null when no job has lit the section yet (unknown, lightread.js). */
+  seeLightAt(x, y, z) {
+    const level = levelAt(this.g.world, this.g.mobs.skyScale ?? 1, Math.floor(x), Math.floor(y), Math.floor(z));
+    return level === null ? null : Math.min(1, level / 15);
   }
 
   /**
@@ -384,6 +394,7 @@ export class Activities {
     const {events} = this.rt.rig.apply(e, rig);
     e.actT = null; this.fx.hide(e.person.id);
     this.rt.work?.seen(e, rig.act);
+    if (rig.sit) sitOver(m, rig.sit.k); // the evening's bench: the seated figure over the stance (evening.js)
     for (const ev of events) {
       const sound = ev.step.sound;
       if (sound && (ev.type === "hit" || ev.type === "open")) this.g.sound(sound[0], m.body.x, m.body.y + 1, m.body.z, {volume: sound[1]});
@@ -407,7 +418,7 @@ export class Activities {
     mob.dressed ??= new Set();
     if (!mob.dressed.has(carry.prop)) { dressProp(model, carry.prop); mob.dressed.add(carry.prop); }
     model.gear?.color.setScalar(PROP_LIGHT);
-    for (const [limb, [rx, ry, rz]] of Object.entries(CARRY_ARMS)) P[limb].rotation.set(rx, ry, rz);
+    for (const [limb, [rx, ry, rz]] of Object.entries(HUNT_CARRY_ARMS[carry.prop] ?? CARRY_ARMS)) P[limb].rotation.set(rx, ry, rz); // the bow in one hand, a basket in both
     P[`g_${carry.prop}`].visible = true;
     mob.posedAct = "carry";
   }

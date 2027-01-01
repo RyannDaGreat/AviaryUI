@@ -4,6 +4,7 @@
  * trees), and the crop growth speed. Weather (siteAt), snow build-up and melt (nature/runtime.js), the leaf shader and the HUD read it from here.
  * Nothing is saved: the phase comes from the saved day count and the setting.
  */
+import {retimeCrops} from "./farm/fields.js";
 import {yearPhase, seasonNow, followsClock, leafLook, cropSpeed, NEUTRAL_LOOK, SEASONS} from "./seasons.js";
 
 /** How fast the leaf look follows its goal (per second): a region border or a season change fades over a few seconds. */
@@ -40,6 +41,7 @@ export class SeasonClock {
     if (follows) leafLook(this.goal, this.phase); else this.goal.set(NEUTRAL_LOOK);
     const k = Math.min(1, dt * LOOK_RATE);
     for (let i = 0; i < this.look.length; i++) this.look[i] += (this.goal[i] - this.look[i]) * k;
-    g.sim.seasonSpeed = cropSpeed(base, this.phase);
+    const growth = cropSpeed(base, this.phase);
+    if (!retimeCrops(g, growth, this.phase)) g.sim.seasonSpeed = growth; // the Frontier's crops follow its clock and meet frost (farm/fields.js)
   }
 }

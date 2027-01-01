@@ -29,7 +29,7 @@
  */
 import {CS} from "./constants.js";
 import {rectsOverlap, growRect, makeBuilder, settleSpawns} from "./structures/kit.js";
-import {CLAIM_MARGIN, marginFor, YIELD_NEVER, pairMayOverlap, priorityOf, footprintOf, footprintsMeet, noteYield, setClaimSource} from "./structures/claims.js";
+import {CLAIM_MARGIN, marginFor, neverYields, pairMayOverlap, priorityOf, footprintOf, footprintsMeet, noteYield, setClaimSource} from "./structures/claims.js";
 import {NATURAL, forcedPlan, forcedReach} from "./structures/kinds.js";
 import {CROSSABLE} from "./coasters/fit.js";
 /** The natural structure kinds, for modules that look a plan up by kind (vehicles/index.js reads them from here). */
@@ -55,12 +55,19 @@ function cacheOf(gen) {
  *
  * @example cellsAround({cell: 100}, [0, 0, 99, 99]) // [[0, 0]]
  * @example cellsAround({cell: 100, reach: 100}, [0, 0, 99, 99]).length // 9
+ * @example cellsAround({cell: 100, zoneAt: () => ({rect: [500, 500, 599, 599]})}, [0, 0, 99, 99], {}) // [] (a kind with a zone: the cells whose zone the rectangle misses are left out, `gen` given)
  */
-export function cellsAround({cell, reach = 0}, rect) {
+export function cellsAround({cell, reach = 0, zoneAt}, rect, gen) {
   const cells = [];
-  for (let iz = Math.floor((rect[1] - reach) / cell); iz <= Math.floor((rect[3] + reach) / cell); iz++) for (let ix = Math.floor((rect[0] - reach) / cell); ix <= Math.floor((rect[2] + reach) / cell); ix++) cells.push([ix, iz]);
+  for (let iz = Math.floor((rect[1] - reach) / cell); iz <= Math.floor((rect[3] + reach) / cell); iz++) for (let ix = Math.floor((rect[0] - reach) / cell); ix <= Math.floor((rect[2] + reach) / cell); ix++) {
+    if (zoneAt && gen && !zoneTouches(zoneAt(gen, ix, iz), rect)) continue; // reserve first, design later (coasters/plan.js UNDERWORLD): a cell whose zone the rectangle misses holds no plan part there, and its plan is not designed for it
+    cells.push([ix, iz]);
+  }
   return cells;
 }
+
+/** Pure function. Whether a zone ({rect} or null: no zone) touches a world rectangle. @example zoneTouches({rect: [0, 0, 9, 9]}, [5, 5, 20, 20]) // true @example zoneTouches(null, [0, 0, 9, 9]) // false */
+const zoneTouches = (zone, rect) => !!zone && rectsOverlap(zone.rect, rect);
 
 /**
  * Natural kinds that may stand across the box of a fixed site: the settlements and roads the home was laid out around, the bridges and roads that run on through, and the kinds that
@@ -114,6 +121,14 @@ let kindIndex = null;
 const KIND_INDEX = () => kindIndex ??= new Map(NATURAL.map((k, i) => [k.name, i]));
 
 /**
+ * Query. The claims {rect, claim} of a kind that reserves ground apart from its plan (`kind.zoneAt(gen, ix, iz)`, a pure function of the seed: the Underworld coaster, whose plan costs seconds to design) in the cells whose zone touches a world rectangle.
+ *
+ * @param {{zoneAt: Function, cell: number}} kind @param {object} gen @param {number[]} rect - [x0, z0, x1, z1]
+ * @returns {Array<{rect: number[], claim: number[][]}>}
+ */
+const claimsOverlapping = (kind, gen, rect) => cellsAround(kind, rect, gen).map(([ix, iz]) => kind.zoneAt(gen, ix, iz));
+
+/**
  * Query (cached plans). The claims of earlier kinds that touch a footprint of `kindName` (structures/claims.js): plans of kinds before it in NATURAL, whose
  * footprint grown by CLAIM_MARGIN meets one of the rectangles. A kind that is not a natural kind claims against nothing.
  *
@@ -126,7 +141,7 @@ function claimsAgainst(gen, kindName, rects) {
   const look = growRect([Math.min(...rects.map(r => r[0])), Math.min(...rects.map(r => r[1])), Math.max(...rects.map(r => r[2])), Math.max(...rects.map(r => r[3]))], CLAIM_MARGIN);
   for (const kind of NATURAL) {
     if (priorityOf(kind.name, index) >= own || pairMayOverlap(kind.name, kindName)) continue;
-    for (const plan of plansOverlapping(gen, kind.name, look)) if (footprintsMeet(footprintOf(plan), rects, marginFor(kind.name))) found.push({kind: kind.name, plan});
+    for (const plan of kind.zoneAt ? claimsOverlapping(kind, gen, look) : plansOverlapping(gen, kind.name, look)) if (footprintsMeet(footprintOf(plan), rects, marginFor(kind.name))) found.push({kind: kind.name, plan});
   }
   return found;
 }
@@ -138,7 +153,7 @@ setClaimSource(claimsAgainst);
  * The one rule applied to every natural plan after its planner ran (tests/profiles.mjs applies it to its ungated reference planner too).
  */
 export function yieldToClaims(gen, kindName, plan) {
-  if (!plan || YIELD_NEVER.has(kindName)) return plan;
+  if (!plan || neverYields(kindName)) return plan;
   const hit = claimsAgainst(gen, kindName, footprintOf(plan))[0];
   if (!hit) return plan;
   noteYield(kindName, hit.kind);
@@ -155,7 +170,7 @@ export function yieldToClaims(gen, kindName, plan) {
  */
 export function plansOverlapping(gen, kindName, rect) {
   const found = [];
-  for (const [ix, iz] of cellsAround(NATURAL.find(k => k.name === kindName), rect)) {
+  for (const [ix, iz] of cellsAround(NATURAL.find(k => k.name === kindName), rect, gen)) {
     const plan = planAt(gen, kindName, ix, iz);
     if (plan && rectsOverlap(plan.rect, rect)) found.push(plan);
   }
@@ -170,7 +185,7 @@ export function plansOverlapping(gen, kindName, rect) {
 export function structureTop(gen, x0, z0, extras = []) {
   const rect = [x0, z0, x0 + CS - 1, z0 + CS - 1];
   let top = 0;
-  for (const kind of NATURAL) if (kind.tall) for (const [ix, iz] of cellsAround(kind, rect)) for (const part of planAt(gen, kind.name, ix, iz)?.parts ?? []) if (part.top && rectsOverlap(part.rect, rect)) top = Math.max(top, part.top);
+  for (const kind of NATURAL) if (kind.tall) for (const [ix, iz] of cellsAround(kind, rect, gen)) for (const part of planAt(gen, kind.name, ix, iz)?.parts ?? []) if (part.top && rectsOverlap(part.rect, rect)) top = Math.max(top, part.top);
   for (const plan of forcedTouching(gen, rect, extras)) for (const part of plan.parts ?? []) if (part.top && rectsOverlap(part.rect, rect)) top = Math.max(top, part.top); // a demo's tower stands in the column too
   return top;
 }
@@ -213,7 +228,7 @@ export function structuresIn(gen, rect, extras = []) {
  */
 function plansTouching(ctx) {
   const {gen, cx, cz, extras} = ctx, rect = [cx * CS, cz * CS, cx * CS + CS - 1, cz * CS + CS - 1], found = [];
-  for (const kind of NATURAL) for (const [ix, iz] of cellsAround(kind, rect)) {
+  for (const kind of NATURAL) for (const [ix, iz] of cellsAround(kind, rect, gen)) {
     const plan = planAt(gen, kind.name, ix, iz);
     if (plan && rectsOverlap(plan.rect, rect)) found.push(plan);
   }

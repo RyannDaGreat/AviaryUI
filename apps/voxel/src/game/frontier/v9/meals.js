@@ -49,7 +49,7 @@ export const barAfter = (bar, drain, eaten) => Math.min(HUNGER_MAX, Math.max(0, 
  * bar moves. Mutates n.bar. `lines` is [{kind, units, source}] with source "own_store" (their household's store, filled by what they grew or bought) or "stall".
  * @param {object} log the sim's log(w, kind, town, actors, cause, text, data)
  */
-export function logDay(log, w, t, n, name, lines, fullUnits, missedUnits, why) {
+export function logDay(log, w, t, n, name, lines, fullUnits, missedUnits, why, ctx = {}) {
   const before = n.bar ?? HUNGER_MAX;
   let eaten = 0;
   for (const {kind, units, source} of lines) {
@@ -59,5 +59,5 @@ export function logDay(log, w, t, n, name, lines, fullUnits, missedUnits, why) {
     log(w, "meal", t.id, [n.id], -1, name + " ate " + count.toFixed(1) + " " + (EAT_AS[kind].item ?? EAT_AS[kind].dish) + " from " + source, {kind, item: EAT_AS[kind].item, dish: EAT_AS[kind].dish, count, seconds: SITTING_SECONDS, source, points: count * pts});
   }
   n.bar = barAfter(before, BAR_DRAIN_PER_DAY * (fullUnits ? 1 : 0), eaten);
-  if (missedUnits > 0) log(w, "meal_missed", t.id, [n.id], -1, name + " went short " + missedUnits.toFixed(2) + " adult-days of food: " + why, {missed: missedUnits, why, barBefore: before, barAfter: n.bar});
+  if (missedUnits > 0) log(w, "meal_missed", t.id, [n.id], -1, name + " went short " + missedUnits.toFixed(2) + " adult-days of food: " + why, {missed: missedUnits, why, barBefore: before, barAfter: n.bar, ...ctx});
 }

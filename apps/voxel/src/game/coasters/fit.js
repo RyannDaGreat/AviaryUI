@@ -11,7 +11,7 @@ import {boreRadius, roofOver, undersideOf, LINING} from "./tunnels.js";
 import {Y_MIN} from "../structures/kit.js";
 
 /** Kinds a coaster may cross: roads (on posts), landmark mountains (tunnels through terrain), other coasters, the rail lines (mine carts run under ground or on their own bed) and the lantern shrines and wild country (large plans, mostly empty ground). */
-export const CROSSABLE = new Set(["road", "landmark", "landmark_mountain", "greatcoaster", "railline", "deepline", "wild", "lshrine"]);
+export const CROSSABLE = new Set(["road", "landmark", "landmark_mountain", "greatcoaster", "underworld", "railline", "deepline", "wild", "lshrine"]);
 /** Samples of a course are tested this many blocks apart (the bore is 2.4 blocks wide at least, and a building is never thinner than 3). */
 const TEST_SPACING = 2;
 /**

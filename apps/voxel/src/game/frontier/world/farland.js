@@ -7,6 +7,7 @@
  */
 import {blocks} from "../../blocks.js";
 import {paintTown, GROUND_Y} from "./paint.js";
+import {paintStores} from "./stores.js";
 
 /**
  * Blocks above GROUND_Y the raster keeps. A technical limit of the grid's memory (one 16-bit id per block): the tallest thing a town paints
@@ -39,6 +40,7 @@ export function rasterOfTown(town, ground) {
     grid[((z - box[1]) * width + (x - box[0])) * LAYERS + layer] = id;
   };
   paintTown(put, () => {}, town, ground, () => true);
+  paintStores(put, town); // the workplaces' chests are drawn after paintTown in the chunks (terrain.js)
   const top = new Int16Array(width * depth).fill(-1), id = new Uint16Array(width * depth);
   for (let c = 0; c < width * depth; c++) {
     for (let layer = LAYERS - 1; layer >= 0; layer--) {

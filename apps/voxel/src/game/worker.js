@@ -23,6 +23,7 @@ import {OPAQUE} from "./blocks.js";
 import {faceJoins} from "./cull.js";
 import {scratch, isAllocationFailure} from "./memory.js";
 import {waterAreaAt, fixedKindOfSeed} from "./waters/kinds.js";
+import {setUnderworldDesigns, takeDesignedHere} from "./coasters/plan.js";
 
 /** A job that takes longer than this many milliseconds says so in the console, with its kind and column (a stuck or very slow generator shows up here; the page's watchdog reports a job that never ends). */
 const LONG_JOB_MS = 5000;
@@ -40,10 +41,15 @@ function beat() {
 
 const terrains = new Map();
 
-/** Query. The terrain object for a seed and a world era (one per world). */
-function terrainFor(seed, era = ERA_OLD) {
+/**
+ * Command (adds the designs to the terrain's table). The terrain object for a seed and a world era (one per world); `designs` are the Underworld courses the page designed ahead (coasters/plan.js setUnderworldDesigns), which this thread replays instead of searching.
+ *
+ * @param {{[cell: string]: object|null}} [designs] - a job's table (a world before ERA_UNDERWORLD sends none)
+ */
+function terrainFor(seed, era = ERA_OLD, designs) {
   const key = `${era}|${seed}`;
   if (!terrains.has(key)) terrains.set(key, createTerrain(seed, era));
+  if (designs) setUnderworldDesigns(terrains.get(key), designs);
   return terrains.get(key);
 }
 
@@ -87,14 +93,14 @@ const sectionBuffers = secs => secs.filter(([, v]) => typeof v !== "number").map
  */
 function runJob(m) {
   if (m.type === "gen") {
-    const out = terrainFor(m.seed, m.era).generateColumn(m.cx, m.cz, m.extras, beat);
+    const out = terrainFor(m.seed, m.era, m.designs).generateColumn(m.cx, m.cz, m.extras, beat);
     const secs = sectionize(out.blocks, 0);
-    return {reply: {type: "gen", id: m.id, cx: m.cx, cz: m.cz, secs, surf: out.surf, biomes: out.biomes, spawns: out.spawns}, transfer: sectionBuffers(secs)};
+    return {reply: {type: "gen", id: m.id, cx: m.cx, cz: m.cz, secs, surf: out.surf, biomes: out.biomes, spawns: out.spawns, designedHere: takeDesignedHere()}, transfer: sectionBuffers(secs)};
   }
   if (m.type === "deep") {
-    const out = terrainFor(m.seed, m.era).generateDeep(m.cx, m.cz, m.y0, m.y1, m.extras);
+    const out = terrainFor(m.seed, m.era, m.designs).generateDeep(m.cx, m.cz, m.y0, m.y1, m.extras);
     const secs = sectionize(out.blocks, m.y0);
-    return {reply: {type: "deep", id: m.id, cx: m.cx, cz: m.cz, y0: m.y0, y1: m.y1, secs, spawns: out.spawns}, transfer: sectionBuffers(secs)};
+    return {reply: {type: "deep", id: m.id, cx: m.cx, cz: m.cz, y0: m.y0, y1: m.y1, secs, spawns: out.spawns, designedHere: takeDesignedHere()}, transfer: sectionBuffers(secs)};
   }
   if (m.type === "mesh") {
     const {region: r, top} = assemble(m.cols, m.h);
