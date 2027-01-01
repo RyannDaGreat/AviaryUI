@@ -1,0 +1,1 @@
+:root body .modal[open]:has(.town-body){height:calc(var(--modal-viewport-height, 100vh) - 2 * var(--bar-clearance))}.frontier-row.svelte-8pyp2p{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-medium)}

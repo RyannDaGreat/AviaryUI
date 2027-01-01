@@ -1,0 +1,1 @@
+dialog.modal.warp-panel{margin:auto var(--space-large) auto auto;max-height:calc(var(--modal-viewport-height) - 2 * var(--space-large));overflow-y:auto}dialog.modal.warp-panel::backdrop{background:transparent}

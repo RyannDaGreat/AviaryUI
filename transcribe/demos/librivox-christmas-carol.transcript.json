@@ -1,0 +1,732 @@
+{
+  "format": "penguin-transcribe",
+  "version": 1,
+  "title": "A Christmas Carol, Stave One",
+  "model": "whisper-large-v3-turbo (q8), proofread against the source text",
+  "language": "en",
+  "segments": [
+    {
+      "start": 0.6,
+      "end": 18.07,
+      "text": "Stave One. Marley's Ghost. Marley was dead, to begin with. There is no doubt whatever about that. The register of his burial was signed by the clergyman, the clerk, the undertaker, and the chief mourner.",
+      "words": [
+        {
+          "text": " Stave",
+          "start": 0.6,
+          "end": 1.1
+        },
+        {
+          "text": " One.",
+          "start": 1.1,
+          "end": 2.4
+        },
+        {
+          "text": " Marley's",
+          "start": 2.4,
+          "end": 3.12
+        },
+        {
+          "text": " Ghost.",
+          "start": 3.12,
+          "end": 5.16
+        },
+        {
+          "text": " Marley",
+          "start": 5.16,
+          "end": 5.94
+        },
+        {
+          "text": " was",
+          "start": 5.94,
+          "end": 6.36
+        },
+        {
+          "text": " dead,",
+          "start": 6.36,
+          "end": 6.88
+        },
+        {
+          "text": " to",
+          "start": 6.88,
+          "end": 7.12
+        },
+        {
+          "text": " begin",
+          "start": 7.12,
+          "end": 7.52
+        },
+        {
+          "text": " with.",
+          "start": 7.52,
+          "end": 8.55
+        },
+        {
+          "text": " There",
+          "start": 8.75,
+          "end": 8.91
+        },
+        {
+          "text": " is",
+          "start": 8.91,
+          "end": 9.15
+        },
+        {
+          "text": " no",
+          "start": 9.15,
+          "end": 9.41
+        },
+        {
+          "text": " doubt",
+          "start": 9.41,
+          "end": 9.87
+        },
+        {
+          "text": " whatever",
+          "start": 9.87,
+          "end": 10.27
+        },
+        {
+          "text": " about",
+          "start": 10.27,
+          "end": 10.67
+        },
+        {
+          "text": " that.",
+          "start": 10.67,
+          "end": 10.71
+        },
+        {
+          "text": " The",
+          "start": 11.63,
+          "end": 12.03
+        },
+        {
+          "text": " register",
+          "start": 12.03,
+          "end": 12.39
+        },
+        {
+          "text": " of",
+          "start": 12.39,
+          "end": 12.55
+        },
+        {
+          "text": " his",
+          "start": 12.55,
+          "end": 12.95
+        },
+        {
+          "text": " burial",
+          "start": 12.95,
+          "end": 13.29
+        },
+        {
+          "text": " was",
+          "start": 13.29,
+          "end": 13.67
+        },
+        {
+          "text": " signed",
+          "start": 13.67,
+          "end": 13.85
+        },
+        {
+          "text": " by",
+          "start": 13.85,
+          "end": 13.99
+        },
+        {
+          "text": " the",
+          "start": 13.99,
+          "end": 14.29
+        },
+        {
+          "text": " clergyman,",
+          "start": 14.29,
+          "end": 14.81
+        },
+        {
+          "text": " the",
+          "start": 15.01,
+          "end": 15.31
+        },
+        {
+          "text": " clerk,",
+          "start": 15.31,
+          "end": 15.59
+        },
+        {
+          "text": " the",
+          "start": 15.87,
+          "end": 16.19
+        },
+        {
+          "text": " undertaker,",
+          "start": 16.19,
+          "end": 16.77
+        },
+        {
+          "text": " and",
+          "start": 17.11,
+          "end": 17.33
+        },
+        {
+          "text": " the",
+          "start": 17.33,
+          "end": 17.63
+        },
+        {
+          "text": " chief",
+          "start": 17.63,
+          "end": 17.89
+        },
+        {
+          "text": " mourner.",
+          "start": 17.89,
+          "end": 18.07
+        }
+      ]
+    },
+    {
+      "start": 19.39,
+      "end": 28.59,
+      "text": "Scrooge signed it: and Scrooge's name was good upon 'Change, for anything he chose to put his hand to. Old Marley was dead as a door-nail.",
+      "words": [
+        {
+          "text": " Scrooge",
+          "start": 19.39,
+          "end": 20.05
+        },
+        {
+          "text": " signed",
+          "start": 20.05,
+          "end": 20.25
+        },
+        {
+          "text": " it:",
+          "start": 20.25,
+          "end": 20.43
+        },
+        {
+          "text": " and",
+          "start": 20.73,
+          "end": 20.91
+        },
+        {
+          "text": " Scrooge's",
+          "start": 20.91,
+          "end": 21.51
+        },
+        {
+          "text": " name",
+          "start": 21.51,
+          "end": 21.73
+        },
+        {
+          "text": " was",
+          "start": 21.73,
+          "end": 21.91
+        },
+        {
+          "text": " good",
+          "start": 21.91,
+          "end": 22.19
+        },
+        {
+          "text": " upon",
+          "start": 22.19,
+          "end": 22.75
+        },
+        {
+          "text": " 'Change,",
+          "start": 22.75,
+          "end": 22.97
+        },
+        {
+          "text": " for",
+          "start": 22.97,
+          "end": 23.31
+        },
+        {
+          "text": " anything",
+          "start": 23.31,
+          "end": 23.57
+        },
+        {
+          "text": " he",
+          "start": 23.57,
+          "end": 23.87
+        },
+        {
+          "text": " chose",
+          "start": 23.87,
+          "end": 24.03
+        },
+        {
+          "text": " to",
+          "start": 24.03,
+          "end": 24.19
+        },
+        {
+          "text": " put",
+          "start": 24.19,
+          "end": 24.39
+        },
+        {
+          "text": " his",
+          "start": 24.39,
+          "end": 24.63
+        },
+        {
+          "text": " hand",
+          "start": 24.63,
+          "end": 24.89
+        },
+        {
+          "text": " to.",
+          "start": 24.89,
+          "end": 24.93
+        },
+        {
+          "text": " Old",
+          "start": 26.11,
+          "end": 26.43
+        },
+        {
+          "text": " Marley",
+          "start": 26.43,
+          "end": 27.27
+        },
+        {
+          "text": " was",
+          "start": 27.27,
+          "end": 27.59
+        },
+        {
+          "text": " dead",
+          "start": 27.59,
+          "end": 27.91
+        },
+        {
+          "text": " as",
+          "start": 27.91,
+          "end": 28.05
+        },
+        {
+          "text": " a",
+          "start": 28.05,
+          "end": 28.23
+        },
+        {
+          "text": " door-nail.",
+          "start": 28.23,
+          "end": 28.59
+        }
+      ]
+    },
+    {
+      "start": 30.25,
+      "end": 44.79,
+      "text": "Mind! I don't mean to say that I know, of my own knowledge, what there is particularly dead about a door-nail. I might have been inclined, myself, to regard a coffin-nail as the deadliest piece of ironmongery in the trade.",
+      "words": [
+        {
+          "text": " Mind!",
+          "start": 30.25,
+          "end": 30.91
+        },
+        {
+          "text": " I",
+          "start": 30.91,
+          "end": 31.09
+        },
+        {
+          "text": " don't",
+          "start": 31.09,
+          "end": 31.33
+        },
+        {
+          "text": " mean",
+          "start": 31.33,
+          "end": 31.49
+        },
+        {
+          "text": " to",
+          "start": 31.49,
+          "end": 31.69
+        },
+        {
+          "text": " say",
+          "start": 31.69,
+          "end": 31.87
+        },
+        {
+          "text": " that",
+          "start": 31.87,
+          "end": 32.11
+        },
+        {
+          "text": " I",
+          "start": 32.11,
+          "end": 32.57
+        },
+        {
+          "text": " know,",
+          "start": 32.57,
+          "end": 33.05
+        },
+        {
+          "text": " of",
+          "start": 33.05,
+          "end": 33.25
+        },
+        {
+          "text": " my",
+          "start": 33.25,
+          "end": 33.43
+        },
+        {
+          "text": " own",
+          "start": 33.43,
+          "end": 33.91
+        },
+        {
+          "text": " knowledge,",
+          "start": 33.91,
+          "end": 34.53
+        },
+        {
+          "text": " what",
+          "start": 34.53,
+          "end": 34.79
+        },
+        {
+          "text": " there",
+          "start": 34.79,
+          "end": 35.01
+        },
+        {
+          "text": " is",
+          "start": 35.01,
+          "end": 35.57
+        },
+        {
+          "text": " particularly",
+          "start": 35.57,
+          "end": 36.09
+        },
+        {
+          "text": " dead",
+          "start": 36.09,
+          "end": 36.43
+        },
+        {
+          "text": " about",
+          "start": 36.43,
+          "end": 36.61
+        },
+        {
+          "text": " a",
+          "start": 36.61,
+          "end": 36.77
+        },
+        {
+          "text": " door-nail.",
+          "start": 36.77,
+          "end": 38.13
+        },
+        {
+          "text": " I",
+          "start": 38.13,
+          "end": 38.37
+        },
+        {
+          "text": " might",
+          "start": 38.37,
+          "end": 38.51
+        },
+        {
+          "text": " have",
+          "start": 38.51,
+          "end": 38.67
+        },
+        {
+          "text": " been",
+          "start": 38.67,
+          "end": 39.23
+        },
+        {
+          "text": " inclined,",
+          "start": 39.23,
+          "end": 39.61
+        },
+        {
+          "text": " myself,",
+          "start": 39.61,
+          "end": 40.39
+        },
+        {
+          "text": " to",
+          "start": 40.39,
+          "end": 40.65
+        },
+        {
+          "text": " regard",
+          "start": 40.65,
+          "end": 40.87
+        },
+        {
+          "text": " a",
+          "start": 40.87,
+          "end": 41.27
+        },
+        {
+          "text": " coffin-nail",
+          "start": 41.27,
+          "end": 41.85
+        },
+        {
+          "text": " as",
+          "start": 41.85,
+          "end": 41.99
+        },
+        {
+          "text": " the",
+          "start": 41.99,
+          "end": 42.19
+        },
+        {
+          "text": " deadliest",
+          "start": 42.19,
+          "end": 42.75
+        },
+        {
+          "text": " piece",
+          "start": 42.75,
+          "end": 42.91
+        },
+        {
+          "text": " of",
+          "start": 42.91,
+          "end": 43.17
+        },
+        {
+          "text": " ironmongery",
+          "start": 43.17,
+          "end": 43.73
+        },
+        {
+          "text": " in",
+          "start": 43.73,
+          "end": 43.85
+        },
+        {
+          "text": " the",
+          "start": 43.85,
+          "end": 44.21
+        },
+        {
+          "text": " trade.",
+          "start": 44.21,
+          "end": 44.79
+        }
+      ]
+    },
+    {
+      "start": 45.25,
+      "end": 62.57,
+      "text": "But the wisdom of our ancestors is in the simile; and my unhallowed hands shall not disturb it, or the Country's done for. You will therefore permit me to repeat, emphatically, that Marley was dead as a door-nail.",
+      "words": [
+        {
+          "text": " But",
+          "start": 45.25,
+          "end": 45.39
+        },
+        {
+          "text": " the",
+          "start": 45.39,
+          "end": 45.75
+        },
+        {
+          "text": " wisdom",
+          "start": 45.75,
+          "end": 46.03
+        },
+        {
+          "text": " of",
+          "start": 46.03,
+          "end": 46.27
+        },
+        {
+          "text": " our",
+          "start": 46.27,
+          "end": 46.83
+        },
+        {
+          "text": " ancestors",
+          "start": 46.83,
+          "end": 47.29
+        },
+        {
+          "text": " is",
+          "start": 47.29,
+          "end": 47.51
+        },
+        {
+          "text": " in",
+          "start": 47.51,
+          "end": 47.65
+        },
+        {
+          "text": " the",
+          "start": 47.65,
+          "end": 47.89
+        },
+        {
+          "text": " simile;",
+          "start": 47.89,
+          "end": 49.07
+        },
+        {
+          "text": " and",
+          "start": 49.07,
+          "end": 49.33
+        },
+        {
+          "text": " my",
+          "start": 49.33,
+          "end": 49.57
+        },
+        {
+          "text": " unhallowed",
+          "start": 49.57,
+          "end": 50.19
+        },
+        {
+          "text": " hands",
+          "start": 50.19,
+          "end": 50.51
+        },
+        {
+          "text": " shall",
+          "start": 50.51,
+          "end": 50.71
+        },
+        {
+          "text": " not",
+          "start": 50.71,
+          "end": 51.07
+        },
+        {
+          "text": " disturb",
+          "start": 51.07,
+          "end": 51.35
+        },
+        {
+          "text": " it,",
+          "start": 51.35,
+          "end": 51.95
+        },
+        {
+          "text": " or",
+          "start": 51.95,
+          "end": 52.05
+        },
+        {
+          "text": " the",
+          "start": 52.05,
+          "end": 52.31
+        },
+        {
+          "text": " Country's",
+          "start": 52.31,
+          "end": 52.63
+        },
+        {
+          "text": " done",
+          "start": 52.63,
+          "end": 52.99
+        },
+        {
+          "text": " for.",
+          "start": 52.99,
+          "end": 54.31
+        },
+        {
+          "text": " You",
+          "start": 54.31,
+          "end": 54.65
+        },
+        {
+          "text": " will",
+          "start": 54.65,
+          "end": 55.19
+        },
+        {
+          "text": " therefore",
+          "start": 55.19,
+          "end": 56.15
+        },
+        {
+          "text": " permit",
+          "start": 56.15,
+          "end": 56.31
+        },
+        {
+          "text": " me",
+          "start": 56.31,
+          "end": 56.53
+        },
+        {
+          "text": " to",
+          "start": 56.53,
+          "end": 56.97
+        },
+        {
+          "text": " repeat,",
+          "start": 56.97,
+          "end": 57.53
+        },
+        {
+          "text": " emphatically,",
+          "start": 57.83,
+          "end": 58.69
+        },
+        {
+          "text": " that",
+          "start": 59.25,
+          "end": 59.57
+        },
+        {
+          "text": " Marley",
+          "start": 59.57,
+          "end": 60.67
+        },
+        {
+          "text": " was",
+          "start": 60.67,
+          "end": 61.05
+        },
+        {
+          "text": " dead",
+          "start": 61.05,
+          "end": 61.73
+        },
+        {
+          "text": " as",
+          "start": 61.73,
+          "end": 61.91
+        },
+        {
+          "text": " a",
+          "start": 61.91,
+          "end": 62.15
+        },
+        {
+          "text": " door-nail.",
+          "start": 62.15,
+          "end": 62.57
+        }
+      ]
+    }
+  ]
+}

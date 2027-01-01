@@ -1,0 +1,1 @@
+const A=3,T=[.12,.25],n=5,s=(E,L,t)=>{const _=Math.min(1,Math.max(0,(t-E)/(L-E)));return _*_*(3-2*_)},o=(E,L)=>Math.min(1,Math.max(0,E)+.25*s(40,120,L)),D=E=>.095*(.27/.095)**Math.min(1,Math.max(0,E)),a=(E,L)=>(.3+(1-.3)*E)*(1-.4*s(.1,.4,L)),I=(E,L,t,_)=>E+(L-E)*(1-Math.exp(-1.2/_));export{T as G,A as W,D as a,a as b,n as c,I as s,o as w};

@@ -1,0 +1,1 @@
+var e=new URL(`planegcs-DNpN9qS7.wasm`,import.meta.url).href;export{e as default};

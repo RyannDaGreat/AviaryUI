@@ -1,0 +1,1 @@
+.swatches.svelte-r5a7oq{display:flex;gap:var(--space-small);flex-wrap:wrap}.swatch.svelte-r5a7oq{width:var(--toolbar-height);height:var(--toolbar-height);padding:var(--zero);background:var(--swatch)}.swatch.active.svelte-r5a7oq{outline:var(--line-width) solid var(--accent);outline-offset:calc(-2 * var(--line-width))}.status.svelte-r5a7oq{color:var(--text)}

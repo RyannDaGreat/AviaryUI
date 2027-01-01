@@ -1,0 +1,1 @@
+.modal .body:has(.person-top){overflow-y:auto}.note.svelte-lc8e16{color:var(--muted);font-size:var(--font-size-small)}.person-buttons.svelte-lc8e16{display:flex;flex-wrap:wrap;gap:var(--space-medium);margin-top:var(--space-large)}.person-buttons.svelte-lc8e16 button:where(.svelte-lc8e16){display:inline-flex;align-items:center;gap:var(--space-medium)}

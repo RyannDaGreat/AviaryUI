@@ -1,0 +1,1 @@
+.modal .body:has(>.talk-body){min-height:var(--zero);overflow-y:auto}

@@ -1,0 +1,374 @@
+{
+  "generated": "2027-01-01T00:44:41.107Z",
+  "apps": {
+    "beats": {
+      "preview": "beats.png",
+      "thumb": "beats.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Floe Motion · House",
+      "built": true
+    },
+    "voxel": {
+      "preview": "voxel.png",
+      "thumb": "voxel.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "",
+      "built": true
+    },
+    "slicer": {
+      "preview": "slicer.png",
+      "thumb": "slicer.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Calibration cube",
+      "built": true
+    },
+    "motion": {
+      "preview": "motion.png",
+      "thumb": "motion.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Channel intro",
+      "built": true
+    },
+    "graph3d": {
+      "preview": "graph3d.png",
+      "thumb": "graph3d.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Saddle and contours",
+      "built": true
+    },
+    "photo": {
+      "preview": "photo.png",
+      "thumb": "photo.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Night Market poster",
+      "built": true
+    },
+    "weather": {
+      "preview": "weather.png",
+      "thumb": "weather.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Hurricane landfall",
+      "built": true
+    },
+    "sprite": {
+      "preview": "sprite.png",
+      "thumb": "sprite.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "",
+      "built": true
+    },
+    "cad": {
+      "preview": "cad.png",
+      "thumb": "cad.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "",
+      "built": true
+    },
+    "sculpt": {
+      "preview": "sculpt.png",
+      "thumb": "sculpt.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Old Sea Captain",
+      "built": true
+    },
+    "nodes": {
+      "preview": "nodes.png",
+      "thumb": "nodes.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos menu → Brick wall",
+      "built": true
+    },
+    "platform": {
+      "preview": "platform.png",
+      "thumb": "platform.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → 1. First StepsGlacier",
+      "built": true
+    },
+    "slides": {
+      "preview": "slides.png",
+      "thumb": "slides.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "button.tile[aria-label=\"Open demo: Product launch\"]",
+      "built": true
+    },
+    "pdf": {
+      "preview": "pdf.png",
+      "thumb": "pdf.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Antarctic Field Report",
+      "built": true
+    },
+    "sheets": {
+      "preview": "sheets.png",
+      "thumb": "sheets.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Sales dashboard",
+      "built": true
+    },
+    "write": {
+      "preview": "write.png",
+      "thumb": "write.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Open demo: A tour of Penguin Write",
+      "built": true
+    },
+    "audio": {
+      "preview": "audio.png",
+      "thumb": "audio.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Podcast intro",
+      "built": true
+    },
+    "vector": {
+      "preview": "vector.png",
+      "thumb": "vector.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Logo exploration sheet",
+      "built": true
+    },
+    "code": {
+      "preview": "code.png",
+      "thumb": "code.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → WelcomeTour",
+      "built": true
+    },
+    "store": {
+      "preview": "store.png",
+      "thumb": "store.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Cairn & Crest",
+      "built": true
+    },
+    "graph2d": {
+      "preview": "graph2d.png",
+      "thumb": "graph2d.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Penguin",
+      "built": true
+    },
+    "retro": {
+      "preview": "retro.png",
+      "thumb": "retro.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": ".menu .dd-trigger[aria-label=\"Demos\"], [aria-label=\"Demos\"].dd-trigger → .dd-list[aria-label=\"Demos\"] [role=\"option\"]:nth-child(2)",
+      "built": true
+    },
+    "console": {
+      "preview": "console.png",
+      "thumb": "console.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demo carts → Comet Floe",
+      "built": true
+    },
+    "fluid": {
+      "preview": "fluid.png",
+      "thumb": "fluid.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demo scenes → Galaxy swirl",
+      "built": true
+    },
+    "modular": {
+      "preview": "modular.png",
+      "thumb": "modular.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Ambient drone",
+      "built": true
+    },
+    "transcribe": {
+      "preview": "transcribe.png",
+      "thumb": "transcribe.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Kennedy's Moon Speech",
+      "built": true
+    },
+    "tracer": {
+      "preview": "tracer.png",
+      "thumb": "tracer.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Cornell box Colour bleeding, soft shadows, a mirror block and a glass caustic",
+      "built": true
+    },
+    "arcade": {
+      "preview": "arcade.png",
+      "thumb": "arcade.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Tower defense hall of fame",
+      "built": true
+    },
+    "micro": {
+      "preview": "micro.png",
+      "thumb": "micro.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → SCLSDAAREFGND1312~11~10~987~6~54~32TX 1RX 0IOREFRESET3V35VGNDGNDVINA0A1A2A3A4A5DIGITAL (~PWM)ANALOG INPOWERATMEGA328P16 MHzPENGUIN UNOUNO-COMPATIBLELTXRXONjihgfedcba151015202530+--+ Blink Turns an LED on and off every half second. LED · 220 ohm resistor",
+      "built": true
+    },
+    "fonts": {
+      "preview": "fonts.png",
+      "thumb": "fonts.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Magazine pairing board",
+      "built": true
+    },
+    "dominoes": {
+      "preview": "dominoes.png",
+      "thumb": "dominoes.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Rainbow Spiral",
+      "built": true
+    },
+    "pinball": {
+      "preview": "pinball.png",
+      "thumb": "pinball.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "",
+      "built": true
+    },
+    "maps": {
+      "preview": "maps.png",
+      "thumb": "maps.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Lisbon old town walk",
+      "built": true
+    },
+    "tanks": {
+      "preview": "tanks.png",
+      "thumb": "tanks.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "",
+      "built": true
+    },
+    "videochat": {
+      "preview": "videochat.png",
+      "thumb": "videochat.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Solo preview",
+      "built": true
+    },
+    "fractals": {
+      "preview": "fractals.png",
+      "thumb": "fractals.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Mandelbulb, power 8",
+      "built": true
+    },
+    "burrow": {
+      "preview": "burrow.png",
+      "thumb": "burrow.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Fresh small world",
+      "built": true
+    },
+    "duel": {
+      "preview": "duel.png",
+      "thumb": "duel.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "",
+      "built": true
+    },
+    "summoner": {
+      "preview": "summoner.png",
+      "thumb": "summoner.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos → Quick duel",
+      "built": true
+    },
+    "pcb": {
+      "preview": "pcb.png",
+      "thumb": "pcb.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "",
+      "built": true
+    },
+    "score": {
+      "preview": "score.png",
+      "thumb": "score.thumb.webp",
+      "width": 1600,
+      "thumbWidth": 800,
+      "captured": "2027-01-01T00:44:41.107Z",
+      "demo": "Demos menu → O Haupt voll Blut und Wunden",
+      "built": true
+    }
+  }
+}

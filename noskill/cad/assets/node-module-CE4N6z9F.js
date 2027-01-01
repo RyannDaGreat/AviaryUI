@@ -1,0 +1,1 @@
+function e(){throw Error(`node:module is not available in the browser`)}export{e as createRequire};

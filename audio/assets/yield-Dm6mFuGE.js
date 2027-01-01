@@ -1,0 +1,1 @@
+function e(){return globalThis.scheduler?.yield?globalThis.scheduler.yield():new Promise(e=>{let{port1:t,port2:n}=new MessageChannel;t.onmessage=()=>{t.close(),e()},n.postMessage(null)})}function t(t=16){let n=performance.now();return async()=>{performance.now()-n<t||(await e(),n=performance.now())}}export{t};
